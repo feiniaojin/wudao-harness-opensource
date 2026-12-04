@@ -292,11 +292,15 @@ export function ProviderDetail({
         halves.push(r.keyDeleted ? `Key 已删(凭据文件现有 ${r.keyCount} 个)` : "凭据文件里本没有 Key");
         halves.push(r.overlayDeleted ? "端点配置已清" : "没有端点配置可清");
         if (r.overlayError !== null) halves.push(`⚠️ 端点配置删除失败：${r.overlayError}`);
-        // 用户 2026-11-22（实测修正）：正在运行的会话仍能继续聊 —— 模型客户端
-        // 在会话启动时就已带着 Key 解析进内存，删除只动磁盘与状态快照，不重建
-        // 已在跑的客户端（设计如此，settings-ops 的删除 lane 不替用户掐会话）。
-        // 回执如实说失效时点：重启 / 新会话才真正缺 Key。
-        notify(`已删除 ${r.provider} 的凭证 —— ${halves.join("，")}。当前会话仍可继续（Key 已驻留内存），重启或新会话后失效`);
+        // 2026-12-01 凭证删除失效弧（与作者确认）：删除的 Key 若正被当前
+        // live 会话持有，删除 lane 会按 Key 值精确摘除并 interrupt —— 会话
+        // 当场失效，下次发送命中「未配置模型 Key」的 browse-only guard。
+        // 没命中（例如删 ds 但会话用 glm 自有 Key）则不动其他会话。回执据
+        // liveSessionInvalidated 如实区分两种结果，不再说「重启/新会话后生效」。
+        const sessionHalf = r.liveSessionInvalidated
+          ? "当前会话已中断，下次发送提示未配置模型 Key"
+          : "当前会话未用该 Key，不受影响";
+        notify(`已删除 ${r.provider} 的凭证 —— ${halves.join("，")}。${sessionHalf}`);
         refresh();
       })
       .catch((e: unknown) => notify(`⚠️ 删除失败：${errText(e)}`))
@@ -891,7 +895,8 @@ export function ProviderDetail({
 
 // 用户 2026-11-22：删除凭证的确认弹窗 —— NewChatConfirm 的家族位（.scrim +
 // .modal-card.pop-in、Escape/Enter 取消、resolved 防双发、useFocusReturn），
-// 文案换成凭证语义：删的是 WHOLE（Key + 端点配置），不可恢复。
+// 文案换成凭证语义：删的是 WHOLE（Key + 端点配置），不可恢复；2026-12-01
+// 同步删除即失效的新语义——正用该 Key 的会话会被中断。
 function DeleteCredentialConfirm({
   provider,
   onChoose,
@@ -926,7 +931,7 @@ function DeleteCredentialConfirm({
         }}
       >
         <h3>删除 {provider} 的凭证？</h3>
-        <div className="muted">将删除该供应商的 Key 与端点配置，不可恢复；正在运行的会话仍可继续（Key 已驻留内存），重启或新会话后生效</div>
+        <div className="muted">将删除该供应商的 Key 与端点配置，不可恢复；正在使用该 Key 的会话会被中断，下次发送提示未配置模型 Key（用其他供应商 Key 的会话不受影响）</div>
         <div className="btnrow">
           <button type="button" className="wudao danger" onClick={() => choose(true)}>
             确认删除

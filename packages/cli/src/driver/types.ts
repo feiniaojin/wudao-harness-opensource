@@ -972,6 +972,13 @@ export interface AgentDriverOptions {
      * the registry). While true, a same-name /provider re-resolves like the
      * key leg; see commands/provider.ts configRefreshPending. */
     readonly configRefreshPending?: () => boolean;
+    /** 凭证删除弧（用户 2026-12-01 确认）：精确摘除 live pool 中值等于
+     * `revoked` 的 key —— 删 deepseek 不碰正在用的 glm。摘空则把 liveConfig
+     * 置回 WIZARD_PLACEHOLDER_KEY，令 isPlaceholderLive() 命中 browse-only
+     * guard（下一次 submit 提示「尚未配置任何模型 Key」）；还有剩余 key 则
+     * 原地收窄池（live pool 每次请求实时读 liveConfig，无需重建客户端）。
+     * 返回是否真的摘到了 key（调用方据此决定是否 interrupt 在飞请求）。 */
+    readonly revokeCredentialKeys?: (revoked: readonly string[]) => boolean;
   };
   /** M55 §B12: the plugin agent layer for /agents (the roster's middle
    *  tier; the task tool loads the same list). */

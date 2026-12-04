@@ -6485,6 +6485,12 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       const seam = o.onProviderSwitch;
       return seam?.isPlaceholderLive?.() === true || seam?.keyRefreshPending?.() === true || seam?.configRefreshPending?.() === true;
     },
+    revokeCredentialKeys(revoked: readonly string[]): boolean {
+      // 凭证删除弧：转发到 live-config seam 精确摘 key。不依赖 receiver
+      // （driver 对象到处传递，方法体不能依赖 this）；无 seam 的前端（脚本
+      // 模型测试）安全 false——没有 live pool 需要收窄。
+      return o.onProviderSwitch?.revokeCredentialKeys?.(revoked) ?? false;
+    },
     // M85-pet §1: pet 车道的历史重置面——/clear 的共享 wipe（clearConversation）
     // 去掉 id 轮换（车道不变量：活 id 恒 "pet"，归档换文件不换 id）。绝不走
     // close/recreate：pet 与主车道共享 in-process sidecar（审计/熔断）。忙 →

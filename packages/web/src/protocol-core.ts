@@ -896,6 +896,8 @@ export interface DeleteCredentialResult {
   readonly keyCount: number;
   readonly overlayDeleted: boolean;
   readonly overlayError: string | null;
+  /** 2026-12-01：被删 Key 是否命中当前 live 会话并已中断它（删 ds 不动 glm 时 false）。 */
+  readonly liveSessionInvalidated: boolean;
 }
 
 /** The human failure states of 测试连接 (spec §B/§C wording). */

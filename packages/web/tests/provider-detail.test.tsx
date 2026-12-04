@@ -95,6 +95,7 @@ let deleteKeyMockResult: {
   readonly keyCount: number;
   readonly overlayDeleted: boolean;
   readonly overlayError: string | null;
+  readonly liveSessionInvalidated: boolean;
 } | null = null;
 
 interface Harness {
@@ -167,6 +168,7 @@ async function renderDetail(opts: {
         keyCount: 2,
         overlayDeleted: false,
         overlayError: null,
+        liveSessionInvalidated: true,
       },
     ),
   );
@@ -533,7 +535,7 @@ describe("ProviderDetail key lane (mocked op client)", () => {
   });
 
   it("删除凭证的回执逐半报告：Key 与端点覆盖分开说,overlayError 不吞", async () => {
-    deleteKeyMockResult = { provider: "my-gateway", keyDeleted: false, keyCount: 0, overlayDeleted: true, overlayError: null };
+    deleteKeyMockResult = { provider: "my-gateway", keyDeleted: false, keyCount: 0, overlayDeleted: true, overlayError: null, liveSessionInvalidated: false };
     const h = await renderDetail({ card: CUSTOM_CARD, mode: "read" });
     click(btnByText(h.container, "删除凭证"));
     await flush();
@@ -541,6 +543,28 @@ describe("ProviderDetail key lane (mocked op client)", () => {
     await flush();
     expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("凭据文件里本没有 Key"));
     expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("端点配置已清"));
+  });
+
+  // 2026-12-01 凭证删除失效弧：回执必须区分「删的正是当前会话在用的 Key」
+  // 和「删 ds 但会话用 glm 自有 Key」——旧文案对两者都说「重启后生效」，
+  // 既谎报了中断，也没说清其他会话不受影响。
+  it("删除回执按 liveSessionInvalidated 区分：命中说已中断，没命中说不受影响", async () => {
+    deleteKeyMockResult = { provider: "my-gateway", keyDeleted: true, keyCount: 1, overlayDeleted: false, overlayError: null, liveSessionInvalidated: true };
+    const h = await renderDetail({ card: CUSTOM_CARD, mode: "read" });
+    click(btnByText(h.container, "删除凭证"));
+    await flush();
+    click(btnByText(h.container, "确认删除"));
+    await flush();
+    expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("当前会话已中断"));
+    expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("未配置模型 Key"));
+
+    deleteKeyMockResult = { provider: "my-gateway", keyDeleted: true, keyCount: 1, overlayDeleted: false, overlayError: null, liveSessionInvalidated: false };
+    const h2 = await renderDetail({ card: CUSTOM_CARD, mode: "read" });
+    click(btnByText(h2.container, "删除凭证"));
+    await flush();
+    click(btnByText(h2.container, "确认删除"));
+    await flush();
+    expect(h2.notify).toHaveBeenCalledWith(expect.stringContaining("当前会话未用该 Key，不受影响"));
   });
 
   it("环境变量来源的 Key 不给删除入口（不归本应用管，摆个按钮才是骗人）", async () => {

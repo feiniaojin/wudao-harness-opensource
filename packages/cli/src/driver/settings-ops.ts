@@ -1662,9 +1662,26 @@ export function withSettingsOps(driver: AgentDriver, deps: SettingsOpsDeps): UiD
     // push-only 的快照必须当场重建，否则 Web 要等下一个无关事件才刷新
     // （同类先例：M75 保存供应商模型后下拉不出现新模型）。
     settingsDeleteCredential: async (provider) => {
+      const id = provider.trim();
+      // 凭证删除弧（用户 2026-12-01 与作者确认）：删除 Key 必须让「正用着
+      // 它」的 live 会话立即失效——不能只删磁盘、等重启/新会话才发现。
+      // 删除前先快照该 provider 的文件 Key 值：删除后文件里已无此值，无法
+      // 再按值识别。只传这一个值给 revoke，按值精确摘除 → 删 ds 不会动
+      // 正在用 glm 自有 Key 的会话（borrowed pool 里若真借着 ds 的 Key，
+      // 那正是「用着被删凭证」的情形，摘掉符合预期）。
+      const revokedKey = (await readCredentialsFile(deps.env ?? process.env))[id]?.trim() ?? "";
       const out = await ops.settingsDeleteCredential(provider);
-      if (out.overlayDeleted || out.keyDeleted) driver.refreshStatus();
-      return out;
+      let hit = false;
+      if (out.overlayDeleted || out.keyDeleted) {
+        // 摘空 → live 回到未配置态，下一次 submit 命中 browse-only guard；
+        // 返回 true 表示命中了在飞会话的 Key，中断它（用户:「理应中断」）。
+        hit = out.keyDeleted && revokedKey !== "" ? driver.revokeCredentialKeys([revokedKey]) : false;
+        if (hit) driver.interrupt();
+        driver.refreshStatus();
+      }
+      // 回执如实带出是否命中 live 会话：Web 侧据此说「已中断」或「未受影响」，
+      // 不再沿用「重启/新会话后生效」的旧 Universal 文案。
+      return { ...out, liveSessionInvalidated: hit };
     },
     settingsTestConnection: ops.settingsTestConnection,
     settingsSet: ops.settingsSet,

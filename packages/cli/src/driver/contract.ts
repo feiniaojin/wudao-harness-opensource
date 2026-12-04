@@ -302,6 +302,11 @@ export interface AgentDriver {
    *  that would change the live connection lands without a manual
    *  re-switch. */
   providerRefreshPending(): boolean;
+  /** 凭证删除弧（用户 2026-12-01）：从 live key pool 精确摘除值属于
+   * `revoked` 的 key（删 ds 不动 glm）；摘空则置未配置态令下一次 submit
+   * 命中 browse-only guard。返回是否真的命中（调用方据此决定是否
+   * interrupt 在飞请求）。无 live pool 的前端恒 false。 */
+  revokeCredentialKeys(revoked: readonly string[]): boolean;
   /** 供 pet 车道轮换：清空会话史与运行态（/clear 的共享 wipe），但 sessionId
    *  保持不变（车道不变量）。忙 → 先 interrupt（同一漏斗也停在飞压缩与后台
    *  任务）。忙调用契约（M85-final 终审 M-4）：interrupt 只是发起——被中断

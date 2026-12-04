@@ -78,6 +78,31 @@ export function createProviderSwitchSeam(ctx: ProviderSwitchCtx): NonNullable<Ag
       const r = resolveProviderSwitch({ target: p, env: process.env, current: liveConfig, credentials: readCredentialsFileSync() });
       return configRefreshPending(liveConfig, r.ok ? r.config : undefined);
     },
+    // 凭证删除弧（用户 2026-12-01 确认）：删除 live provider 的凭证后，
+    // 只把值等于被删 key 的条目从 live pool 摘掉——删 ds 不动正在用的 glm。
+    // live pool 每次 select() 都实时读 liveConfig.apiKeys/apiKey（minimax-401
+    // 弧的 S2b 单一真相），所以这里原地收窄 config 即可，下一次请求自动用
+    // 剩余 key，无需重建客户端（重建反而破坏前缀缓存）。Only-on-match：
+    // 被删 key 不在 live pool 里（删 ds 但会话用 glm 自己的 key）→ 零改动，
+    // 返回 false，调用方不 interrupt。
+    revokeCredentialKeys: (revoked) => {
+      if (revoked.length === 0) return false;
+      const doomed = new Set(revoked);
+      const keys = liveConfig.apiKeys ?? [liveConfig.apiKey];
+      const remaining = keys.filter((k) => !doomed.has(k));
+      if (remaining.length === keys.length) return false; // 没命中——不是本会话的 key
+      if (remaining.length === 0) {
+        // 全被摘空 → 回到未配置态，browse-only guard 下一次 submit 即拦截。
+        // 与 keyPool 构造时的 fail-fast 一致：空池不是合法 live 态。
+        liveConfig.apiKey = WIZARD_PLACEHOLDER_KEY;
+        liveConfig.apiKeys = [WIZARD_PLACEHOLDER_KEY];
+      } else {
+        // apiKey 恒等于 apiKeys[0]（ProviderConfig 不变量）——同步收窄。
+        liveConfig.apiKeys = remaining;
+        liveConfig.apiKey = remaining[0]!;
+      }
+      return true;
+    },
     build: (next: ProviderConfig) => {
       // Review I1 (fix round): the replacement wrapper continues the
       // window CHAIN — it carries the old wrapper's id, so its first
