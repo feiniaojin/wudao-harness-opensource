@@ -22,6 +22,16 @@ const brainDependent = [
   "!tests/journal-command.test.ts",
   "!tests/pulse-command.test.ts",
   "!tests/plan8-t2-pet-companion-lane.test.ts",
+  // 2026-12-07 OSS 全量并入后的冷形态补名单（本轮同步实测）：这些文件
+  // import 期解析正常（companion-bridge 是构造不炸、使用才炸的 fail-visible
+  // 代理），满载跑才在运行期揭发——pet 车道/伴侣轮次/lesson 抽取族断言的是
+  // 私有包真面行为，降级面下必红。在场（开发树）零变化。
+  "!tests/m85-pet-reset-and-config.test.ts",
+  "!tests/omega99-235-pet-lane.test.ts",
+  "!tests/omega99-270-pet-trust.test.ts",
+  "!tests/plan8-t3-driver-companion-turn.test.ts",
+  "!tests/teams-m64c.test.ts",
+  "!tests/memory-boot.test.ts",
 ];
 
 export default defineConfig({
