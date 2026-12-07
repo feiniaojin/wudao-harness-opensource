@@ -3,6 +3,15 @@
 All notable changes to wudao-harness are documented here. Format follows [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
 
+## [0.5.73] — 2026-12-08
+
+### Fixed — Hotfix（0.5.72 npm 安装即坏）
+- **`@wudao-org/engine` 补 `files: ["dist"]`**：0.5.72 的 engine 是该包名首次发布，
+  package.json 缺 `files` 字段——npm 默认按 `.gitignore` 排除，`dist/` 被排掉，
+  发出去的是只有 src 的空壳。`wudao-harness@0.5.72` 运行时 import
+  `@wudao-org/engine/services/credentials` 直接 ERR_MODULE_NOT_FOUND。
+  其余六个包都有 `files`，无此问题。npm 不允许同版本重发，全树热修到 0.5.73。
+
 ## [0.5.72] — 2026-12-08
 
 ### Changed — 设置页
