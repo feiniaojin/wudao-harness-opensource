@@ -1064,6 +1064,9 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
           // toasts — the App notify renders in the chat column this page
           // replaces, the receipt would be invisible).
           language={gateStatus?.language ?? null}
+          // 删除交互打磨（PR#6）：页内写操作重读到的 settingsStatus 直接回写
+          // gateStatus——语言默认值/供应商矩阵不必关页重开才跟上真值。
+          onSettingsChanged={setGateStatus}
         />
       ) : uiMode === "simple" ? (
         // M63 §D: the novice projection — same snapshot, same submit path,
