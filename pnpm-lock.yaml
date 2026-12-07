@@ -137,13 +137,6 @@ importers:
       vitest:
         specifier: 2.1.8
         version: 2.1.8(@types/node@22.20.1)(jsdom@25.0.1(supports-color@7.1.0))(supports-color@7.1.0)
-    optionalDependencies:
-      '@wudao-org/companion':
-        specifier: workspace:*
-        version: link:../../../wudao-brain/packages/companion
-      '@wudao-org/companion-wiring':
-        specifier: workspace:*
-        version: link:../../../wudao-brain/packages/companion-wiring
 
   packages/core:
     dependencies:

@@ -13,8 +13,6 @@ pnpm build            # tsc, all packages in dependency order
 pnpm test             # vitest across packages (no network, no API key)
 pnpm eval             # deterministic evals always run; live evals need .env
 pnpm check            # tsc --noEmit across packages (+ scripts/)
-pnpm run verify-agent-notes             # Agent Notes format gate (M73)
-pnpm run verify-archived-agent-notes    # frozen-archive seal proof (M73)
 ```
 
 Commits: keep them small and in the established style (`feat(scope): …`,
@@ -47,23 +45,18 @@ not apply.
    make a section recompute per turn without a documented cache-breaking
    reason.
 
-Background: [CLAUDE.md §3.3](CLAUDE.md) states the invariants;
+Background: [docs/adr/](docs/adr/) records the invariants;
 [docs/research/05-kv-cache-integration.md](docs/research/05-kv-cache-integration.md)
 is the full analysis.
 
-## Agent Notes (required on every non-trivial PR)
+## Decision notes (required on every non-trivial PR)
 
-Every non-trivial change adds or updates at least one
-[Agent Note](.agents/notes/README.md) in the same PR — the *why* and *what it
-beat*, which code and specs cannot carry. Purely mechanical edits are exempt.
-Notes live under `.agents/notes/{proposed,implemented,rejected}/{class}/` and
-follow one [enforced format](.agents/notes/README.md#the-file-format)
-(`pnpm run verify-agent-notes` gates it in CI); adding a note requires
-classifying the supersession of any active note covering the same decision.
-Archived notes are cryptographically frozen — see
-[.agents/notes/archived/README.md](.agents/notes/archived/README.md) and the
-[agent-notes-curation](.claude/skills/agent-notes-curation/SKILL.md) skill
-before pruning.
+Every non-trivial change adds or updates at least one note in the same PR —
+the *why* and *what it beat*, which code and specs cannot carry. Purely
+mechanical edits are exempt. Write it under
+`docs/adr/NNNN-<topic>.md` (see the existing ADRs) and follow the same shape:
+Status, Date, Sources, the decision, and **what it beat**. When a note
+supersedes an earlier one, say so in both files instead of deleting history.
 
 ## Reasoning-model rules (reasoning_content)
 
