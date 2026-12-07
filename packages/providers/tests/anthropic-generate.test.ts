@@ -152,3 +152,59 @@ describe("anthropic generate", () => {
     await expect(modelBody.generate(INPUT as any)).rejects.toMatchObject({ name: "ContextLengthError", status: 400 });
   });
 });
+
+describe("keyless 端点：anthropic 线的 x-api-key 也省略", () => {
+  it("apiKey undefined + allowEmpty 池 → 头里既无 x-api-key 也无 authorization", async () => {
+    const seen: Array<Record<string, string>> = [];
+    const provider = createAnthropicProvider(
+      { apiKey: undefined, baseURL: "http://localhost:8000", model: "m", provider: "vllm" } as never,
+      {
+        // 与文件里既有 fakeFetch 同形（ok/status/json 对象字面量）——喂真
+        // Response 会让引擎走 body 流路径而卡死；且 generate 必须带
+        // systemPrompt + tools（toOpenAIRequest/anthropic 请求构造的要求）。
+        fetch: (async (_u: string, init: RequestInit) => {
+          seen.push(init.headers as Record<string, string>);
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              id: "x", type: "message", role: "assistant", model: "m",
+              content: [{ type: "text", text: "ok" }], stop_reason: "end_turn",
+              usage: { input_tokens: 1, output_tokens: 1 },
+            }),
+            text: async () => "",
+            headers: new Headers({ "content-type": "application/json" }),
+          };
+        }) as unknown as typeof fetch,
+        keyPool: createKeyPool([], { allowEmpty: true }),
+      },
+    );
+    await provider.generate({ systemPrompt: "s", messages: [{ role: "user", content: "hi" }], tools: [] } as never);
+    expect(seen[0]).not.toHaveProperty("x-api-key");
+    expect(seen[0]).not.toHaveProperty("authorization");
+    expect(seen[0]!["anthropic-version"]).toBe("2023-06-01");
+  });
+});
+
+// 2026-12-01 provider-page rebuild §4.4 — a NON-keyless config whose live pool
+// went empty (key deleted on disk) refuses BEFORE the wire instead of shipping
+// a keyless body to a cloud endpoint (raw 401).
+describe("deleted key: anthropic non-keyless config + empty pool refuses before the wire", () => {
+  it("apiKey 定义 + empty allowEmpty 池 → generate rejects, fetch never called", async () => {
+    const seen: Array<{ url: string; init: RequestInit }> = [];
+    const provider = createAnthropicProvider(
+      { apiKey: "sk-an", baseURL: "https://api.anthropic.com", model: "claude-sonnet-5", provider: "anthropic" },
+      {
+        fetch: (async (u: any, init: any) => {
+          seen.push({ url: u, init });
+          return { ok: true, status: 200, json: async () => ({ content: [], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } }) };
+        }) as unknown as typeof fetch,
+        keyPool: createKeyPool([], { allowEmpty: true }),
+      },
+    );
+    await expect(
+      provider.generate({ systemPrompt: "s", messages: [{ role: "user", content: "hi" }], tools: [] } as never),
+    ).rejects.toThrow(/当前没有可用的 Key/);
+    expect(seen.length).toBe(0); // never reached the wire
+  });
+});

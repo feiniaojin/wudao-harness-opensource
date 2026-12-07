@@ -14,8 +14,8 @@
 // it outside the child pool, isolated children never see it, and a forked
 // child (which shares the parent's byte-stable tool array) gets a refusing
 // clone (subagent.ts FORK_REFUSED_TOOLS).
-import { buildTool } from "../tool.js";
-import type { Tool } from "../tool.js";
+import { buildTool } from "./tool.js";
+import type { Tool } from "./tool.js";
 
 /** One single-select answer choice. */
 export interface AskUserOption {

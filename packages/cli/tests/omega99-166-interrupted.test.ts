@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const driverSrc = (): string =>
-  readFileSync(fileURLToPath(new URL("../src/driver/agent-driver.ts", import.meta.url)), "utf8");
+  readFileSync(fileURLToPath(new URL("../../engine/src/driver/agent-driver.ts", import.meta.url)), "utf8");
 
 describe("ω99-166c-ii — driver interrupted 族中文化源接线钉", () => {
   it("wiring pin: 中断回执为中文（#1/#2 双源面共用一钉 — repl :1940/:1981 逐字）", () => {

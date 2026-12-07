@@ -13,13 +13,13 @@ const replSrc = (): string =>
   readFileSync(fileURLToPath(new URL("../src/repl.ts", import.meta.url)), "utf8");
 
 const driverSrc = (): string =>
-  readFileSync(fileURLToPath(new URL("../src/driver/agent-driver.ts", import.meta.url)), "utf8");
+  readFileSync(fileURLToPath(new URL("../../engine/src/driver/agent-driver.ts", import.meta.url)), "utf8");
 
 const branchSrc = (): string =>
   readFileSync(fileURLToPath(new URL("../../core/src/session/branch.ts", import.meta.url)), "utf8");
 
 const askReviewerSrc = (): string =>
-  readFileSync(fileURLToPath(new URL("../src/ask-reviewer.ts", import.meta.url)), "utf8");
+  readFileSync(fileURLToPath(new URL("../../engine/src/services/ask-reviewer.ts", import.meta.url)), "utf8");
 
 describe("ω99-166d-ii — notice 回执族中文化源接线钉", () => {
   it("wiring pin: ⏸ 暂存回执为中文（#12 — 全角括号款）", () => {

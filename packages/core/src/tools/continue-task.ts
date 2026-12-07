@@ -21,8 +21,8 @@
 //     isDestructive:false / isOpenWorld:false。
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { buildTool } from "../tool.js";
-import type { Tool, ToolParameterSchema } from "../tool.js";
+import { buildTool } from "./tool.js";
+import type { Tool, ToolParameterSchema } from "./tool.js";
 
 /** The chain id charset/shape: 8 chars from the schedule id alphabet
  * (lowercase + digits — the same set daemon ids mint from; path-safe by

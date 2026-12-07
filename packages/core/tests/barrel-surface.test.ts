@@ -35,7 +35,7 @@ const SNAPSHOT = join(import.meta.dirname, "fixtures", "barrel-surface.txt");
  *  +5 是 ω99-315 turn-retry 面（4d449df4 加了 barrel 导出但 fixture 再生
  *  滞后——main 上本钉当时已红，此处按 census 撞车纪律一并吸收）；
  *  +11 是 ω99-318 unicode-security 面（unicode-security.ts 的导出）.
- *  借鉴弧 B1/B2（a reference project C1/C2）— 372 = 365 + 6 + 1：压缩经济学面的 6 个
+ *  借鉴弧 B1/B2（SoL-Pi C1/C2）— 372 = 365 + 6 + 1：压缩经济学面的 6 个
  *  类型名（CachePricing/CacheRatioSource/CompactionEconomics{Decision,Reason,
  *  Report}/EconomicsDecideInput）+ 1 个缺省 ratio 常量（providers 推导链与
  *  core tracker 共用的单一真值点）——其余运行面走 compaction.ts 域门面不进 barrel。
@@ -83,7 +83,12 @@ const SNAPSHOT = join(import.meta.dirname, "fixtures", "barrel-surface.txt");
 /** 125b 撞车吸收：canonical oracle 再生。127 项 1（continue_task 工具面）—
  *  534 = 510 + 24（tools/continue-task.ts 的导出：工具工厂 + baton 纯层 +
  *  常量 + 类型）。 */
-const PINNED_COUNT = 644; // 长程弧 §1：工具自述渲染器 +4（TOOL_GUIDE_HEADING / ToolPromptEntry /
+const PINNED_COUNT = 646; // 2026-12-03 §2.3 pet 上下文合成 +1
+// （mergeConsecutiveAssistantText——连续无 toolCalls/reasoning 载荷的 assistant
+// 行合成一条的纯函数，落 core 新模块 messages-merge；Task 6 在 loop 接线。
+// 夹具随本提交再生）。前值 645：声音黑名单 +1（spokeNaturally——
+// cli settle 降级与 server 会话投影共用的 fail-closed 词表判定，落 core 新模块
+// voice-blacklist；夹具随本提交再生）。前值 644：长程弧 §1 工具自述渲染器 +4（TOOL_GUIDE_HEADING / ToolPromptEntry /
 // collectToolPromptEntries / renderToolGuideSection）。前值 631：135 trace 投影层 +4（observeRun / createOtlpExporterFromEnv 两值 +
 // ObserveRunOptions / OtlpExporter 两类型——其余投影/编码面走子路径 @wudao-org/core/trace，
 // 不进 barrel：PB-1 探针先例，挂载件与内部机制不加宽公共面）。

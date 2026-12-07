@@ -1,0 +1,8 @@
+{
+  "tasksReplayed": 0,
+  "tasksTotal": 1,
+  "mCalls": 1,
+  "ok": true,
+  "returnValue": "```json\n{\"n\":42}\n```",
+  "note": "staleErrors path falls through to drift branch; purityArmed throws even when keys match"
+}

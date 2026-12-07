@@ -35,7 +35,7 @@ const count = (src: string, needle: string): number => src.split(needle).length 
 
 describe("ω99-323 — 软警告接线 census（源钉）", () => {
   it("session-engine.ts：两个 provider 构造缝都携带 onStreamIdleWarning: softWarnSlot.forward（恰好 2 处）", () => {
-    const src = read("src/driver/session-engine.ts") + "\n" + read("src/driver/session-engine-switch.ts"); // 拆分B 钉随迁：provider-switch 构造缝迁 session-engine-switch.ts（boot 缝留主件——两缝合计仍恰好 2 处）
+    const src = read("../engine/src/driver/session.ts") + "\n" + read("../engine/src/driver/session-switch.ts"); // 拆分B 钉随迁：provider-switch 构造缝迁 session-switch.ts（boot 缝留主件——两缝合计仍恰好 2 处）
     // 哨兵：文件真的读到了（防路径错读的静默过——:447 的 slot 创建字面是
     // 该文件的已知常量；读空/读错路径时它先红）。
     expect(src).toContain("const softWarnSlot = createSoftWarnSlot();");
@@ -44,7 +44,7 @@ describe("ω99-323 — 软警告接线 census（源钉）", () => {
   });
 
   it("session-engine.ts：driver options 携带 slot（shorthand 至少 1 处）", () => {
-    const src = read("src/driver/session-engine.ts");
+    const src = read("../engine/src/driver/session.ts");
     expect(src).toContain("const softWarnSlot = createSoftWarnSlot();");
     // :995 的 options 对象 shorthand——driver 侧 listener 武装依赖它。
     expect(count(src, "softWarnSlot,")).toBeGreaterThanOrEqual(1);

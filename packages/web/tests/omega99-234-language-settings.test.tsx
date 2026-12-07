@@ -140,7 +140,7 @@ describe("ω99-234 (b/d) — 偏好 tab「语言」段", () => {
   it("语言段在场：标题逐字 + 说明句逐字 + 双旋钮（回答/思考两分组、行集原样）", async () => {
     const h = await pageWithLanguage({ reply: "on", reasoning: "zh" });
     await openTab(h.container, "preferences");
-    expect(sectionTitles(h.container)).toEqual(["偏好", "语言"]);
+    expect(sectionTitles(h.container)).toEqual(["偏好", "大脑数据来源", "语言"]); // M-Fly L2 起大脑来源段随偏好页
     expect(h.container.textContent).toContain("回答与思考的语言偏好（新会话默认生效；当前会话临时切换可用 /language 命令）。");
     const chip = h.container.querySelector<HTMLButtonElement>(".settings-page button.chip.lang");
     expect(chip).not.toBeNull();
@@ -160,7 +160,7 @@ describe("ω99-234 (b/d) — 偏好 tab「语言」段", () => {
   it("language null（旧服务端无 gateStatus.language）→ 语言段整段隐藏（沿 chip 的 null 门语义）", async () => {
     const h = await pageWithLanguage(null);
     await openTab(h.container, "preferences");
-    expect(sectionTitles(h.container)).toEqual(["偏好"]);
+    expect(sectionTitles(h.container)).toEqual(["偏好", "大脑数据来源"]); // M-Fly L2 起大脑来源段随偏好页
     expect(h.container.querySelector(".settings-page .chip.lang")).toBeNull();
     expect(h.container.textContent).not.toContain("回答与思考的语言偏好");
   });

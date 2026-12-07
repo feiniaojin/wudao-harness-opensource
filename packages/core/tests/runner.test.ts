@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
-import type { Runner, AgentMiddleware } from "../src/runner.js";
-import { pipe } from "../src/runner.js";
+import type { Runner, AgentMiddleware } from "../src/loop/runner.js";
+import { pipe } from "../src/loop/runner.js";
 import type { AgentMessage, Terminal } from "../src/types.js";
-import type { ModelInput } from "../src/model-client.js";
-import type { LoopEvent } from "../src/loop.js";
+import type { ModelInput } from "../src/ports/model-client.js";
+import type { LoopEvent } from "../src/loop/loop.js";
 
 const HISTORY: readonly AgentMessage[] = [{ role: "user", content: "hello" }];
 const INPUT: ModelInput = {

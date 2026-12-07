@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { ModelClient } from "@wudao-org/core";
 import { createFileAttachmentStore } from "@wudao-org/core";
 import {
-  createLiveKeyPool,
+  apiKeysOfConfig,
   createProvider,
   loadPersonaRegistry,
   withPersona,
@@ -28,6 +28,7 @@ import {
   recordPersonaChange,
 } from "../commands/persona.js";
 import type { DriverPersonaContext } from "../driver/agent-driver.js";
+import { createFrontendKeySurface, fillBorrowedKeys, type FrontendKeySurface } from "../driver/session-key-resolver.js";
 import {
   PROVIDER_SWITCH_COLD_ATTRIBUTION,
   applyProviderConfig,
@@ -110,9 +111,27 @@ export function useSessionModel(D: SessionModelDeps) {
   // once-per-mount createKeyPool snapshot rode every rebuilt client with the
   // BOOT provider's key (adapters treat an explicit pool as authoritative)
   // and cross-provider switches 401'd. There is no second key store here.
+  // 2026-12-02 §4.1: the TUI rides the SAME per-request resolver as the web
+  // session engine (createKeyResolverDeps + resolveSessionKeys) — the old
+  // apiKeysOfConfig(liveConfigRef) getter read an in-memory copy that only a
+  // /provider switch updated, so deleting a key from the credentials file left
+  // the TUI billing with it. The TUI has no borrow slot: a keyless or
+  // key-owning target resolves straight from file/env.
   const keyPoolRef = useRef<KeyPool | null>(null);
+  const keySurfaceRef = useRef<FrontendKeySurface | null>(null);
   if (keyPoolRef.current === null) {
-    keyPoolRef.current = createLiveKeyPool(() => liveConfigRef.current.apiKeys ?? [liveConfigRef.current.apiKey]);
+    // 2026-12-02 §4.1 — the TUI rides the shared live resolver (the same
+    // surface the web session engine uses). The old getter read
+    // apiKeysOfConfig(liveConfigRef) — an in-memory copy only a /provider
+    // switch refreshed — so deleting a key from the credentials file left the
+    // default terminal UI billing with it.
+    const surface = createFrontendKeySurface({
+      config: D.config,
+      provider: () => liveConfigRef.current.provider,
+      env: process.env,
+    });
+    keySurfaceRef.current = surface;
+    keyPoolRef.current = surface.keyPool;
   }
   // SDD 2026-08-23 persona Task 3 — the session's persona runtime, sunk into
   // EVERY model construction below (mirroring runRepl's block at
@@ -292,6 +311,16 @@ export function useSessionModel(D: SessionModelDeps) {
       return configRefreshPending(liveConfigRef.current, r.ok ? r.config : undefined);
     },
     build: (next) => {
+      // §4.1a — capture the PREVIOUS keys before the live config syncs to the
+      // target, then let the shared decision fill the borrow slot.
+      const previousKeys = apiKeysOfConfig(liveConfigRef.current);
+      const surface = keySurfaceRef.current as FrontendKeySurface;
+      fillBorrowedKeys({
+        borrowed: surface.borrowed,
+        previousKeys,
+        next,
+        deps: surface.deps,
+      });
       applyProviderConfig(liveConfigRef.current, next);
       // §7: the switch landed a new provider/model pair — re-resolve the
       // window before the rebuild (same seam as onModelSwitch above).

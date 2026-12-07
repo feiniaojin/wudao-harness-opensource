@@ -58,7 +58,7 @@ vi.mock("@wudao-org/providers", async (importOriginal) => {
   };
 });
 
-vi.mock("../src/driver/agent-driver.js", async (importOriginal) => {
+vi.mock("@wudao-org/engine/driver/agent-driver", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/driver/agent-driver.js")>();
   return {
     ...actual,

@@ -8,10 +8,10 @@
 // same-drain gate law (onPromptSubmit block drops a steer exactly like a
 // user steer), and sidechain persistence + resume visibility.
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { runAgentLoop } from "../src/loop.js";
+import { runAgentLoop } from "../src/loop/loop.js";
 import { buildTool } from "../src/index.js";
-import { createScriptedModel } from "../src/model-client.js";
-import type { ModelClient, ModelInput } from "../src/model-client.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
+import type { ModelClient, ModelInput } from "../src/ports/model-client.js";
 import type { AgentState, LoopEvent, Terminal } from "../src/index.js";
 import type { AssistantMessage } from "../src/types.js";
 import { createJsonlSessionStore } from "../src/session/store.js";

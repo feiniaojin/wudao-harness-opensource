@@ -1,0 +1,10 @@
+{
+  "tasksReplayed": 0,
+  "tasksTotal": 2,
+  "mCalls": 1,
+  "ok": false,
+  "failure": {
+    "category": "purity-violation",
+    "message": "workflow purity violation at call #2: same script+args produced a different task key (journal adad17ba549f…, now 1df7afb63960…) — the script is nondeterministic past the tripwire (reads files/network/global state?). Fix the script to take the varying value in via args, then rerun fresh. 恢复：修好漂移源后 --resume 即命中重放；或改脚本/参数换身份重跑；或删 .wudao/workflows/<runId>.jsonl 全新开始。"
+  }
+}

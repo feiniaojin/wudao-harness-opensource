@@ -1,0 +1,48 @@
+=== FRESH EYE C ===
+
+--- N8: render on hand-crafted malformed classification ---
+  ·  reason='idle' conf='warm' (warm 沉默)                -> undefined
+  ·  reason='idle' conf='expired'                       -> "🕐 会话已闲置 10 分钟，缓存可能需要重建——无需操作，直接继续即可。"
+  ·  reason='identity_changed' conf='may_be_cold' (规范说必须 expired) -> "🔁 模型或推理档与会话上次使用时不同（→ m1）：首个请求需重建缓存，属预期，无需操作。"
+  ·  reason='age_unknown' conf='warm' (规范说必须 may_be_cold) -> undefined
+  ·  reason='age_unknown' idleSeconds=Infinity (修前副产物)  -> undefined
+  ·  reason='idle' idleSeconds=1e15 (1万世纪)              -> "🕐 会话已闲置 11574074074.1 天，缓存可能需要重建——无需操作，直接继续即可。"
+  ·  reason='idle' idleSeconds=0 (即时)                   -> "🕐 会话已闲置 1 分钟，缓存可能需要重建——无需操作，直接继续即可。"
+  ·  reason='idle' idleSeconds=-100 (负值 — 不应进 idle 分支但 formatIdle 拒) -> "🕐 会话已闲置 未知时长，缓存可能需要重建——无需操作，直接继续即可。"
+--- N9: formatIdle minutes-face < 60s boundary ---
+  ·  formatIdle(0) = "1 分钟"
+  ·  formatIdle(0.001) = "1 分钟"
+  ·  formatIdle(0.5) = "1 分钟"
+  ·  formatIdle(1) = "1 分钟"
+  ·  formatIdle(29) = "1 分钟"
+  ·  formatIdle(30) = "1 分钟"
+  ·  formatIdle(31) = "1 分钟"
+  ·  formatIdle(59) = "1 分钟"
+  ·  formatIdle(59.5) = "1 分钟"
+  ·  formatIdle(60) = "1 分钟"
+  ·  formatIdle(119) = "2 分钟"
+  ·  formatIdle(120) = "2 分钟"
+  ·  formatIdle(300) = "5 分钟"
+  ·  formatIdle(599) = "10 分钟"
+  ·  formatIdle(600) = "10 分钟"
+  ·  formatIdle(1199) = "20 分钟"
+  ·  formatIdle(1200) = "20 分钟"
+  ·  formatIdle(1800) = "30 分钟"
+  ·  formatIdle(3599) = "1.0 小时"
+  ·  formatIdle(3600) = "1.0 小时"
+--- N10: provider string boundary ---
+  ·  1MB provider         notice len=1000046
+  ·  emoji model          notice len=49
+  ·  RTL model            notice len=53
+  ·  newlines             notice len=54
+  ·  null bytes           notice len=52
+--- N11: F4 reverse (provider last-wins, model is older) ---
+  ·  provider_change only -> ledgerIdentity = undefined
+[LOW] N11 :: ledgerCacheIdentity 不读 provider_change 行；当前 provider 切换（model 也变）若只有 provider_change 行，没有 model_change，ledgerIdentity=undefined → 走闲置车道，不报 identity_changed——而实际模型换了
+           repro: ledger=[{type:"provider_change", provider:"p2", model:"m2", from:"p1"}]
+  ·  m1/p1 → m2 → m3/p3 -> {"model":"m3","provider":"p3"}
+--- N12: notice unicode / locale ---
+  ·  emoji identity -> "🔁 模型或推理档与会话上次使用时不同（→ 🟢/🤖α）：首个请求需重建缓存，属预期，无需操作。"
+
+=== part C done ===
+

@@ -219,6 +219,99 @@ describe("ω99-237 petSubmit 斜杠拒令", () => {
   });
 });
 
+// pet-file-command v1.2 —— petSubmit 的可选 imagePaths 面：客户端零 base64，
+// 协议边界守两道（形状 + inbox 前缀——pet 拖入是此 op 路径的唯一合法来源，
+// 任意工作区路径不得借道读敏感文件），字节由 driver 的 attachmentSavePaths
+// 从盘读并过同一 AttachmentStore 准入，铸得的 ref 走 petDriver.submit 的
+// images 面。旧 images 字段 v1.2 退役（同包发版，无版本斜窗）。
+describe("pet-file-command v1.2 petSubmit imagePaths 校验", () => {
+  const res = (frames: Frame[], id: number): Frame | undefined =>
+    frames.find((f) => f.t === "result" && f.id === id);
+  const paths = [".wudao/attachments/inbox/1000-a.png"];
+  const blocks = [{ kind: "image", ref: { attachmentId: "sha256:" + "a".repeat(64), mediaType: "image/png", byteLength: 3 } }];
+
+  it("(a) 合法 inbox 路径 → attachmentSavePaths 铸 ref → petDriver.submit(text, {images})；缺省 imagePaths 旧传法镜像（无 opts）", async () => {
+    const pet = petDriverMock();
+    const submits: { text: string; opts: unknown }[] = [];
+    pet.submit = (text: string, opts?: unknown) => {
+      submits.push({ text, opts });
+      pet.calls.push(`petSubmit:${text}`);
+      return "started";
+    };
+    const main = mainDriver();
+    const savedPaths: string[][] = [];
+    main.attachmentSavePaths = async (ps) => (savedPaths.push([...ps]), blocks);
+    const server = await createUiServer({ driver: main, petDriver: pet });
+    servers.push(server);
+    const c = connect(server);
+    await c.open;
+    c.ws.send(JSON.stringify({ t: "auth", token: server.token }));
+    await until(() => c.frames.some((f) => f.t === "history"), "initial replay");
+    op(c.ws, 81, { op: "petSubmit", text: "看图", imagePaths: paths });
+    op(c.ws, 82, { op: "petSubmit", text: "纯文本" }); // 旧路径：缺省 imagePaths
+    await until(() => res(c.frames, 81) !== undefined && res(c.frames, 82) !== undefined, "two submits");
+    expect(res(c.frames, 81)?.ok).toBe("started");
+    expect(res(c.frames, 82)?.ok).toBe("started");
+    expect(savedPaths).toEqual([paths]); // 路径原样到 driver（字节在其侧读）
+    // 到达序=完成序：纯文本（同步路）先落，看图（过 attachmentSavePaths 的
+    // 异步路）后落——断言按此序钉。
+    expect(submits).toEqual([
+      { text: "纯文本", opts: undefined }, // 无图=无第二参（与 v1 的空对象不同——零 images 面更诚实）
+      { text: "看图", opts: { images: blocks } }, // 铸得的 ref 走 pet driver 的 images 面
+    ]);
+    expect(main.calls).toEqual([]); // 车道隔离钉不因新字段松动
+    c.ws.close();
+  });
+
+  it("(b) 形状/前缀拒：非数组、非字符串、绝对路径、.. 穿越、非 inbox 前缀——文案逐字；坏路径到不了 driver", async () => {
+    const { c, main, pet } = await authed(petDriverMock());
+    let saveCalled = 0;
+    (main as { attachmentSavePaths?: unknown }).attachmentSavePaths = async () => { saveCalled += 1; return blocks; };
+    op(c.ws, 83, { op: "petSubmit", text: "x", imagePaths: "nope" });
+    op(c.ws, 84, { op: "petSubmit", text: "x", imagePaths: [""] });
+    op(c.ws, 85, { op: "petSubmit", text: "x", imagePaths: ["/abs/a.png"] });
+    op(c.ws, 86, { op: "petSubmit", text: "x", imagePaths: [".wudao/attachments/inbox/../../secrets"] });
+    op(c.ws, 87, { op: "petSubmit", text: "x", imagePaths: ["docs/a.png"] });
+    op(c.ws, 88, { op: "petSubmit", text: "x", images: [{ kind: "image", ref: { attachmentId: "a", mediaType: "image/png", byteLength: 1 } }] });
+    await until(() => res(c.frames, 88) !== undefined, "six rejections");
+    expect(res(c.frames, 83)?.err).toBe("petSubmit imagePaths must be an array when present");
+    expect(res(c.frames, 84)?.err).toBe("petSubmit imagePaths entries must be non-empty strings");
+    expect(res(c.frames, 85)?.err).toBe("petSubmit imagePaths entries must be inbox-relative (.wudao/attachments/inbox/…)");
+    expect(res(c.frames, 86)?.err).toBe("petSubmit imagePaths entries must be inbox-relative (.wudao/attachments/inbox/…)");
+    expect(res(c.frames, 87)?.err).toBe("petSubmit imagePaths entries must be inbox-relative (.wudao/attachments/inbox/…)");
+    expect(res(c.frames, 88)?.err).toBe("petSubmit images was retired in v1.2 — send imagePaths (workspace-relative inbox paths)");
+    expect(saveCalled).toBe(0); // 拒在 driver 之前（协议边界）
+    expect(pet!.calls).toEqual([]); // 拒在 petDriver 之前
+    c.ws.close();
+  });
+
+  it("(c) driver 无 attachmentSavePaths → 干净拒绝；铸 ref 失败 → errText 透传", async () => {
+    // 两个独立 server：第一台不带 attachmentSavePaths（干净拒），第二台带
+    // 一个抛错的实现（errText 透传）——不共享实例避免中途挂面竞态。
+    const bare = await authed(petDriverMock());
+    op(bare.c.ws, 89, { op: "petSubmit", text: "x", imagePaths: paths });
+    await until(() => res(bare.c.frames, 89) !== undefined, "bare rejection");
+    expect(res(bare.c.frames, 89)?.err).toBe("attachment ops not supported by this driver");
+    expect(bare.pet!.calls).toEqual([]);
+    bare.c.ws.close();
+
+    const pet = petDriverMock();
+    const main = mainDriver();
+    main.attachmentSavePaths = async () => { throw new Error("IMAGES_TOO_LARGE: 2 images"); };
+    const server = await createUiServer({ driver: main, petDriver: pet });
+    servers.push(server);
+    const c = connect(server);
+    await c.open;
+    c.ws.send(JSON.stringify({ t: "auth", token: server.token }));
+    await until(() => c.frames.some((f) => f.t === "history"), "initial replay");
+    op(c.ws, 90, { op: "petSubmit", text: "y", imagePaths: paths });
+    await until(() => res(c.frames, 90) !== undefined, "throwing result");
+    expect(res(c.frames, 90)?.err).toBe("IMAGES_TOO_LARGE: 2 images");
+    expect(pet.calls).toEqual([]); // 铸 ref 失败 → petDriver 不到
+    c.ws.close();
+  });
+});
+
 describe("ω99-235 sessions 行 lane 标记", () => {
   it('(d) id==="pet" 的行带 lane:"pet"，其余行无 lane 字段', async () => {
     const { c } = await authed(petDriverMock());

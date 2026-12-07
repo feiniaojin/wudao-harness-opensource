@@ -171,10 +171,11 @@
   padding: var(--sp-1) var(--sp-2) var(--sp-2);
   gap: calc(var(--sp-1) / 2); /* // ω99-178: #11: 行距 2px（token 合成——4 倍数门不放行裸 2px） */
 }
+/* 墨玉 §C1：组头是日期人话（今天/昨天/更早）——比例栈；等宽字距退役。 */
 .sb-g {
   font-size: var(--fs-caption);
-  font-family: var(--mono);
-  letter-spacing: .4px;
+  font-family: var(--font);
+  letter-spacing: .02em;
   color: var(--text-3);
   padding: var(--sp-3) var(--sp-2) var(--sp-1); /* // ω99-178: #12: 组头更强分隔（top 8→12px），不贴首行 */
   flex-shrink: 0; /* // ω99-209: #2: 组头同禁缩——与 .sb-i 同因（矮窗压缩先偷组头，同走 .sb-list 滚动） */

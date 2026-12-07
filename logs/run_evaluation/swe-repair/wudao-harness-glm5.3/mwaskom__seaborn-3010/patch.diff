@@ -1,0 +1,17 @@
+diff --git a/seaborn/_stats/regression.py b/seaborn/_stats/regression.py
+index 7b7ddc8d..70fb3ec6 100644
+--- a/seaborn/_stats/regression.py
++++ b/seaborn/_stats/regression.py
+@@ -23,6 +23,12 @@ class PolyFit(Stat):
+ 
+         x = data["x"]
+         y = data["y"]
++
++        # Reduce to the subset of data that is complete after removing nulls
++        ok = x.notna() & y.notna()
++        x = x[ok]
++        y = y[ok]
++
+         if x.nunique() <= self.order:
+             # TODO warn?
+             xx = yy = []

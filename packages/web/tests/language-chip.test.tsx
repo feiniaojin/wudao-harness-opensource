@@ -111,6 +111,23 @@ describe("S5 — providerEffortSavePayload (the FULL-echo rule)", () => {
     expect(p.persona).toBe("alpha");
     expect(p.models).toEqual([{ name: "m-x" }, { name: "m-y", contextLength: 64000 }]);
   });
+
+  it("2026-12-02: keyless/preset echo on BOTH lanes (an unechoed column is destroyed wholesale)", () => {
+    // Third settingsSaveProvider caller: pinning an effort on an Ollama row
+    // must not turn it back into a cloud row. The two in-modal saves echo
+    // these (Task 11 I2); this lane must too.
+    const k: ProviderCard = { ...CUSTOM, keyless: true, preset: "ollama" };
+    const pc = providerEffortSavePayload(k, "max");
+    expect(pc.keyless).toBe(true);
+    expect(pc.preset).toBe("ollama");
+    const b = providerEffortSavePayload({ ...BUILTIN, keyless: true, preset: "vllm" }, "high");
+    expect(b.keyless).toBe(true);
+    expect(b.preset).toBe("vllm");
+    // And absent stays absent — no spurious false columns.
+    const plain = providerEffortSavePayload(BUILTIN, "high");
+    expect("keyless" in plain).toBe(false);
+    expect("preset" in plain).toBe(false);
+  });
 });
 
 // ---------------------------------------------------------------------------

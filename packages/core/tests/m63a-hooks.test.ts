@@ -3,9 +3,9 @@
 // PostToolBatch (the batch face + the continue decision). Deterministic:
 // scripted models, stub tools, no fs.
 import { describe, it, expect } from "vitest";
-import { runAgentLoop } from "../src/loop.js";
+import { runAgentLoop } from "../src/loop/loop.js";
 import { buildTool } from "../src/index.js";
-import { createScriptedModel } from "../src/model-client.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
 import type { AgentHooks, AgentState, LoopEvent, PostToolBatchCall, Terminal } from "../src/index.js";
 
 async function drain(gen: AsyncGenerator<LoopEvent, Terminal>): Promise<{ events: LoopEvent[]; terminal: Terminal }> {

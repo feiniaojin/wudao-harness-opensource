@@ -7,7 +7,7 @@
 // （与 245 健康行/251 点名行同族的零噪音门），绝不白屏。SimpleMode/pet 车道
 // 零渲染——这两个组件只挂 advanced/buddy 的共享 chatColumn。
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import type { BranchLeaf, WudaoClient } from "../protocol.js";
+import type { BranchLeaf, UiClient } from "../protocol.js";
 import { Icon } from "./Icon.js";
 import { IconCheck } from "./icons.js";
 import { classifyNotice } from "../notice-variant.js";
@@ -35,7 +35,7 @@ export function ArmedBranchBanner({ n, onCancel }: { readonly n: number; readonl
  *  identity; naming is a pooled arc), messageCount, the 当前 mark, and the
  *  non-current rows' 「切到这里」; the switch reply text renders inline (the
  *  busy refusal is honest feedback, not a silent no-op). */
-export function BranchBar({ client, refreshTick }: { readonly client: WudaoClient; readonly refreshTick: number }): React.JSX.Element | null {
+export function BranchBar({ client, refreshTick }: { readonly client: UiClient; readonly refreshTick: number }): React.JSX.Element | null {
   const [leaves, setLeaves] = useState<readonly BranchLeaf[] | null>(null);
   const [open, setOpen] = useState(false);
   const [switchNote, setSwitchNote] = useState<string | null>(null);

@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { runSubagent } from "../src/subagent.js";
-import type { SubagentType } from "../src/subagent.js";
+import { runSubagent } from "../src/agents/subagent.js";
+import type { SubagentType } from "../src/agents/subagent.js";
 import { createJsonlSessionStore } from "../src/session/store.js";
-import type { ModelClient, ModelInput } from "../src/model-client.js";
+import type { ModelClient, ModelInput } from "../src/ports/model-client.js";
 import type { AssistantMessage } from "../src/types.js";
 import { createReadFileTool } from "../src/index.js";
 import { mkdtemp, rm, writeFile, readdir } from "node:fs/promises";

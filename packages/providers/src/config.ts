@@ -262,7 +262,7 @@ export const PROVIDER_PROFILES: Readonly<Record<BuiltinProviderName, ProviderPro
     windowMode: "independent",
     wire: "anthropic",
     bearerAuth: true,
-    // platform.kimi.com/docs/guide/a reference harness-kimi AUTO_COMPACT_WINDOW
+    // platform.kimi.com/docs/guide/claude-code-kimi AUTO_COMPACT_WINDOW
     // table, verbatim numbers. kimi-k2.6 has NO documented window — left
     // unpinned (a wrong pin fires autocompact late → 413; env fallback is
     // safer). Known edge: kimi-k2.7-code demands explicit thinking — effort
@@ -572,10 +572,16 @@ export function parseWire(v: string): ProtocolId {
 }
 
 export interface ProviderConfig {
-  readonly apiKey: string;
+  /** 2026-12-01 provider-page rebuild (§3.5.0b): absent ONLY for a keyless
+   *  endpoint (Ollama / vLLM) with no key supplied — the request then goes
+   *  out without an authorization header. Every other path (env key,
+   *  credentials-file key, user paste) carries a string. */
+  readonly apiKey?: string;
   /** M56 §1: the multi-key pool (primary first, deduped). `apiKey` is always
-   *  `apiKeys[0]` — single-key configs keep the historical one-element shape
-   *  and the engine rotates over whatever is here when more keys exist. */
+   *  `apiKeys[0]` when a key exists — single-key configs keep the historical
+   *  one-element shape and the engine rotates over whatever is here when
+   *  more keys exist. Absent on a keyless endpoint with no key supplied
+   *  (same state as `apiKey` absent). */
   readonly apiKeys?: readonly string[];
   readonly baseURL: string;
   readonly model: string;
@@ -623,6 +629,8 @@ export interface ProviderConfig {
    *  usage receipt annotates fallbackModel/fallbackFrom. Orthogonal to the
    *  M56 key pool (model failure ≠ credential failure). */
   readonly fallbackModels?: readonly string[];
+  /** L81 跨供应商回退腿（`provider/model` 解析成的各家完整配置；语义见 model-fallback.ts/dispatcher.ts）。 */
+  readonly fallbackProviders?: readonly ProviderConfig[];
   /** M79 §3: explicit per-model input-modality pin (e.g. a custom
    *  OpenAI-compatible endpoint fronting a vision model). Beats the model
    *  catalog (models.ts); absent → the catalog's verdict, uncataloged →
@@ -709,6 +717,16 @@ export function parseApiKeyPool(env: NodeJS.ProcessEnv): string[] {
   return pool;
 }
 
+/** 2026-12-01 provider-page rebuild — a config's key list, with the keyless
+ *  case folded in. `apiKey` became optional (§3.5.0b), so the historical
+ *  `apiKeys ?? [apiKey]` idiom now types as `(string | undefined)[]` at every
+ *  consumer. This is the ONE place that spelling lives: an absent key yields
+ *  an EMPTY list (the keyless-endpoint state), never a one-element
+ *  `[undefined]`. */
+export function apiKeysOfConfig(config: Pick<ProviderConfig, "apiKey" | "apiKeys">): readonly string[] {
+  return config.apiKeys ?? (config.apiKey !== undefined ? [config.apiKey] : []);
+}
+
 // M63 §B — the credentials-file fallback seam. Provider ids → API keys (the
 // CLI's ~/.wudao/.credentials.yaml map). Resolution order is FIXED and
 // documented: ENV WINS — the WUDAO_API_KEY / OPENAI_API_KEY / WUDAO_API_KEYS
@@ -767,7 +785,15 @@ export function resolveProviderConfigResult(
     throw new Error(`unknown provider "${provider}"`);
   }
 
-  if (!apiKey) return { ok: false, reason: NO_KEY_REASON };
+  // 2026-12-01 provider-page rebuild (§3.5.0b): a keyless registry entry
+  // (Ollama / vLLM without --api-key) makes a missing key a LEGAL state —
+  // resolution succeeds with the key fields absent and the request goes out
+  // without an authorization header. NON-keyless paths keep the historical
+  // refusal byte for byte (regression red line). Position matters: `keyless`
+  // rides the registry view, so this check replaces the old guard right after
+  // `registered` is resolved.
+  const keyless = registered?.keyless === true;
+  if (apiKey === undefined && !keyless) return { ok: false, reason: NO_KEY_REASON };
 
   // 2026-11-06 Terminal-Bench 取证：env 的 baseUrl 此前是**无条件最高优先**，
   // 连自定义 provider 自己写的 baseUrl 都盖掉。实测形态：providers.json 里
@@ -804,16 +830,28 @@ export function resolveProviderConfigResult(
     selection.model !== undefined && selection.model !== "" ? "flag"
     : env.WUDAO_MODEL !== undefined && env.WUDAO_MODEL !== "" || env.OPENAI_MODEL !== undefined && env.OPENAI_MODEL !== "" ? "env"
     : "profile";
-  const model = modelSource === "flag" ? (selection.model ?? "")
+  const modelFromDefault = modelSource === "flag" ? (selection.model ?? "")
     : modelSource === "env" ? (env.WUDAO_MODEL ?? env.OPENAI_MODEL ?? "")
     : (profile.defaultModel ?? "");
-  // R-M2 (T1 review): a CUSTOM provider saved without defaultModel and without
-  // models resolves "" here — fail fast at selection time, naming the fix.
-  // (Saving that shape stays allowed; only running it refuses.) Builtins never
-  // hit this (their defaultModel is a non-empty constant).
+  // R-M2 (T1 review) + 2026-12-02 fix: a CUSTOM provider may omit
+  // `defaultModel` and declare its catalog instead — the ＋Ollama / ＋vLLM
+  // preset row does exactly that (`models: []` + no defaultModel), and the
+  // user then adds models through the form. The old refusal here read
+  // defaultModel ONLY, so the error told the user to "add a models list" and
+  // then refused anyway: the documented next step was a dead end. The first
+  // catalog entry is the natural default (declaration order = preference
+  // order, the same rule the /model matrix uses). Only a custom with NO
+  // defaultModel AND an EMPTY catalog refuses — that shape genuinely has
+  // nothing to run.
+  const registeredCatalog: readonly { readonly name: string }[] = registered?.models ?? [];
+  const model = modelFromDefault !== ""
+    ? modelFromDefault
+    : registered?.custom === true && registeredCatalog.length > 0
+      ? registeredCatalog[0]!.name
+      : modelFromDefault;
   if (model === "" && registered?.custom === true) {
     throw new Error(
-      `custom provider "${provider}" has no model to run — set "defaultModel" or add a "models" list to its entry in ~/.wudao/providers.json (or set WUDAO_MODEL)`,
+      `custom provider "${provider}" has no model to run — add a model in the provider's model list (设置 → 供应商, or a "models" array in ~/.wudao/providers.json), set "defaultModel", or set WUDAO_MODEL`,
     );
   }
 
@@ -879,13 +917,24 @@ export function resolveProviderConfigResult(
   }
 
   const resolvedBase = baseURL ?? profile.defaultBaseUrl ?? "";
+  // 2026-12-01 provider-page rebuild (§3.5.0b): keyless exempts the KEY, not
+  // the ENDPOINT. A keyless row with no resolvable base URL (no env override,
+  // no registry/baseUrl, no compiled default) has nowhere to send requests —
+  // refuse it at selection time like every other endpoint-less config rather
+  // than resolve a config whose requests would hit a relative "/chat/...".
+  if (keyless && resolvedBase === "") {
+    return { ok: false, reason: `${provider} provider needs WUDAO_BASE_URL` };
+  }
   const supports = profile.supportsReasoningEffort ?? supportsReasoningEffort(resolvedBase);
 
   return {
     ok: true,
     config: {
-      apiKey,
-      apiKeys,
+      // Conditional spread: a keyless endpoint with no key must not gain an
+      // explicit `apiKey: undefined` / `apiKeys: []` key (absent stays
+      // absent); keyed paths keep the historical bytes exactly.
+      ...(apiKey !== undefined ? { apiKey } : {}),
+      ...(apiKeys.length > 0 ? { apiKeys } : {}),
       baseURL: resolvedBase,
       model,
       provider,

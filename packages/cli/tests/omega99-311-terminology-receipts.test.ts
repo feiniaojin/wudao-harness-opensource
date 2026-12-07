@@ -15,8 +15,14 @@ import { join } from "node:path";
 
 const cliRoot = fileURLToPath(new URL("../src", import.meta.url));
 
-const srcOf = (rel: string): string =>
-  readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+const srcOf = (rel: string): string => {
+  // P4 迁包：先试 engine 树（迁出实体同名落位），回退 cli（留驻文件）。
+  try {
+    return readFileSync(fileURLToPath(new URL(`../../engine/src/${rel}`, import.meta.url)), "utf8");
+  } catch {
+    return readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+  }
+}
 
 describe("ω99-311 A — CLI src 全树旧称谓归零", () => {
   it("recursive .ts 扫描：旧词零命中（310 A 同法 census 门）", () => {
@@ -36,8 +42,8 @@ describe("ω99-311 A — CLI src 全树旧称谓归零", () => {
 
   it("六站点新词正钉：回执前缀×2 + repl 串 + status 两行 + 列表头", () => {
     const driver = srcOf("driver/agent-driver.ts");
-    expect(driver).toContain("`供应商 → ${p.provider}`"); // ω99-199: #2 同钉
-    expect(driver).toContain("`供应商 → ${v.name} (${config.model})`"); // ω99-199: #3 同钉
+    expect(srcOf("driver/model-switch.ts")).toContain("`供应商 → ${p.provider}`"); // ω99-199: #2 同钉（P3 外提 model-switch；P4 迁包随注）
+    expect(srcOf("driver/model-switch.ts")).toContain("`供应商 → ${v.name} (${config.model})`"); // ω99-199: #3 同钉
     const repl = srcOf("repl.ts");
     expect(repl).toContain("供应商 → ${v.name} (${r.config.model}) —— 客户端已重建，下一个请求即生效（/status 显示新标签）");
     const status = srcOf("commands/status.ts");

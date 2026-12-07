@@ -26,6 +26,10 @@ describe("ω-3a vaulted-mutation mirror (isVaultedMutation)", () => {
       // Provider management §5: a provider write is a side effect that must
       // survive a mid-flap replay exactly once — vaulted like settingsSet.
       { op: "settingsSaveProvider", id: "my-gw", config: { baseUrl: "https://gw.example.com/v1" } },
+      // 2026-12-01 provider-page rebuild: minting a preset row is NOT
+      // convergent (each call lands a NEW id) — vaulted so a mid-flap replay
+      // joins the original mint, never a duplicate instance.
+      { op: "settingsCreatePreset", preset: "ollama" },
       { op: "switchWorkspace", path: "/w" },
       { op: "panelRootSet", path: "/w" },
       { op: "agentRootSwitch", path: "/w" },
@@ -83,6 +87,11 @@ describe("ω-3a vaulted-mutation mirror (isVaultedMutation)", () => {
       // Provider management §5: delete converges (an absent row is the goal
       // state — replaying it changes nothing) and the /models probe is a read.
       { op: "settingsDeleteProvider", id: "my-gw" },
+      // 2026-12-01 provider-page rebuild: the credentials delete converges
+      // (an absent id is the goal state — a replay lands deleted:false and
+      // touches nothing; settingsDeleteProvider precedent), so it stays out
+      // of the mutations — never vaulted.
+      { op: "settingsDeleteKey", provider: "deepseek" },
       { op: "settingsListModels", provider: "glm" },
       { op: "fileTree", path: "src" },
       { op: "fileRead", path: "src/a.ts" },
@@ -206,6 +215,11 @@ describe("ω-3a vaulted-mutation mirror (isVaultedMutation)", () => {
     // M85-pet §2（Task 3）: 精灵工具栏四写面（petNewSession/petSetModel/
     // petSetEffort/petSetWorkspace — mutations of the SECOND driver session,
     // the ω99-235 family law）joined the mutations above → 64 + 4.
-    expect(actions.size).toBe(68);
+    // 2026-12-01 provider-page rebuild: settingsDeleteKey (read — the
+    // converging credentials delete, settingsDeleteProvider precedent)
+    // joined the reads above → 68 + 1; settingsCreatePreset (mutation — a
+    // mint is not convergent, each call lands a new id) joined the mutations
+    // above → 69 + 1.
+    expect(actions.size).toBe(70);
   });
 });

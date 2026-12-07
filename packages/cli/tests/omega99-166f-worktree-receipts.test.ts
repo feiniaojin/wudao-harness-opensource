@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const driverSrc = (): string =>
-  readFileSync(fileURLToPath(new URL("../src/driver/agent-driver.ts", import.meta.url)), "utf8");
+  readFileSync(fileURLToPath(new URL("../../engine/src/driver/agent-driver.ts", import.meta.url)), "utf8");
 
 describe("ω99-166f-i — worktree 操作回执族中文化源接线钉", () => {
   it("wiring pin: 🌳 已进入/已退出 worktree 回执为中文（#1-#7 正向钉）", () => {
@@ -32,12 +32,12 @@ describe("ω99-166f-i — worktree 操作回执族中文化源接线钉", () => 
   it("wiring pin: 🌳 /worktree exit keep 已排队回执为中文（#5/#6 两臂同前缀）", () => {
     // ω99-166f-i: #5（:4284）queued — a run is in flight → 已排队——有运行在飞
     // ω99-166f-i: #6（:4300）queued — a run just started → 已排队——运行刚起步
-    expect(driverSrc()).toContain("/worktree exit keep 已排队");
+    expect(readFileSync(fileURLToPath(new URL("../../engine/src/driver/commands.ts", import.meta.url)), "utf8")).toContain("/worktree exit keep 已排队"); // P3 外提 driver/commands；P4 迁包随注
   });
 
   it("wiring pin: remove 失败臂回执为中文（#9 前缀钉）", () => {
     // ω99-166f-i: #9（:4333）but removal FAILED → 但删除失败 / the tree remains at → 树仍保留在
-    expect(driverSrc()).toContain("但删除失败");
-    expect(driverSrc()).toContain("树仍保留在 ");
+    expect(readFileSync(fileURLToPath(new URL("../../engine/src/driver/commands.ts", import.meta.url)), "utf8")).toContain("但删除失败"); // 同上
+    expect(readFileSync(fileURLToPath(new URL("../../engine/src/driver/commands.ts", import.meta.url)), "utf8")).toContain("树仍保留在 "); // P3 外提 driver/commands；P4 迁包随注
   });
 });

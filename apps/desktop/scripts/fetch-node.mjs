@@ -22,7 +22,7 @@ export const NODE_CACHE_DIR = join(DESKTOP_DIR, ".cache", "node");
 const MIRRORS = [
   process.env.NODE_DIST_MIRROR,
   "https://nodejs.org/dist",
-  "https://cdn.npmmirror.com/bin/node",
+  "https://cdn.npmmirror.com/binaries/node", // 2026-12-04 修正：npmmirror 的 node 分发在 /binaries/node（原 /bin/node 404——镜像兜底从未生效）
 ].filter((m) => typeof m === "string" && m !== "");
 
 function distFile(platform, arch, version) {

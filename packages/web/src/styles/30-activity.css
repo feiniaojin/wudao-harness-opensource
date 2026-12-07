@@ -466,8 +466,12 @@ details.reasoning .body { white-space: pre-wrap; border-left: 2px solid var(--ha
   padding: calc(var(--sp-8) + var(--sp-2)) var(--sp-4); /* tokfinish: 2.5rem/1rem=40/16px 精确保留（40 无档，token 合成） */
   color: var(--text-1);
 }
-.hero h1 { margin: var(--sp-2) 0 0; font-size: var(--fs-head); } /* ω99-295: 裸 20px 归队档令牌（tokfinish 同款） */
-.hero p { margin: 0; color: var(--text-3); font-size: var(--fs-ui); }
+/* 墨玉 §C2（2026-11-25）：hero 标题升 display 档（28px）——旧 --fs-head
+   20px 在 1000px 宽窗里像脚注（「首屏没主次」= 廉价感）。副文回 body 档
+   并给行宽上限（measure）：一段话铺满 980px 是排版上的廉价。 */
+.hero h1 { margin: var(--sp-2) 0 0; font-size: var(--fs-display); line-height: var(--lh-display); }
+.hero p { margin: 0 auto; color: var(--text-2); font-size: var(--fs-body); line-height: var(--lh-body); max-width: 32em; }
+.hero .hero-hint { margin-top: var(--sp-3); color: var(--text-3); font-size: var(--fs-ui); line-height: var(--lh-ui); }
 /* ω99-167: the preset chip rows (.tasks / .hero-asks) are RETIRED by user
    order (占高频区且太笼统) — the hero now introduces the buddy in benefits
    terms; this hint line is the only addition (action prompt, 12.5px tier). */

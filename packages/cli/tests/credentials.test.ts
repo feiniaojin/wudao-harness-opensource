@@ -10,6 +10,7 @@ import {
   credentialsFileStatus,
   credentialsFileStatusSync,
   credentialsFilePath,
+  deleteProviderKey,
   formatCredentialsYaml,
   parseCredentialsYaml,
   readCredentialsFile,
@@ -261,5 +262,72 @@ describe("review R1 — file-only-key users' children resolve", () => {
     // ...and the env-key path still shows the pool wording.
     const envRoute = routePreflight({ env: env({ WUDAO_API_KEY: "k" }), budgetRemaining: 1_000 });
     expect(envRoute.checks.find((c) => c.id === "key")?.detail).toContain("1 key(s) in the pool");
+  });
+});
+
+// SDD 2026-12-01 provider-page rebuild Task 5 — the delete face of the
+// credentials file. Deleting an ABSENT id is the goal state (deleted:false,
+// no throw, no write); the same ID_RE gate as saveProviderKey refuses an
+// invalid id BEFORE any read; other providers' keys are untouched.
+describe("deleteProviderKey (the delete path)", () => {
+  it("removes the named id and leaves every other id verbatim", async () => {
+    await saveProviderKey("deepseek", "sk-d", env());
+    await saveProviderKey("kimi", "sk-k", env());
+    const r = await deleteProviderKey("deepseek", env());
+    expect(r.deleted).toBe(true);
+    expect(r.keyCount).toBe(1);
+    expect(await readCredentialsFile(env())).toEqual({ kimi: "sk-k" });
+    // ...and the file stayed 0600 (the same atomic private write as a save).
+    if (process.platform !== "win32") {
+      expect((statSync(credentialsFilePath(env())).mode & 0o777).toString(8)).toBe("600");
+    }
+  });
+
+  it("an absent id → deleted:false, no throw, file unchanged", async () => {
+    await saveProviderKey("deepseek", "sk-d", env());
+    const before = readFileSync(credentialsFilePath(env()), "utf8");
+    const r = await deleteProviderKey("nope", env());
+    expect(r.deleted).toBe(false);
+    expect(r.keyCount).toBe(1);
+    expect(await readCredentialsFile(env())).toEqual({ deepseek: "sk-d" });
+    expect(readFileSync(credentialsFilePath(env()), "utf8")).toBe(before);
+  });
+
+  it("absent credentials file → deleted:false, keyCount 0, no throw, still no file", async () => {
+    const r = await deleteProviderKey("deepseek", env());
+    expect(r.deleted).toBe(false);
+    expect(r.keyCount).toBe(0);
+    // The absence path never creates the file just to delete from it.
+    expect(() => statSync(credentialsFilePath(env()))).toThrow();
+  });
+
+  it("an invalid id throws the SAME ID_RE error as saveProviderKey (before any read)", async () => {
+    await expect(deleteProviderKey("1bad", env())).rejects.toThrow(/invalid credentials id/);
+    // The trim happens first: a padded VALID id is accepted.
+    await saveProviderKey("deepseek", "sk-d", env());
+    const r = await deleteProviderKey("  deepseek  ", env());
+    expect(r.deleted).toBe(true);
+  });
+
+  it("deleting the LAST key empties the map (keyCount 0) but keeps a valid 0600 file", async () => {
+    await saveProviderKey("deepseek", "sk-only", env());
+    const r = await deleteProviderKey("deepseek", env());
+    expect(r.deleted).toBe(true);
+    expect(r.keyCount).toBe(0);
+    expect(await readCredentialsFile(env())).toEqual({});
+    // The file survives as header-only (still 0600) — a later save reuses it.
+    if (process.platform !== "win32") {
+      expect((statSync(credentialsFilePath(env())).mode & 0o777).toString(8)).toBe("600");
+    }
+    await saveProviderKey("glm", "sk-g", env());
+    expect(await readCredentialsFile(env())).toEqual({ glm: "sk-g" });
+  });
+
+  it("the reply carries counts only — never key material", async () => {
+    await saveProviderKey("deepseek", "sk-secret-delete", env());
+    await saveProviderKey("kimi", "sk-k", env());
+    const r = await deleteProviderKey("deepseek", env());
+    expect(JSON.stringify(r)).not.toContain("sk-k");
+    expect(JSON.stringify(r)).not.toContain("sk-secret-delete");
   });
 });

@@ -1,0 +1,404 @@
+# Fix-round diff — cc-plugins A3 round 1 (04106ce..HEAD)
+1e7d2a8 fix(cli): A3 复审修复轮 1——TUI setOptions 回写喂 LIVE 技能表，REPL 权限层热换 onPermissionRequest
+
+diff --git a/docs/superpowers/sdd/cc-plugins/progress.md b/docs/superpowers/sdd/cc-plugins/progress.md
+index 9cb9acf..4d556d6 100644
+--- a/docs/superpowers/sdd/cc-plugins/progress.md
++++ b/docs/superpowers/sdd/cc-plugins/progress.md
+@@ -4,10 +4,11 @@ Base: aa8e876
+ - A1 ✅ `packages/cli/src/marketplace.ts` + `tests/marketplace.test.ts`（22 测试，全绿；本地 git 夹具走 file:// 真 clone，零网络）。市场名默认取 manifest `name`（CC 规则）→ git/localDir 源先落 `.staging-*` 再改名；installed.json 记录形状已钉（A2 pluginInstall 落笔，remove 拥有连带卸载；project 作用域记录留给 A2）。
+ - A1 复审修复轮 1 ✅（QUALITY 4 项）：暂存泄漏断言移入清理域；localDir 更新改 stage+swap；rename 竞态映射 `already-exists`；坏 installed.json 走 `deps.warn`（默认 stderr）。+5 测试共 27，零 `.staging-*` 残留逐路径钉死。
+ 
+ Task A1: complete (commits aa8e876..436e799, fix round 1 ALL ADDRESSED, review clean)
+ - A2 ✅ `marketplace.ts` 安装引擎（pluginInstall 复制/克隆+installed.json 登记+InstallDetail 预览、pluginUninstall/pluginEnable(enabledPlugins)/pluginListInstalled）+ `plugins.ts` 用户级发现根与 enabledPlugins 过滤 + 级联清理（双作用域+root 记录+启停键清理）；107 测试绿（含 settings-layer）；唯一全量失败为并发任务在 src/index.ts 的未完成 hookTranscriptRoot 改动（非本任务文件，HEAD 复核对通过）。
+ Task A2: complete (commits 436e799..3a3e48f, review clean)
+ Task A2: minor (deferred→A3 piggyback): uninstall rootless-record cwd guess → mirror cascade refusal; root compare realpath-normalize
+ - A2 搭车修复 ✅（随 A3 落地）：pluginUninstall rootless project 记录改为 warn+保留+零删除（原 cwd 兜底链可删错工作区）；project root 写入/比较两侧 realpath 归一（symlink//var 别名不再 fail-open enabledPlugins 过滤）。
+ - A3 ✅ `extension-state.ts`（buildExtensionState 重入装配 + rescanExtensions 热重扫 + swap sink 注册表）+ `agent-driver.ts` replaceExtensions（busy 停靠 run settle）+ core `replaceSystemPrompt`（唯一受准的 prompt 重写缝）+ REPL/TUI/ui 三前端 sink 接线 + boot 装配抽函数（index.ts）。缓存不变量钉死：rescan 前后提示去掉 <available_skills> 尾段字节相等，新增技能只出现在尾部（rescan.test.ts 12 测试）。边界：MCP 只热换 merged config，不重生已 spawn 的工具集（工具前缀缓存敏感）。
+ Task A3: complete (piggyback fix commit + feat commit, 见 task-A3-report.md)
++Task A3 review fix round 1 ✅ (QUALITY 3 项)：TUI useAgent opts 改喂 LIVE 技能表（setOptions 每渲染回写不再把换入列表打回 boot——app.test.tsx 全渲染流测试钉死，回退验证过红）；REPL 权限层换 livePermissionRequestHook（按引用变化重建层，rescan 换 onPermissionRequest 立即生效）；缓存测试加 no-skills 基线对照 + 报告记录 loadHooksSettings 告警改走 boot warn（⚠️ 前缀，外观性）。
+diff --git a/docs/superpowers/sdd/cc-plugins/task-A3-report.md b/docs/superpowers/sdd/cc-plugins/task-A3-report.md
+index 204ce74..d5543d1 100644
+--- a/docs/superpowers/sdd/cc-plugins/task-A3-report.md
++++ b/docs/superpowers/sdd/cc-plugins/task-A3-report.md
+@@ -1,13 +1,19 @@
+ # Task A3 Report — rescanExtensions 热重扫缝（+ A2 复审搭车修复）
+ 
+-Status: **complete**. Commits: see `git log` (fix round: A2-review piggybacks; feat round: `feat(cli): rescanExtensions——扩展热重扫，boot 装配抽函数，缓存前缀不变`). Tests: `packages/cli/tests/rescan.test.ts` 12/12, marketplace piggyback tests 43/43 in-file; full workspace suite green (see final verify run).
++Status: **complete** (review fix round 1 applied). Commits: see `git log` (piggyback fix round; feat round `feat(cli): rescanExtensions——…`; review fix round 1). Tests: `packages/cli/tests/rescan.test.ts` 15/15, marketplace piggyback tests in-file green, app/use-agent/permission suites green; full workspace suite green.
++
++## Review fix round 1 (SPEC ✅ / QUALITY ❌ → addressed)
++
++1. **[MEDIUM] TUI re-render clobber (app.tsx useAgent opts)** — the opts still fed `skills: props.skills ?? []` (boot list) while the sink landed fresh skills via `replaceExtensions`; `useAgent` calls `driver.setOptions(opts)` on EVERY render, so the first post-swap render clobbered `o.skills` back to boot — the menu showed the new skill (React-side `extLive`) but driver `/skill:<new>` failed with the stale listing. Fixed: the opts now feed the LIVE overlay local (`skills,`). Test (`tests/app.test.tsx`): render → install a new skill → `rescanExtensions()` → type `/skill:beta hi` → the model receives the `<skill name="beta">` envelope. Verified to FAIL on the reverted one-liner (the regression is pinned, not just covered).
++2. **[LOW] REPL permission layer froze the boot hook (repl.ts)** — `withPermissionRequestHook(live.hooks?.onPermissionRequest, …)` captured the hook argument ONCE, so a rescan's swapped `onPermissionRequest` never reached the REPL permission layer until restart (runTurn hooks were already live — a partial swap). Fixed with `livePermissionRequestHook(getHook, …)` (new, in `permission.ts` beside the layer it wraps): rebuilds the inner `withPermissionRequestHook` layer only when the hook REFERENCE changes — one field read per decision, and the layer stays exactly as absent/present as before (no hook → `classify ?? staticDecide`, byte-identical). Tests (`tests/rescan.test.ts`): a swapped hook drives the very next decision (spy; the boot hook never fires again), and the no-hook layer stays a pure passthrough. The TUI needs no equivalent (its gate is a `useMemo` keyed on `liveHooks` + the `setOptions` refresh).
++3. **[INFO·folded] test + doc** — the cache-invariant tests now ALSO pin the stripped prompt against the canonical `buildSystemPrompt(ws, false, [])` no-skills baseline (a systematic strip error would cancel out in strip-vs-strip alone); documented below that boot `loadHooksSettings` warnings now route through the boot `warn` sink (`mcpWarn`: `⚠️ msg` on stderr) instead of hooks-config's bare `msg` default — cosmetic prefix change on malformed hook-settings warnings, no behavior change.
+ 
+ ## What was built
+ 
+ ### 1. `packages/cli/src/extension-state.ts` (new) — the re-entrant assembly + rescan
+ 
+ - `buildExtensionState(cwd, argv, opts?) → Promise<ExtensionState>`: the boot extension assembly extracted VERBATIM from index.ts's main() — `loadPlugins` (project+user scope+`--plugin`, enabledPlugins filter inside) → `collectPluginCommands`/`collectPluginAgents` → `loadHooksSettings` + `mergeHooksSettings` + `buildConfiguredHooks` + `composeAgentHooks` → `fileChangeTargets` → `loadSkills` + `appendPluginSkills` + `applySkillVisibility` + `loadSkillOverrides` → `mergeMcpConfigs(loadMcpConfig(cwd), plugins)`. Byte-parity with the pre-A3 inline code is the contract (same loaders, same order); `opts` carries the injection seams (`env` for tests, `warn`/`hookWarn`, `extensionsHooks`, `hookRuntime`).
+ - `ExtensionState` = `{plugins, pluginCommands, pluginAgents, hooksSettings, hooks, fileWatchTargets, skills, mcpConfig, counts}`; `counts = {skills, plugins, hooks}` (hooks = total hook commands across `CANONICAL_HOOK_EVENTS` in the MERGED settings — `countHookCommands`, now exported from plugins.ts so a widened event set moves both the list and the count).
+ - `rescanExtensions(): Promise<{skills, plugins, hooks}>` — re-runs the SAME build (boot cwd/argv/seams stored by `initExtensionRuntime`), swaps the module box, and fans the fresh state out to every registered sink with **observer isolation** (a throwing sink never blocks the others). Uninitialized (a headless `wudao plugin` process) → builds fresh counts, fires nothing.
+ - `registerExtensionSwapSink(sink) → unregister`, `getExtensionState()`, `resetExtensionRuntime()` (test seam).
+ - Extensions (`.wudao/extensions/*.mjs`) are CODE and are **not rescanned** — re-import would double-register state; their boot `hooks` object rides every rebuild (`attachBootExtensions` at boot; `opts.extensionsHooks` from rescan).
+@@ -32,20 +38,21 @@ The rescan may move ONLY the trailing `<available_skills>` manifest of the syste
+ 
+ A rescan hot-swaps the merged MCP **config** (a plugin's `.mcp.json` server joins `mcpConfig` immediately — asserted in tests) and the hooks fire-runtime, but it does NOT respawn MCP tool sets mid-session: spawned tools live in the tool array, and a tool-list change shifts the tool-schema prefix (the exact cache break the harness elsewhere treats as a one-time declared event, cf. defer/load_tools). Plugin MCP servers take effect on restart or the next `loadMcpToolsFor` consumer. Flagged for B1's notice copy.
+ 
+ ## A2-review piggybacks (separate focused commit)
+ 
+ 1. **rootless project uninstall no longer guesses** — `pluginUninstall` on a project record without `root` now mirrors the remove-cascade: warn + keep the record + delete nothing (the old `match.root ?? deps.workspaceRoot ?? process.cwd()` chain could `rm` a same-named dir in a different workspace). Test: rootless record + decoy dir in another workspace → warn names the plugin + "root", record intact, decoy untouched.
+ 2. **project roots are realpath-normalized** — `pluginInstall` records `normalizeWorkspaceRoot(ws)` (realpath with raw fallback); discovery's filter compares through `sameWorkspaceRoot` (both sides normalized). A symlinked workspace (or macOS `/var` vs `/private/var`) no longer splits one workspace in two and fails OPEN the enabledPlugins filter. Tests: install via a symlinked alias records the real path and is discoverable through BOTH spellings; a disable set through one spelling filters through the other. The pre-existing `root: ws.dir` assertion was updated to `realpathSync(ws.dir)` accordingly.
+ 
+ ## Tests (deterministic; tmpdirs; no network)
+ 
+-`tests/rescan.test.ts` (12): assembly shape + determinism; boot→rescan no-change counts; new-skill rescan (tail +1 line, prefix byte-equal, new name only in the tail); skill removal (tail −1, prefix byte-equal); hooks+mcp hot-swap at state level; sink isolation; unregister + uninitialized-rescan; driver idle swap (o + state prompt + next run reads new hooks — the run's `onRunStop` fires B, not A); busy parking (in-flight run keeps the old prompt, swap lands at settle); successive parked swaps merge. Plus the symlinked-workspace boot/rescan consistency case.
++`tests/rescan.test.ts` (15): assembly shape + determinism; boot→rescan no-change counts; new-skill rescan (tail +1 line, prefix byte-equal AND equal to the canonical no-skills baseline, new name only in the tail); skill removal (tail −1, prefix byte-equal); hooks+mcp hot-swap at state level; sink isolation; unregister + uninitialized-rescan; driver idle swap (o + state prompt + next run reads new hooks — the run's `onRunStop` fires B, not A); busy parking (in-flight run keeps the old prompt, swap lands at settle); successive parked swaps merge; symlinked-workspace consistency; the two `livePermissionRequestHook` cases (review round 1). Plus the TUI re-render survival test in `tests/app.test.tsx`.
+ 
+ ## Decisions worth flagging
+ 
+ - **`replaceSystemPrompt` in core** rather than widening `AgentState.systemPrompt` to mutable — keeps the readonly invariant for every other writer; the sanctioned seam carries the contract in its doc.
+ - **Parked swaps apply unconditionally at settle (even inactive drivers)**, with the history notice gated on `active` — a StrictMode remount or unmount can never strand a swap.
+ - **Headless `rescanExtensions()` returns real counts** (fresh build from process cwd, no sinks) so B1's `/plugin`/CLI receipt works in the subcommand process where no session was booted.
+ - **countHookCommands exported** (was private) — one implementation over `CANONICAL_HOOK_EVENTS`, shared by `formatPluginList` and the rescan count.
++- **Boot warn routing (cosmetic)**: the extracted assembly threads the boot `warn` sink into `loadHooksSettings` — malformed hook-settings warnings at boot now print with the shared `⚠️ ` prefix (previously hooks-config's bare default). Same stream, same visibility, no behavior change.
+ 
+ Not done (on purpose, per plan): B1's `/plugin` slash+CLI entry points (they call `rescanExtensions()` after installs), C1/C2 web ops+tab, D/E batches.
+diff --git a/packages/cli/src/permission.ts b/packages/cli/src/permission.ts
+index c3f1a15..bb4d355 100644
+--- a/packages/cli/src/permission.ts
++++ b/packages/cli/src/permission.ts
+@@ -561,20 +561,47 @@ export function withPermissionRequestHook(
+     } catch {
+       decision = undefined; // a throwing policy hook is infra failure → fall through
+     }
+     if (decision !== undefined) return decision; // allow or deny: the sidecar never runs
+     // No opinion: the pipeline continues exactly as it would have — through
+     // the sidecar layer when one exists (it re-runs the static layers; pure).
+     return opts?.classify !== undefined ? opts.classify(toolName, input) : d;
+   };
+ }
+ 
++/** cc-plugins A3 review fix (LOW): a PermissionRequest layer whose HOOK is
++ *  read live. `withPermissionRequestHook` captures its hook argument once —
++ *  correct for the boot-built gates, wrong for a surface whose hooks a
++ *  rescanExtensions() swap replaces between turns (the REPL's `live.hooks`
++ *  box): the boot hook would stay frozen in the layer until restart. This
++ *  wrapper rebuilds the inner layer only when the hook REFERENCE changes —
++ *  one field read per decision, and the layer stays exactly as absent/present
++ *  as withPermissionRequestHook makes it (no hook → classify ?? staticDecide).
++ */
++export function livePermissionRequestHook(
++  getHook: () => PermissionRequestHookFn | undefined,
++  getMode: () => Mode,
++  staticDecide: StaticRuleDecide,
++  opts?: { readonly sidecarPresent?: boolean; readonly classify?: StaticRuleDecide },
++): StaticRuleDecide {
++  let hook = getHook();
++  let decide = withPermissionRequestHook(hook, getMode, staticDecide, opts);
++  return async (toolName, input) => {
++    const now = getHook();
++    if (now !== hook) {
++      hook = now;
++      decide = withPermissionRequestHook(hook, getMode, staticDecide, opts);
++    }
++    return decide(toolName, input);
++  };
++}
++
+ // ---------------------------------------------------------------------------
+ // M45 — the auto-mode sidecar layer. Sits in the permission pipeline AFTER
+ // the static rules (settings deny/ask, protected writes, session allowlist,
+ // builtin modes) and BEFORE the final allow: a call that static rules would
+ // allow in AUTO mode is classified first (spec §1). Ask mode never triggers
+ // it (the human already gates everything); read-only never reaches it (the
+ // write/exec class is denied before). A sidecar verdict is a HARD gate: the
+ // tool does not run until it lands.
+ // ---------------------------------------------------------------------------
+ 
+diff --git a/packages/cli/src/repl.ts b/packages/cli/src/repl.ts
+index fedcc37..b0413c0 100644
+--- a/packages/cli/src/repl.ts
++++ b/packages/cli/src/repl.ts
+@@ -3,21 +3,21 @@ import * as readline from "node:readline/promises";
+ import { stdin, stdout } from "node:process";
+ import { randomUUID } from "node:crypto";
+ import { runAgentLoop, createJsonlSessionStore, createTaskTool, createAskUserTool, createCronTools, repairOrphanedToolCalls, manualCompact, toModelToolDefinition, nodeKey, renderBranchTree, replaceSystemPrompt, type AgentHooks, type AgentMessage, type AgentState, type LoopEvent, type LoopGates, type ModelClient, type ReadStateTable } from "@wudao-org/core";
+ import { buildContextReport, formatContextReport } from "./context-report.js";
+ import type { ProviderConfig } from "@wudao-org/providers";
+ import { createOpenAICompatibleProvider, createKeyPool } from "@wudao-org/providers";
+ import { createFileAttachmentStore } from "@wudao-org/core";
+ import { CostRegistry } from "./commands/cost.js";
+ import { parseLogLevel, summarizeToolCall, truncate, formatCompactedLine, modelLabel, LEVEL_ORDER, type LogLevel } from "./log.js";
+ import type { PermissionDecision } from "@wudao-org/core";
+-import { decideRichPermission, modeFromArgv, modeLabel, cycleMode, parseAskAnswer, createSessionAllowlist, createPermissionSettingsWatcher, applyAskAnswer, protectedSettingsFile, withSidecarLayer, withPermissionRequestHook, toolMetaResolverFor } from "./permission.js";
++import { decideRichPermission, modeFromArgv, modeLabel, cycleMode, parseAskAnswer, createSessionAllowlist, createPermissionSettingsWatcher, applyAskAnswer, protectedSettingsFile, withSidecarLayer, livePermissionRequestHook, toolMetaResolverFor } from "./permission.js";
+ import { SESSION_END_BUDGET_MS } from "./hooks-config.js";
+ import type { SidecarEscalation } from "./permission.js";
+ import type { Sidecar } from "./sidecar.js";
+ import type { Mode } from "./permission.js";
+ import { listSlashCommands, slashCompleter, formatSlashHelp } from "./slash-commands.js";
+ import { formatAskUserPrompt, mapAskUserLine } from "./ask-user-line.js";
+ import { expandMentions } from "./mentions.js";
+ import { buildSystemPrompt } from "./prompt.js";
+ import { buildSkillInvocationMessage, createSkillReadClassifier, findSkill, formatSkillError, isSkillPruned } from "./skills.js";
+ import type { LoadedSkill } from "./skills.js";
+@@ -647,21 +647,26 @@ export async function runRepl(opts: {
+           escalate: askHuman,
+           receipt: (line) => stdout.write(`${line}\n`),
+           taintProbe: (_toolName, input) => argsCarryTaint(taint, input),
+           // M51 §3: tool_flags + the custom verdict-cache equivalence, read
+           // from the session's tool set (built above at line ~215).
+           toolMeta: toolMetaResolverFor(() => tools),
+         },
+         staticDecide,
+       )
+     : undefined;
+-  const layeredDecide = withPermissionRequestHook(live.hooks?.onPermissionRequest, () => modeRef.mode, staticDecide, {
++  // cc-plugins A3 review fix (LOW): the hook layer reads `live.hooks` at
++  // DECISION time — a rescan's swapped onPermissionRequest reaches the very
++  // next permission decision (withPermissionRequestHook alone would freeze
++  // the boot hook until restart; the TUI gets the same freshness from its
++  // useMemo keyed on liveHooks + the setOptions refresh).
++  const layeredDecide = livePermissionRequestHook(() => live.hooks?.onPermissionRequest, () => modeRef.mode, staticDecide, {
+     sidecarPresent: opts.sidecar !== undefined,
+     ...(sidecarLayer !== undefined ? { classify: sidecarLayer } : {}),
+   });
+   const baseCanUseTool = async (toolName: string, input: Record<string, unknown>): Promise<PermissionDecision> => {
+     const d = await layeredDecide(toolName, input);
+     return d !== "ask" ? d : askHuman(toolName, input, { circuitOpen: false });
+   };
+ 
+   // M37 §1: plan runs layer the read-only whitelist BEFORE the normal gate
+   // (the whitelist is strictest); normal runs pass through unchanged.
+diff --git a/packages/cli/src/tui/app.tsx b/packages/cli/src/tui/app.tsx
+index da84cd2..3eeebad 100644
+--- a/packages/cli/src/tui/app.tsx
++++ b/packages/cli/src/tui/app.tsx
+@@ -979,21 +979,24 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
+       if (event.type === "turn_finished") void gitProbeRef.current?.probe();
+     },
+     // M43-A: the driver owns the runtime mode + bg counts (status channel).
+     mode: initialMode.current,
+     agentsRegistry,
+     // M45: the sidecar's counters/breaker ride the status channel; the
+     // driver resets its run state at every run start.
+     ...(props.sidecar ? { sidecar: props.sidecar } : {}),
+     // M43-A Task 3: the driver-executable commands' data (skill routing,
+     // command listing) + the file history driving driver-level /rewind.
+-    skills: props.skills ?? [],
++    // A3 review fix (MEDIUM): the LIVE overlay list — useAgent's setOptions
++    // refresh on every render would otherwise clobber the driver's swapped
++    // skills back to the boot props after a rescanExtensions() swap.
++    skills,
+     pluginCommands,
+     extensionCommands: props.extensions?.commands ?? [],
+     fileHistory,
+     // M55 §A: /status display labels + the /rename header refresh seam.
+     sessionMeta: { provider: liveModelMeta.provider, model: liveModelMeta.model },
+     // M55 §B7: the /model //effort switch seam — mutates the live provider
+     // config (next-turn effect) and refreshes the labels above.
+     onModelSwitch,
+     // M63 §A: the /provider switch seam — resolve/build (client rebuild at
+     // the turn boundary; see onProviderSwitch above).
+diff --git a/packages/cli/tests/app.test.tsx b/packages/cli/tests/app.test.tsx
+index 9d23d57..87c026a 100644
+--- a/packages/cli/tests/app.test.tsx
++++ b/packages/cli/tests/app.test.tsx
+@@ -1,24 +1,25 @@
+ // Full-render integration tests for WudaoApp: ink-testing-library drives the
+ // real TextInput (stdin writes) against a scripted model and the rendered
+ // frame is asserted end-to-end (header, user echo, answer, diff, help).
+ import { describe, it, expect } from "vitest";
+ import React from "react";
+ import { render } from "ink-testing-library";
+-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
++import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { buildTool, createScriptedModel } from "@wudao-org/core";
+ import type { ModelInput, Tool } from "@wudao-org/core";
+ import type { ProviderConfig } from "@wudao-org/providers";
+ import { WudaoApp, LiveArea } from "../src/tui/app.js";
+ import { loadSkills, buildSkillInvocationMessage } from "../src/skills.js";
++import { buildExtensionState, initExtensionRuntime, rescanExtensions, resetExtensionRuntime } from "../src/extension-state.js";
+ 
+ const wait = (ms = 10) => new Promise((r) => setTimeout(r, ms));
+ 
+ // Poll until cond() holds; ALWAYS yields a macrotask before the first check so
+ // React 19 flushes batched state updates first (mirrors use-agent.test.tsx).
+ async function until(cond: () => boolean, what: string, timeoutMs = 5000): Promise<void> {
+   const start = Date.now();
+   await wait();
+   while (!cond()) {
+     if (Date.now() - start > timeoutMs) throw new Error(`timeout waiting for ${what}`);
+@@ -328,20 +329,68 @@ describe("WudaoApp — long-task board (M23)", () => {
+     await until(() => (inst.lastFrame() ?? "").includes("SKILL-DONE"), "skill run to finish");
+     expect(inputs.length).toBe(1);
+     const alpha = skills[0];
+     const lastUser = inputs[0]?.messages.filter((m) => m.role === "user").at(-1);
+     expect(skills.length).toBe(1);
+     expect(lastUser?.content).toBe(`<skill name="alpha" args="fix the login bug">\n${fileText}\n</skill>`);
+     expect(alpha && lastUser?.content === buildSkillInvocationMessage(alpha, "fix the login bug")).toBe(true);
+     inst.unmount();
+   });
+ 
++  // cc-plugins A3 review fix (MEDIUM): after a rescanExtensions() swap, the
++  // next render's driver.setOptions must carry the LIVE skills — the old
++  // `props.skills ?? []` read clobbered the swapped list straight back to
++  // boot, so /skill:<new> failed with a stale listing despite the swap.
++  it("a rescanExtensions swap survives the re-render: /skill:<new> resolves through the live overlay", async () => {
++    const inputs: ModelInput[] = [];
++    const model = {
++      async generate(input: ModelInput) {
++        inputs.push(input);
++        return { role: "assistant" as const, content: "RESCAN-SKILL-OK" };
++      },
++    };
++    const root = mkdtempSync(join(tmpdir(), "wudao-tui-rescan-"));
++    const home = mkdtempSync(join(tmpdir(), "wudao-tui-rescan-home-"));
++    mkdirSync(join(root, ".wudao", "skills", "alpha"), { recursive: true });
++    writeFileSync(join(root, ".wudao", "skills", "alpha", "SKILL.md"), "---\nname: alpha\ndescription: Alpha rules\n---\nalpha body", "utf8");
++    const env = { ...process.env, WUDAO_GLOBAL_HOME: home };
++    const boot = await buildExtensionState(root, [], { warn: () => {}, env });
++    initExtensionRuntime(root, [], boot, { warn: () => {}, env });
++    try {
++      const inst = render(
++        <WudaoApp config={config} workspaceRoot={root} contextWindowTokens={64000} modelOverride={model} tools={[]} skills={boot.skills} />,
++      );
++      await wait();
++      // install a NEW skill post-boot, then rescan: the mounted sink lands the
++      // live overlay (React state + driver.replaceExtensions), and the next
++      // render's setOptions must feed the LIVE list (the regression would
++      // clobber o.skills back to the boot props right here)
++      mkdirSync(join(root, ".wudao", "skills", "beta"), { recursive: true });
++      writeFileSync(join(root, ".wudao", "skills", "beta", "SKILL.md"), "---\nname: beta\ndescription: Beta rules\n---\nbeta body", "utf8");
++      const counts = await rescanExtensions();
++      expect(counts.skills).toBe(2);
++      await wait(50); // React flushes extLive → re-render → setOptions(live)
++
++      await type(inst.stdin, "/skill:beta hi\r");
++      await until(() => (inst.lastFrame() ?? "").includes("RESCAN-SKILL-OK"), "swapped-skill run to finish");
++      expect(inputs.length).toBe(1);
++      const lastUser = inputs[0]?.messages.filter((m) => m.role === "user").at(-1);
++      expect(lastUser?.content).toContain('<skill name="beta" args="hi">');
++      expect(lastUser?.content).toContain("beta body");
++      inst.unmount();
++    } finally {
++      resetExtensionRuntime();
++      rmSync(root, { recursive: true, force: true });
++      rmSync(home, { recursive: true, force: true });
++    }
++  });
++
+   it("an unknown /skill:name surfaces the ⚠️ listing notice and runs nothing", async () => {
+     let calls = 0;
+     const model = {
+       async generate(_input: ModelInput) {
+         calls += 1;
+         return { role: "assistant" as const, content: "never" };
+       },
+     };
+     const root = mkdtempSync(join(tmpdir(), "wudao-tui-skill2-"));
+     mkdirSync(join(root, ".agents", "skills", "alpha"), { recursive: true });
+diff --git a/packages/cli/tests/rescan.test.ts b/packages/cli/tests/rescan.test.ts
+index 545a824..e834207 100644
+--- a/packages/cli/tests/rescan.test.ts
++++ b/packages/cli/tests/rescan.test.ts
+@@ -3,20 +3,22 @@
+ // config) is extracted into ONE re-entrant buildExtensionState(cwd, argv);
+ // rescanExtensions() re-runs it, swaps the live state box, and fans the fresh
+ // state out to every registered frontend sink (REPL/TUI/ui driver). The cache
+ // invariant under test: a rescan changes ONLY the trailing <available_skills>
+ // manifest — the prompt prefix (everything before the tail) stays byte-equal.
+ import { describe, it, expect, beforeEach, afterEach } from "vitest";
+ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { buildSystemPrompt } from "../src/prompt.js";
++import { livePermissionRequestHook } from "../src/permission.js";
++import type { PermissionRequestHookFn, StaticRuleDecide } from "../src/permission.js";
+ import { createScriptedModel } from "@wudao-org/core";
+ import type { AssistantMessage, AgentHooks, Tool } from "@wudao-org/core";
+ import { buildTool } from "@wudao-org/core";
+ import { summarizeToolCall } from "../src/log.js";
+ import { createAgentDriver } from "../src/driver/agent-driver.js";
+ import {
+   buildExtensionState,
+   initExtensionRuntime,
+   registerExtensionSwapSink,
+   resetExtensionRuntime,
+@@ -188,20 +190,26 @@ describe("A3: rescanExtensions — counts + live swap", () => {
+       driver.replaceExtensions({ skills: fresh.skills, systemPrompt: buildSystemPrompt(f.ws, false, fresh.skills) }),
+     );
+ 
+     writeSkill(f.ws, "two");
+     const counts = await rescanExtensions();
+     expect(counts.skills).toBe(2);
+ 
+     const promptAfter = driver.state.systemPrompt;
+     // THE cache invariant: only the trailing manifest changed
+     expect(stripSkillsTail(promptBefore)).toBe(stripSkillsTail(promptAfter));
++    // A3-review fold: pin the prefix against the canonical NO-SKILLS baseline
++    // too — a systematic strip error (the regex eating prompt bytes when the
++    // section is absent/misplaced) would cancel out in strip-vs-strip alone.
++    const noSkills = buildSystemPrompt(f.ws, false, []);
++    expect(stripSkillsTail(promptBefore)).toBe(noSkills);
++    expect(stripSkillsTail(promptAfter)).toBe(noSkills);
+     expect(promptAfter.startsWith(stripSkillsTail(promptBefore))).toBe(true);
+     expect(manifestLines(promptAfter)).toBe(manifestLines(promptBefore) + 1);
+     expect(promptAfter).toContain("- name: two");
+     expect(promptBefore).not.toContain("- name: two");
+     driver.dispose();
+   });
+ 
+   it("removing the skill again shrinks only the tail (prefix still byte-equal)", async () => {
+     writeSkill(f.ws, "one");
+     writeSkill(f.ws, "two");
+@@ -361,10 +369,45 @@ describe("A3: rescan through a symlinked workspace stays consistent with the rea
+       initExtensionRuntime(alias, [], boot, { warn: quiet, env: f.env });
+       const counts = await rescanExtensions();
+       expect(counts).toEqual({ skills: 1, plugins: 0, hooks: 0 });
+     } finally {
+       resetExtensionRuntime();
+       rmSync(aliasParent, { recursive: true, force: true });
+       f.cleanup();
+     }
+   });
+ });
++
++// A3 review fix (LOW): the REPL's permission layer must read the LIVE
++// onPermissionRequest — a rescan swaps hooks between turns, and a
++// once-captured hook argument would freeze the boot hook until restart.
++describe("A3 review fix: livePermissionRequestHook reads the hook per decision", () => {
++  it("a swapped onPermissionRequest reaches the very next decision", async () => {
++    const seen: string[] = [];
++    let hook: PermissionRequestHookFn | undefined = async (toolName) => {
++      seen.push(`boot:${toolName}`);
++      return undefined; // no opinion → the pipeline continues
++    };
++    // ask-class static outcome (the literal tri-state string) → the hook
++    // layer actually fires
++    const staticDecide: StaticRuleDecide = async () => "ask";
++    const gate = livePermissionRequestHook(() => hook, () => "default", staticDecide);
++
++    expect(await gate("run_command", { command: "ls" })).toBe("ask");
++    expect(seen).toEqual(["boot:run_command"]);
++
++    // the rescan swap: a NEW hook reference lands in the live box
++    hook = async (toolName) => {
++      seen.push(`new:${toolName}`);
++      return { behavior: "deny", reason: "policy" };
++    };
++    await expect(gate("run_command", { command: "ls" })).resolves.toEqual({ behavior: "deny", reason: "policy" });
++    expect(seen).toEqual(["boot:run_command", "new:run_command"]); // boot hook never fired again
++  });
++
++  it("no hook configured → the layer stays absent (static passthrough, nothing consulted)", async () => {
++    let hook: PermissionRequestHookFn | undefined = undefined;
++    const staticDecide: StaticRuleDecide = async () => "ask";
++    const gate = livePermissionRequestHook(() => hook, () => "default", staticDecide);
++    expect(await gate("read_file", {})).toBe("ask");
++  });
++});

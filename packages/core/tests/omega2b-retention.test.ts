@@ -18,10 +18,10 @@ import {
   estimateTokens,
   CLEARED_MARKER,
   COMPACTION_STUB_PREFIX,
-} from "../src/compaction.js";
-import { buildTool } from "../src/tool.js";
+} from "../src/compaction/compaction.js";
+import { buildTool } from "../src/tools/tool.js";
 import type { AgentMessage, ToolResultMessage } from "../src/types.js";
-import type { Tool } from "../src/tool.js";
+import type { Tool } from "../src/tools/tool.js";
 
 const BIG = (n: number): string => "r".repeat(n);
 

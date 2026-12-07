@@ -8,6 +8,7 @@ import {
   checkMcpJson,
   checkSessionDir,
   checkWudaoDiskUsage,
+  checkCompanionData,
   checkEvalSuites,
   formatDoctorReport,
   type DoctorInput,
@@ -160,6 +161,64 @@ describe("/doctor", () => {
     const result = checkEvalSuites(withEvals);
     expect(result.status).toBe("ok");
     expect(result.label).toContain("result files");
+  });
+
+  // 伴侣数据体检（真机四缺陷固化——2026-11-24 手工扫真机数据逮到的四类病）。
+  describe("companion 数据体检", () => {
+    const mk = (): string => {
+      const d = join(tmpdir(), `wudao-doctor-companion-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, ".wudao", "companion");
+      mkdirSync(d, { recursive: true });
+      return d;
+    };
+    // mk() 返回 .wudao/companion；check 内部自己 join("companion")——所以
+    // wudaoDir 传 .wudao 这一级。
+    const inputFor = (companionDir: string): DoctorInput => ({
+      cwd: "/", nodeVersion: "22", requiredNode: ">=22",
+      wudaoDir: join(companionDir, ".."),
+    });
+    it("无数据目录 → ok（还没起过脑不是问题）", () => {
+      const r = checkCompanionData({ cwd: "/", nodeVersion: "22", requiredNode: ">=22", wudaoDir: "/nonexistent-xyz" });
+      expect(r.status).toBe("ok");
+    });
+    it("① 日记同题同日重复 → warn（L76 的病的体检面）", () => {
+      const d = mk();
+      const rows = Array.from({ length: 30 }, () => JSON.stringify({ dayUtc: "2026-11-20", topic: "same-topic", headline: "同一条" }));
+      writeFileSync(join(d, "journal.jsonl"), rows.join("\n") + "\n");
+      const r = checkCompanionData(inputFor(d));
+      expect(r.status).toBe("warn");
+      expect(r.label).toContain("不同的话题日");
+    });
+    it("② 念头正文是错误尾 → warn + 提示查模型（L77 的病的体检面）", () => {
+      const d = mk();
+      writeFileSync(join(d, "pulse-thoughts.jsonl"),
+        Array.from({ length: 5 }, (_, i) => JSON.stringify({ id: `t${i}`, topic: "x", text: "(error: provider request failed: 400)" })).join("\n") + "\n");
+      const r = checkCompanionData(inputFor(d));
+      expect(r.status).toBe("warn");
+      expect(r.label).toContain("报错信息");
+      expect(r.hint).toContain("模型");
+    });
+    it("③ 印迹空转（走深多但零印迹）→ warn；④ 重复记账键 → warn", () => {
+      const d = mk();
+      writeFileSync(join(d, "circuits.json"), JSON.stringify({ graph: { growth: Array(2000).fill(1.5), engram: { episodes: [] } } }));
+      writeFileSync(join(d, "events.jsonl"),
+        Array.from({ length: 25 }, () => JSON.stringify({ sourceId: "dup-key", kind: "beat" })).join("\n") + "\n");
+      const r = checkCompanionData(inputFor(d));
+      expect(r.status).toBe("warn");
+      expect(r.label).toContain("一条记忆都没留下");
+      expect(r.label).toContain("重复记账键");
+    });
+    it("健康态 → ok（各项有数据且干净）", () => {
+      const d = mk();
+      writeFileSync(join(d, "journal.jsonl"),
+        Array.from({ length: 25 }, (_, i) => JSON.stringify({ dayUtc: `2026-11-${String(i + 1).padStart(2, "0")}`, topic: `t${i}`, headline: `h${i}` })).join("\n") + "\n");
+      writeFileSync(join(d, "pulse-thoughts.jsonl"),
+        Array.from({ length: 5 }, (_, i) => JSON.stringify({ id: `t${i}`, topic: "x", text: "正常念头" })).join("\n") + "\n");
+      writeFileSync(join(d, "events.jsonl"),
+        Array.from({ length: 25 }, (_, i) => JSON.stringify({ sourceId: `e${i}`, kind: "beat" })).join("\n") + "\n");
+      const r = checkCompanionData(inputFor(d));
+      expect(r.status).toBe("ok");
+      expect(r.label).toContain("数据健康");
+    });
   });
 
   it("formats full doctor report", () => {

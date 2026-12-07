@@ -10,12 +10,12 @@
 // 「注」徽标（styles.css 规则不退役）。
 import React from "react";
 
-export function AssistantReply({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
+export function AssistantReply({ children, showName = true }: { readonly children: React.ReactNode; /** 墨玉 §D6：署名只在会话首回合出现（后续回合只留头像，同 Claude 的纪律）；直播侧单条消息恒为 true。 */ readonly showName?: boolean }): React.JSX.Element {
   return (
     <div className="msg-a">
       <div className="msg-sig">
         <span className="sig-avatar" aria-hidden="true" />
-        <span className="sig-name">悟道Harness</span>
+        {showName ? <span className="sig-name">悟道Harness</span> : null}
       </div>
       <div className="reply-card">{children}</div>
     </div>

@@ -81,7 +81,7 @@ const read = (p: string): string => readFileSync(fileURLToPath(new URL(p, import
 
 describe("125 项 2 — 前端接线面", () => {
   it("web/session-engine：contextRemaining 缝 + live 窗口（compactionOptions）", () => {
-    const src = read("../src/driver/session-engine.ts");
+    const src = read("../../engine/src/driver/session.ts");
     expect(src).toContain("contextRemaining: {");
     expect(src).toContain("compactionOptions?.contextWindowTokens ?? contextWindowTokens");
   });

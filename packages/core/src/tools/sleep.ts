@@ -10,7 +10,7 @@
 // is still a live libuv handle (Python task cancellation clears it; a JS
 // promise is not cancellable). unref() means the discarded timer never
 // holds a headless process open past the abort.
-import { buildTool } from "../tool.js";
+import { buildTool } from "./tool.js";
 
 export const SLEEP_DEFAULT_MAX_SECONDS = 60;
 

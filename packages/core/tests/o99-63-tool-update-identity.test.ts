@@ -3,11 +3,11 @@
 // toolCallId/toolName（ω99-49 报告点名的"delta 与 call 关联缺失"就此闭合）。
 // Deterministic acceptance: scripted model, zero network, zero real processes.
 import { describe, it, expect } from "vitest";
-import { runAgentLoop, type Terminal } from "../src/loop.js";
+import { runAgentLoop, type Terminal } from "../src/loop/loop.js";
 import { buildTool } from "../src/index.js";
-import { createScriptedModel } from "../src/model-client.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
 import type { AgentMessage, ModelClient, ModelInput } from "../src/types.js";
-import type { IdentifiedOutputDelta, OutputDelta } from "../src/tool.js";
+import type { IdentifiedOutputDelta, OutputDelta } from "../src/tools/tool.js";
 
 // A scripted model that RECORDS every ModelInput (the M24 face — deltas must
 // never leak into it).

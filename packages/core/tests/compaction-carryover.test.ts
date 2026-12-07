@@ -5,8 +5,8 @@ import {
   SUMMARY_MARKER, runAgentLoop,
   type AgentMessage, type AgentState, type LoopEvent, type Tool, type ModelClient, type ModelInput,
 } from "../src/index.js";
-import { parseVerifiedWorkFromSummary, VERIFIED_WORK_CAP, VERIFIED_WORK_TAG } from "../src/compaction.js";
-import { createScriptedModel } from "../src/model-client.js";
+import { parseVerifiedWorkFromSummary, VERIFIED_WORK_CAP, VERIFIED_WORK_TAG } from "../src/compaction/compaction.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
 
 // 波次 7 #39 (OH B1): the compaction carryover buckets OH rides as compact
 // attachments — "recent verified work" (already-verified facts survive the

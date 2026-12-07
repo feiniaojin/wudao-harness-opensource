@@ -10,9 +10,9 @@ import {
   OUTPUT_TARGET_BYTES_PER_SECOND,
 } from "../src/tools/output-capture.js";
 import { capBuffer } from "../src/tools/shell.js";
-import { runAgentLoop, type LoopEvent, type Terminal } from "../src/loop.js";
+import { runAgentLoop, type LoopEvent, type Terminal } from "../src/loop/loop.js";
 import { buildTool } from "../src/index.js";
-import { createScriptedModel } from "../src/model-client.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
 import type { AgentMessage } from "../src/types.js";
 
 // ---------------------------------------------------------------------------

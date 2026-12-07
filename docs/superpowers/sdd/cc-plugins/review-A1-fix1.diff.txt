@@ -1,0 +1,472 @@
+# Fix-round diff — cc-plugins A1 (36c4993..HEAD)
+436e799 docs(sdd): cc-plugins A1 复审修复轮记录
+4a3776e fix(cli): marketplace 复审修复——暂存泄漏入清理域、更新 stage+swap、rename 竞态类型化、坏 installed.json 警告
+
+diff --git a/docs/superpowers/sdd/cc-plugins/progress.md b/docs/superpowers/sdd/cc-plugins/progress.md
+index 9452d3e..cad2eb0 100644
+--- a/docs/superpowers/sdd/cc-plugins/progress.md
++++ b/docs/superpowers/sdd/cc-plugins/progress.md
+@@ -1,5 +1,6 @@
+ # SDD ledger — plan: docs/superpowers/plans/2026-08-21-cc-plugins-compat.md
+ Base: aa8e876
+ 
+ - A1 ✅ `packages/cli/src/marketplace.ts` + `tests/marketplace.test.ts`（22 测试，全绿；本地 git 夹具走 file:// 真 clone，零网络）。市场名默认取 manifest `name`（CC 规则）→ git/localDir 源先落 `.staging-*` 再改名；installed.json 记录形状已钉（A2 pluginInstall 落笔，remove 拥有连带卸载；project 作用域记录留给 A2）。
++- A1 复审修复轮 1 ✅（QUALITY 4 项）：暂存泄漏断言移入清理域；localDir 更新改 stage+swap；rename 竞态映射 `already-exists`；坏 installed.json 走 `deps.warn`（默认 stderr）。+5 测试共 27，零 `.staging-*` 残留逐路径钉死。
+ 
+diff --git a/docs/superpowers/sdd/cc-plugins/task-A1-report.md b/docs/superpowers/sdd/cc-plugins/task-A1-report.md
+index c1da78d..6647774 100644
+--- a/docs/superpowers/sdd/cc-plugins/task-A1-report.md
++++ b/docs/superpowers/sdd/cc-plugins/task-A1-report.md
+@@ -1,15 +1,23 @@
+ # Task A1 报告 — 市场模块（源解析 + add/list/update/remove）
+ 
+ **Plan:** `docs/superpowers/plans/2026-08-21-cc-plugins-compat.md` Batch A / A1
+ **Files:** `packages/cli/src/marketplace.ts`（新）、`packages/cli/tests/marketplace.test.ts`（新）
+-**Result:** DONE —— 22/22 测试绿；`tsc -p tsconfig.json` 0 错误；cli 全套 132 文件 / 1965 测试绿。
++**Result:** DONE —— 27/27 测试绿（含复审修复轮 5 项）；`tsc` 0 错误；cli 全套 132 文件 / 1970 测试绿。
++
++## 复审修复轮 1（SPEC ✅ + QUALITY ❌ → 修复）
++
++1. **[MEDIUM] 暂存泄漏**：派生名路径的 `assertSafeName`/`assertNameFree` 原在物化 IIFE 的清理域之外——不安全 manifest 名、重复 add（无显式名）两条路径各泄漏一个整仓 `.staging-*`。修复：name 计算与断言移入 IIFE try 内，任何失败连带清理暂存。新增 2 测试逐路径断言 `.staging-*` 零残留。
++2. **[LOW] localDir 更新先删后拷**：复制中途失败会让注册表指向已删/半拷市场。修复：改 add 同款 stage+swap（先拷暂存，成功后 rm+rename 一步换入）。新增 chmod-000 子目录制造**中途复制失败**的测试：旧市场内容与注册表原样不动、零残留。
++3. **[LOW] 并发 add 竞态裸 ENOTEMPTY**：rename 撞已有目录抛未类型化 fs 错。修复：`isRenameCollision`（ENOTEMPTY/EEXIST/ENOTDIR）→ 类型化 `already-exists`，输者不覆写赢者。新增 git 缝 stub 复现"检查与 rename 之间名字被占"的真竞态测试（显式名路径——派生名路径已被 IIFE 内断言拦截）。
++4. **[INFO] 坏 installed.json 静默零卸载**：remove 照常进行但无提示。修复：`MarketplaceDeps` 增 `warn`（默认 stderr），坏 JSON/非数组两条路径警告含文件路径，仍然一个不猜删。新增测试断言 warn 文案 + 插件目录保留 + 市场照常移除。
++
+ 
+ ## 交付
+ 
+ ### 源解析 `parseMarketSource(input): MarketSource | undefined`
+ 
+ 四形态，判定顺序即语义：`owner/repo` shorthand（GitHub，先于本地判定——CC 语义）→ git URL（`https?/ssh/git/file` scheme 或 scp-like `user@host:path`，尾部 `#<ref>` 剥为 ref）→ 存在目录（`localDir`，`~` 展开、相对路径按 cwd resolve）→ 存在 `.json` 文件（`localJson`）。存在性失败、空串、畸形 shorthand、非 json 文件一律 `undefined`（fail-closed：拼错不是市场）。`file://` 是普通 git URL——本地 git 夹具由此走**真 clone 路径**而零网络。
+ 
+ ### `readMarketplaceFile(root)`
+ 
+ 读 `<root>/.claude-plugin/marketplace.json`（CC 格式）：未知字段（顶层与条目级）忽略；坏插件条目（非对象 / name 或 source 非非空字符串）剔除并计数（返回多一个 `skipped: number` 字段——brief 的"剔除并计数"落点，消费方透出计数）；文件缺失 / 坏 JSON / 非对象 / name 缺失 / **plugins 数组缺失** → 类型化 `invalid-marketplace`。已知可选字段类型错（description=42）按缺省处理，不炸整文件。
+@@ -28,19 +36,19 @@
+ - 导出路径助手 `marketplacesDir` / `marketplaceRegistryPath` / `installedPluginsPath` 供 A2/B/C 复用。
+ - 沿 plugins.ts 法律：市场是**配置包**，复制即完成，零执行（无 postinstall/脚本）。
+ 
+ ## 决策与偏差（对 brief）
+ 
+ 1. **市场名默认取 manifest `name`**，非源 basename——CC 一致（`obra/superpowers-marketplace` 装出来叫其 manifest 名）；代价是暂存目录 + rename 一跳。
+ 2. `readMarketplaceFile` 返回**多一个 `skipped` 字段**（brief 类型未列，但"坏条目剔除并计数"要求计数落点）；其余字段与 brief 逐字一致。
+ 3. deps 类型名 `MarketplaceDeps`（brief 写 `Deps`；按包内 `PluginCliDeps` 命名惯例）。
+ 4. remove 的连带在 A1 即实现（读 installed.json + 删 user 级目录 + 重写注册表），A2 只需落笔安装侧 + project 作用域。
+ 
+-## 测试（22）
++## 测试（27）
+ 
+-parseMarketSource 四形态 + 7 类非法输入；readMarketplaceFile 未知字段忽略 / 坏条目剔除计数（8 条） / 缺文件、坏 JSON、非对象、坏 name、缺 plugins、非数组 plugins / 已知字段类型错降级；本地目录市场 add→list→remove 全周期（目录+注册表断言）；显式名覆盖；localJson add；非法源与非法显式名；**git 夹具全周期**：clone 落位+注册表一行 → 新 commit 后 update 内容前进+description 刷新+addedAt 不变 → 同名 add 报错带既有名 → installed.json 夹具连带卸载（他市场记录保留）→ remove 清空；`#ref` 定向 clone 分支；clone 失败类型化错且零残留；本地 update 重复制；update/remove 未知名 not-found；坏注册表 registry 错。marketplace 测试 3 连跑全绿。
++parseMarketSource 四形态 + 7 类非法输入；readMarketplaceFile 未知字段忽略 / 坏条目剔除计数（8 条） / 缺文件、坏 JSON、非对象、坏 name、缺 plugins、非数组 plugins / 已知字段类型错降级；本地目录市场 add→list→remove 全周期（目录+注册表断言）；显式名覆盖；localJson add；非法源与非法显式名；**git 夹具全周期**：clone 落位+注册表一行 → 新 commit 后 update 内容前进+description 刷新+addedAt 不变 → 同名 add 报错带既有名 → installed.json 夹具连带卸载（他市场记录保留）→ remove 清空；`#ref` 定向 clone 分支；clone 失败类型化错且零残留；本地 update 重复制；update/remove 未知名 not-found；坏注册表 registry 错；复审轮 5 项（见上）。marketplace 测试 3 连跑全绿。
+ 
+ ## 顾虑（移交 A2/B/C）
+ 
+-- 首次 cli 全套运行出现过 1 例未捕获名称的偶发失败（重跑 2 次全绿、本模块 3 连跑绿；与本模块无关的既有 flake 可能，未能定位名字）。
++- cli 全套高负载下 `tests/diagnostics.test.ts` 的 writeVerify 500ms `node --check` 超时偶发（隔离复跑 11/11 绿；与 marketplace 无关）。
+ - enabledPlugins 清理未做（键尚不存在，属 A2 的 pluginUninstall 面）。
+ - github shorthand 不支持 `#ref`（CC 同）；ref 仅 URL 形态。
+diff --git a/packages/cli/src/marketplace.ts b/packages/cli/src/marketplace.ts
+index 65f64d5..0bdfdee 100644
+--- a/packages/cli/src/marketplace.ts
++++ b/packages/cli/src/marketplace.ts
+@@ -71,24 +71,26 @@ export class MarketplaceError extends Error {
+ 
+   constructor(code: MarketplaceErrorCode, message: string) {
+     super(message);
+     this.name = "MarketplaceError";
+     this.code = code;
+   }
+ }
+ 
+ /** Injection seams (settings-ops/credentials pattern): `env` points the
+  *  global home at a test tmpdir; `run` is the git child-process seam. Real
+- *  local-git fixtures over file:// are preferred over stubbing `run`. */
++ *  local-git fixtures over file:// are preferred over stubbing `run`.
++ *  `warn` sinks non-fatal diagnostics (default: stderr). */
+ export interface MarketplaceDeps {
+   readonly env?: NodeJS.ProcessEnv;
+   readonly run?: RunGit;
++  readonly warn?: (msg: string) => void;
+ }
+ 
+ export type RunGit = (args: readonly string[], opts: { cwd?: string }) => Promise<{ stdout: string; stderr: string }>;
+ 
+ // ---------------------------------------------------------------------------
+ // Paths
+ // ---------------------------------------------------------------------------
+ 
+ export function marketplacesDir(env: NodeJS.ProcessEnv = process.env): string {
+   return join(resolveGlobalHome(env), "marketplaces");
+@@ -421,55 +423,64 @@ export async function marketplaceAdd(
+       name,
+       source: sourceForRegistry(parsed, source.trim()),
+       addedAt: new Date().toISOString(),
+       ...(file.description !== undefined ? { description: file.description } : {}),
+     };
+     await writeRegistry([...registry, info], env);
+     return info;
+   }
+ 
+   // github | git | localDir — stage, read the manifest for the name, move.
+-  const staging = join(marketplacesDir(env), `.staging-${process.pid}-${Date.now()}`);
+-  const file = await (async (): Promise<MarketplaceFile> => {
++  const staging = newStagingPath(env);
++  const { file, name } = await (async (): Promise<{ file: MarketplaceFile; name: string }> => {
+     try {
+       switch (parsed.kind) {
+         case "github":
+         case "git": {
+           const { url, ref } = gitUrlOf(parsed);
+           await gitClone(url, ref, staging, env, run);
+           break;
+         }
+         case "localDir": {
+           try {
+             await copyTree(parsed.path, staging);
+           } catch (err) {
+             throw new MarketplaceError("invalid-source", `cannot copy ${parsed.path}: ${errorMessage(err)}`);
+           }
+           break;
+         }
+         default:
+           throw new MarketplaceError("invalid-source", "unsupported source");
+       }
+-      return readMarketplaceFile(staging);
++      const file = readMarketplaceFile(staging);
++      // The name checks run INSIDE this cleanup scope: an unsafe manifest
++      // name or a duplicate add must take the whole staged copy with them —
++      // a leaked .staging-* dir is a full orphaned clone.
++      const name = opts.name ?? file.name;
++      assertSafeName(name);
++      if (opts.name === undefined) await assertNameFree(registry, name, env);
++      return { file, name };
+     } catch (err) {
+       await removeMaterialization(staging, env);
+       throw err;
+     }
+   })();
+-  const name = opts.name ?? file.name;
+-  assertSafeName(name);
+-  if (opts.name === undefined) await assertNameFree(registry, name, env);
+   const dir = join(marketplacesDir(env), name);
+   try {
+     await rename(staging, dir);
+   } catch (err) {
+     await removeMaterialization(staging, env);
++    // Lost a race: another add renamed the same name into place between the
++    // freeness check and this rename — map the raw fs code to the typed error.
++    if (isRenameCollision(err)) {
++      throw new MarketplaceError("already-exists", `marketplace "${name}" appeared while adding — it already exists; remove it first or pick another name`);
++    }
+     throw err;
+   }
+   const info: MarketplaceInfo = {
+     name,
+     source: sourceForRegistry(parsed, source.trim()),
+     addedAt: new Date().toISOString(),
+     ...(file.description !== undefined ? { description: file.description } : {}),
+   };
+   try {
+     await writeRegistry([...registry, info], env);
+@@ -507,24 +518,30 @@ export async function marketplaceUpdate(name: string, deps: MarketplaceDeps = {}
+         }
+       } else {
+         // hand-deleted materialization — the registry is the truth, so
+         // re-clone rather than strand a registered-but-absent market
+         const { url, ref } = gitUrlOf(parsed);
+         await gitClone(url, ref, dir, env, run);
+       }
+       break;
+     }
+     case "localDir": {
+-      await rm(dir, { recursive: true, force: true });
++      // stage + swap (add's pattern): a failed re-copy must never degrade
++      // the live market the registry still points at — copy to scratch,
++      // then swap in one rm+rename once the copy is known good
++      const staging = newStagingPath(env);
+       try {
+-        await copyTree(parsed.path, dir);
++        await copyTree(parsed.path, staging);
++        await rm(dir, { recursive: true, force: true });
++        await rename(staging, dir);
+       } catch (err) {
++        await removeMaterialization(staging, env);
+         throw new MarketplaceError("invalid-source", `cannot re-copy ${parsed.path}: ${errorMessage(err)}`);
+       }
+       break;
+     }
+     case "localJson": {
+       let text: string;
+       try {
+         text = await readFile(parsed.path, "utf8");
+       } catch (err) {
+         throw new MarketplaceError("invalid-source", `cannot read ${parsed.path}: ${errorMessage(err)}`);
+@@ -549,47 +566,52 @@ export async function marketplaceUpdate(name: string, deps: MarketplaceDeps = {}
+   return updated;
+ }
+ 
+ export async function marketplaceRemove(name: string, deps: MarketplaceDeps = {}): Promise<{ removedPlugins: readonly string[] }> {
+   const env = deps.env ?? process.env;
+   const registry = await readRegistry(env);
+   const idx = registry.findIndex((e) => e.name === name);
+   if (idx === -1) throw new MarketplaceError("not-found", `marketplace "${name}" is not registered`);
+   // Cascade FIRST (so a failing uninstall surfaces before the market is
+   // gone and the plugins become orphaned).
+-  const removedPlugins = await uninstallPluginsOfMarket(name, env);
++  const removedPlugins = await uninstallPluginsOfMarket(name, env, deps.warn ?? defaultWarn);
+   await removeMaterialization(join(marketplacesDir(env), name), env);
+   registry.splice(idx, 1);
+   await writeRegistry(registry, env);
+   return { removedPlugins };
+ }
+ 
+ /** Uninstall every plugin this market installed (user scope). Reads the
+  *  install registry A2's pluginInstall writes; project-scope records are
+  *  A2's to remove (their dir lives under a workspace invisible here). A
+- *  malformed registry uninstalls NOTHING — guessing deletions from a file
+- *  we cannot parse would be worse than leaving dirs behind. */
+-async function uninstallPluginsOfMarket(market: string, env: NodeJS.ProcessEnv): Promise<readonly string[]> {
++ *  malformed registry uninstalls NOTHING and SAYS SO on `warn` — guessing
++ *  deletions from a file we cannot parse would be worse than leaving dirs
++ *  behind, but skipping silently would look like a clean remove. */
++async function uninstallPluginsOfMarket(market: string, env: NodeJS.ProcessEnv, warn: (msg: string) => void): Promise<readonly string[]> {
+   const path = installedPluginsPath(env);
+   let text: string;
+   try {
+     text = await readFile(path, "utf8");
+   } catch {
+     return [];
+   }
+   let parsed: unknown;
+   try {
+     parsed = JSON.parse(text);
+   } catch {
++    warn(`${path} is not valid JSON — no installed plugins removed for marketplace "${market}" (fix or remove it by hand)`);
++    return [];
++  }
++  if (!Array.isArray(parsed)) {
++    warn(`${path} must be a JSON array — no installed plugins removed for marketplace "${market}" (fix or remove it by hand)`);
+     return [];
+   }
+-  if (!Array.isArray(parsed)) return [];
+   const kept: unknown[] = [];
+   const removed = new Set<string>();
+   const pluginsRoot = join(resolveGlobalHome(env), "plugins");
+   for (const record of parsed) {
+     if (
+       isRecord(record) &&
+       record["market"] === market &&
+       typeof record["name"] === "string" &&
+       isSafeName(record["name"]) &&
+       record["scope"] !== "project"
+@@ -607,20 +629,40 @@ async function uninstallPluginsOfMarket(market: string, env: NodeJS.ProcessEnv):
+     await writeFile(tmp, `${JSON.stringify(kept, null, 2)}\n`, "utf8");
+     await rename(tmp, path);
+   }
+   return [...removed];
+ }
+ 
+ // ---------------------------------------------------------------------------
+ // Small helpers
+ // ---------------------------------------------------------------------------
+ 
++/** Scratch path for stage-then-rename materializations. Hidden `.` prefix —
++ *  registry names can never collide with it (NAME_RE starts alnum), and the
++ *  residue tests key on it. */
++function newStagingPath(env: NodeJS.ProcessEnv): string {
++  return join(marketplacesDir(env), `.staging-${process.pid}-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`);
++}
++
++/** fs.rename onto an existing dir: the collision codes a losing concurrent
++ *  add can see (ENOTEMPTY = target dir non-empty, EEXIST/ENOTDIR = target
++ *  exists as the wrong shape). */
++function isRenameCollision(err: unknown): boolean {
++  if (err === null || typeof err !== "object") return false;
++  const code = (err as { code?: unknown }).code;
++  return code === "ENOTEMPTY" || code === "EEXIST" || code === "ENOTDIR";
++}
++
++function defaultWarn(msg: string): void {
++  process.stderr.write(`⚠️ ${msg}\n`);
++}
++
+ function isRecord(v: unknown): v is Record<string, unknown> {
+   return typeof v === "object" && v !== null && !Array.isArray(v);
+ }
+ 
+ function errorMessage(err: unknown): string {
+   return err instanceof Error ? err.message : String(err);
+ }
+ 
+ /** git's failure text: stderr first, then stdout, then the exception —
+  *  collapsed to one capped line (stderr is multi-line and never structural
+diff --git a/packages/cli/tests/marketplace.test.ts b/packages/cli/tests/marketplace.test.ts
+index 85c389d..59d7e81 100644
+--- a/packages/cli/tests/marketplace.test.ts
++++ b/packages/cli/tests/marketplace.test.ts
+@@ -1,21 +1,21 @@
+ // cc-plugins A1 — the marketplace module: CC-compatible source parsing
+ // (owner/repo | git url#ref | local dir | local marketplace.json), the
+ // marketplace.json reader (unknown fields ignored, bad plugin entries
+ // dropped + counted, missing plugins array = typed error), and the
+ // add/list/update/remove lifecycle over `<globalHome>/marketplaces/` + the
+ // `marketplaces.json` registry. All git paths run against LOCAL fixture
+ // repos (`git init` in a tmpdir, cloned over file://) — the suite never
+ // touches the network.
+ import { describe, it, expect } from "vitest";
+ import { execFileSync } from "node:child_process";
+-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { dirname, join } from "node:path";
+ import { pathToFileURL } from "node:url";
+ import {
+   parseMarketSource,
+   readMarketplaceFile,
+   marketplaceAdd,
+   marketplaceList,
+   marketplaceUpdate,
+   marketplaceRemove,
+@@ -511,10 +511,142 @@ describe("marketplace update (local dir) + not-found paths", () => {
+       await expect(marketplaceUpdate("ghost", deps)).rejects.toMatchObject({ code: "not-found" });
+       await expect(marketplaceRemove("ghost", deps)).rejects.toMatchObject({ code: "not-found" });
+       mkdirSync(home, { recursive: true });
+       writeFileSync(join(home, "marketplaces.json"), "{ broken", "utf8");
+       await expect(marketplaceList(deps)).rejects.toMatchObject({ code: "registry" });
+     } finally {
+       cleanup();
+     }
+   });
+ });
++
++// ---------------------------------------------------------------------------
++// review fix round 1 — no .staging-* residue on ANY failure path; a failed
++// update never degrades the live market; the rename race is typed; a
++// corrupt installed.json warns instead of silently skipping
++// ---------------------------------------------------------------------------
++
++/** Staging dirs leaked by a failed add/update (must always be []). */
++function stagingResidue(home: string): string[] {
++  try {
++    return readdirSync(join(home, "marketplaces")).filter((n) => n.startsWith(".staging-"));
++  } catch {
++    return []; // no marketplaces dir at all — nothing to leak
++  }
++}
++
++describe("review fix round 1: staging hygiene + race typing + warn", () => {
++  it("an unsafe DERIVED manifest name fails typed with zero staging residue", async () => {
++    const src = tmpDir("wudao-market-src-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeLocalMarket(src.dir, "../escape"); // manifest name is not a safe dir segment
++      await expect(marketplaceAdd(src.dir, undefined, deps)).rejects.toMatchObject({ code: "invalid-name" });
++      expect(stagingResidue(home)).toEqual([]);
++    } finally {
++      src.cleanup();
++      cleanup();
++    }
++  });
++
++  it("re-adding an existing market (derived name) fails already-exists with zero staging residue", async () => {
++    const a = tmpDir("wudao-market-src-");
++    const b = tmpDir("wudao-market-src-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeLocalMarket(a.dir, "dup-market");
++      makeLocalMarket(b.dir, "dup-market");
++      await marketplaceAdd(a.dir, undefined, deps);
++      const err = await marketplaceAdd(b.dir, undefined, deps).catch((e: unknown) => e);
++      expect(err).toBeInstanceOf(MarketplaceError);
++      expect((err as MarketplaceError).code).toBe("already-exists");
++      expect((err as MarketplaceError).message).toContain("dup-market");
++      expect(stagingResidue(home)).toEqual([]);
++    } finally {
++      a.cleanup();
++      b.cleanup();
++      cleanup();
++    }
++  });
++
++  it("a name won by a concurrent add surfaces already-exists, not a raw rename error", async () => {
++    const src = tmpDir("wudao-market-git-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeGitMarket(src.dir, "race-market");
++      const finalDir = join(home, "marketplaces", "race-market");
++      // git seam (git-kind source, so clone actually runs): the "clone"
++      // lands the staged copy AND — as the side effect of the concurrent
++      // winner — the final dir appears between the name-freeness check and
++      // the rename (only reachable with an explicit name, which is checked
++      // before materialization).
++      const racedDeps: MarketplaceDeps = {
++        ...deps,
++        run: async (args) => {
++          if (args[0] === "clone") {
++            mkdirSync(finalDir, { recursive: true });
++            writeFileSync(join(finalDir, "winner.txt"), "won\n", "utf8");
++            cpSync(src.dir, args[args.length - 1] as string, { recursive: true });
++          }
++          return { stdout: "", stderr: "" };
++        },
++      };
++      const err = await marketplaceAdd(pathToFileURL(src.dir).href, { name: "race-market" }, racedDeps).catch((e: unknown) => e);
++      expect(err).toBeInstanceOf(MarketplaceError);
++      expect((err as MarketplaceError).code).toBe("already-exists");
++      expect(readFileSync(join(finalDir, "winner.txt"), "utf8")).toBe("won\n"); // the loser clobbered nothing
++      expect(stagingResidue(home)).toEqual([]);
++    } finally {
++      src.cleanup();
++      cleanup();
++    }
++  });
++
++  it("a mid-copy localDir update failure leaves the live market and registry untouched", async () => {
++    const src = tmpDir("wudao-market-src-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    const locked = join(src.dir, "plugins");
++    try {
++      makeLocalMarket(src.dir, "local-market");
++      await marketplaceAdd(src.dir, undefined, deps);
++      const marketDir = join(home, "marketplaces", "local-market");
++      const before = readFileSync(join(marketDir, "README.md"), "utf8");
++      // upstream turns unreadable MID-COPY: top level reads, the plugins/
++      // subdir does not (the copy starts, then fails part-way through)
++      chmodSync(locked, 0o000);
++      await expect(marketplaceUpdate("local-market", deps)).rejects.toMatchObject({ code: "invalid-source" });
++      expect(readFileSync(join(marketDir, "README.md"), "utf8")).toBe(before);
++      expect((await marketplaceList(deps)).length).toBe(1);
++      expect(stagingResidue(home)).toEqual([]);
++    } finally {
++      chmodSync(locked, 0o755); // restore so cleanup can rm -rf the fixture
++      src.cleanup();
++      cleanup();
++    }
++  });
++
++  it("remove with a corrupt installed.json uninstalls nothing, warns naming the file, still removes the market", async () => {
++    const src = tmpDir("wudao-market-src-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeLocalMarket(src.dir, "local-market");
++      await marketplaceAdd(src.dir, undefined, deps);
++      const pluginsRoot = join(home, "plugins");
++      mkdirSync(join(pluginsRoot, "greet", ".claude-plugin"), { recursive: true });
++      writeFileSync(join(pluginsRoot, "greet", ".claude-plugin", "plugin.json"), JSON.stringify({ name: "greet" }), "utf8");
++      const installedPath = join(pluginsRoot, "installed.json");
++      writeFileSync(installedPath, "{ broken", "utf8");
++
++      const warns: string[] = [];
++      const removed = await marketplaceRemove("local-market", { ...deps, warn: (m) => warns.push(m) });
++      expect(removed.removedPlugins).toEqual([]);
++      expect(existsSync(join(pluginsRoot, "greet"))).toBe(true); // nothing guessed from a file we cannot parse
++      expect(warns.length).toBe(1);
++      expect(warns[0]).toContain(installedPath);
++      expect(existsSync(join(home, "marketplaces", "local-market"))).toBe(false);
++      expect(await marketplaceList(deps)).toEqual([]);
++    } finally {
++      src.cleanup();
++      cleanup();
++    }
++  });
++});

@@ -2,6 +2,7 @@
 import type { AgentMessage, AssistantMessage, ModelClient, ModelInput, ModelStreamEvent, ModelUsage } from "@wudao-org/core";
 import { UnsupportedContentError, offloadRequestFiles } from "@wudao-org/core";
 import { createKeyPool, cooldownClassForStatus } from "./key-pool.js";
+import { MissingRuntimeKeyError } from "./model-failure.js";
 import { createRatePauseWindow, DEFAULT_RATE_PAUSE_MS, type RatePauseWindow } from "./rate-pause.js";
 import type { KeyPool } from "./key-pool.js";
 import type { ProviderConfig } from "./config.js";
@@ -141,11 +142,15 @@ async function postResponses(config: ProviderConfig, input: ModelInput, doFetch:
   const base = buildResponsesRequestBody(config, input);
   const body = { ...(wire?.bodyOverlay !== undefined ? mergeBodyOverlay(base, wire.bodyOverlay) : base), ...(stream ? { stream: true } : {}) };
   const apiKey = keyPool.select();
+  // §4.4 — keyed config whose pool emptied means the key was deleted mid-session.
+  if (apiKey === null && config.apiKey !== undefined) throw new MissingRuntimeKeyError(config.provider);
   const res = await doFetch(responsesUrl(config.baseURL), {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      authorization: `Bearer ${apiKey}`,
+      // keyless endpoints: a null select() drops the auth header entirely;
+      // a non-null key keeps the historical bytes (KeyPool allowEmpty contract).
+      ...(apiKey !== null ? { authorization: `Bearer ${apiKey}` } : {}),
       // ω99-64: registry card headers (per-provider baseline) spread after
       // adapter auth and before persona wire.headers — adapter auth >
       // persona > registry. gatewayExtraHeaders skips the full
@@ -162,7 +167,8 @@ async function postResponses(config: ProviderConfig, input: ModelInput, doFetch:
     // 夜移 007: status-classed cooldowns — auth (401/403) cools LONG, rate
     // (429) keeps 60s, provider-side statuses never touch the key.
     const cooldownClass = cooldownClassForStatus(res.status);
-    if (cooldownClass !== null) keyPool.markCooldown(apiKey, cooldownClass);
+    // A null key (keyless endpoint) has no cooldown to record.
+    if (cooldownClass !== null && apiKey !== null) keyPool.markCooldown(apiKey, cooldownClass);
     const text = await readErrorBody(res);  // 波次 8 #42: 有界错误体读取
     // M58 §A（与 anthropic.ts 同序）：429 冷却 → 溢出分类 → 通用 ProviderHttpError。
     // loop 的 compact-once-retry 只认 err.name === "ContextLengthError"（core 的
@@ -246,8 +252,8 @@ function isResponsesStreamTerminal(ev: { type?: unknown }): boolean {
 
 export function createResponsesProvider(config: ProviderConfig, options: ProviderOptions = {}): ModelClient {
   const doFetch = options.fetch ?? fetch;
-  const keyPool = options.keyPool ?? createKeyPool(config.apiKeys ?? [config.apiKey]);
-  // 波次 7 #37 (a reference harness C1)：provider 级 429 暂停窗（同 openai-compatible 引擎）。
+  const keyPool = options.keyPool ?? createKeyPool(config.apiKeys ?? (config.apiKey !== undefined ? [config.apiKey] : []), { allowEmpty: config.apiKey === undefined });
+  // 波次 7 #37 (CodeWhale C1)：provider 级 429 暂停窗（同 openai-compatible 引擎）。
   const ratePause = options.ratePauseWindow ?? createRatePauseWindow();
   const persona = options.personaRuntime;
   // 加固移植（r8 §4.1）：梯子与看门狗选项此前被忽略 —— 现在与 openai 引擎同解析

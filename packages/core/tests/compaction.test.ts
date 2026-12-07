@@ -4,11 +4,11 @@ import {
   summarizeSpan, tier2Compact, applySummaryMarkers, SUMMARY_MARKER,
   capToLineBoundary, CJK_TOKENS_PER_CHAR, NON_CJK_CHARS_PER_TOKEN,
   emergencyDrop, EMERGENCY_DROP_PREFIX,
-} from "../src/compaction.js";
-import { IMAGE_TOKEN_ESTIMATE, estimateImageTokens } from "../src/attachments.js";
-import type { ImageBlock } from "../src/attachments.js";
-import { createScriptedModel } from "../src/model-client.js";
-import type { ModelClient, ModelInput } from "../src/model-client.js";
+} from "../src/compaction/compaction.js";
+import { IMAGE_TOKEN_ESTIMATE, estimateImageTokens } from "../src/attachments/attachments.js";
+import type { ImageBlock } from "../src/attachments/attachments.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
+import type { ModelClient, ModelInput } from "../src/ports/model-client.js";
 import { TODO_BOARD_PREFIX, parseTodoBoard } from "../src/tools/todo.js";
 import type { AgentMessage } from "../src/types.js";
 

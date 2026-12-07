@@ -1,0 +1,1594 @@
+# Review package — cc-plugins Task C1
+## Range: 61cca13..HEAD
+
+1b7dc69 feat(server+cli): 插件管理 op 组——九操作走 UiDriverPort
+
+ packages/server/tests/settings-ops.test.ts        | 163 ++++++++++
+ packages/web/src/protocol.ts                      | 174 ++++++++++-
+ 9 files changed, 1209 insertions(+), 4 deletions(-)
+
+diff --git a/docs/superpowers/sdd/cc-plugins/progress.md b/docs/superpowers/sdd/cc-plugins/progress.md
+index 2cbde12..1054665 100644
+--- a/docs/superpowers/sdd/cc-plugins/progress.md
++++ b/docs/superpowers/sdd/cc-plugins/progress.md
+@@ -9,10 +9,14 @@ Task A1: complete (commits aa8e876..436e799, fix round 1 ALL ADDRESSED, review c
+ Task A2: complete (commits 436e799..3a3e48f, review clean)
+ Task A2: minor (deferred→A3 piggyback): uninstall rootless-record cwd guess → mirror cascade refusal; root compare realpath-normalize
+ - A2 搭车修复 ✅（随 A3 落地）：pluginUninstall rootless project 记录改为 warn+保留+零删除（原 cwd 兜底链可删错工作区）；project root 写入/比较两侧 realpath 归一（symlink//var 别名不再 fail-open enabledPlugins 过滤）。
+ - A3 ✅ `extension-state.ts`（buildExtensionState 重入装配 + rescanExtensions 热重扫 + swap sink 注册表）+ `agent-driver.ts` replaceExtensions（busy 停靠 run settle）+ core `replaceSystemPrompt`（唯一受准的 prompt 重写缝）+ REPL/TUI/ui 三前端 sink 接线 + boot 装配抽函数（index.ts）。缓存不变量钉死：rescan 前后提示去掉 <available_skills> 尾段字节相等，新增技能只出现在尾部（rescan.test.ts 12 测试）。边界：MCP 只热换 merged config，不重生已 spawn 的工具集（工具前缀缓存敏感）。
+ Task A3: complete (piggyback fix commit + feat commit, 见 task-A3-report.md)
+ Task A3 review fix round 1 ✅ (QUALITY 3 项)：TUI useAgent opts 改喂 LIVE 技能表（setOptions 每渲染回写不再把换入列表打回 boot——app.test.tsx 全渲染流测试钉死，回退验证过红）；REPL 权限层换 livePermissionRequestHook（按引用变化重建层，rescan 换 onPermissionRequest 立即生效）；缓存测试加 no-skills 基线对照 + 报告记录 loadHooksSettings 告警改走 boot warn（⚠️ 前缀，外观性）。
+ Task A3: complete (commits 3a3e48f..1e7d2a8, fix round 1 ALL ADDRESSED)
+ --- Batch A closed: merging to main ---
+ - B1 ✅ `commands/plugins-command.ts`（新，命令面模块：pluginMain 全子命令 list/install/uninstall/enable/disable + marketplace add|list|update|remove，--json 单对象，exit 0/1/2；runPluginSlashCommand 中文 notice + busy 守卫 + 装置后 rescan 回执）+ REPL parse/loop 接线 + driver case "plugin"（TUI 走 fall-through 无需改）+ slash-commands 注册 + plugins.ts BUILTIN_COMMAND_NAMES 增 "plugin"。pluginMain 移出 plugins.ts（marketplace/extension-state 都 import plugins.ts——就地长引擎子命令会闭 plugins⇄marketplace 环；图保持无环，Tarjan 0 SCC）。折入：A3 遗留文案（装 MCP 插件时 notice 注明服务器重启后生效，仅 detail.mcp>0 时）；busy 守卫=删目录的两 op（uninstall、marketplace remove 级联）「⚠️ 运行中无法 /plugin …（任务进行中）」，其余 busy 安全；安装类成功调 rescanExtensions（spy 断言；add/update 不调）。plugin-cli.test.ts 40 测试；cli 全量 136 文件/2112 绿；pnpm test 绿；dist/index.js 实机全子命令冒烟过。
+ Task B1: complete (见 task-B1-report.md)
++Task B1: complete (commits 76815c0..61cca13, review clean)
++Task B1: minor (deferred→D3): slash-face tokenizer lacks quote handling (quoted market source keeps literal quotes)
++- C1 ✅ settings-ops.ts 九 op（pluginList/pluginMarketList/pluginMarketAdd/pluginMarketUpdate/pluginMarketRemove/pluginInstall/pluginUninstall/pluginEnable/pluginDisable——A1/A2 引擎薄封装，一引擎三脸；install 回携带 InstallDetail；pluginMarketList 行带 discover 条目 + 本地源 detail 计数，git 源 null）+ withSettingsOps 九委托 + live-driver busy 探针（删目录两 op「⚠️ 运行中无法卸载插件/移除市场（任务进行中）」refuse 于任何引擎调用前——web 随时可调 op，斜杠守卫不是唯一的门）+ rescan 回执（装置类五 op 调、add/update/list 不调，B1 律同款）+ 引擎 warn 汇进回包 warnings（per-call 收集器，防并发串台）+ server 路由九 case（shape 校验，缺 handler 降级，err 透传）+ PROTOCOL.md 九行一段 + web protocol 类型/方法镜像（页签是 C2）。cli settings-ops +12 测试（含真 driver 挂载端到端 busy refuse→idle 成功）；server settings-ops +6（鉴权/全路由/透传/scope 校验/降级）；cli 全量 136 文件/2124 绿；三包 tsc 过；cli src Tarjan 0 SCC 复验。
++Task C1: complete (见 task-C1-report.md)
+diff --git a/docs/superpowers/sdd/cc-plugins/task-C1-brief.md b/docs/superpowers/sdd/cc-plugins/task-C1-brief.md
+new file mode 100644
+index 0000000..5726f7d
+--- /dev/null
++++ b/docs/superpowers/sdd/cc-plugins/task-C1-brief.md
+@@ -0,0 +1,11 @@
++### Task C1: 服务器 op 组
++
++**Files:**
++- Modify: `packages/cli/src/driver/settings-ops.ts`（九 op：`pluginList / pluginMarketList / pluginMarketAdd / pluginMarketUpdate / pluginMarketRemove / pluginInstall / pluginUninstall / pluginEnable / pluginDisable`——调 marketplace.ts 引擎；安装回携带 InstallDetail）
++- Modify: `packages/server/src/index.ts`（路由 case + UiDriverPort）+ `packages/server/PROTOCOL.md`
++- Modify: `packages/web/src/protocol.ts`（镜像）
++- Test: server op 测试沿既有文件
++
++- [ ] Step 1 失败测试：每 op 成败回包形态；`pluginMarketAdd` 源校验错误透传；安装作用域参数校验；鉴权同既有（首帧行后）。
++- [ ] Step 2-5 → 提交 `feat(server+cli): 插件管理 op 组——九操作走 UiDriverPort`
++
+diff --git a/docs/superpowers/sdd/cc-plugins/task-C1-report.md b/docs/superpowers/sdd/cc-plugins/task-C1-report.md
+new file mode 100644
+index 0000000..68932e9
+--- /dev/null
++++ b/docs/superpowers/sdd/cc-plugins/task-C1-report.md
+@@ -0,0 +1,73 @@
++# Task C1 Report — 服务器 op 组：九插件管理操作走 UiDriverPort
++
++Status: **complete** (no review round yet). Commit: `feat(server+cli): 插件管理 op 组——九操作走 UiDriverPort`. Tests: op 层 `packages/cli/tests/settings-ops.test.ts` **+12（39/39 全文件绿）**; 协议层 `packages/server/tests/settings-ops.test.ts` **+6（39/39 全包绿，3 文件）**; `packages/web` 515 绿（类型镜像无新测试——页签是 C2）; 全量 `packages/cli` **136 文件 / 2124 绿**; `tsc` 三包全过; cli src import 图 **Tarjan 0 SCC**（新增 settings-ops → marketplace/plugins/extension-state 三边后复验）。
++
++## What was built
++
++### 1. `packages/cli/src/driver/settings-ops.ts` — 九 op（挂载模式沿 recentWorkspaces/panelRootSet）
++
++新 SettingsOps 方法（全部薄封装 **A1/A2 marketplace.ts 引擎**——与 `/plugin`、`wudao plugin` 同一引擎，一个引擎三张脸）：
++
++| op | 引擎函数 | 成功回包 |
++| --- | --- | --- |
++| `pluginList()` | `pluginListInstalled` | `{installed: InstalledPluginRow[]}`（登记 + 启停；adhoc `--plugin` 挂载为进程本地，刻意不上 web） |
++| `pluginMarketList()` | `marketplaceList` + manifest 读 | `{marketplaces: MarketplaceWithPlugins[]}` — 每行带 discover 条目（见下） |
++| `pluginMarketAdd(source, name?)` | `marketplaceAdd` | 引擎 `MarketplaceInfo` 原样（`{name, source, addedAt, description?}`） |
++| `pluginMarketUpdate(name)` | `marketplaceUpdate` | 同上 |
++| `pluginMarketRemove(name)` | `marketplaceRemove` | `{removedPlugins, warnings, rescan?}` |
++| `pluginInstall(name, market, scope)` | `pluginInstall` | `{dir, detail: InstallDetail, warnings, rescan?}` — **安装回携带 InstallDetail**（brief 钉死） |
++| `pluginUninstall(id)` | `pluginUninstall` | `{id, warnings, rescan?}` |
++| `pluginEnable(id)` / `pluginDisable(id)` | `pluginEnable(id, on)` | `{id, enabled, rescan?}` |
++
++关键设计：
++
++- **discover 条目（`MarketplaceWithPlugins`）**——C2 的 Discover 列表要「名称/描述/版本/明细计数」，而九 op 里没有单独的条目读取 op，所以 `pluginMarketList` 每行携带 `plugins:[{name, description?, version?, detail}]`。`detail` = 对本地目录源跑 `inspectPluginDir`（与安装 dry-run 同一 loader）得 `{skills,commands,agents,hooks,mcp}`；git 定位源（owner/repo、URL）只能 clone 后检视 → `null`（C2 渲「—」）。相对源按**市场根**解析（引擎 install 侧规则），`../` 逃逸不可检视 → null。登记在册但物化目录读不出（手删/坏 manifest）的市场以 `plugins: []` 列出（登记是真相，`pluginMarketUpdate` 是修复路径）。
++- **busy 法则（B1）落 op 层**——卸目录的两 op（`pluginUninstall`、`pluginMarketRemove` 级联）在**任何引擎调用之前**以「⚠️ 运行中无法卸载插件（任务进行中）」/「⚠️ 运行中无法移除市场（任务进行中）」refuse（err 通道，C2 直接呈现）。探测来自 `SettingsOpsDeps.isBusy?: () => boolean`（缺省 false）；`withSettingsOps` 挂载时接线 **live driver** 的 `getStatus().busy`（web 客户端随时可调 op——driver 的斜杠守卫不是唯一的门）。测试断言 refusal 后目录/登记原封未动、rescan 零调用；其余七 op busy 安全照常执行。
++- **rescan 回执（B1 律同款）**——install/uninstall/enable/disable/marketplace remove（一切改变 discovery 映射的装置类 op）成功后 `rescanExtensions()`，回包带 `rescan:{skills,plugins,hooks}`；add/update/list **不调**（spy 断言 0）。rescan 失败隔离：op 已成功，回包降级为 `warnings` 里的 `⚠️ 热重扫失败：…（操作已生效；重启后完全一致）`，不失败整个 op。seam 可注入（`deps.rescan`），测试不读真实 global home。
++- **引擎告警进回包**——A1/A2 引擎的 `warn` 汇（坏 installed.json 连带零删、无 root 的 project 记录拒猜删等）收进 `warnings` 字段（不再落 stderr）——web 调用者必须看得见。收集器**每次调用一个**（`engDeps()` 工厂）：web 可并发打 op，共享数组会串台。
++- **错误透传**——引擎 `MarketplaceError` 原样 reject，message 即协议 err 串（三脸一套失败词汇：invalid-source / already-exists / not-found / invalid-plugin / ambiguous / registry / git）。
++- **作用域校验双层**——server 侧 shape 校验（缺省 user；非 user|project 拒），op 层再校验一次（fail-closed 直调者）。
++- `withSettingsOps` 加九条委托 + busy 接线（`deps.isBusy` 显式给出时让位——测试缝）。
++
++### 2. `packages/server/src/index.ts` + `PROTOCOL.md`
++
++- `UiDriverPort` 九个 **optional** 方法（沿 settings/file/attachment ops 契约：缺 handler → 干净的 `plugin ops not supported by this driver`，不崩）。注释写明 busy 法则在 handler 侧、web 随时可调。
++- 路由九个 case（`pluginEnable`/`pluginDisable` 合一 case 分 handler）：纯 shape 校验（非空 string；`pluginMarketAdd` 的 `name` 出现时必须非空 string；`pluginInstall` 的 `scope` 缺省 user）——源语法、类型化失败、busy 全归 handler 的引擎。失败 reject → `errText` 透传（不 close，同既有约定）。
++- `PROTOCOL.md` Upstream 表九行（回包形态、busy refuse 语、rescan 回执、detail 语义、坏物化市场 `plugins:[]`、真实 root 记录）+ 一段 OPTIONAL/同首帧行鉴权/一个引擎三张脸/busy 落 op 层的说明段。
++
++### 3. `packages/web/src/protocol.ts` — 镜像（类型 + client 方法，页签 UI 是 C2 不做）
++
++- `ClientOp` 加九个变体。
++- 回包类型：`InstalledPluginRowWire`、`PluginListResult`、`InstallDetailWire`、`MarketplacePluginEntryWire`、`MarketplaceRowWire`、`PluginMarketListResult`、`PluginMarketInfoWire`、`RescanReceiptWire`、`PluginMarketRemoveResult`、`PluginInstallResult`、`PluginUninstallResult`、`PluginToggleResult`。
++- `WudaoClient` 九个方法（`pluginMarketAdd(source, name?)` 的可选 name 展开）；每个都注明 reject = 引擎 message / busy refuse 语。
++
++## Tests
++
++**op 层（`packages/cli/tests/settings-ops.test.ts` +12）** — 本地市场夹具（copier 路径，零 git 零网络）+ 隔离 home：
++
++- 空 `pluginList`；add+list（引擎行、三条目 discover：alpha 全类目计数 {1,1,0,1,1}、beta 裸 manifest 全零、gamma git 源 null；add/list 均 **rescan 0**）。
++- **add 源校验透传**（坏路径 / 重复名 / 不安全名三形态的引擎 message 原样 reject）。
++- install user 作用域（dir 在 `<home>/plugins/`、detail、rescan 回执、pluginList 见 enabled 行）；project 作用域（dir 在 `<ws>/.wudao/plugins/`、记录 `root` = **realpath**——A2 归一）；**坏 scope 拒且登记未动**；install 失败三形态透传。
++- disable/enable 翻转（登记保留、各 rescan、裸名解析）。
++- uninstall（目录+登记删、rescan、回包 `{id,warnings,rescan}` 全等）；**busy refuse**（目录/登记原封、rescan 0、家族文案全等）。
++- market update（本地 stage+swap 重拷、不 rescan、未知名 not-found 透传）；market remove（连带卸载 + rescan；**busy refuse**；坏 installed.json → `warnings` 携带、`removedPlugins:[]`、市场照删）。
++- **挂载端口端到端**——真 AgentDriver（gated tool + scripted model；mode default 先答权限再进 tool in-flight）上 `withSettingsOps`：mid-run `port.pluginUninstall` refuse（live `getStatus().busy` 探针即接线证明），release 收尾后 idle 同 op 成功。
++
++**协议层（`packages/server/tests/settings-ops.test.ts` +6）** — scripted driver over 真 WS：
++
++- 首帧行鉴权同既有（未鉴权 plugin op 帧 → 4401）。
++- 九 op 全路由（参数逐个到达 handler；scope 缺省 user / 显式 project）。
++- `pluginMarketAdd` 引擎错误 **err 串透传**。
++- install scope 校验（`"global"`、数字 → err 且 handler 零调用）。
++- 必填/空白字段校验矩阵（9 变体，handler 零调用）。
++- 缺 handler 降级 + handler reject（busy refuse 文案）映射为 op err。
++
++## Decisions worth flagging
++
++- **`pluginMarketList` 携带 discover 条目**（含 detail 计数）而不是只回登记行：九 op 集合里没有条目读取 op，C2 的 Discover 列表（名称/描述/版本/明细计数）只能从这里来。代价是 list op 对每个本地源跑一次 `inspectPluginDir`（纯文件系统读，市场量级个位数条目）。
++- **busy 文案用中文动词形**（「卸载插件/移除市场」）而非 B1 的 `/plugin uninstall` 斜杠形：op 层没有斜杠上下文；家族句式「⚠️ 运行中无法 …（任务进行中）」保持一致，err 串直接可渲染。
++- **`pluginList` 只回登记视图**（不含 B1 list 的 loaded 映射段）：C2 已装列表只要启停/卸载；安装预览有 install 回包的 detail。loaded 视图若 C2 要，是后加字段的向后兼容增量。
++- **update 只做单市场**（引擎 API per-name；全量更新 = C2 客户端遍历），与 op 的单一回包形态相称。
++- **告警/回执字段按 op 定形**：`warnings` 只出现在引擎带 warn 汇的 op（install/uninstall/remove）；enable/disable 回包精确 `{id, enabled, rescan?}`（测试全等钉死）。
++
++Not done (on purpose, per plan): C2 页签 UI（本任务只做类型+方法镜像）、D/E 批次。
+diff --git a/packages/cli/src/driver/settings-ops.ts b/packages/cli/src/driver/settings-ops.ts
+index edd6ae2..65a8c5c 100644
+--- a/packages/cli/src/driver/settings-ops.ts
++++ b/packages/cli/src/driver/settings-ops.ts
+@@ -20,30 +20,53 @@
+ //                         ui.theme, ui.accent, memoryEnabled,
+ //                         model.defaultModel, model.defaultEffort,
+ //                         wizard.completedVersion — M63 §C; R6 quickwin adds
+ //                         the Ctrl+S pick defaults model.defaultModel /
+ //                         model.defaultEffort, applied by the `wudao ui`
+ //                         boot when no flag/env pins the field).
+ // M63 §C additions: settingsStatus carries the readiness join (any provider
+ // ready = ready — the first-run wizard's gate) and the wizard's
+ // completedVersion marker (the versioned welcome notice).
+ import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+-import { dirname, join } from "node:path";
++import { homedir } from "node:os";
++import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+ import { PROVIDER_PROFILES, REASONING_EFFORTS, isProviderName, parseApiKeyPool } from "@wudao-org/providers";
+ import type { ProviderName, ReasoningEffort } from "@wudao-org/providers";
+ import { resolveMemorySettings } from "../misc-config.js";
+ import { loadLayeredSettings, readGlobalSettings, resolveGlobalHome, saveGlobalSettings } from "../settings-layer.js";
+ import { credentialsFileStatus, readCredentialsFile, saveProviderKey } from "../credentials.js";
+ import type { Mode } from "../permission.js";
+ import type { AgentDriver } from "./agent-driver.js";
+ import type { UiDriverPort } from "@wudao-org/server";
+ import { createAttachmentOps } from "./attachment-ops.js";
++// cc-plugins C1 — the plugin-management ops ride the SAME A1/A2 marketplace
++// engine the /plugin slash face and `wudao plugin` drive (one engine, three
++// faces). Aliased: these ops own the marketplace-prefixed names on the port.
++import {
++  marketplacesDir,
++  parseMarketSource,
++  readMarketplaceFile,
++  marketplaceAdd as engineMarketAdd,
++  marketplaceList as engineMarketList,
++  marketplaceRemove as engineMarketRemove,
++  marketplaceUpdate as engineMarketUpdate,
++  pluginEnable as engineSetEnabled,
++  pluginInstall as engineInstall,
++  pluginListInstalled as engineListInstalled,
++  pluginUninstall as engineUninstall,
++  type InstallDetail,
++  type InstalledPluginRow,
++  type MarketplaceEntry,
++  type MarketplaceInfo,
++} from "../marketplace.js";
++import { inspectPluginDir } from "../plugins.js";
++import { rescanExtensions } from "../extension-state.js";
+ 
+ /** The matrix order the settings page renders (wudao = 兼容端点 slot). */
+ export const PROVIDER_MATRIX: readonly ProviderName[] = ["deepseek", "glm", "qwen", "wudao"];
+ 
+ /** One provider card's data (the status dot source). No secrets. */
+ export interface ProviderCardStatus {
+   readonly provider: ProviderName;
+   readonly label: string;
+   /** ready = key resolvable AND endpoint known; missing-key beats
+    *  missing-endpoint when both are gone (the key is the usual blocker). */
+@@ -233,36 +256,103 @@ export function classifyTestResponse(status: number | null, body: string): TestC
+   return "http";
+ }
+ 
+ export interface SettingsOpsDeps {
+   readonly env?: NodeJS.ProcessEnv;
+   readonly workspaceRoot: string;
+   /** Fetch seam (tests inject a fake; default the global fetch). */
+   readonly fetchImpl?: typeof fetch;
+   /** Test-connection budget (default 10s). */
+   readonly testTimeoutMs?: number;
++  /** cc-plugins C1: the busy probe for the two directory-deleting plugin ops
++   *  (uninstall, marketplace remove — a run's hooks may be executing from
++   *  those dirs). Default: never busy (the headless op surface has no runs;
++   *  withSettingsOps wires the live driver's probe). */
++  readonly isBusy?: () => boolean;
++  /** cc-plugins C1: the post-mutation hot-rescan seam (the B1 law: every op
++   *  that changes what discovery maps rescans; add/update/list do not).
++   *  Injectable so tests never read the process's real global home. */
++  readonly rescan?: () => Promise<{ readonly skills: number; readonly plugins: number; readonly hooks: number }>;
+ }
+ 
+ export interface SettingsOps {
+   settingsStatus(): Promise<SettingsStatusPayload>;
+   settingsSaveKey(provider: string, key: string): Promise<{ readonly provider: string; readonly saved: boolean; readonly keyCount: number }>;
+   settingsTestConnection(provider: string, opts?: { readonly key?: string; readonly model?: string }): Promise<TestConnectionResult>;
+   settingsSet(key: string, value: unknown): Promise<{ readonly key: string; readonly saved: boolean }>;
+   /** M75-ux1 §2: the workspace switcher's recents — read the list, or (with
+    *  `add`) unshift + persist + read. No separate write op exists: the switch
+    *  click adds through this same handler. */
+   recentWorkspaces(add?: string): Promise<RecentWorkspacesPayload>;
+   /** M77-workspace §1: same-window directory switch — starts a new UI session
+    *  for the target directory and returns its URL. */
+   switchWorkspace(path: string): Promise<{ readonly url: string }>;
++  // cc-plugins C1 — the plugin-management ops (PROTOCOL "pluginList" …
++  // "pluginDisable") over the A1/A2 marketplace engine. Engine failures
++  // (typed MarketplaceError) reject as-is — the message is the contract the
++  // three faces share.
++  /** The install registry + enable state (the settings page's 已装 list).
++   *  Registry-only: the session's `--plugin` adhoc mounts are process-local
++   *  and deliberately not surfaced here. */
++  pluginList(): Promise<{ readonly installed: readonly InstalledPluginRow[] }>;
++  /** Every registered market plus its discover entries (the manifest rows
++   *  with install-preview counts for local-dir sources). */
++  pluginMarketList(): Promise<{ readonly marketplaces: readonly MarketplaceWithPlugins[] }>;
++  /** Add a market (source grammar: owner/repo · git URL#ref · 本地目录 ·
++   *  marketplace.json 路径). Never rescans (no discovery input moves). */
++  pluginMarketAdd(source: string, name?: string): Promise<MarketplaceInfo>;
++  /** Re-pull / re-copy one registered market. Never rescans. */
++  pluginMarketUpdate(name: string): Promise<MarketplaceInfo>;
++  /** Unregister + delete a market, cascading the uninstall of the plugins it
++   *  installed. Busy (a run in flight) → refuses before any engine call. */
++  pluginMarketRemove(name: string): Promise<{ readonly removedPlugins: readonly string[]; readonly warnings: readonly string[]; readonly rescan?: { readonly skills: number; readonly plugins: number; readonly hooks: number } }>;
++  /** Install a market's plugin into a scope root; the reply carries the
++   *  loader dry-run's InstallDetail (the 将安装 preview counts). */
++  pluginInstall(name: string, market: string, scope: "user" | "project"): Promise<{ readonly dir: string; readonly detail: InstallDetail; readonly warnings: readonly string[]; readonly rescan?: { readonly skills: number; readonly plugins: number; readonly hooks: number } }>;
++  /** Delete the install dir + registry record + enable key. Busy → refuses
++   *  before any engine call (the /clear-family notice). */
++  pluginUninstall(id: string): Promise<{ readonly id: string; readonly warnings: readonly string[]; readonly rescan?: { readonly skills: number; readonly plugins: number; readonly hooks: number } }>;
++  /** Re-enable a disabled plugin (deletes the enabledPlugins key). */
++  pluginEnable(id: string): Promise<{ readonly id: string; readonly enabled: true; readonly rescan?: { readonly skills: number; readonly plugins: number; readonly hooks: number } }>;
++  /** Hide a plugin from discovery's mapping (registry record kept). */
++  pluginDisable(id: string): Promise<{ readonly id: string; readonly enabled: false; readonly rescan?: { readonly skills: number; readonly plugins: number; readonly hooks: number } }>;
+ }
+ 
++// cc-plugins C1 — the pluginMarketList reply shapes (mirrored by
++// packages/web/src/protocol.ts).
++/** One discover entry: the market manifest's row plus the install-preview
++ *  counts when the source resolves to a local directory (`null` for
++ *  git-location sources — inspectable only by cloning). */
++export interface MarketplacePluginEntryInfo {
++  readonly name: string;
++  readonly description?: string;
++  readonly version?: string;
++  readonly detail: InstallDetail | null;
++}
++
++/** One pluginMarketList row: the registry's market info plus its discover
++ *  entries. A registered market whose materialization cannot be read (hand
++ *  deleted / corrupt manifest) lists with `plugins: []` — the registry row
++ *  is the truth and pluginMarketUpdate is the repair path. */
++export interface MarketplaceWithPlugins extends MarketplaceInfo {
++  readonly plugins: readonly MarketplacePluginEntryInfo[];
++}
++
++// cc-plugins C1 — the busy law (B1): the two ops that DELETE plugin
++// directories a run's hooks may be executing from refuse while a run is in
++// flight. The driver's /plugin slash path guards its own lane; the web
++// client can call ops ANYTIME, so the op layer enforces the same
++// 「⚠️ 运行中无法 …（任务进行中）」 family here — the refusal lands before
++// any engine call, so nothing is touched.
++const BUSY_PLUGIN_UNINSTALL = "⚠️ 运行中无法卸载插件（任务进行中）";
++const BUSY_MARKET_REMOVE = "⚠️ 运行中无法移除市场（任务进行中）";
++
+ // M75-ux1 §2 — the recent-workspaces store (PROTOCOL "recentWorkspaces"). One
+ // WUDAO_GLOBAL_HOME-aware file (`<home>/recent-workspaces.json`, format
+ // `[{path, lastUsed}]`, JSON has no Date so lastUsed is an ISO string), max 5
+ // entries, most-recent-first.
+ /** One recent-workspace row. */
+ export interface RecentWorkspace {
+   readonly path: string;
+   readonly lastUsed: string;
+ }
+ 
+@@ -304,23 +394,48 @@ export function trimRecentWorkspaces(rows: readonly RecentWorkspace[]): RecentWo
+     out.push({ ...row, path });
+     if (out.length === 5) break;
+   }
+   return out;
+ }
+ 
+ export function createSettingsOps(deps: SettingsOpsDeps): SettingsOps {
+   const env = () => deps.env ?? process.env;
+   const doFetch = deps.fetchImpl ?? fetch;
+   const timeoutMs = deps.testTimeoutMs ?? 10_000;
++  const busy = () => deps.isBusy?.() === true;
+ 
+   const bad = (state: TestConnectionState): TestConnectionResult => ({ ok: false, state, message: TEST_MESSAGES[state] });
+ 
++  // cc-plugins C1 — the plugin-engine deps factory: one PER CALL (the web
++  // client may fire ops concurrently — a shared collector would interleave
++  // two ops' warnings), with engine warnings collected into the reply
++  // instead of stderr (the web caller must SEE them) and the workspace a
++  // project-scope install acts on.
++  const engDeps = (): { deps: { env: NodeJS.ProcessEnv; workspaceRoot: string; warn: (m: string) => void }; warns: () => readonly string[] } => {
++    const lines: string[] = [];
++    return {
++      deps: { env: env(), workspaceRoot: deps.workspaceRoot, warn: (m: string) => lines.push(m) },
++      warns: () => lines,
++    };
++  };
++  /** The install-class ops' rescan receipt (the B1 law: every op that
++   *  changes what discovery maps rescans). Counts on success; a ⚠️ warning
++   *  on failure — the op already succeeded, so an isolated rescan failure
++   *  must not look like a failed op. */
++  const rescanReceipt = async (): Promise<{ rescan?: { readonly skills: number; readonly plugins: number; readonly hooks: number }; warning?: string }> => {
++    try {
++      return { rescan: await (deps.rescan ?? rescanExtensions)() };
++    } catch (err) {
++      return { warning: `⚠️ 热重扫失败：${err instanceof Error ? err.message : String(err)}（操作已生效；重启后完全一致）` };
++    }
++  };
++
+   return {
+     async settingsStatus(): Promise<SettingsStatusPayload> {
+       const e = env();
+       const credentials = await readCredentialsFile(e);
+       const file = await credentialsFileStatus(e);
+       // memoryEnabled resolves through the SAME layered reader the session
+       // uses (project tiers can still win — the toggle writes the global
+       // default; the receipt says "next session").
+       const layered = await loadLayeredSettings(deps.workspaceRoot, () => {}, e);
+       const memory = resolveMemorySettings(deps.workspaceRoot, layered.effective);
+@@ -551,29 +666,146 @@ export function createSettingsOps(deps: SettingsOpsDeps): SettingsOps {
+       const contextWindowTokens = 64_000; // same default as the CLI's --context-window
+       const session = await startUiSession({
+         config: resolved,
+         workspaceRoot: path,
+         contextWindowTokens,
+         announce: false,
+         openBrowser: false,
+       });
+       return { url: session.server.url };
+     },
++
++    // cc-plugins C1 — the plugin-management ops (PROTOCOL "pluginList" …
++    // "pluginDisable"). One engine, three faces: these run the SAME
++    // marketplace.ts functions as /plugin and `wudao plugin`.
++    pluginList: async () => ({
++      installed: await engineListInstalled({ env: env(), workspaceRoot: deps.workspaceRoot }),
++    }),
++
++    pluginMarketList: async () => {
++      const e = env();
++      const markets = await engineMarketList({ env: e });
++      return { marketplaces: markets.map((m) => ({ ...m, plugins: marketEntries(m.name, e, deps.workspaceRoot) })) };
++    },
++
++    pluginMarketAdd: async (source, name) => engineMarketAdd(source, name !== undefined ? { name } : {}, { env: env() }),
++
++    pluginMarketUpdate: async (name) => engineMarketUpdate(name, { env: env() }),
++
++    pluginMarketRemove: async (name) => {
++      // Busy law: the cascade deletes plugin dirs a run's hooks may be
++      // executing from — refuse BEFORE any engine call.
++      if (busy()) throw new Error(BUSY_MARKET_REMOVE);
++      const d = engDeps();
++      const { removedPlugins } = await engineMarketRemove(name, d.deps);
++      const receipt = await rescanReceipt();
++      return {
++        removedPlugins,
++        warnings: [...d.warns(), ...(receipt.warning !== undefined ? [receipt.warning] : [])],
++        ...(receipt.rescan !== undefined ? { rescan: receipt.rescan } : {}),
++      };
++    },
++
++    pluginInstall: async (name, market, scope) => {
++      // The scope grammar is validated HERE too (fail-closed for direct
++      // callers): the engine would happily write under a bogus scope root.
++      if (scope !== "user" && scope !== "project") {
++        throw new Error(`pluginInstall scope must be "user" | "project" — got ${JSON.stringify(scope)}`);
++      }
++      const d = engDeps();
++      const { dir, detail } = await engineInstall(name, market, scope, d.deps);
++      const receipt = await rescanReceipt();
++      return {
++        dir,
++        detail,
++        warnings: [...d.warns(), ...(receipt.warning !== undefined ? [receipt.warning] : [])],
++        ...(receipt.rescan !== undefined ? { rescan: receipt.rescan } : {}),
++      };
++    },
++
++    pluginUninstall: async (id) => {
++      // Busy law: same refusal, before any engine call.
++      if (busy()) throw new Error(BUSY_PLUGIN_UNINSTALL);
++      const d = engDeps();
++      await engineUninstall(id, d.deps);
++      const receipt = await rescanReceipt();
++      return {
++        id,
++        warnings: [...d.warns(), ...(receipt.warning !== undefined ? [receipt.warning] : [])],
++        ...(receipt.rescan !== undefined ? { rescan: receipt.rescan } : {}),
++      };
++    },
++
++    pluginEnable: async (id) => {
++      await engineSetEnabled(id, true, engDeps().deps);
++      const receipt = await rescanReceipt();
++      return { id, enabled: true, ...(receipt.rescan !== undefined ? { rescan: receipt.rescan } : {}) } as const;
++    },
++
++    pluginDisable: async (id) => {
++      await engineSetEnabled(id, false, engDeps().deps);
++      const receipt = await rescanReceipt();
++      return { id, enabled: false, ...(receipt.rescan !== undefined ? { rescan: receipt.rescan } : {}) } as const;
++    },
+   };
+ }
+ 
++// ---------------------------------------------------------------------------
++// cc-plugins C1 — the pluginMarketList discover entries (pure over the
++// materialized market trees; no engine mutation)
++// ---------------------------------------------------------------------------
++
++/** The market's discover rows: the manifest entries plus the loader dry-run
++ *  counts for local-dir sources. Sync by design — the manifests and plugin
++ *  dirs are already on disk; a read failure degrades to `[]` (the registry
++ *  row still lists; pluginMarketUpdate is the repair path). */
++function marketEntries(name: string, e: NodeJS.ProcessEnv, workspaceRoot: string): readonly MarketplacePluginEntryInfo[] {
++  let file;
++  try {
++    file = readMarketplaceFile(join(marketplacesDir(e), name));
++  } catch {
++    return [];
++  }
++  return file.plugins.map((entry) => ({
++    name: entry.name,
++    ...(entry.description !== undefined ? { description: entry.description } : {}),
++    ...(entry.version !== undefined ? { version: entry.version } : {}),
++    detail: entryDetail(entry, join(marketplacesDir(e), name), workspaceRoot),
++  }));
++}
++
++/** Install-preview counts for one entry. Local sources resolve against the
++ *  MARKET root (the engine's install-side rule — a relative source must stay
++ *  inside the market; a `../` escape is not inspectable → null); git-location
++ *  sources would need a clone → null. Uses parseMarketSource for the git
++ *  classification only — the path resolution here is the market-rooted one. */
++function entryDetail(entry: MarketplaceEntry, marketDir: string, workspaceRoot: string): InstallDetail | null {
++  const parsed = parseMarketSource(entry.source);
++  if (parsed?.kind === "github" || parsed?.kind === "git") return null;
++  const expanded = entry.source.startsWith("~") ? join(homedir(), entry.source.slice(1)) : entry.source;
++  const abs = isAbsolute(expanded) ? expanded : resolve(marketDir, expanded);
++  if (!isAbsolute(expanded)) {
++    const rel = relative(marketDir, abs);
++    if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return null;
++  }
++  return inspectPluginDir(abs, workspaceRoot)?.detail ?? null;
++}
++
+ /** Explicit delegation wrapper: the AgentDriver (a class instance — a spread
+  *  would drop its prototype methods) plus the settings ops, satisfying the
+  *  server's structural UiDriverPort. The compiler forces every port method
+  *  to be delegated; ops stay driver-independent (testable without one). */
+ export function withSettingsOps(driver: AgentDriver, deps: SettingsOpsDeps): UiDriverPort {
+-  const ops = createSettingsOps(deps);
++  // cc-plugins C1: the mounted port probes the LIVE driver for busy (the
++  // web client can call ops anytime — the slash path's guard is not the only
++  // gate). An explicitly injected probe still wins (tests).
++  const ops = createSettingsOps({ ...deps, ...(deps.isBusy === undefined ? { isBusy: () => driver.getStatus().busy === true } : {}) });
+   // M79 §4: the attachment ops over the workspace's .wudao/attachments store
+   // (admission limits live in the store itself — one policy, one layout,
+   // shared with the CLI's --image flag).
+   const attachments = createAttachmentOps({ workspaceRoot: deps.workspaceRoot });
+   return {
+     subscribe: (cb) => driver.subscribe(cb),
+     getStatus: () => driver.getStatus(),
+     getHistory: () => driver.getHistory(),
+     onHistory: (cb) => driver.onHistory(cb),
+     onLoopEvent: (cb) => driver.onLoopEvent(cb),
+@@ -608,12 +840,23 @@ export function withSettingsOps(driver: AgentDriver, deps: SettingsOpsDeps): UiD
+     // carry the root for the settings reads and are not involved here).
+     fileTree: (path) => driver.fileTree(path),
+     fileRead: (path) => driver.fileRead(path),
+     // M76-ux2 §8: the ctx hover's breakdown rides the same wrapped port.
+     ctxInfo: () => driver.ctxInfo(),
+     // M79 §4: the attachment ops ride the same wrapped port. The get-ref
+     // arrives transport-typed (kind optional on this direction — the id trio
+     // is what the store keys on); normalized here.
+     attachmentSave: (inputs) => attachments.attachmentSave(inputs),
+     attachmentGet: (ref) => attachments.attachmentGet({ kind: "image", ...ref }),
++    // cc-plugins C1 — the plugin-management ops ride the same wrapped port
++    // (the marketplace engine + the busy probe live in the ops object).
++    pluginList: ops.pluginList,
++    pluginMarketList: ops.pluginMarketList,
++    pluginMarketAdd: ops.pluginMarketAdd,
++    pluginMarketUpdate: ops.pluginMarketUpdate,
++    pluginMarketRemove: ops.pluginMarketRemove,
++    pluginInstall: ops.pluginInstall,
++    pluginUninstall: ops.pluginUninstall,
++    pluginEnable: ops.pluginEnable,
++    pluginDisable: ops.pluginDisable,
+   };
+ }
+diff --git a/packages/cli/tests/settings-ops.test.ts b/packages/cli/tests/settings-ops.test.ts
+index 2a3232d..529714b 100644
+--- a/packages/cli/tests/settings-ops.test.ts
++++ b/packages/cli/tests/settings-ops.test.ts
+@@ -1,28 +1,32 @@
+ // M63 §B — the CLI-side settings handler: the provider-card matrix, the
+ // save path (0600 + status-only reply), the test-connection classifier and
+ // its three human failure states (mocked fetch), and the settingsSet
+ // allowlist writing the GLOBAL tier.
+ import { describe, it, expect, beforeEach, afterEach } from "vitest";
+-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
++import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import {
+   buildProviderMatrix,
+   classifyTestResponse,
+   createSettingsOps,
+   envSelectedProvider,
+   readStoredModelDefaults,
+   settingsReadiness,
++  withSettingsOps,
+ } from "../src/driver/settings-ops.js";
+ import { globalSettingsPath } from "../src/settings-layer.js";
+ import { credentialsFilePath } from "../src/credentials.js";
++import { buildTool, createScriptedModel } from "@wudao-org/core";
++import { createAgentDriver } from "../src/driver/agent-driver.js";
++import { summarizeToolCall } from "../src/log.js";
+ 
+ let home: string;
+ let root: string;
+ 
+ beforeEach(() => {
+   home = mkdtempSync(join(tmpdir(), "wudao-setops-home-"));
+   root = mkdtempSync(join(tmpdir(), "wudao-setops-root-"));
+ });
+ afterEach(() => {
+   rmSync(home, { recursive: true, force: true });
+@@ -364,10 +368,362 @@ describe("settingsSet model.defaultModel / model.defaultEffort (r6 quickwin)", (
+     const ops = createSettingsOps({ env: env(), workspaceRoot: root });
+     const s = await ops.settingsStatus();
+     expect(s.defaultModel).toBeNull();
+     expect(s.defaultEffort).toBeNull();
+     // The pure reader agrees on the same record shape.
+     expect(readStoredModelDefaults({ model: { defaultModel: { provider: 42 } } })).toEqual({});
+     expect(readStoredModelDefaults({})).toEqual({});
+     expect(readStoredModelDefaults({ model: "flat" })).toEqual({});
+   });
+ });
++
++// ---------------------------------------------------------------------------
++// cc-plugins C1 — the plugin-management ops over the A1/A2 marketplace engine
++// (the same engine /plugin and `wudao plugin` drive). Fixtures are LOCAL
++// market directories (the copier path — no git, no network); every op runs
++// against an isolated global home. The rescan seam is a recording spy (the
++// real rescanExtensions reads the process's real global home).
++// ---------------------------------------------------------------------------
++import { existsSync, mkdirSync, writeFileSync } from "node:fs";
++import { installedPluginsPath, marketplacesDir } from "../src/marketplace.js";
++
++const C1_SKILL_MD = "---\nname: greet\ndescription: Greet a user warmly\n---\n\n# Greet\n\nAlways say hello.\n";
++const C1_COMMAND_MD = "---\ndescription: Say hello to someone\n---\n\nSay hello to $ARGUMENTS.";
++
++function c1WritePlugin(dir: string, manifest: Record<string, unknown>): string {
++  mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
++  writeFileSync(join(dir, ".claude-plugin", "plugin.json"), JSON.stringify(manifest), "utf8");
++  return dir;
++}
++
++/** A local-dir market: `alpha` carries every asset class (skills 1 · commands
++ *  1 · hooks 1 · MCP 1 — the detail counts), `beta` is a bare manifest
++ *  (all-zero counts), `gamma` is a git-location source (detail null — only
++ *  inspectable by cloning). */
++function c1Market(dir: string, name = "m"): string {
++  mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
++  writeFileSync(
++    join(dir, ".claude-plugin", "marketplace.json"),
++    JSON.stringify({
++      name,
++      description: `the ${name} market`,
++      plugins: [
++        { name: "alpha", source: "./plugins/alpha", description: "full fixture", version: "1.0.0" },
++        { name: "beta", source: "./plugins/beta" },
++        { name: "gamma", source: "some-owner/some-repo" },
++      ],
++    }),
++    "utf8",
++  );
++  const alpha = join(dir, "plugins", "alpha");
++  c1WritePlugin(alpha, { name: "alpha", version: "1.0.0", description: "full fixture" });
++  mkdirSync(join(alpha, "skills", "greet"), { recursive: true });
++  writeFileSync(join(alpha, "skills", "greet", "SKILL.md"), C1_SKILL_MD, "utf8");
++  mkdirSync(join(alpha, "commands"), { recursive: true });
++  writeFileSync(join(alpha, "commands", "hello.md"), C1_COMMAND_MD, "utf8");
++  writeFileSync(join(alpha, ".mcp.json"), JSON.stringify({ mcpServers: { "alpha-srv": { command: "echo" } } }), "utf8");
++  mkdirSync(join(alpha, "hooks"), { recursive: true });
++  writeFileSync(join(alpha, "hooks", "hooks.json"), JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "echo hook" }] }] } }), "utf8");
++  c1WritePlugin(join(dir, "plugins", "beta"), { name: "beta" });
++  return dir;
++}
++
++/** The C1 test bed: isolated home + workspace + a rescan spy factory. */
++function c1Bed(): {
++  home: string;
++  ws: string;
++  market: string;
++  env: NodeJS.ProcessEnv;
++  ops: (extra?: { readonly isBusy?: () => boolean; readonly rescan?: () => Promise<{ readonly skills: number; readonly plugins: number; readonly hooks: number }> }) => ReturnType<typeof createSettingsOps> & { rescanCalls(): number };
++  cleanup: () => void;
++} {
++  const home = mkdtempSync(join(tmpdir(), "c1-ops-home-"));
++  const ws = mkdtempSync(join(tmpdir(), "c1-ops-ws-"));
++  const market = c1Market(mkdtempSync(join(tmpdir(), "c1-ops-market-")));
++  const e: NodeJS.ProcessEnv = { WUDAO_GLOBAL_HOME: home };
++  const makeOps = (extra?: { readonly isBusy?: () => boolean; readonly rescan?: () => Promise<{ readonly skills: number; readonly plugins: number; readonly hooks: number }> }): ReturnType<typeof createSettingsOps> & { rescanCalls(): number } => {
++    let calls = 0;
++    const rescan = extra?.rescan ?? (async () => {
++      calls += 1;
++      return { skills: 7, plugins: 3, hooks: 2 };
++    });
++    const ops = createSettingsOps({ env: e, workspaceRoot: ws, ...(extra?.isBusy !== undefined ? { isBusy: extra.isBusy } : {}), rescan });
++    return Object.assign(ops, { rescanCalls: () => calls });
++  };
++  const cleanup = (): void => {
++    rmSync(home, { recursive: true, force: true });
++    rmSync(ws, { recursive: true, force: true });
++    rmSync(market, { recursive: true, force: true });
++  };
++  return { home, ws, market, env: e, ops: makeOps, cleanup };
++}
++
++describe("cc-plugins C1: plugin ops over the marketplace engine", () => {
++  it("pluginList on a fresh home: the empty installed list", async () => {
++    const b = c1Bed();
++    try {
++      expect(await b.ops().pluginList()).toEqual({ installed: [] });
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("marketplace add + list: the engine row, discover entries, local detail counts (git sources null), and NO rescan", async () => {
++    const b = c1Bed();
++    try {
++      const ops = b.ops();
++      const info = await ops.pluginMarketAdd(b.market);
++      expect(info).toMatchObject({ name: "m", description: "the m market" });
++      expect(typeof info.addedAt).toBe("string");
++      expect(ops.rescanCalls()).toBe(0); // add never rescans (B1 law)
++
++      const list = await ops.pluginMarketList();
++      expect(ops.rescanCalls()).toBe(0);
++      expect(list.marketplaces.length).toBe(1);
++      const m = list.marketplaces[0];
++      if (m === undefined) throw new Error("market row missing");
++      expect(m.name).toBe("m");
++      expect(m.plugins.length).toBe(3);
++      const [alpha, beta, gamma] = m.plugins;
++      if (alpha === undefined || beta === undefined || gamma === undefined) throw new Error("entries missing");
++      // alpha: every asset class counted by the loader dry-run
++      expect(alpha).toMatchObject({ name: "alpha", description: "full fixture", version: "1.0.0", detail: { skills: 1, commands: 1, agents: 0, hooks: 1, mcp: 1 } });
++      // beta: a bare manifest loads — all-zero counts (NOT null)
++      expect(beta).toMatchObject({ name: "beta", detail: { skills: 0, commands: 0, agents: 0, hooks: 0, mcp: 0 } });
++      // gamma: a git-location source — inspectable only by cloning → null
++      expect(gamma).toMatchObject({ name: "gamma", detail: null });
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("marketplace add: source-validation errors pass through verbatim", async () => {
++    const b = c1Bed();
++    try {
++      const ops = b.ops();
++      await expect(ops.pluginMarketAdd("no-such-path-anywhere")).rejects.toThrow(/cannot parse marketplace source "no-such-path-anywhere".*(owner\/repo|git URL)/s);
++      // A duplicate add (explicit name) keeps the engine's typed wording.
++      await ops.pluginMarketAdd(b.market);
++      await expect(ops.pluginMarketAdd(b.market, "m")).rejects.toThrow(/already exists.*remove it first/s);
++      // An unsafe explicit name is the engine's invalid-name refusal.
++      await expect(ops.pluginMarketAdd(b.market, "../escape")).rejects.toThrow(/not a safe directory name/);
++      expect(ops.rescanCalls()).toBe(0);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("install: user scope lands under the global plugins root, the reply carries dir + InstallDetail + the rescan receipt; pluginList sees it enabled", async () => {
++    const b = c1Bed();
++    try {
++      const ops = b.ops();
++      await ops.pluginMarketAdd(b.market);
++      const r = await ops.pluginInstall("alpha", "m", "user");
++      expect(r.dir).toBe(join(b.home, "plugins", "alpha"));
++      expect(r.detail).toEqual({ skills: 1, commands: 1, agents: 0, hooks: 1, mcp: 1 });
++      expect(r.rescan).toEqual({ skills: 7, plugins: 3, hooks: 2 });
++      expect(ops.rescanCalls()).toBe(1);
++      expect((await ops.pluginList()).installed).toEqual([
++        { id: "alpha@m", name: "alpha", market: "m", scope: "user", enabled: true, version: "1.0.0" },
++      ]);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("install: project scope lands under the workspace's .wudao/plugins; a bad scope refuses before any engine call", async () => {
++    const b = c1Bed();
++    try {
++      const ops = b.ops();
++      await ops.pluginMarketAdd(b.market);
++      const r = await ops.pluginInstall("alpha", "m", "project");
++      expect(r.dir).toBe(join(b.ws, ".wudao", "plugins", "alpha"));
++      // The record stores the workspace's REALPATH (the A2 normalization —
++      // macOS /var vs /private/var never splits one workspace in two).
++      expect(JSON.parse(readFileSync(installedPluginsPath(b.env), "utf8"))).toEqual([
++        expect.objectContaining({ name: "alpha", market: "m", scope: "project", root: realpathSync(b.ws) }),
++      ]);
++      // A scope outside the grammar is a usage error, not an engine call.
++      const before = readFileSync(installedPluginsPath(b.env), "utf8");
++      await expect(ops.pluginInstall("alpha", "m", "global" as "user")).rejects.toThrow(/scope.*(user|project)/i);
++      expect(ops.rescanCalls()).toBe(1); // only the project install's
++      expect(readFileSync(installedPluginsPath(b.env), "utf8")).toBe(before);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("install failures pass through: unknown market, unknown plugin, duplicate install", async () => {
++    const b = c1Bed();
++    try {
++      const ops = b.ops();
++      await expect(ops.pluginInstall("alpha", "nope", "user")).rejects.toThrow(/marketplace "nope" is not registered/);
++      await ops.pluginMarketAdd(b.market);
++      await expect(ops.pluginInstall("ghost", "m", "user")).rejects.toThrow(/has no plugin "ghost"/);
++      await ops.pluginInstall("alpha", "m", "user");
++      await expect(ops.pluginInstall("alpha", "m", "user")).rejects.toThrow(/already installed.*uninstall it first/s);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("disable/enable flip the enabledPlugins state (registry kept), each with a rescan; the bare name resolves one install", async () => {
++    const b = c1Bed();
++    try {
++      const ops = b.ops();
++      await ops.pluginMarketAdd(b.market);
++      await ops.pluginInstall("alpha", "m", "user");
++      expect(await ops.pluginDisable("alpha")).toEqual({ id: "alpha", enabled: false, rescan: { skills: 7, plugins: 3, hooks: 2 } });
++      expect((await ops.pluginList()).installed[0]).toMatchObject({ id: "alpha@m", enabled: false });
++      expect(await ops.pluginEnable("alpha@m")).toEqual({ id: "alpha@m", enabled: true, rescan: { skills: 7, plugins: 3, hooks: 2 } });
++      expect((await ops.pluginList()).installed[0]).toMatchObject({ enabled: true });
++      expect(ops.rescanCalls()).toBe(3); // install + disable + enable
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("uninstall removes dir + registry row and rescans; busy refuses BEFORE any engine call with the /clear-family notice", async () => {
++    const b = c1Bed();
++    try {
++      const ops = b.ops();
++      await ops.pluginMarketAdd(b.market);
++      await ops.pluginInstall("alpha", "m", "user");
++      const dir = join(b.home, "plugins", "alpha");
++      expect(existsSync(dir)).toBe(true);
++
++      // Busy: the directory-deleting op refuses; nothing is touched.
++      const busyOps = b.ops({ isBusy: () => true });
++      await expect(busyOps.pluginUninstall("alpha")).rejects.toThrow("⚠️ 运行中无法卸载插件（任务进行中）");
++      expect(existsSync(dir)).toBe(true);
++      expect((await busyOps.pluginList()).installed.length).toBe(1);
++      expect(busyOps.rescanCalls()).toBe(0);
++
++      const r = await ops.pluginUninstall("alpha");
++      expect(r).toEqual({ id: "alpha", warnings: [], rescan: { skills: 7, plugins: 3, hooks: 2 } });
++      expect(existsSync(dir)).toBe(false);
++      expect((await ops.pluginList()).installed).toEqual([]);
++      expect(JSON.parse(readFileSync(installedPluginsPath(b.env), "utf8"))).toEqual([]);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("marketplace update re-copies a local market and never rescans; unknown markets pass the engine's not-found through", async () => {
++    const b = c1Bed();
++    try {
++      const ops = b.ops();
++      await ops.pluginMarketAdd(b.market);
++      // Upstream gains a description change → the updated row reflects it.
++      writeFileSync(
++        join(b.market, ".claude-plugin", "marketplace.json"),
++        JSON.stringify({ name: "m", description: "refreshed", plugins: [{ name: "alpha", source: "./plugins/alpha" }] }),
++        "utf8",
++      );
++      const updated = await ops.pluginMarketUpdate("m");
++      expect(updated).toMatchObject({ name: "m", description: "refreshed" });
++      expect(ops.rescanCalls()).toBe(0);
++      await expect(ops.pluginMarketUpdate("ghost")).rejects.toThrow(/is not registered/);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("marketplace remove cascades the uninstall and rescans; busy refuses; a corrupt install registry warns and removes nothing", async () => {
++    const b = c1Bed();
++    try {
++      const ops = b.ops();
++      await ops.pluginMarketAdd(b.market);
++      await ops.pluginInstall("alpha", "m", "user");
++
++      // Busy: the cascade deletes plugin dirs → the /clear-family refusal.
++      const busyOps = b.ops({ isBusy: () => true });
++      await expect(busyOps.pluginMarketRemove("m")).rejects.toThrow("⚠️ 运行中无法移除市场（任务进行中）");
++      expect(existsSync(marketplacesDir(b.env))).toBe(true);
++      expect((await busyOps.pluginMarketList()).marketplaces.length).toBe(1);
++      expect(busyOps.rescanCalls()).toBe(0);
++
++      const r = await ops.pluginMarketRemove("m");
++      expect(r).toEqual({ removedPlugins: ["alpha"], warnings: [], rescan: { skills: 7, plugins: 3, hooks: 2 } });
++      expect((await ops.pluginMarketList()).marketplaces).toEqual([]);
++      expect(existsSync(join(b.home, "plugins", "alpha"))).toBe(false);
++      await expect(ops.pluginMarketRemove("m")).rejects.toThrow(/is not registered/);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("marketplace remove over a corrupt installed.json: warns in the reply (removedPlugins empty), still removes the market", async () => {
++    const b = c1Bed();
++    try {
++      const ops = b.ops();
++      await ops.pluginMarketAdd(b.market);
++      mkdirSync(join(b.home, "plugins"), { recursive: true });
++      writeFileSync(installedPluginsPath(b.env), "{not json", "utf8");
++      const r = await ops.pluginMarketRemove("m");
++      expect(r.removedPlugins).toEqual([]);
++      expect(r.warnings.length).toBe(1);
++      expect(r.warnings[0]).toMatch(/installed\.json is not valid JSON/);
++      expect((await ops.pluginMarketList()).marketplaces).toEqual([]);
++      expect(ops.rescanCalls()).toBe(1);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("the MOUNTED port probes the live driver for busy (withSettingsOps wiring): refusal mid-run, proceeds at idle", async () => {
++    const b = c1Bed();
++    try {
++      const ops = b.ops();
++      await ops.pluginMarketAdd(b.market);
++      await ops.pluginInstall("alpha", "m", "user");
++
++      let release!: () => void;
++      const gate = new Promise<void>((r) => {
++        release = r;
++      });
++      const gated = buildTool({
++        name: "read_file",
++        description: "gated read",
++        parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false },
++        execute: async () => {
++          await gate;
++          return { content: "GATED" };
++        },
++      });
++      const model = createScriptedModel([
++        { role: "assistant", content: "", toolCalls: [{ id: "c1", name: "read_file", arguments: { path: "a" } }] },
++        { role: "assistant", content: "DONE" },
++      ]);
++      const driver = createAgentDriver({ model, tools: [gated], systemPrompt: "s", summarize: summarizeToolCall, workspaceRoot: b.ws });
++      const port = withSettingsOps(driver, { env: b.env, workspaceRoot: b.ws, rescan: async () => ({ skills: 0, plugins: 0, hooks: 0 }) });
++      const uninstall = port.pluginUninstall;
++      if (uninstall === undefined) throw new Error("plugin ops not mounted on the port");
++
++      driver.submit("go");
++      await new Promise((r) => setTimeout(r, 30));
++      // Mode "default" parks the tool's permission ask first — answer it so
++      // the tool is genuinely IN FLIGHT (awaiting the gate inside execute).
++      if (driver.getStatus().pendingPermission !== null) driver.answerPermission(true);
++      await new Promise((r) => setTimeout(r, 30));
++      expect(driver.getStatus().busy).toBe(true);
++      // Mid-run: the mounted port refuses BEFORE any engine call — the dir
++      // and the registry record are intact (the op-layer busy law, probed
++      // from the live driver — the web client's only guard).
++      await expect(uninstall("alpha")).rejects.toThrow("⚠️ 运行中无法卸载插件（任务进行中）");
++      expect(existsSync(join(b.home, "plugins", "alpha"))).toBe(true);
++      expect((await port.pluginList!()).installed.length).toBe(1);
++
++      release();
++      // The run needs its final model turn to settle — poll for idle.
++      for (let i = 0; i < 100 && driver.getStatus().busy; i += 1) {
++        await new Promise((r) => setTimeout(r, 20));
++      }
++      expect(driver.getStatus().busy).toBe(false);
++      const done = await uninstall("alpha");
++      expect(done).toMatchObject({ id: "alpha" });
++      expect(existsSync(join(b.home, "plugins", "alpha"))).toBe(false);
++    } finally {
++      b.cleanup();
++    }
++  });
++});
+diff --git a/packages/server/PROTOCOL.md b/packages/server/PROTOCOL.md
+index 5b815c4..1f872f0 100644
+--- a/packages/server/PROTOCOL.md
++++ b/packages/server/PROTOCOL.md
+@@ -50,20 +50,29 @@ driver; transport is a single JSON frame per WebSocket message.
+ | settingsStatus | `{"op":"settingsStatus"}` | M63 §B: provider matrix + credentials COUNT + settings values — never key material. M63 §C: also `readiness` (any provider ready = ready — the first-run wizard's gate) and `settings.wizardCompletedVersion` (the versioned welcome notice) |
+ | settingsSaveKey | `{"op":"settingsSaveKey","provider":"deepseek","key":"…"}` | M63 §B: `{provider, saved, keyCount}` — the key is written server-side and NEVER returned; the server strips any stray secret field from the reply |
+ | settingsTestConnection | `{"op":"settingsTestConnection","provider":"glm","key":"…?","model":"…?"}` | M63 §B: `{ok, state, message}` — one minimal request; `state`: `ok \| auth \| network \| model \| no-key \| no-endpoint \| http` |
+ | settingsSet | `{"op":"settingsSet","key":"ui.defaultMode","value":"simple"}` | M63 §B: `{key, saved}` — allowlisted keys only (`ui.defaultMode`, `memoryEnabled`, `wizard.completedVersion` — M63 §C, non-negative integer) |
+ | recentWorkspaces | `{"op":"recentWorkspaces","add":"/abs/path"?}` | M75-ux1 §2: `{workspaces:[{path, lastUsed}]}` — the workspace switcher's recents, max 5, most-recent-first (`lastUsed` ISO). Read when `add` is absent; with `add` the path is unshifted (deduped by path, trimmed to 5) into `<WUDAO_GLOBAL_HOME>/recent-workspaces.json` first. No separate write op — the switch click adds through this same handler. |
+ | fileTree | `{"op":"fileTree","path":""}` | M74-ide §1: `{entries:[{name, type:"file"\|"dir", size?, hidden?}]}` — ONE directory level (`path` = workspace-relative dir, `""` = root), sorted dirs-first alphabetically then files alphabetically (code-unit order). `size` (bytes) is files-only. `hidden:true` marks dotfiles and the hidden list (`.git`, `node_modules`, `.DS_Store`, `__pycache__`, `.env*`, `dist`, `target`) — the SERVER only marks, the CLIENT filters. Errors: `"path escapes workspace: …"`, `"no such directory: …"`, `"not a directory: …"`; a sensitive directory itself (`.git`, `.ssh`, `.env*`, `credentials*`) answers `{entries:[]}` |
+ | fileRead | `{"op":"fileRead","path":"src/index.ts"}` | M74-ide §1: `{content, truncated, totalBytes, lines, language, binary?}` — UTF-8 text; `lines` counts the WHOLE file (pre-truncation); `language` from the extension (`typescript`/`tsx`/`javascript`/`jsx`/`python`/`markdown`/`json`/`yaml`/`css`/`html`/`shell`/`rust`/`go`/`java`/`c`/`cpp`/`ruby`/`php`/`sql`/`toml`/`xml`, else `"text"`). Over 1MB → `truncated:true` + only the first 100KB in `content`. Binary (a NUL in the first 100 bytes OR extension `.png .jpg .gif .pdf .woff .ico .exe .bin .zip .tar .gz`) → `binary:true`, `content:""`, `lines:0`. Errors: `"sensitive path"` (anything inside `.git`/`.ssh`, or a `.env*`/`credentials*` basename at any depth — checked BEFORE existence, so probes leak nothing), `"path escapes workspace: …"`, `"no such file: …"`, `"not a file: …"` |
+ | ctxInfo | `{"op":"ctxInfo"}` | M76-ux2 §8: `{systemTokens, toolsTokens, messagesTokens, imagesTokens?, availableTokens} — imagesTokens is present only when image refs ride the history (R5-I1; old servers omit it)` — the StatusBar ctx hover's breakdown. The driver computes the per-section estimates (~chars/4, same accounting as the ctx watermark) over LIVE state (system prompt / serialized tool schemas / message content), `availableTokens = contextWindow − combined estimate` (clamped at 0). An estimate of what the NEXT model call would serialize — read-only, never rides the permission pipeline. |
+ | attachmentSave | `{"op":"attachmentSave","inputs":[{"data":"<base64>","mediaType":"image/png"}]}` | M79 §4: an array of `ImageAttachmentRef` (`{kind:"image", attachmentId, mediaType, byteLength}`), input order preserved. Admission is fail-closed in the driver's AttachmentStore BEFORE any write: over `maxImages` (default 9) → err `…TOO_MANY_IMAGES`; cumulative base64 over `maxRequestImageBytes` (default 20MiB) → err `…IMAGES_TOO_LARGE`; unsupported mediaType / malformed base64 → err naming the cause. |
+ | attachmentGet | `{"op":"attachmentGet","ref":{"kind":"image","attachmentId":"…","mediaType":"image/png","byteLength":3}}` | M79 §4: `{data:"<base64>", mediaType}` — one stored image for rendering (history images). Unknown id / non-image mediaType / traversal-shaped id → op error from the store's path guard. |
++| pluginList | `{"op":"pluginList"}` | cc-plugins C1: `{installed:[{id:"<name>@<market>", name, market, scope:"user"\|"project"\|"adhoc", enabled, version?}]}` — the install registry + enable state (the settings page's 已装 list). Registry-only: the session's `--plugin` adhoc mounts are process-local and not surfaced. |
++| pluginMarketList | `{"op":"pluginMarketList"}` | cc-plugins C1: `{marketplaces:[{name, source, addedAt, description?, plugins:[{name, description?, version?, detail}]}]}` — every registered market plus its discover entries; `detail` = the `{skills,commands,agents,hooks,mcp}` install-preview counts (the loader dry-run) when the entry's source resolves to a local directory, `null` for git-location sources (inspectable only by cloning). A registered market whose materialization cannot be read lists with `plugins: []` (`pluginMarketUpdate` is the repair path). |
++| pluginMarketAdd | `{"op":"pluginMarketAdd","source":"owner/repo · git URL#ref · 本地目录 · marketplace.json 路径","name":"…"?}` | cc-plugins C1: `{name, source, addedAt, description?}` — the engine's registry row (`name` overrides the manifest's own). Engine failures reject with the engine's message verbatim (invalid-source / invalid-name / already-exists / git / registry). |
++| pluginMarketUpdate | `{"op":"pluginMarketUpdate","name":"m"}` | cc-plugins C1: `{name, source, addedAt, description?}` — re-pull / re-copy one registered market (a hand-deleted git materialization is re-cloned). |
++| pluginMarketRemove | `{"op":"pluginMarketRemove","name":"m"}` | cc-plugins C1: `{removedPlugins:["alpha"], warnings:[…], rescan?}` — unregisters, deletes the materialization, and CASCADE-uninstalls the plugins the market installed (both scopes); engine warnings ride `warnings`. While a run is in flight the op REFUSES with `⚠️ 运行中无法移除市场（任务进行中）` (the cascade deletes plugin dirs a run's hooks may be executing from) — before any engine call, nothing touched. |
++| pluginInstall | `{"op":"pluginInstall","name":"alpha","market":"m","scope":"user"?}` | cc-plugins C1: `{dir, detail:{skills,commands,agents,hooks,mcp}, warnings:[…], rescan?}` — copies/clones into the scope root and registers; `detail` = the loader dry-run's install preview (InstallDetail); `scope` defaults to `user` (`project` lands under `<workspace>/.wudao/plugins/`, the record storing the workspace's realpath). Engine failures (not-found / already-exists / invalid-plugin) reject with the engine's message. |
++| pluginUninstall | `{"op":"pluginUninstall","id":"alpha@m"}` | cc-plugins C1: `{id, warnings:[…], rescan?}` — deletes the install dir + registry record + enable key. Busy → REFUSES with `⚠️ 运行中无法卸载插件（任务进行中）` before any engine call. A rootless project record warns and uninstalls nothing (the engine refuses to guess deletions) — the warning rides `warnings`. |
++| pluginEnable | `{"op":"pluginEnable","id":"alpha@m"}` | cc-plugins C1: `{id, enabled:true, rescan?}` — default installed = enabled; re-enabling DELETES the enabledPlugins key (absent = default). |
++| pluginDisable | `{"op":"pluginDisable","id":"alpha@m"}` | cc-plugins C1: `{id, enabled:false, rescan?}` — hides the plugin from discovery's mapping (the registry record is kept). |
+ 
+ The settings ops are OPTIONAL on the driver port (absent → the op errors with
+ "settings ops not supported"); the `wudao ui` host always provides them
+ (`packages/cli/src/driver/settings-ops.ts`). They ride the SAME first-frame
+ auth as every other op. `setMode` accepts the host's configured mode set
+ (`default, acceptEdits, auto, read-only` under `wudao ui`).
+ 
+ M74-ide §1: the file ops (`fileTree`/`fileRead`) are OPTIONAL on the driver
+ port the same way (absent → `"file ops not supported by this driver"`); the
+ `wudao ui` host provides them (`AgentDriver.fileTree`/`fileRead`). They are
+@@ -77,20 +86,33 @@ M76-ux2 §8: `ctxInfo` is OPTIONAL the same way (absent → `"ctx info not
+ supported by this driver"` — the client falls back to the plain ctx
+ segment); the `wudao ui` host provides it (`AgentDriver.ctxInfo`).
+ 
+ M79 §4: the attachment ops are OPTIONAL the same way (absent →
+ `"attachment ops not supported by this driver"`); the `wudao ui` host
+ provides them over the workspace's `.wudao/attachments` store
+ (`packages/cli/src/driver/attachment-ops.ts`). They ride the SAME
+ first-frame auth as every op, and the store's admission limits are the ONLY
+ image-count/size gate (no server-side second policy).
+ 
++cc-plugins C1: the plugin ops are OPTIONAL the same way (absent → `"plugin
++ops not supported by this driver"`); the `wudao ui` host provides them
++(`packages/cli/src/driver/settings-ops.ts`) over the SAME A1/A2 marketplace
++engine `/plugin` and `wudao plugin` drive — one engine, three faces, one
++failure vocabulary (engine rejections ride the err string verbatim). The
++mutating ops that change what discovery would map (install / uninstall /
++enable / disable / marketplace remove) hot-rescan the session's extension
++state (A3) and carry the `rescan` receipt; `pluginMarketAdd` /
++`pluginMarketUpdate` never do. The busy law for the two directory-deleting
++ops is enforced in the OP layer (the 「⚠️ 运行中无法 …（任务进行中）」
++family): the web client can call ops anytime, so the driver's slash-path
++guard is not the only gate.
++
+ attachmentGet's auth is CONNECTION-LEVEL, not a per-session ACL: any
+ authenticated client may read any attachment id the store holds. That is
+ the v1 contract because the mitigations bracket the surface — the server
+ binds loopback only (anything else is refused), admits exactly ONE client
+ (a second is closed), the token is a 32-byte base64url secret that only the
+ printed URL fragment carries, ids are unguessable uuid v4s from
+ `randomUUID`, and the read side re-validates the strict id shape plus the
+ mediaType allowlist before the workspace path guard resolves the file. A
+ per-session/per-attachment ACL would only matter once multiple sessions
+ share one server — revisit then (M79b, with the web writer).
+diff --git a/packages/server/src/index.ts b/packages/server/src/index.ts
+index ca9224b..b4e4a35 100644
+--- a/packages/server/src/index.ts
++++ b/packages/server/src/index.ts
+@@ -86,20 +86,51 @@ export interface UiDriverPort {
+   // M79 §4 — the attachment ops (OPTIONAL like the settings/file ops; a
+   // driver without them gets a clean "unsupported" error). Same first-frame
+   // auth as every op. The web composer (M79b) saves images here BEFORE
+   // submit, then sends the returned refs on the submit envelope's optional
+   // `images` field — the session log only ever sees refs.
+   /** Admit a base64 image batch → durable refs (limits live in the driver's
+    *  AttachmentStore: fail-closed admission BEFORE any write). */
+   attachmentSave?(inputs: readonly { data: string; mediaType: string }[]): Promise<unknown>;
+   /** One stored image back as base64 (for rendering history images). */
+   attachmentGet?(ref: { attachmentId: string; mediaType: string; byteLength: number }): Promise<unknown>;
++  // cc-plugins C1 — the plugin-management ops (OPTIONAL like the settings
++  // ops; a driver without them gets a clean "plugin ops not supported"
++  // error). Same first-frame auth as every op. The handler owns the
++  // marketplace engine; engine failures reject with the engine's message
++  // (passthrough — the err string IS the contract), and the two
++  // directory-deleting ops (uninstall, marketplace remove — cascade) refuse
++  // while a run is in flight (the CLI handler enforces the busy law: the
++  // web client can call ops anytime, so the driver's slash-path guard is
++  // not the only gate).
++  /** The install registry + enable state (the settings page's 已装 list). */
++  pluginList?(): Promise<unknown>;
++  /** Every registered market + its discover entries (with install-preview
++   *  counts for local-dir sources; null for git-location sources). */
++  pluginMarketList?(): Promise<unknown>;
++  /** Add a market from a source (owner/repo · git URL#ref · 本地目录 ·
++   *  marketplace.json 路径); `name` overrides the manifest's own. */
++  pluginMarketAdd?(source: string, name?: string): Promise<unknown>;
++  /** Re-pull / re-copy one registered market. */
++  pluginMarketUpdate?(name: string): Promise<unknown>;
++  /** Unregister + delete a market, cascading the uninstall of the plugins
++   *  it installed (busy → refusal error, nothing touched). */
++  pluginMarketRemove?(name: string): Promise<unknown>;
++  /** Install a market's plugin into a scope root (reply carries the loader
++   *  dry-run's InstallDetail). */
++  pluginInstall?(name: string, market: string, scope: "user" | "project"): Promise<unknown>;
++  /** Delete the install dir + registry record + enable key (busy → refusal). */
++  pluginUninstall?(id: string): Promise<unknown>;
++  /** Re-enable a disabled plugin (deletes the enabledPlugins key). */
++  pluginEnable?(id: string): Promise<unknown>;
++  /** Hide a plugin from discovery's mapping (registry record kept). */
++  pluginDisable?(id: string): Promise<unknown>;
+ }
+ 
+ export interface UiServerOptions {
+   readonly driver: UiDriverPort;
+   /** TCP port; 0 (default) picks a free ephemeral port. */
+   readonly port?: number;
+   /** Bind address — loopback only; anything else is refused (fail-closed). */
+   readonly host?: string;
+   /** The built web frontend's directory; absent → the protocol placeholder. */
+   readonly staticDir?: string;
+@@ -589,20 +620,150 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
+             || typeof (ref as Record<string, unknown>).byteLength !== "number") {
+             reply(undefined, "attachmentGet needs a ref {attachmentId, mediaType, byteLength}");
+             return;
+           }
+           void opts.driver.attachmentGet(ref as { attachmentId: string; mediaType: string; byteLength: number }).then(
+             (result) => reply(result),
+             (err) => reply(undefined, errText(err)),
+           );
+           return;
+         }
++        // cc-plugins C1 — the plugin-management ops. Shape validation only
++        // (the settings/file-ops contract): the marketplace engine behind
++        // the handler owns the source grammar, the typed failures, and the
++        // busy law for the two directory-deleting ops. Engine rejections
++        // ride the err string verbatim (passthrough).
++        case "pluginList":
++          if (opts.driver.pluginList === undefined) {
++            reply(undefined, "plugin ops not supported by this driver");
++            return;
++          }
++          void opts.driver.pluginList().then(
++            (result) => reply(result),
++            (err) => reply(undefined, errText(err)),
++          );
++          return;
++        case "pluginMarketList":
++          if (opts.driver.pluginMarketList === undefined) {
++            reply(undefined, "plugin ops not supported by this driver");
++            return;
++          }
++          void opts.driver.pluginMarketList().then(
++            (result) => reply(result),
++            (err) => reply(undefined, errText(err)),
++          );
++          return;
++        case "pluginMarketAdd": {
++          if (opts.driver.pluginMarketAdd === undefined) {
++            reply(undefined, "plugin ops not supported by this driver");
++            return;
++          }
++          if (typeof o.source !== "string" || o.source.trim() === "") {
++            reply(undefined, "pluginMarketAdd needs a source string");
++            return;
++          }
++          if (o.name !== undefined && (typeof o.name !== "string" || o.name.trim() === "")) {
++            reply(undefined, "pluginMarketAdd name must be a non-empty string when present");
++            return;
++          }
++          void opts.driver.pluginMarketAdd(o.source, typeof o.name === "string" ? o.name : undefined).then(
++            (result) => reply(result),
++            (err) => reply(undefined, errText(err)),
++          );
++          return;
++        }
++        case "pluginMarketUpdate": {
++          if (opts.driver.pluginMarketUpdate === undefined) {
++            reply(undefined, "plugin ops not supported by this driver");
++            return;
++          }
++          if (typeof o.name !== "string" || o.name.trim() === "") {
++            reply(undefined, "pluginMarketUpdate needs a name string");
++            return;
++          }
++          void opts.driver.pluginMarketUpdate(o.name).then(
++            (result) => reply(result),
++            (err) => reply(undefined, errText(err)),
++          );
++          return;
++        }
++        case "pluginMarketRemove": {
++          if (opts.driver.pluginMarketRemove === undefined) {
++            reply(undefined, "plugin ops not supported by this driver");
++            return;
++          }
++          if (typeof o.name !== "string" || o.name.trim() === "") {
++            reply(undefined, "pluginMarketRemove needs a name string");
++            return;
++          }
++          void opts.driver.pluginMarketRemove(o.name).then(
++            (result) => reply(result),
++            (err) => reply(undefined, errText(err)),
++          );
++          return;
++        }
++        case "pluginInstall": {
++          if (opts.driver.pluginInstall === undefined) {
++            reply(undefined, "plugin ops not supported by this driver");
++            return;
++          }
++          if (typeof o.name !== "string" || o.name.trim() === "") {
++            reply(undefined, "pluginInstall needs a name string");
++            return;
++          }
++          if (typeof o.market !== "string" || o.market.trim() === "") {
++            reply(undefined, "pluginInstall needs a market string");
++            return;
++          }
++          // Absent scope = user (the engine grammar's default); anything
++          // else must be the two-value union.
++          if (o.scope !== undefined && o.scope !== "user" && o.scope !== "project") {
++            reply(undefined, 'pluginInstall scope must be "user" | "project"');
++            return;
++          }
++          void opts.driver.pluginInstall(o.name, o.market, o.scope === "project" ? "project" : "user").then(
++            (result) => reply(result),
++            (err) => reply(undefined, errText(err)),
++          );
++          return;
++        }
++        case "pluginUninstall":
++          if (opts.driver.pluginUninstall === undefined) {
++            reply(undefined, "plugin ops not supported by this driver");
++            return;
++          }
++          if (typeof o.id !== "string" || o.id.trim() === "") {
++            reply(undefined, "pluginUninstall needs an id string");
++            return;
++          }
++          void opts.driver.pluginUninstall(o.id).then(
++            (result) => reply(result),
++            (err) => reply(undefined, errText(err)),
++          );
++          return;
++        case "pluginEnable":
++        case "pluginDisable": {
++          const handler = o.op === "pluginEnable" ? opts.driver.pluginEnable : opts.driver.pluginDisable;
++          if (handler === undefined) {
++            reply(undefined, "plugin ops not supported by this driver");
++            return;
++          }
++          if (typeof o.id !== "string" || o.id.trim() === "") {
++            reply(undefined, `${String(o.op)} needs an id string`);
++            return;
++          }
++          void (handler as (id: string) => Promise<unknown>)(o.id).then(
++            (result) => reply(result),
++            (err) => reply(undefined, errText(err)),
++          );
++          return;
++        }
+         default:
+           reply(undefined, `unknown op: ${String(o.op)}`);
+       }
+     } catch (err) {
+       reply(undefined, errText(err));
+     }
+   };
+ 
+   const errText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+ 
+diff --git a/packages/server/tests/settings-ops.test.ts b/packages/server/tests/settings-ops.test.ts
+index 13214f7..94a8e79 100644
+--- a/packages/server/tests/settings-ops.test.ts
++++ b/packages/server/tests/settings-ops.test.ts
+@@ -218,10 +218,173 @@ describe("deep stripSecrets (review L3/L4)", () => {
+ 
+   it("secret-free payloads round-trip unchanged in shape", async () => {
+     const payload = { providers: [{ provider: "glm", status: "ready" }], credentials: { path: "/x", keyCount: 0 } };
+     const driver = { ...baseDriver(), settingsStatus: async () => payload };
+     const server = await createUiServer({ driver, token: "t" });
+     servers.push(server);
+     const r = await opRoundTrip(server.port, "t", { op: "settingsStatus" });
+     expect(r.ok).toEqual(payload); // nothing stripped, nothing reshaped
+   });
+ });
++
++// cc-plugins C1 — the plugin-management ops over the WS protocol: same
++// first-frame auth gate, the nine routing cases, engine-error passthrough
++// (the err string IS the marketplace engine's message), shape validation
++// (install scope grammar), and absent-handler degradation.
++describe("plugin ops over the protocol (cc-plugins C1)", () => {
++  it("plugin ops are auth-gated like every op: an unauthenticated op frame closes 4401", async () => {
++    const server = await createUiServer({ driver: baseDriver(), token: "t" });
++    servers.push(server);
++    const c = connect(server.port, "t");
++    await c.open;
++    c.ws.send(JSON.stringify({ t: "op", id: 1, op: { op: "pluginList" } }));
++    const ev = await c.closed;
++    expect(ev.code).toBe(4401);
++  });
++
++  it("all nine ops route to the handler with their arguments (scope defaults to user)", async () => {
++    const calls: string[] = [];
++    const driver = {
++      ...baseDriver(),
++      pluginList: async () => { calls.push("list"); return { installed: [] }; },
++      pluginMarketList: async () => { calls.push("market-list"); return { marketplaces: [] }; },
++      pluginMarketAdd: async (source: string, name?: string) => { calls.push(`add:${source}:${name ?? "-"}`); return { name: name ?? "m", source, addedAt: "2026-01-01T00:00:00Z" }; },
++      pluginMarketUpdate: async (name: string) => { calls.push(`update:${name}`); return { name, source: "s", addedAt: "2026-01-01T00:00:00Z" }; },
++      pluginMarketRemove: async (name: string) => { calls.push(`remove:${name}`); return { removedPlugins: [], warnings: [] }; },
++      pluginInstall: async (name: string, market: string, scope: string) => { calls.push(`install:${name}:${market}:${scope}`); return { dir: "/p", detail: { skills: 1, commands: 0, agents: 0, hooks: 0, mcp: 0 } }; },
++      pluginUninstall: async (id: string) => { calls.push(`uninstall:${id}`); return { id, warnings: [] }; },
++      pluginEnable: async (id: string) => { calls.push(`enable:${id}`); return { id, enabled: true }; },
++      pluginDisable: async (id: string) => { calls.push(`disable:${id}`); return { id, enabled: false }; },
++    };
++    const server = await createUiServer({ driver, token: "t" });
++    servers.push(server);
++
++    const list = await opRoundTrip(server.port, "t", { op: "pluginList" });
++    expect(list.err).toBeUndefined();
++    expect(list.ok).toEqual({ installed: [] });
++    const markets = await opRoundTrip(server.port, "t", { op: "pluginMarketList" });
++    expect(markets.ok).toEqual({ marketplaces: [] });
++    const added = await opRoundTrip(server.port, "t", { op: "pluginMarketAdd", source: "/tmp/market", name: "m1" });
++    expect(added.ok).toEqual({ name: "m1", source: "/tmp/market", addedAt: "2026-01-01T00:00:00Z" });
++    const addedAnon = await opRoundTrip(server.port, "t", { op: "pluginMarketAdd", source: "owner/repo" });
++    expect(addedAnon.ok).toEqual({ name: "m", source: "owner/repo", addedAt: "2026-01-01T00:00:00Z" });
++    const updated = await opRoundTrip(server.port, "t", { op: "pluginMarketUpdate", name: "m1" });
++    expect(updated.ok).toEqual({ name: "m1", source: "s", addedAt: "2026-01-01T00:00:00Z" });
++    const removed = await opRoundTrip(server.port, "t", { op: "pluginMarketRemove", name: "m1" });
++    expect(removed.ok).toEqual({ removedPlugins: [], warnings: [] });
++    const installed = await opRoundTrip(server.port, "t", { op: "pluginInstall", name: "alpha", market: "m" }); // no scope → user
++    expect(installed.ok).toEqual({ dir: "/p", detail: { skills: 1, commands: 0, agents: 0, hooks: 0, mcp: 0 } });
++    const installedProject = await opRoundTrip(server.port, "t", { op: "pluginInstall", name: "alpha", market: "m", scope: "project" });
++    expect(installedProject.err).toBeUndefined();
++    const uninstalled = await opRoundTrip(server.port, "t", { op: "pluginUninstall", id: "alpha@m" });
++    expect(uninstalled.ok).toEqual({ id: "alpha@m", warnings: [] });
++    const enabled = await opRoundTrip(server.port, "t", { op: "pluginEnable", id: "alpha@m" });
++    expect(enabled.ok).toEqual({ id: "alpha@m", enabled: true });
++    const disabled = await opRoundTrip(server.port, "t", { op: "pluginDisable", id: "alpha@m" });
++    expect(disabled.ok).toEqual({ id: "alpha@m", enabled: false });
++
++    expect(calls).toEqual([
++      "list",
++      "market-list",
++      "add:/tmp/market:m1",
++      "add:owner/repo:-",
++      "update:m1",
++      "remove:m1",
++      "install:alpha:m:user",
++      "install:alpha:m:project",
++      "uninstall:alpha@m",
++      "enable:alpha@m",
++      "disable:alpha@m",
++    ]);
++  });
++
++  it("pluginMarketAdd: the engine's source-validation error passes through as the op err", async () => {
++    const driver = {
++      ...baseDriver(),
++      pluginMarketAdd: async (source: string) => {
++        throw new Error(`cannot parse marketplace source "${source}" — expected owner/repo, a git URL (optional #ref), an existing marketplace directory, or a marketplace.json path`);
++      },
++    };
++    const server = await createUiServer({ driver, token: "t" });
++    servers.push(server);
++    const r = await opRoundTrip(server.port, "t", { op: "pluginMarketAdd", source: "bogus" });
++    expect(r.err).toContain('cannot parse marketplace source "bogus"');
++    expect(r.err).toContain("owner/repo");
++  });
++
++  it("pluginInstall scope validation: outside user|project errors without touching the handler", async () => {
++    let called = 0;
++    const driver = {
++      ...baseDriver(),
++      pluginInstall: async () => {
++        called += 1;
++        return { dir: "/p", detail: { skills: 0, commands: 0, agents: 0, hooks: 0, mcp: 0 } };
++      },
++    };
++    const server = await createUiServer({ driver, token: "t" });
++    servers.push(server);
++    const bad = await opRoundTrip(server.port, "t", { op: "pluginInstall", name: "alpha", market: "m", scope: "global" });
++    expect(bad.err).toContain("scope");
++    const num = await opRoundTrip(server.port, "t", { op: "pluginInstall", name: "alpha", market: "m", scope: 1 });
++    expect(num.err).toContain("scope");
++    expect(called).toBe(0);
++  });
++
++  it("payload validation: missing/blank required fields error without touching the handler", async () => {
++    let called = 0;
++    const bump = async (): Promise<unknown> => {
++      called += 1;
++      return {};
++    };
++    const driver = {
++      ...baseDriver(),
++      pluginMarketAdd: bump,
++      pluginMarketUpdate: bump,
++      pluginMarketRemove: bump,
++      pluginInstall: bump,
++      pluginUninstall: bump,
++      pluginEnable: bump,
++      pluginDisable: bump,
++    };
++    const server = await createUiServer({ driver, token: "t" });
++    servers.push(server);
++    const noSource = await opRoundTrip(server.port, "t", { op: "pluginMarketAdd" });
++    expect(noSource.err).toContain("source");
++    const blankSource = await opRoundTrip(server.port, "t", { op: "pluginMarketAdd", source: "  " });
++    expect(blankSource.err).toContain("source");
++    const badName = await opRoundTrip(server.port, "t", { op: "pluginMarketAdd", source: "s", name: "  " });
++    expect(badName.err).toContain("name");
++    const noMarket = await opRoundTrip(server.port, "t", { op: "pluginMarketUpdate" });
++    expect(noMarket.err).toContain("name");
++    const noRemove = await opRoundTrip(server.port, "t", { op: "pluginMarketRemove", name: "" });
++    expect(noRemove.err).toContain("name");
++    const noPluginName = await opRoundTrip(server.port, "t", { op: "pluginInstall", name: "", market: "m" });
++    expect(noPluginName.err).toContain("name");
++    const noMarket2 = await opRoundTrip(server.port, "t", { op: "pluginInstall", name: "a" });
++    expect(noMarket2.err).toContain("market");
++    const noId = await opRoundTrip(server.port, "t", { op: "pluginUninstall", id: "" });
++    expect(noId.err).toContain("id");
++    const noEnableId = await opRoundTrip(server.port, "t", { op: "pluginEnable" });
++    expect(noEnableId.err).toContain("id");
++    const noDisableId = await opRoundTrip(server.port, "t", { op: "pluginDisable", id: " " });
++    expect(noDisableId.err).toContain("id");
++    expect(called).toBe(0);
++  });
++
++  it("an absent handler degrades to a clean error; handler rejections map to op errors", async () => {
++    const bare = await createUiServer({ driver: baseDriver(), token: "t" });
++    servers.push(bare);
++    const absent = await opRoundTrip(bare.port, "t", { op: "pluginList" });
++    expect(absent.err).toContain("plugin ops not supported");
++
++    const driver = {
++      ...baseDriver(),
++      pluginUninstall: async () => {
++        throw new Error("⚠️ 运行中无法卸载插件（任务进行中）");
++      },
++    };
++    const server = await createUiServer({ driver, token: "t" });
++    servers.push(server);
++    const refused = await opRoundTrip(server.port, "t", { op: "pluginUninstall", id: "alpha@m" });
++    expect(refused.err).toBe("⚠️ 运行中无法卸载插件（任务进行中）");
++  });
++});
+diff --git a/packages/web/src/protocol.ts b/packages/web/src/protocol.ts
+index fcc2566..f20f16a 100644
+--- a/packages/web/src/protocol.ts
++++ b/packages/web/src/protocol.ts
+@@ -174,21 +174,34 @@ export type ClientOp =
+   | { op: "fileRead"; path: string }
+   /** M76-ux2 §8: the ctx hover's breakdown (PROTOCOL "ctxInfo") — read-only
+    *  over live driver state; errors on an old server (the StatusBar falls
+    *  back to the plain ctx segment). */
+   | { op: "ctxInfo" }
+   /** M79 §4: admit base64 images → durable refs (fail-closed admission in
+    *  the driver's AttachmentStore BEFORE any write; the error string names
+    *  TOO_MANY_IMAGES / IMAGES_TOO_LARGE / the invalid field). */
+   | { op: "attachmentSave"; inputs: readonly { data: string; mediaType: string }[] }
+   /** M79 §4: one stored image back as base64 (rendering history images). */
+-  | { op: "attachmentGet"; ref: ImageAttachmentRefWire };
++  | { op: "attachmentGet"; ref: ImageAttachmentRefWire }
++  /** cc-plugins C1: the plugin-management ops (PROTOCOL "pluginList" …
++   *  "pluginDisable"). Engine failures reject with the marketplace engine's
++   *  message; the two directory-deleting ops refuse while a run is in
++   *  flight (the 「⚠️ 运行中无法 …（任务进行中）」 family). */
++  | { op: "pluginList" }
++  | { op: "pluginMarketList" }
++  | { op: "pluginMarketAdd"; source: string; name?: string }
++  | { op: "pluginMarketUpdate"; name: string }
++  | { op: "pluginMarketRemove"; name: string }
++  | { op: "pluginInstall"; name: string; market: string; scope: "user" | "project" }
++  | { op: "pluginUninstall"; id: string }
++  | { op: "pluginEnable"; id: string }
++  | { op: "pluginDisable"; id: string };
+ 
+ /** The /resume picker's row (collectSessionRows over the wire; mtime is an
+  *  ISO string — JSON has no Date). */
+ export interface SessionRow {
+   readonly id: string;
+   readonly mtime: string;
+   readonly messages: number;
+   readonly firstUser: string;
+   readonly model: string;
+   readonly name?: string;
+@@ -352,20 +365,126 @@ export interface ImageBlockWire {
+ 
+ /** attachmentSave's reply: refs in input order. */
+ export type AttachmentSaveResult = readonly ImageAttachmentRefWire[];
+ 
+ /** attachmentGet's reply: the stored bytes, base64 again. */
+ export interface AttachmentGetResult {
+   readonly data: string;
+   readonly mediaType: string;
+ }
+ 
++// ---------------------------------------------------------------------------
++// cc-plugins C1 — the plugin-management ops (PROTOCOL "pluginList" …
++// "pluginDisable"). TYPES + client methods only here; the settings page's
++// 插件 tab that consumes them is C2. Same marketplace engine as /plugin and
++// `wudao plugin` — engine failures reject with the engine's message.
++// ---------------------------------------------------------------------------
++
++/** One installed row (the 已装 list): the install registry + enable state.
++ *  `adhoc` rows are the session's `--plugin` mounts (always enabled). */
++export interface InstalledPluginRowWire {
++  readonly id: string;
++  readonly name: string;
++  readonly market: string;
++  readonly scope: "user" | "project" | "adhoc";
++  readonly enabled: boolean;
++  readonly version?: string;
++}
++
++/** pluginList's reply. */
++export interface PluginListResult {
++  readonly installed: readonly InstalledPluginRowWire[];
++}
++
++/** The install-preview counts (the loader dry-run's mapping — the 将安装
++ *  numbers an install reply and a discover entry share). */
++export interface InstallDetailWire {
++  readonly skills: number;
++  readonly commands: number;
++  readonly agents: number;
++  readonly hooks: number;
++  readonly mcp: number;
++}
++
++/** One discover entry: `detail` carries the counts when the entry's source
++ *  resolves to a local directory; `null` for git-location sources
++ *  (inspectable only by cloning — render "—"). */
++export interface MarketplacePluginEntryWire {
++  readonly name: string;
++  readonly description?: string;
++  readonly version?: string;
++  readonly detail: InstallDetailWire | null;
++}
++
++/** One pluginMarketList row: the registered market + its discover entries.
++ *  A market whose materialization cannot be read lists with `plugins: []`
++ *  (pluginMarketUpdate is the repair path). */
++export interface MarketplaceRowWire {
++  readonly name: string;
++  readonly source: string;
++  readonly addedAt: string;
++  readonly description?: string;
++  readonly plugins: readonly MarketplacePluginEntryWire[];
++}
++
++/** pluginMarketList's reply. */
++export interface PluginMarketListResult {
++  readonly marketplaces: readonly MarketplaceRowWire[];
++}
++
++/** pluginMarketAdd / pluginMarketUpdate's reply (the engine's registry row). */
++export interface PluginMarketInfoWire {
++  readonly name: string;
++  readonly source: string;
++  readonly addedAt: string;
++  readonly description?: string;
++}
++
++/** The hot-rescan receipt riding the mutating replies (absent when the
++ *  rescan itself failed — the ⚠️ line rides `warnings` instead). */
++export interface RescanReceiptWire {
++  readonly skills: number;
++  readonly plugins: number;
++  readonly hooks: number;
++}
++
++/** pluginMarketRemove's reply: the cascaded uninstall ids + engine warnings
++ *  (e.g. a corrupt install registry removed nothing). */
++export interface PluginMarketRemoveResult {
++  readonly removedPlugins: readonly string[];
++  readonly warnings: readonly string[];
++  readonly rescan?: RescanReceiptWire;
++}
++
++/** pluginInstall's reply: the installed dir + the install preview. */
++export interface PluginInstallResult {
++  readonly dir: string;
++  readonly detail: InstallDetailWire;
++  readonly warnings: readonly string[];
++  readonly rescan?: RescanReceiptWire;
++}
++
++/** pluginUninstall's reply (`warnings` non-empty when the engine refused to
++ *  guess a deletion — e.g. a rootless project record). */
++export interface PluginUninstallResult {
++  readonly id: string;
++  readonly warnings: readonly string[];
++  readonly rescan?: RescanReceiptWire;
++}
++
++/** pluginEnable / pluginDisable's reply. */
++export interface PluginToggleResult {
++  readonly id: string;
++  readonly enabled: boolean;
++  readonly rescan?: RescanReceiptWire;
++}
++
+ // ---------------------------------------------------------------------------
+ // Transport port (the DOM WebSocket behind a structural seam for tests)
+ // ---------------------------------------------------------------------------
+ 
+ export interface WsEventMap {
+   open: Record<string, never>;
+   message: { data: unknown };
+   close: { code: number; reason?: string };
+   error: Record<string, never>;
+ }
+@@ -827,11 +946,64 @@ export class WudaoClient {
+    *  CLI's --image: maxImages 9, 20MiB request budget, media-type allowlist).
+    *  Rejects with the store's error string on any admission failure. */
+   attachmentSave(inputs: readonly { data: string; mediaType: string }[]): Promise<AttachmentSaveResult> {
+     return this.sendOp<AttachmentSaveResult>({ op: "attachmentSave", inputs });
+   }
+ 
+   /** One stored image back as base64 — the history-image render source. */
+   attachmentGet(ref: ImageAttachmentRefWire): Promise<AttachmentGetResult> {
+     return this.sendOp<AttachmentGetResult>({ op: "attachmentGet", ref });
+   }
++
++  // --- cc-plugins C1 plugin ops (the settings page's 插件 tab is C2) ---
++
++  /** The install registry + enable state (the 已装 list). */
++  pluginList(): Promise<PluginListResult> {
++    return this.sendOp<PluginListResult>({ op: "pluginList" });
++  }
++
++  /** Every registered market + its discover entries (with install-preview
++   *  counts for local-dir sources; null for git-location sources). */
++  pluginMarketList(): Promise<PluginMarketListResult> {
++    return this.sendOp<PluginMarketListResult>({ op: "pluginMarketList" });
++  }
++
++  /** Add a market (owner/repo · git URL#ref · 本地目录 · marketplace.json
++   *  路径); `name` overrides the manifest's own. Rejects with the engine's
++   *  message on a bad source. */
++  pluginMarketAdd(source: string, name?: string): Promise<PluginMarketInfoWire> {
++    return this.sendOp<PluginMarketInfoWire>({ op: "pluginMarketAdd", source, ...(name !== undefined ? { name } : {}) });
++  }
++
++  /** Re-pull / re-copy one registered market. */
++  pluginMarketUpdate(name: string): Promise<PluginMarketInfoWire> {
++    return this.sendOp<PluginMarketInfoWire>({ op: "pluginMarketUpdate", name });
++  }
++
++  /** Remove a market (cascade-uninstalls the plugins it installed). Refuses
++   *  while a run is in flight — the cascade deletes plugin dirs. */
++  pluginMarketRemove(name: string): Promise<PluginMarketRemoveResult> {
++    return this.sendOp<PluginMarketRemoveResult>({ op: "pluginMarketRemove", name });
++  }
++
++  /** Install a market's plugin into a scope root; the reply carries the
++   *  install preview (InstallDetail) + the rescan receipt. */
++  pluginInstall(name: string, market: string, scope: "user" | "project"): Promise<PluginInstallResult> {
++    return this.sendOp<PluginInstallResult>({ op: "pluginInstall", name, market, scope });
++  }
++
++  /** Uninstall (delete dir + registry record + enable key). Refuses while a
++   *  run is in flight. */
++  pluginUninstall(id: string): Promise<PluginUninstallResult> {
++    return this.sendOp<PluginUninstallResult>({ op: "pluginUninstall", id });
++  }
++
++  /** Re-enable a disabled plugin. */
++  pluginEnable(id: string): Promise<PluginToggleResult> {
++    return this.sendOp<PluginToggleResult>({ op: "pluginEnable", id });
++  }
++
++  /** Hide a plugin from the current mapping (record kept). */
++  pluginDisable(id: string): Promise<PluginToggleResult> {
++    return this.sendOp<PluginToggleResult>({ op: "pluginDisable", id });
++  }
+ }

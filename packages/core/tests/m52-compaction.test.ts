@@ -17,9 +17,9 @@ import {
   staticTier2Compact,
   SUMMARY_MARKER,
   tier2Compact,
-} from "../src/compaction.js";
-import { createScriptedModel } from "../src/model-client.js";
-import { runAgentLoop } from "../src/loop.js";
+} from "../src/compaction/compaction.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
+import { runAgentLoop } from "../src/loop/loop.js";
 import { createReadFileTool } from "../src/tools/read-file.js";
 import type { AgentMessage } from "../src/types.js";
 import { fileURLToPath } from "node:url";
@@ -254,7 +254,7 @@ describe("dualSummaryPartition / dualTier2Compact (M52 single-turn-over-budget)"
   });
 
   it("degrades each half to the static summary when the model call fails", async () => {
-    const model: import("../src/model-client.js").ModelClient = {
+    const model: import("../src/ports/model-client.js").ModelClient = {
       // biome-ignore lint/suspicious/useFnvPair: test double
       async generate() {
         throw new Error("provider down");
@@ -291,8 +291,8 @@ describe("chained spans (M52)", () => {
       { role: "assistant", content: "answer B " + big },
       { role: "user", content: "task C" },
     ];
-    const replayed: import("../src/model-client.js").ModelInput[] = [];
-    const model2: import("../src/model-client.js").ModelClient = {
+    const replayed: import("../src/ports/model-client.js").ModelInput[] = [];
+    const model2: import("../src/ports/model-client.js").ModelClient = {
       async generate(input) {
         replayed.push(input);
         return { role: "assistant", content: "SUMMARY-TWO" };
@@ -383,7 +383,7 @@ describe("manualCompact (M52 /compact)", () => {
   });
 
   it("degrades to the static summary when the model call fails (never a dead manual)", async () => {
-    const model: import("../src/model-client.js").ModelClient = {
+    const model: import("../src/ports/model-client.js").ModelClient = {
       async generate() {
         throw new Error("provider down");
       },
@@ -431,8 +431,8 @@ describe("manualCompact (M52 /compact)", () => {
 // ---------------------------------------------------------------------------
 
 describe("loop compacted event (M52 reason + dual)", () => {
-  async function drain(gen: AsyncGenerator<import("../src/loop.js").LoopEvent, unknown>): Promise<import("../src/loop.js").LoopEvent[]> {
-    const events: import("../src/loop.js").LoopEvent[] = [];
+  async function drain(gen: AsyncGenerator<import("../src/loop/loop.js").LoopEvent, unknown>): Promise<import("../src/loop/loop.js").LoopEvent[]> {
+    const events: import("../src/loop/loop.js").LoopEvent[] = [];
     for (;;) {
       const r = await gen.next();
       if (r.done) return events;

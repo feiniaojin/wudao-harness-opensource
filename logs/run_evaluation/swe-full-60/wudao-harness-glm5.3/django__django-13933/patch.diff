@@ -1,0 +1,40 @@
+diff --git a/django/forms/models.py b/django/forms/models.py
+index 422bc5d178..e03a3803cd 100644
+--- a/django/forms/models.py
++++ b/django/forms/models.py
+@@ -1188,7 +1188,7 @@ class ModelChoiceField(ChoiceField):
+     # This class is a subclass of ChoiceField for purity, but it doesn't
+     # actually use any of ChoiceField's implementation.
+     default_error_messages = {
+-        'invalid_choice': _('Select a valid choice. That choice is not one of'
++        'invalid_choice': _('Select a valid choice. %(value)s is not one of'
+                             ' the available choices.'),
+     }
+     iterator = ModelChoiceIterator
+@@ -1284,7 +1284,11 @@ class ModelChoiceField(ChoiceField):
+                 value = getattr(value, key)
+             value = self.queryset.get(**{key: value})
+         except (ValueError, TypeError, self.queryset.model.DoesNotExist):
+-            raise ValidationError(self.error_messages['invalid_choice'], code='invalid_choice')
++            raise ValidationError(
++                self.error_messages['invalid_choice'],
++                code='invalid_choice',
++                params={'value': value},
++            )
+         return value
+ 
+     def validate(self, value):
+diff --git a/docs/ref/forms/fields.txt b/docs/ref/forms/fields.txt
+index b13af1a270..bbe19b2e5c 100644
+--- a/docs/ref/forms/fields.txt
++++ b/docs/ref/forms/fields.txt
+@@ -1219,6 +1219,9 @@ generating choices. See :ref:`iterating-relationship-choices` for details.
+     * Validates that the given id exists in the queryset.
+     * Error message keys: ``required``, ``invalid_choice``
+ 
++    The ``invalid_choice`` error message may contain ``%(value)s``, which will
++    be replaced with the selected choice.
++
+     Allows the selection of a single model object, suitable for representing a
+     foreign key. Note that the default widget for ``ModelChoiceField`` becomes
+     impractical when the number of entries increases. You should avoid using it

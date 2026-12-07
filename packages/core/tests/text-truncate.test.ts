@@ -13,12 +13,12 @@
 // 历史上保持稳定。
 import { describe, it, expect } from "vitest";
 import { truncateSafe, truncateTailSafe } from "../src/text-truncate.js";
-import { capToLineBoundary } from "../src/compaction-markers.js";
-import { deferSummary } from "../src/defer.js";
+import { capToLineBoundary } from "../src/compaction/compaction-markers.js";
+import { deferSummary } from "../src/context/defer.js";
 import { capBuffer } from "../src/tools/shell.js";
 import { capSearchOutput } from "../src/tools/web-search.js";
 import { shapeWebFetchOutput } from "../src/tools/web-fetch.js";
-import { microcompact, COMPACTION_STUB_PREFIX } from "../src/compaction.js";
+import { microcompact, COMPACTION_STUB_PREFIX } from "../src/compaction/compaction.js";
 import type { AgentMessage } from "../src/types.js";
 
 // 孤立代理项检测（收编裁决指定的两条边界检测）。

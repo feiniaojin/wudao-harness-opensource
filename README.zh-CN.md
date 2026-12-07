@@ -142,6 +142,37 @@ pnpm test           # 运行全部测试套件（约 5000 断言）
 pnpm eval           # 确定性评估套件
 ```
 
+## 可选伴侣大脑（私有模块）
+
+本仓库独立可装、可建、可打包。仓外另有一个私有仓（`wudao-brain`，含
+`@wudao-org/companion` 与 `@wudao-org/companion-wiring` 两包）提供可选的
+「伴侣大脑」——宠物车道、脉搏/愿望/日记面、长期教训抽取。接线设计为两种
+形态共用同一棵树：
+
+- 两包以 `optionalDependencies` + `workspace:*` 接在 `packages/cli/package.json`。
+  周边没有私有仓时（本仓库的全新克隆），pnpm 静默跳过；在场时正常链接、功能全开。
+- `packages/cli/src/companion-bridge.ts` 是唯一触点：动态 import 私有包并暴露
+  统一面。缺席 → 优雅降级（宠物车道恒关、`/wish` `/journal` 明确报不可用、
+  主循环零扰动）；在场 → 真实现，并在加载期对冻结协议常量做漂移断言。
+- `packages/cli/vitest.config.ts` 在私有仓缺席时按名单跳过依赖大脑的测试文件；
+  在场时全量照跑，零变化。
+
+### 维护者推送前检查单
+
+1. 开发树（大脑在场）`pnpm install && pnpm build` 全绿。
+2. `pnpm --filter wudao-harness test` 全绿。
+3. 冷克隆验证（克隆周边无 `wudao-brain`）：
+
+```bash
+git clone <本仓库> /tmp/oss-check
+cd /tmp/oss-check
+pnpm install        # optional 依赖解析不到 → 跳过，不报错
+pnpm build          # companion 构建步骤空转（"No projects matched"）
+pnpm desktop:build  # dmg 正常产出；companion 跳过并打一行日志
+```
+
+4. 挂载 dmg 冒烟一次：版本横幅与应用结构。
+
 ## 许可证
 
 MIT

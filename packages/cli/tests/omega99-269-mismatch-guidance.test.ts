@@ -238,7 +238,7 @@ describe("ω99-269 R4 — 四消费面共享缝直证", () => {
 // R5 — census 源级钉（withLandingHit 结构零动=只两模板串变；描述句族零混入）
 // ---------------------------------------------------------------------------
 describe("ω99-269 R5 — 源级结构与词域门", () => {
-  const toolsSrc = () => readFileUtf8("../src/computer/tools.ts");
+  const toolsSrc = () => readFileUtf8("../../engine/src/computer/tools.ts");
 
   it("withLandingHit 结构零动：签名/runHit/静默降级/三消费点原形在场；新两串在场、旧两串退场（只两模板串变）", async () => {
     const src = await toolsSrc();

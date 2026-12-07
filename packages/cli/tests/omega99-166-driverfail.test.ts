@@ -10,17 +10,19 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const driverSrc = (): string =>
-  readFileSync(fileURLToPath(new URL("../src/driver/agent-driver.ts", import.meta.url)), "utf8");
+  readFileSync(fileURLToPath(new URL("../../engine/src/driver/agent-driver.ts", import.meta.url)), "utf8");
 
 describe("ω99-166c-i — driver failed 通知族中文化源接线钉", () => {
   it("wiring pin: /mission 失败回执为中文（#27 — m81:192 钉的孪生模板）", () => {
-    // ω99-166c-i: #27（agent-driver.ts :5636）/mission failed: → /mission 失败：全角冒号；err 三元原样。
-    expect(driverSrc()).toContain("⚠️ /mission 失败：");
+    // ω99-166c-i: #27（agent-driver.ts :5636；内核架构弧 P3 T3.4 后在
+    // driver/lanes.ts）/mission failed: → /mission 失败：全角冒号；err 三元原样。
+    expect(readFileSync(fileURLToPath(new URL("../../engine/src/driver/lanes.ts", import.meta.url)), "utf8")).toContain("⚠️ /mission 失败：");
   });
 
   it("wiring pin: provider 切换失败回执为中文（#4 — 源模板字面，动词前移款）", () => {
-    // ω99-166c-i: #4（agent-driver.ts :4134）provider switch to ${provider} failed: → provider 切换到 ${provider} 失败：。
-    expect(driverSrc()).toContain("⚠️ provider 切换到 ${provider} 失败：");
+    // ω99-166c-i: #4（agent-driver.ts :4134；内核架构弧 P3 T3.1 后在
+    // driver/model-switch.ts）provider switch to ${provider} failed: → provider 切换到 ${provider} 失败：。
+    expect(readFileSync(fileURLToPath(new URL("../../engine/src/driver/model-switch.ts", import.meta.url)), "utf8")).toContain("⚠️ provider 切换到 ${provider} 失败：");
   });
 
   it("wiring pin: memory 命令失败回执为中文（#8 — command→命令）", () => {

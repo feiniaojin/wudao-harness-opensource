@@ -14,7 +14,7 @@
 // one is given — the line FORMAT never changes, only the text on the line.
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { buildTool } from "../tool.js";
+import { buildTool } from "./tool.js";
 
 export const TODO_BOARD_PREFIX = "[todo board";
 

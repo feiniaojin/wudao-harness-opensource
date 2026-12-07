@@ -11,7 +11,7 @@
 //     （侧栏点击的三路决策）。框架无关，测试直打。
 import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import type { DriverStatus, HistoryEntry, UiSnapshot, LaneSnapshot } from "./protocol.js";
-import { mintLaneId } from "./protocol-wire.js";
+import { mintLaneId } from "./protocol.js";
 import { appendNotice, type LocalNote } from "./components/app-consts.js";
 
 /** The lane the user is LOOKING at, as one derived value bag. `sid` is the

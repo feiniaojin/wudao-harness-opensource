@@ -5,15 +5,15 @@
 // shrinks). When clearing alone brings the occupancy back under the
 // threshold, no dearer tier fires (compact event tier: 0).
 import { describe, it, expect } from "vitest";
-import { clearTier, CLEARED_MARKER, CLEAR_TIER_MIN_CHARS, estimateTokens } from "../src/compaction.js";
+import { clearTier, CLEARED_MARKER, CLEAR_TIER_MIN_CHARS, estimateTokens } from "../src/compaction/compaction.js";
 import { toolResultRef } from "../src/tools/session-result.js";
 
 /** ω-2b (I3): the cleared shape = marker + pointer line naming the exact
  * (toolCallId, original bytes) pair the recovery tool pages back. */
 const clearedShape = (id: string, original: string): string =>
   `${CLEARED_MARKER}\nfull original retained in this session; recover with session_result(tool_call_id="${id}", result_ref="${toolResultRef(id, original)}")`;
-import { runAgentLoop } from "../src/loop.js";
-import { createScriptedModel } from "../src/model-client.js";
+import { runAgentLoop } from "../src/loop/loop.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
 import type { AgentMessage, AgentState, LoopEvent, Terminal } from "../src/index.js";
 
 const toolMsg = (id: string, content: string): AgentMessage => ({
@@ -186,5 +186,50 @@ describe("tier 0 in the loop (before microcompact)", () => {
     expect(compacted.length).toBeGreaterThanOrEqual(1);
     expect(compacted.every((c) => c.tier !== 0)).toBe(true);
     expect(state.messages[0]?.content.startsWith("[compacted summary]")).toBe(true);
+  });
+});
+
+// 2026-12-02 perf（真机取证：4.8MB 的 pet 会话在 tier-0 上把事件循环磨死
+// 30+ 分钟，server 全 op 无响应——设置页「读取中…」正是它的症状）。根因：
+// 预算检查在每一轮迭代都对全量历史 estimateTokens（O(n²)）。修复后只在
+// 「初始一次 + 每次清除后一次」重估。这条钉用宽时限守住量级——旧实现在这个
+// 规模下要跑数分钟，新实现毫秒级；2 秒的界不会抖红，但 O(n²) 一回归立刻爆。
+describe("clearTier 性能 — 预算检查不随迭代数全量重估", () => {
+  it("长历史 + 大量不可清除消息：fitsTokens 路径线性完成", () => {
+    const messages: AgentMessage[] = [];
+    // 12,000 条消息：tool 结果都低于 minChars（不可清除——正是触发形状：
+    // 迭代全走 continue，旧实现每轮仍做一次全量估算）。
+    for (let i = 0; i < 6_000; i += 1) {
+      messages.push(toolMsg(`t${i}`, "x".repeat(40)));
+      messages.push({ role: "assistant", content: "x".repeat(40) });
+    }
+    const t0 = Date.now();
+    const r = clearTier(messages, { fitsTokens: 1, minChars: 30_000 });
+    const ms = Date.now() - t0;
+    expect(r.cleared).toBe(0); // 没有够格的 → 不清任何东西
+    expect(ms).toBeLessThan(2_000); // 旧实现：数千次全量估算 × 12k 消息
+  });
+
+  it("清除路径同样不随不可清除前缀恶化（行为不变 + 宽界）", () => {
+    const messages: AgentMessage[] = [];
+    for (let i = 0; i < 4_000; i += 1) {
+      messages.push(toolMsg(`t${i}`, "x".repeat(40)));
+      messages.push({ role: "assistant", content: "x".repeat(40) });
+    }
+    // 两条够格的大结果，后面再垫 6 条（keepRecent 窗口之外）让它们可清；
+    // 清除后预算满足即停。
+    messages.push(toolMsg("big1", "y".repeat(60_000)));
+    messages.push({ role: "assistant", content: "ok" });
+    messages.push(toolMsg("big2", "y".repeat(60_000)));
+    messages.push({ role: "assistant", content: "ok" });
+    for (let i = 0; i < 4; i += 1) {
+      messages.push(toolMsg(`tail${i}`, "z".repeat(40)));
+      messages.push({ role: "assistant", content: "z" });
+    }
+    const t0 = Date.now();
+    const r = clearTier(messages, { fitsTokens: 50_000, minChars: 30_000 });
+    const ms = Date.now() - t0;
+    expect(r.cleared).toBeGreaterThanOrEqual(1);
+    expect(ms).toBeLessThan(2_000);
   });
 });

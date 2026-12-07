@@ -16,8 +16,8 @@
 // with {store, sessionId} — a full-file scan per call, acceptable at
 // recovery-call rarity (no store index: a deliberate non-goal).
 import { createHash } from "node:crypto";
-import { buildTool } from "../tool.js";
-import type { Tool, ToolParameterSchema } from "../tool.js";
+import { buildTool } from "./tool.js";
+import type { Tool, ToolParameterSchema } from "./tool.js";
 import type { ToolResultMessage } from "../types.js";
 
 /** Default page size, UTF-16 code units (Reasonix: 16KB default). */

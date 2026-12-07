@@ -4,9 +4,9 @@
 // riding the tier-2 request through ModelInput.reasoningEffort. The CLI-side
 // parsing of `/compact focus …` and of the WUDAO.md `## Compact Instructions`
 // section lands in a later batch — this pack pins the OPTIONS CONTRACT.
-import { SUMMARY_BASE_INSTRUCTION } from "../src/compaction-summarizer.js";
+import { SUMMARY_BASE_INSTRUCTION } from "../src/compaction/compaction-summarizer.js";
 import { describe, it, expect } from "vitest";
-import { tier2Compact, dualTier2Compact, manualCompact, dualSummaryPartition, SUMMARY_MARKER } from "../src/compaction.js";
+import { tier2Compact, dualTier2Compact, manualCompact, dualSummaryPartition, SUMMARY_MARKER } from "../src/compaction/compaction.js";
 import type { AgentMessage, AssistantMessage, ModelClient, ModelInput } from "../src/index.js";
 
 const call = (id: string): AgentMessage => ({

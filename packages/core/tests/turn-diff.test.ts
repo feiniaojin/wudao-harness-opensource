@@ -9,7 +9,7 @@
 // environment merge); shell mutations are outside (M32's prober owns
 // external change observation).
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { createTurnDiffTracker } from "../src/turn-diff.js";
+import { createTurnDiffTracker } from "../src/tools/turn-diff.js";
 
 describe("夜移 032 turn-diff tracker", () => {
   it("keeps the FIRST write's pre-state as baseline and the LAST write's bytes as current", () => {
@@ -85,7 +85,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWriteFileTool } from "../src/tools/write-file.js";
 import { createEditTool } from "../src/tools/edit.js";
-import type { Tool } from "../src/tool.js";
+import type { Tool } from "../src/tools/tool.js";
 
 let wsRoot: string;
 const exec = async (tool: Tool, args: Record<string, unknown>) => {

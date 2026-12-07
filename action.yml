@@ -1,0 +1,92 @@
+# M58 §C#9 — the GitHub Action wrapper. Runs the existing headless one-shot
+# CLI (`wudao "<prompt>"`, packages/cli/src/index.ts) against your checkout:
+# one agent run, streaming to the job log, session JSONL under
+# <working-directory>/.wudao/sessions/.
+#
+# The harness builds FROM SOURCE in this action's checkout (the npm
+# distribution is not published yet); once `wudao-harness` is on the registry
+# this can switch to `npx -y wudao-harness@<version>` and drop the build
+# step. Flags below all exist in the CLI arg parser (packages/cli/src/args.ts):
+# --provider / --reasoning-effort (value flags); the prompt is positional.
+#
+# Non-interactive permission behavior: the one-shot is fail-closed on asks
+# outside a TTY (deny with "non-interactive") — pass e.g. `--auto` or
+# `--read-only` through `extra-flags` to shape the run instead of hanging.
+name: wudao-harness one-shot
+description: Run the wudao-harness agent headlessly on a prompt (CI usage)
+author: feiniaojin
+
+inputs:
+  prompt:
+    description: The prompt for the one-shot agent run (positional argument).
+    required: true
+  working-directory:
+    description: >-
+      The agent's workspace root — where it reads/writes files and where the
+      session JSONL lands (.wudao/sessions/). Usually ${{ github.workspace }}.
+    default: ${{ github.workspace }}
+  provider:
+    description: "Provider profile: deepseek | glm | qwen | wudao (or an OpenAI-compatible custom endpoint via base-url). Maps to --provider."
+    default: ""
+  reasoning-effort:
+    description: "low | medium | high | max | none. Maps to --reasoning-effort."
+    default: ""
+  model:
+    description: Model id override (env WUDAO_MODEL; profile default when empty).
+    default: ""
+  base-url:
+    description: OpenAI-compatible base URL override (env WUDAO_BASE_URL; required for the `wudao` profile).
+    default: ""
+  api-key:
+    description: Provider API key (env WUDAO_API_KEY). Use a secret — e.g. secrets.DEEPSEEK_API_KEY. Never echo it.
+    default: ""
+  extra-flags:
+    description: Extra CLI flags appended verbatim (e.g. "--auto", "--read-only", "--plan", "--no-sidecar").
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Set up pnpm
+      uses: pnpm/action-setup@v4
+      with:
+        version: 11.21.0
+
+    - name: Set up Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Build the harness (source build; npm distribution pending)
+      shell: bash
+      run: |
+        set -euo pipefail
+        cd "${{ github.action_path }}"
+        pnpm install --frozen-lockfile
+        pnpm build
+
+    - name: Run the agent
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        # Values ride env (never shell-interpolated) so prompts containing
+        # quotes/$/'!' cannot break out of the command line.
+        WUDAO_ACTION_PROMPT: ${{ inputs.prompt }}
+        WUDAO_ACTION_PROVIDER: ${{ inputs.provider }}
+        WUDAO_ACTION_EFFORT: ${{ inputs.reasoning-effort }}
+        WUDAO_ACTION_MODEL: ${{ inputs.model }}
+        WUDAO_ACTION_BASE_URL: ${{ inputs.base-url }}
+        WUDAO_ACTION_KEY: ${{ inputs.api-key }}
+        WUDAO_ACTION_EXTRA: ${{ inputs.extra-flags }}
+      run: |
+        set -euo pipefail
+        CLI="${{ github.action_path }}/packages/cli/dist/index.js"
+        flags=()
+        if [ -n "$WUDAO_ACTION_PROVIDER" ]; then flags+=(--provider "$WUDAO_ACTION_PROVIDER"); fi
+        if [ -n "$WUDAO_ACTION_EFFORT" ]; then flags+=(--reasoning-effort "$WUDAO_ACTION_EFFORT"); fi
+        # word-split extra flags on purpose (caller-controlled words)
+        if [ -n "$WUDAO_ACTION_EXTRA" ]; then flags+=($WUDAO_ACTION_EXTRA); fi
+        if [ -n "$WUDAO_ACTION_KEY" ]; then export WUDAO_API_KEY="$WUDAO_ACTION_KEY"; fi
+        if [ -n "$WUDAO_ACTION_MODEL" ]; then export WUDAO_MODEL="$WUDAO_ACTION_MODEL"; fi
+        if [ -n "$WUDAO_ACTION_BASE_URL" ]; then export WUDAO_BASE_URL="$WUDAO_ACTION_BASE_URL"; fi
+        node "$CLI" "${flags[@]}" "$WUDAO_ACTION_PROMPT"

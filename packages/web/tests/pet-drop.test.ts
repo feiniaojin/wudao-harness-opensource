@@ -1,32 +1,23 @@
 // @vitest-environment jsdom
-// ω99-104 — the main-window side of drop-to-delegate, RED-first. The pet
-// window is a NATIVE drop target (Rust admits the paths into a 30s TTL
-// allowlist and broadcasts pet-file-drop); this module is the receiving
-// half: parse the payload, pre-flight admission against the file lane's
-// numbers, then walk read_dropped_file → stage — serially, silently.
-// Every transport is injectable; the default-deps test pins that production
-// really goes through tauri-invoke (command invoke + event listen).
-//
-// ω99-119 翻新（期望语义变更，115 concern-1 先例）：管线终点从「立即
-// fileSave + 自动 submit 一句固定文案」换成「铸币 ComposerFileDraft 草稿 →
-// onStaged 回调（默认路由给 App 注册的 sink → fileSeed）」；fileSave/submit
-// 移交 composer 自有附件轨（submit 时才存盘——隐私对齐图片轨）。dropPromptText
-// 块随终点移除，文案职责移交 A 层 drop-intent.ts。旧断言 → 新断言对照表
-// 见弧报告 omega99-119-report.md。
+// pet-file-drop 接收面测试——pet-file-command v1 之后的单一叙事：宠物窗自
+// 消费（主窗消费面已随 Task 7 退役，用户裁决①：pet-file-drop 唯一消费者是
+// 小精灵）。纯层原语：parseDropPayload（事件载荷形状守卫）+
+// droppedRejectionKind（投递预检：单文件/数量/批量 base64 预算——镜像
+// attachments.ts 轨道语义）+ WUDAO_PET_DROP_EVENT（与 Rust 端
+// PET_FILE_DROP_EVENT 同名，测试钉住）；消费半边 mountPetFileIngest：分类
+// → 图片 read_dropped_file 读回 base64 / 文档 import_dropped_file 复制进
+// inbox → chips 批回调（PetApp 弹输入框 + 说话泡）。传输全可注入；生产
+// 接线走 tauri-invoke（command invoke + 事件 listen）。
 import { describe, expect, it, vi } from "vitest";
 import {
   WUDAO_PET_DROP_EVENT,
   MAX_DROP_FILE_BYTES,
   parseDropPayload,
   droppedRejectionKind,
-  admitDroppedFiles,
-  delegateDroppedFiles,
-  mountPetDropFiles,
-  setPetDropStageSink,
+  mountPetFileIngest,
 } from "../src/pet-drop.js";
-import { MAX_COMPOSER_FILES, MAX_FILE_BUDGET_BYTES, base64LengthOf } from "../src/attachments.js";
-import type { ComposerFileDraft } from "../src/attachments.js";
-import type { FileBlockWire, SubmitOutcome } from "../src/protocol.js";
+import type { PetFileChip, PetImageChip } from "../src/pet/pet-files.js";
+import { MAX_FILE_BUDGET_BYTES, base64LengthOf } from "../src/attachments.js";
 
 const MIB = 1024 * 1024;
 const f = (path: string, bytes = 10): { path: string; name: string; bytes: number } => ({
@@ -34,7 +25,6 @@ const f = (path: string, bytes = 10): { path: string; name: string; bytes: numbe
   name: path.split("/").pop() ?? path,
   bytes,
 });
-const block = (name: string): FileBlockWire => ({ kind: "file", name, bytes: 10, attachmentId: `id-${name}` });
 
 // ---- parseDropPayload -------------------------------------------------------
 
@@ -73,282 +63,121 @@ describe("ω99-104 parseDropPayload（事件载荷形状守卫）", () => {
 
 // ---- admission --------------------------------------------------------------
 
-describe("ω99-104 admitDroppedFiles（投递准入：数量/单文件/批量预算）", () => {
-  it("限额内全收，无 notice", () => {
-    const { accepted, notice } = admitDroppedFiles([f("/a"), f("/b"), f("/c")], []);
-    expect(accepted).toEqual([f("/a"), f("/b"), f("/c")]);
-    expect(notice).toBeNull();
+describe("droppedRejectionKind（v1.2 分轨预检：文档零门；图片单张/预算）", () => {
+  it("文档轨零大小门：任意大（含超 20MiB）→ null（用户令 11-30 不限大小）", () => {
+    expect(droppedRejectionKind({ kind: "document" }, 0)).toBeNull();
   });
 
-  it("单文件超 20MiB → oversize（恰 20MiB 不拒——与 Rust 门同为严格大于）", () => {
-    expect(droppedRejectionKind(f("/big", MAX_DROP_FILE_BYTES), [])).toBeNull();
-    expect(droppedRejectionKind(f("/big", MAX_DROP_FILE_BYTES + 1), [])).toBe("oversize");
-    const { accepted, notice } = admitDroppedFiles([f("/big", MAX_DROP_FILE_BYTES + 1)], []);
-    expect(accepted).toEqual([]);
-    expect(notice).toContain("20MiB");
+  it("图片单张超 20MiB → oversize（恰 20MiB 不拒——严格大于；服务器准入同口径）", () => {
+    expect(droppedRejectionKind({ kind: "image", bytes: MAX_DROP_FILE_BYTES }, 0)).toBeNull();
+    expect(droppedRejectionKind({ kind: "image", bytes: MAX_DROP_FILE_BYTES + 1 }, 0)).toBe("oversize");
   });
 
-  it("数量超 9 → 前 9 收、余者 count（沿轨道累积，同 admitFileBatch 语义）", () => {
-    const files = Array.from({ length: MAX_COMPOSER_FILES + 2 }, (_, i) => f(`/f${i}`));
-    const { accepted, notice } = admitDroppedFiles(files, []);
-    expect(accepted).toHaveLength(MAX_COMPOSER_FILES);
-    expect(notice).toContain("数量上限");
-  });
-
-  it("批量 base64 预算超 50MiB → budget（前文件计入后来者的预算）", () => {
+  it("图片批量 base64 预算 → budget（只计已收**图片**字节——大文档不再误拒后续图片）", () => {
     // 20MiB 的 base64 ≈ 27.96MiB：第 1 个过，第 2 个把累计推过 50MiB
-    const a = f("/a", 20 * MIB);
-    const b = f("/b", 20 * MIB);
-    expect(droppedRejectionKind(a, [])).toBeNull();
-    expect(droppedRejectionKind(b, [{ byteLength: a.bytes }])).toBe("budget");
-    expect(base64LengthOf(a.bytes) * 2).toBeGreaterThan(MAX_FILE_BUDGET_BYTES); // 前提成立
-    const { accepted, notice } = admitDroppedFiles([a, b], []);
-    expect(accepted).toEqual([a]);
-    expect(notice).toContain("50MiB");
-  });
-
-  it("notice 列出每一种拒绝（混批）", () => {
-    const files = [...Array.from({ length: MAX_COMPOSER_FILES }, (_, i) => f(`/ok${i}`)), f("/huge", MAX_DROP_FILE_BYTES + 1), f("/over")];
-    const { notice } = admitDroppedFiles(files, []);
-    expect(notice).toContain("20MiB");
-    expect(notice).toContain("数量上限");
+    const a = 20 * MIB;
+    expect(droppedRejectionKind({ kind: "image", bytes: a }, 0)).toBeNull();
+    expect(droppedRejectionKind({ kind: "image", bytes: a }, a)).toBe("budget");
+    expect(base64LengthOf(a) * 2).toBeGreaterThan(MAX_FILE_BUDGET_BYTES); // 前提成立
+    // 回归钉（v1.1 实测缺陷）：大文档的字节**不进**图片预算——预检的
+    // imageBytesSoFar 只累计图片轨；文档污染预算误拒图片的旧病不再。
+    expect(droppedRejectionKind({ kind: "image", bytes: 1024 }, 0)).toBeNull();
   });
 });
 
-// ---- delegateDroppedFiles ---------------------------------------------------
-// ω99-119 翻新：终点=onStaged（读 → File 铸币 → 草稿一批回调）；fileSave/
-// submit 移交 composer 自有 lane。旧断言 → 新断言对照见弧报告。
+// ---- wire contract ----------------------------------------------------------
 
-describe("ω99-104 delegateDroppedFiles（串行读→staged 草稿回调）", () => {
-  const mk = (overrides?: Partial<Parameters<typeof delegateDroppedFiles>[0]>) => {
-    const warn = vi.fn();
-    const deps = {
-      readDroppedFile: vi.fn(async (p: string) => btoa(`data-${p}`)),
-      onStaged: vi.fn(),
-      warn,
-      ...overrides,
-    };
-    return deps;
+describe("ω99-104 事件名常量", () => {
+  it("WUDAO_PET_DROP_EVENT = Rust 端 PET_FILE_DROP_EVENT", () => {
+    expect(WUDAO_PET_DROP_EVENT).toBe("pet-file-drop");
+  });
+});
+
+// ---- pet-file-command v1: mountPetFileIngest（宠物窗自消费半边） -------------
+// drop 事件直达宠物窗自己——分类（扩展名推 mediaType）→ 图片 read_dropped_file
+// 读回 base64 / 文档 import_dropped_file 复制进 inbox → chips 批回调，拒绝随行
+// （说话泡口径的数据源）。拒绝种类四分：oversize/count/budget（预检）+ failed
+// （读/导入落空——「没接住，重新拖一次」与 oversize 分开）。
+
+describe("pet-file-command mountPetFileIngest（drop→分类→全部 import 复制→chips 批回调）", () => {
+  type IngestChip = PetImageChip | PetFileChip;
+  type IngestRejected = { kind: "oversize" | "count" | "budget" | "failed"; name: string };
+
+  const mount = (invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>) => {
+    const events: Array<(p: unknown) => void> = [];
+    const got = { chips: undefined as readonly IngestChip[] | undefined, rejected: undefined as readonly IngestRejected[] | undefined };
+    const un = mountPetFileIngest({
+      invoke,
+      listen: async (_e, h) => {
+        events.push(h);
+        return () => {};
+      },
+      onBatch: (chips, rejected) => {
+        got.chips = chips;
+        got.rejected = rejected;
+      },
+    });
+    return { events, got, un };
   };
-  const stagedNames = (onStaged: unknown): readonly string[] =>
-    ((onStaged as { mock: { calls: [readonly ComposerFileDraft[]][] } }).mock.calls[0]?.[0] ?? []).map((d) => d.name);
 
-  it("happy path：串行读 → 一次 onStaged，草稿 {name,byteLength,file} 与读回字节一致", async () => {
-    const deps = mk();
-    await delegateDroppedFiles(deps, [f("/tmp/a.txt"), f("/tmp/b.md")]);
-    expect(deps.readDroppedFile).toHaveBeenNthCalledWith(1, "/tmp/a.txt");
-    expect(deps.readDroppedFile).toHaveBeenNthCalledWith(2, "/tmp/b.md");
-    expect(deps.onStaged).toHaveBeenCalledTimes(1);
-    expect(stagedNames(deps.onStaged)).toEqual(["a.txt", "b.md"]);
-    const drafts = (deps.onStaged as ReturnType<typeof vi.fn>).mock.calls[0]![0] as readonly ComposerFileDraft[];
-    expect(drafts[0]!.byteLength).toBe("data-/tmp/a.txt".length);
-    expect(drafts[0]!.file.size).toBe("data-/tmp/a.txt".length);
-    expect(deps.warn).not.toHaveBeenCalled();
+  it("v1.2 全轨 import：图片/文档都只 import_dropped_file（零 read、零 base64）；图片超 20MiB 预检拒", async () => {
+    const invoke = vi.fn(async (cmd: string) =>
+      cmd === "import_dropped_file" ? "attachments/inbox/1-x"
+      : Promise.reject(new Error(`unexpected cmd ${cmd}`)));
+    const { events, got, un } = mount(invoke);
+    events[0]!({ paths: [f("/tmp/a.png"), f("/tmp/a.csv"), f("/tmp/big.png", 21 * MIB)] });
+    await vi.waitFor(() => expect(got.chips).toHaveLength(2));
+    expect(got.chips![0]).toMatchObject({ name: "a.png", bytes: 10, mediaType: "image/png", relPath: "attachments/inbox/1-x" });
+    expect(got.chips![1]).toMatchObject({ name: "a.csv", bytes: 10, relPath: "attachments/inbox/1-x" });
+    expect("mediaType" in got.chips![1]!).toBe(false); // 文档 chip 无 mediaType（判轨键）
+    expect(invoke).toHaveBeenCalledWith("import_dropped_file", { path: "/tmp/a.png" });
+    expect(invoke).toHaveBeenCalledWith("import_dropped_file", { path: "/tmp/a.csv" });
+    expect(invoke).toHaveBeenCalledTimes(2); // read_dropped_file 全链退役
+    expect(got.rejected).toEqual([{ kind: "oversize", name: "big.png" }]);
+    un();
   });
 
-  it("串行：任一时刻至多 1 个 read 在飞（不并发轰）", async () => {
-    let inFlight = 0;
-    let maxInFlight = 0;
-    const order: string[] = [];
-    const deps = mk({
-      readDroppedFile: async (p: string) => {
-        inFlight += 1;
-        maxInFlight = Math.max(maxInFlight, inFlight);
-        await new Promise((r) => setTimeout(r, 0));
-        inFlight -= 1;
-        order.push(p);
-        return btoa(`data-${p}`);
-      },
-    });
-    await delegateDroppedFiles(deps, [f("/a"), f("/b"), f("/c")]);
-    expect(maxInFlight).toBe(1);
-    expect(order).toEqual(["/a", "/b", "/c"]);
+  it("v1.2 大文档零门：100MiB 的 .bin 直接 import（用户令「不应该有大小限制」）", async () => {
+    const invoke = vi.fn(async () => "attachments/inbox/1-huge.bin");
+    const { events, got, un } = mount(invoke);
+    events[0]!({ paths: [f("/tmp/huge.bin", 100 * MIB)] });
+    await vi.waitFor(() => expect(got.chips).toHaveLength(1));
+    expect(invoke).toHaveBeenCalledWith("import_dropped_file", { path: "/tmp/huge.bin" });
+    expect(got.rejected).toEqual([]);
+    un();
   });
 
-  it("单文件读失败 → warn 后跳过，幸存者照常 staged；全灭 → 零回调", async () => {
-    const deps = mk({
-      readDroppedFile: async (p: string) => {
-        if (p === "/bad") throw new Error("path not admitted");
-        return btoa(`data-${p}`);
-      },
-    });
-    await delegateDroppedFiles(deps, [f("/good"), f("/bad"), f("/also-good")]);
-    expect(deps.warn).toHaveBeenCalledTimes(1);
-    expect(deps.onStaged).toHaveBeenCalledTimes(1);
-    expect(stagedNames(deps.onStaged)).toEqual(["good", "also-good"]);
-
-    const all = mk({
-      readDroppedFile: async () => {
-        throw new Error("boom");
-      },
-    });
-    await delegateDroppedFiles(all, [f("/x"), f("/y")]);
-    expect(all.warn).toHaveBeenCalledTimes(2);
-    expect(all.onStaged).not.toHaveBeenCalled();
+  it("invoke 抛出/回非字符串 → rejected kind=failed（「没接住」口径与 oversize 分开）", async () => {
+    const invoke = vi.fn(async () => null); // import → null（桥降级/拒绝同形）
+    const { events, got, un } = mount(invoke);
+    events[0]!({ paths: [f("/x.png"), f("/y.csv")] });
+    await vi.waitFor(() => expect(got.rejected).toHaveLength(2));
+    expect(got.chips).toHaveLength(0);
+    expect(got.rejected).toEqual([{ kind: "failed", name: "x.png" }, { kind: "failed", name: "y.csv" }]);
+    un();
   });
 
-  it("onStaged 抛出 → warn 后放弃，不抛（永不抛 posture 沿）", async () => {
-    const deps = mk({
-      onStaged: () => {
-        throw new Error("sink down");
-      },
-    });
-    await expect(delegateDroppedFiles(deps, [f("/a")])).resolves.toBeUndefined();
-    expect(deps.warn).toHaveBeenCalledTimes(1);
-  });
-});
-
-// ---- mountPetDropFiles ------------------------------------------------------
-
-describe("ω99-104 mountPetDropFiles（监听接线 + 跨事件排队）", () => {
-  const fakeClient = () => ({
-    fileSave: vi.fn(async (inputs: readonly { data: string; name: string }[]) => inputs.map((i) => block(i.name))),
-    submit: vi.fn(async (): Promise<SubmitOutcome> => "started"),
-  });
-
-  it("listen 接 WUDAO_PET_DROP_EVENT；合法载荷驱动管线（staged 回调）；坏载荷静默", async () => {
-    const client = fakeClient();
-    let handler: ((p: unknown) => void) | undefined;
-    const read = vi.fn(async (p: string) => btoa(`data-${p}`));
-    const onStaged = vi.fn();
-    const warn = vi.fn();
-    mountPetDropFiles(client, {
-      listen: async (_e, h) => {
-        handler = h;
-        return () => {};
-      },
-      readDroppedFile: read,
-      onStaged,
-      warn,
-    });
-    handler!({ paths: [f("/a.txt")] });
+  it("坏载荷 → 事件被忽略（onBatch 零触）", async () => {
+    const invoke = vi.fn(async () => "QUJD");
+    const { events, got, un } = mount(invoke);
+    events[0]!("garbage");
+    events[0]!(null);
+    events[0]!({ paths: [] });
     await new Promise((r) => setTimeout(r, 0));
-    expect(read).toHaveBeenCalledWith("/a.txt");
-    expect(onStaged).toHaveBeenCalledTimes(1);
-    expect((onStaged.mock.calls[0]![0] as readonly ComposerFileDraft[])[0]!.name).toBe("a.txt");
-    expect(client.fileSave).not.toHaveBeenCalled(); // ω99-119: drop 时不再存盘
-    expect(client.submit).not.toHaveBeenCalled(); // ω99-119: drop 时不再自动发
-    handler!("garbage"); // 非法载荷
-    handler!(null);
-    await new Promise((r) => setTimeout(r, 0));
-    expect(read).toHaveBeenCalledTimes(1);
-  });
-
-  it("准入全拒 → warn 且零 read；部分拒 → 只读幸存者", async () => {
-    const client = fakeClient();
-    let handler: ((p: unknown) => void) | undefined;
-    const read = vi.fn(async (p: string) => btoa(`data-${p}`));
-    const warn = vi.fn();
-    mountPetDropFiles(client, {
-      listen: async (_e, h) => {
-        handler = h;
-        return () => {};
-      },
-      readDroppedFile: read,
-      onStaged: vi.fn(),
-      warn,
-    });
-    handler!({ paths: [f("/huge", MAX_DROP_FILE_BYTES + 1)] });
-    await new Promise((r) => setTimeout(r, 0));
-    expect(read).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledTimes(1);
-    handler!({ paths: [f("/ok"), f("/huge2", MAX_DROP_FILE_BYTES + 1)] });
-    await new Promise((r) => setTimeout(r, 0));
-    expect(read).toHaveBeenCalledTimes(1);
-    expect(read).toHaveBeenCalledWith("/ok");
-  });
-
-  it("跨事件串行：第二次 drop 的 read 等第一次管线落定才开始", async () => {
-    const client = fakeClient();
-    let handler: ((p: unknown) => void) | undefined;
-    let release: ((s: string) => void) | null = null;
-    const started: string[] = [];
-    const read = (p: string) =>
-      new Promise<string>((resolve) => {
-        started.push(p);
-        release = resolve;
-      });
-    const onStaged = vi.fn();
-    mountPetDropFiles(client, {
-      listen: async (_e, h) => {
-        handler = h;
-        return () => {};
-      },
-      readDroppedFile: read,
-      onStaged,
-      warn: vi.fn(),
-    });
-    handler!({ paths: [f("/first")] });
-    handler!({ paths: [f("/second")] });
-    await new Promise((r) => setTimeout(r, 0));
-    expect(started).toEqual(["/first"]); // 第二次还在队里
-    release!(btoa("data-/first"));
-    await new Promise((r) => setTimeout(r, 0));
-    expect(started).toEqual(["/first", "/second"]);
-    release!(btoa("data-/second"));
-    await new Promise((r) => setTimeout(r, 0));
-    expect(onStaged).toHaveBeenCalledTimes(2);
+    expect(got.chips).toBeUndefined();
+    expect(invoke).not.toHaveBeenCalled();
+    un();
   });
 
   it("unmount → unlisten；晚到的 listen 落定也被收回", async () => {
-    const client = fakeClient();
     const unlisten = vi.fn();
-    const unmount = mountPetDropFiles(client, {
+    const un = mountPetFileIngest({
+      invoke: vi.fn(async () => "QUJD"),
       listen: async () => unlisten,
-      readDroppedFile: async () => "B64",
-      warn: vi.fn(),
+      onBatch: vi.fn(),
     });
-    unmount();
-    await Promise.resolve();
+    un();
+    await new Promise((r) => setTimeout(r, 0));
     expect(unlisten).toHaveBeenCalledTimes(1);
-  });
-
-  it("默认 deps 从 tauri-invoke 接线：invoke 收到 read_dropped_file + {path}", async () => {
-    const invoke = vi.fn(async () => undefined);
-    (window as typeof window & { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__ = { invoke };
-    try {
-      const client = fakeClient();
-      const warn = vi.fn();
-      const unmount = mountPetDropFiles(client, { warn }); // 无 transformCallback → listen null（浏览器降级不炸）
-      expect(invoke).not.toHaveBeenCalled(); // 没 listen 到事件，零调用
-      unmount();
-    } finally {
-      delete (window as typeof window & { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__;
-    }
-    // 直接驱动默认 readDroppedFile（经 delegateDroppedFiles 的默认实现路径）：
-    // mount 的默认 read 在事件到达时才走 invoke——这里用第二轮 internals 驱动。
-    // ω99-119 翻新：默认 onStaged 路由给已注册的 sink（App 侧 setFileSeed 的
-    // 入口），fileSave/submit 不再发生（翻新前：client.fileSave 收 [{data:"QUJD",...}]）。
-    const invoke2 = vi.fn(async () => "QUJD"); // "AB"
-    (window as typeof window & { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__ = { invoke: invoke2 };
-    try {
-      let handler: ((p: unknown) => void) | undefined;
-      const client = fakeClient();
-      const sink = vi.fn();
-      setPetDropStageSink(sink);
-      const unmount = mountPetDropFiles(client, {
-        listen: async (_e, h) => {
-          handler = h;
-          return () => {};
-        },
-        warn: vi.fn(),
-      });
-      handler!({ paths: [f("/x")] });
-      await new Promise((r) => setTimeout(r, 0));
-      expect(invoke2).toHaveBeenCalledWith("read_dropped_file", { path: "/x" });
-      expect(sink).toHaveBeenCalledTimes(1);
-      const drafts = sink.mock.calls[0]![0] as readonly ComposerFileDraft[];
-      expect(drafts[0]!.name).toBe("x");
-      expect(drafts[0]!.byteLength).toBe(3); // QUJD → "ABC"
-      expect(client.fileSave).not.toHaveBeenCalled();
-      unmount();
-    } finally {
-      setPetDropStageSink(null);
-      delete (window as typeof window & { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__;
-    }
-  });
-
-  it("事件名常量 = Rust 端 PET_FILE_DROP_EVENT", () => {
-    expect(WUDAO_PET_DROP_EVENT).toBe("pet-file-drop");
   });
 });

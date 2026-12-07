@@ -200,8 +200,8 @@ describe("ω99-66 message-plane conformance — shared invariants", () => {
   it("the cap TOPOLOGY after ω99-67: mail is the source; steer, peer, and teams all hold it by IMPORT — no assignment-shaped 8k literal anywhere in the peer/teams source trees", () => {
     const mail = readFileSync(join(import.meta.dirname, "../../core/src/agents/mail.ts"), "utf8");
     const steer = readFileSync(join(import.meta.dirname, "../../core/src/agents/steer.ts"), "utf8");
-    const proto = readFileSync(join(import.meta.dirname, "../src/peer/protocol.ts"), "utf8");
-    const mbox = readFileSync(join(import.meta.dirname, "../src/teams/mailbox.ts"), "utf8");
+    const proto = readFileSync(join(import.meta.dirname, "../../engine/src/peer/protocol.ts"), "utf8");
+    const mbox = readFileSync(join(import.meta.dirname, "../../engine/src/teams/mailbox.ts"), "utf8");
     expect(mail).toMatch(/export const MAIL_CONTENT_MAX_CHARS = 8_000;/);
     expect(steer).toMatch(/import \{ MAIL_CONTENT_MAX_CHARS \} from "\.\/mail\.js";/);
     expect(steer).toMatch(/export \{ MAIL_CONTENT_MAX_CHARS \} from "\.\/mail\.js";/);
@@ -292,7 +292,7 @@ describe("ω99-66 message-plane conformance — shared invariants", () => {
     // Law premise (107 §3.7c): the loop dispatches by first name match, so a
     // same-name entry after the first is silently shadowed — the mount, not
     // the dispatcher, must resolve the collision.
-    const loopSrc = readFileSync(join(import.meta.dirname, "../../core/src/loop.ts"), "utf8");
+    const loopSrc = readFileSync(join(import.meta.dirname, "../../core/src/loop/loop.ts"), "utf8");
     expect(loopSrc).toMatch(/tools\.find\(\(t\) => t\.name === call\.name\)/);
     // The compliance PROPERTY (107 §3.7a/b), ω99-67-style recursive tree
     // scan: any point in the teams tree that mounts a message tool into a
@@ -309,7 +309,7 @@ describe("ω99-66 message-plane conformance — shared invariants", () => {
     const MOUNT = /\[[^\][{}]*\.\.\.[^\]]*,\s*\w*(?:send|message|mail)\w*Tool\w*(?:\([^()[\]]*\))?\s*\]/g;
     const STRIP = /\.filter\(\s*\(?\s*\w+\s*\)?\s*=>\s*\w+\.name\s*!==\s*"[^"]+"\s*\)/;
     let mounts = 0;
-    for (const f of sourceFiles(join(import.meta.dirname, "../src/teams"))) {
+    for (const f of sourceFiles(join(import.meta.dirname, "../../engine/src/teams"))) { // P4 迁包：teams 树随迁 engine
       const src = readFileSync(f, "utf8");
       for (const m of src.matchAll(MOUNT)) {
         mounts += 1;
@@ -321,7 +321,7 @@ describe("ω99-66 message-plane conformance — shared invariants", () => {
     // the teams flavor). If the mount's identifiers are ever renamed out of
     // the scan's shape, this goes red and the shape must be re-derived.
     expect(mounts).toBeGreaterThanOrEqual(1);
-    const rt = readFileSync(join(import.meta.dirname, "../src/teams/runtime.ts"), "utf8");
+    const rt = readFileSync(join(import.meta.dirname, "../../engine/src/teams/runtime.ts"), "utf8");
     expect(rt).toMatch(/\[\s*\.\.\.tools\.filter\(\(x\) => x\.name !== "send_message"\),\s*sendTool\s*\]/);
   });
 });

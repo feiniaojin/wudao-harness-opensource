@@ -14,7 +14,7 @@ import {
   type LoopEvent,
   type Terminal,
 } from "../src/index.js";
-import type { ModelClient, ModelInput, ModelStreamEvent } from "../src/model-client.js";
+import type { ModelClient, ModelInput, ModelStreamEvent } from "../src/ports/model-client.js";
 import type { AgentMessage, AssistantMessage } from "../src/types.js";
 
 async function drain(gen: AsyncGenerator<LoopEvent, Terminal>, out?: LoopEvent[]): Promise<Terminal> {

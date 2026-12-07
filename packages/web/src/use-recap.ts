@@ -7,7 +7,7 @@
 // 重播种（IDE tree 水位线先例）。web 对 @wudao/cli 零依赖（既有约定），阈值/
 // 计数在 cli session-recap.ts 钉正本、此处手工镜像孪生。
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { RecapPayload, WudaoClient, HistoryEntry } from "./protocol.js";
+import type { RecapPayload, UiClient, HistoryEntry } from "./protocol.js";
 
 const RECAP_KEY = "wudao.recap.v1";
 /** Mirrors cli's RECAP_MIN_AWAY_MS / RECAP_MIN_NEW_MESSAGES (receipts pin the
@@ -75,7 +75,7 @@ function isRecapPayload(v: unknown): v is RecapPayload {
 }
 
 export interface UseRecapArgs {
-  readonly client: WudaoClient;
+  readonly client: UiClient;
   readonly sessionId: string | null;
   /** The WIRE history (snap.history) — index-consistent with the driver's
    *  getHistory. NOT the merged view (local notes would shift the marks). */

@@ -6,7 +6,7 @@ import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runSubagent } from "../src/subagent.js";
+import { runSubagent } from "../src/agents/subagent.js";
 import { createJsonlSessionStore } from "../src/session/store.js";
 import { buildTool, SUMMARY_MARKER, type ModelClient, type Tool, type SubagentType } from "../src/index.js";
 

@@ -11,8 +11,17 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const srcOf = (rel: string): string =>
-  readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+const srcOf = (rel: string): string => {
+  // P4 迁包：先试 engine 树（迁出实体同名落位），回退 cli（留驻文件）。
+  try {
+    return readFileSync(fileURLToPath(new URL(`../../engine/src/${rel}`, import.meta.url)), "utf8");
+  } catch {
+    return readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+  }
+}
+// P4 迁包：迁 engine 的文件改读 engine 树（cli 原路径已是 shim）。
+const engOf = (rel: string): string =>
+  readFileSync(fileURLToPath(new URL(`../../engine/src/${rel}`, import.meta.url)), "utf8");
 
 describe("ω99-172 — resume/事件臂中文化源接线钉", () => {
   it("wiring pin: app.tsx / index.ts 事件打印臂为中文、旧英文归零（正+负）", () => {
@@ -30,9 +39,9 @@ describe("ω99-172 — resume/事件臂中文化源接线钉", () => {
   });
 
   it("wiring pin: resume.ts / run.ts / repl.ts 恢复回执为中文、旧英文归零（正+负）", () => {
-    const resume = srcOf("tui/resume.ts");
-    const run = srcOf("run.ts");
-    const repl = srcOf("repl-commands.ts"); // ω99 拆分运动：恢复回执随纯函数族迁居（repl.ts 门面 re-export）
+    const resume = readFileSync(new URL("../../engine/src/driver/resume.ts", import.meta.url), "utf8");
+    const run = engOf("services/run.ts");
+    const repl = engOf("services/repl-commands.ts"); // P4 迁包：repl-commands → engine/services // ω99 拆分运动：恢复回执随纯函数族迁居（repl.ts 门面 re-export）
     expect(resume).toContain("已恢复 ${"); // #5
     expect(run).toContain("已恢复 ${"); // #6/#7
     expect(repl).toContain("已恢复 ${"); // #8
@@ -46,7 +55,7 @@ describe("ω99-172 — resume/事件臂中文化源接线钉", () => {
   });
 
   it("wiring pin: resume.ts divider 为中文码元形、旧 divider 归零（正+负）", () => {
-    const resume = srcOf("tui/resume.ts");
+    const resume = readFileSync(new URL("../../engine/src/driver/resume.ts", import.meta.url), "utf8");
     expect(resume).toContain("`已恢复 ${sessionId.slice(0, 8)} · ${messages.length} 条消息`"); // #5 码元形
     expect(resume).not.toContain("· ${messages.length} messages"); // 旧 divider 归零
   });

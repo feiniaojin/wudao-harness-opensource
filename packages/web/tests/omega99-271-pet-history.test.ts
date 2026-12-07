@@ -25,7 +25,12 @@ function fakeClient(petHistoryImpl?: () => Promise<readonly PetTurn[]>) {
   return {
     subscribe: (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; },
     getSnapshot: () => snap,
+    onPetSpoke: (_cb: (text: string) => void) => () => {}, // 2026-12-03 §3 — Pick 契约（说话帧转发）；假客户端从不推 pet-spoke
     submit: vi.fn(async (): Promise<SubmitOutcome> => "started"),
+    // pet-file-command v1 — mountPetRelay 的 Pick 契约新增成员（ask 带图：
+    // 主窗代铸 ref）。本文件的 ask 用例不带图 → 永不被调，挂上仅为满足
+    // 类型契约；行为面在 m85-final-relay.test.ts。
+    attachmentSave: vi.fn(async (): Promise<readonly { kind: "image"; attachmentId: string; mediaType: string; byteLength: number }[]> => []),
     answerPermission: vi.fn(async () => true),
     petSubmit: vi.fn(async (): Promise<SubmitOutcome> => "started"),
     petAnswerPermission: vi.fn(async () => true),

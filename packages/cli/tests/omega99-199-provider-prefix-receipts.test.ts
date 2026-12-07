@@ -12,8 +12,14 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const srcOf = (rel: string): string =>
-  readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+const srcOf = (rel: string): string => {
+  // P4 迁包：先试 engine 树（迁出实体同名落位），回退 cli（留驻文件）。
+  try {
+    return readFileSync(fileURLToPath(new URL(`../../engine/src/${rel}`, import.meta.url)), "utf8");
+  } catch {
+    return readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+  }
+}
 const webSrcOf = (rel: string): string =>
   readFileSync(fileURLToPath(new URL(`../../web/src/${rel}`, import.meta.url)), "utf8");
 
@@ -31,7 +37,7 @@ describe("ω99-199 — provider 前缀族/横幅/列表头/purge 交互：A 形�
   it("A3 model.ts 两列表头：模型矩阵头 + 推理力度头（/effort token 在场）", () => {
     const m = srcOf("commands/model.ts");
     expect(m).toContain("模型（profile 矩阵 + 注册表 + WUDAO_MODEL；/model <名称|编号> 切换——下一轮生效）：");
-    expect(m).toContain("推理力度（${REASONING_EFFORTS.join(\" | \")}；/effort <级别|编号> 切换——下一轮生效）：");
+    expect(m).toContain("推理力度（${providerPort().REASONING_EFFORTS.join(\" | \")}；/effort <级别|编号> 切换——下一轮生效）：");
   });
 
   it("A4 index purge 交互：confirm 行 + 取消行源钉（[y/N] 与 .wudao/trash token 保留）", () => {

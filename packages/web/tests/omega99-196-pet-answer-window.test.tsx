@@ -125,14 +125,11 @@ describe("ω99-196 A stream（回答）用户主动关", () => {
       vi.advanceTimersByTime(PET_BUBBLE_FADE_MS + 1);
     });
     expect(bubble()).toBeNull(); // 淡出后移除
-    props.busyNarration = "正在打开网页…"; // narration 同族
+    // M-UX：narration 不再开气泡（用户令「它说话的时候才弹气泡」）——旁白
+    // 同族淡出钉到此为止，hint 的 linger 语义已由上半段钉死。
+    props.busyNarration = "正在打开网页…";
     render();
-    expect(state()).toBe("narration");
-    props.busyNarration = null;
-    render();
-    act(() => {
-      vi.advanceTimersByTime(PET_BUBBLE_LINGER_MS + PET_BUBBLE_FADE_MS);
-    });
+    expect(state()).toBeUndefined(); // 旁白不开窗（M-UX）——淡出后不复起
     expect(bubble()).toBeNull();
   });
 });

@@ -1,0 +1,2514 @@
+# Review package — cc-plugins Task A3
+## Range: 3a3e48f..HEAD
+
+04106ce feat(cli): rescanExtensions——扩展热重扫，boot 装配抽函数，缓存前缀不变
+cc93766 fix(cli): A2 复审搭车——rootless 卸载零猜测删除，project root realpath 归一
+
+ packages/core/src/index.ts                        |   1 +
+ packages/core/src/state.ts                        |  11 +
+ 16 files changed, 1084 insertions(+), 135 deletions(-)
+
+diff --git a/docs/superpowers/sdd/cc-plugins/progress.md b/docs/superpowers/sdd/cc-plugins/progress.md
+index 44b6ba0..9cb9acf 100644
+--- a/docs/superpowers/sdd/cc-plugins/progress.md
++++ b/docs/superpowers/sdd/cc-plugins/progress.md
+@@ -1,8 +1,13 @@
+ # SDD ledger — plan: docs/superpowers/plans/2026-08-21-cc-plugins-compat.md
+ Base: aa8e876
+ 
+ - A1 ✅ `packages/cli/src/marketplace.ts` + `tests/marketplace.test.ts`（22 测试，全绿；本地 git 夹具走 file:// 真 clone，零网络）。市场名默认取 manifest `name`（CC 规则）→ git/localDir 源先落 `.staging-*` 再改名；installed.json 记录形状已钉（A2 pluginInstall 落笔，remove 拥有连带卸载；project 作用域记录留给 A2）。
+ - A1 复审修复轮 1 ✅（QUALITY 4 项）：暂存泄漏断言移入清理域；localDir 更新改 stage+swap；rename 竞态映射 `already-exists`；坏 installed.json 走 `deps.warn`（默认 stderr）。+5 测试共 27，零 `.staging-*` 残留逐路径钉死。
+ 
+ Task A1: complete (commits aa8e876..436e799, fix round 1 ALL ADDRESSED, review clean)
+ - A2 ✅ `marketplace.ts` 安装引擎（pluginInstall 复制/克隆+installed.json 登记+InstallDetail 预览、pluginUninstall/pluginEnable(enabledPlugins)/pluginListInstalled）+ `plugins.ts` 用户级发现根与 enabledPlugins 过滤 + 级联清理（双作用域+root 记录+启停键清理）；107 测试绿（含 settings-layer）；唯一全量失败为并发任务在 src/index.ts 的未完成 hookTranscriptRoot 改动（非本任务文件，HEAD 复核对通过）。
++Task A2: complete (commits 436e799..3a3e48f, review clean)
++Task A2: minor (deferred→A3 piggyback): uninstall rootless-record cwd guess → mirror cascade refusal; root compare realpath-normalize
++- A2 搭车修复 ✅（随 A3 落地）：pluginUninstall rootless project 记录改为 warn+保留+零删除（原 cwd 兜底链可删错工作区）；project root 写入/比较两侧 realpath 归一（symlink//var 别名不再 fail-open enabledPlugins 过滤）。
++- A3 ✅ `extension-state.ts`（buildExtensionState 重入装配 + rescanExtensions 热重扫 + swap sink 注册表）+ `agent-driver.ts` replaceExtensions（busy 停靠 run settle）+ core `replaceSystemPrompt`（唯一受准的 prompt 重写缝）+ REPL/TUI/ui 三前端 sink 接线 + boot 装配抽函数（index.ts）。缓存不变量钉死：rescan 前后提示去掉 <available_skills> 尾段字节相等，新增技能只出现在尾部（rescan.test.ts 12 测试）。边界：MCP 只热换 merged config，不重生已 spawn 的工具集（工具前缀缓存敏感）。
++Task A3: complete (piggyback fix commit + feat commit, 见 task-A3-report.md)
+diff --git a/docs/superpowers/sdd/cc-plugins/task-A3-brief.md b/docs/superpowers/sdd/cc-plugins/task-A3-brief.md
+new file mode 100644
+index 0000000..870def0
+--- /dev/null
++++ b/docs/superpowers/sdd/cc-plugins/task-A3-brief.md
+@@ -0,0 +1,16 @@
++### Task A3: rescanExtensions 热重扫缝
++
++**Files:**
++- Modify: `packages/cli/src/index.ts`（boot 的 plugins/skills/hooks/mcp 装配段（~:425 起的 loadPlugins + hooksSettings + skills 合成）抽为可重入的 `buildExtensionState(cwd, argv)` + `rescanExtensions()`——重跑并交换 driver 选项引用）
++- Modify: `packages/cli/src/driver/agent-driver.ts`（若选项交换需显式 setter，加 `replaceExtensions(ext)`；否则靠 setOptions 既有机制）
++- Test: `packages/cli/tests/rescan.test.ts`
++
++**Interfaces:**
++- Produces: `rescanExtensions(): { skills: number; plugins: number; hooks: number }`——REPL/TUI 安装后调用；返回新计数供 notice。
++- **缓存断言**：rescan 前后同一会话的 system prompt **前缀字节不变**（技能清单为尾部追加段；新增技能只出现在尾部）——测试用 canonical 序列化对比「rescan 前提示去掉 <available_skills> 尾段 === rescan 后去掉尾段」。
++
++- [ ] Step 1 失败测试：boot→rescan（无变化）计数一致；装入新技能后 rescan→清单尾部多一行、前缀字节相等；hooks/mcp 变更同样热替换。
++- [ ] Step 2-5 → 提交 `feat(cli): rescanExtensions——扩展热重扫，boot 装配抽函数，缓存前缀不变`
++
++---
++
+diff --git a/docs/superpowers/sdd/cc-plugins/task-A3-report.md b/docs/superpowers/sdd/cc-plugins/task-A3-report.md
+new file mode 100644
+index 0000000..204ce74
+--- /dev/null
++++ b/docs/superpowers/sdd/cc-plugins/task-A3-report.md
+@@ -0,0 +1,51 @@
++# Task A3 Report — rescanExtensions 热重扫缝（+ A2 复审搭车修复）
++
++Status: **complete**. Commits: see `git log` (fix round: A2-review piggybacks; feat round: `feat(cli): rescanExtensions——扩展热重扫，boot 装配抽函数，缓存前缀不变`). Tests: `packages/cli/tests/rescan.test.ts` 12/12, marketplace piggyback tests 43/43 in-file; full workspace suite green (see final verify run).
++
++## What was built
++
++### 1. `packages/cli/src/extension-state.ts` (new) — the re-entrant assembly + rescan
++
++- `buildExtensionState(cwd, argv, opts?) → Promise<ExtensionState>`: the boot extension assembly extracted VERBATIM from index.ts's main() — `loadPlugins` (project+user scope+`--plugin`, enabledPlugins filter inside) → `collectPluginCommands`/`collectPluginAgents` → `loadHooksSettings` + `mergeHooksSettings` + `buildConfiguredHooks` + `composeAgentHooks` → `fileChangeTargets` → `loadSkills` + `appendPluginSkills` + `applySkillVisibility` + `loadSkillOverrides` → `mergeMcpConfigs(loadMcpConfig(cwd), plugins)`. Byte-parity with the pre-A3 inline code is the contract (same loaders, same order); `opts` carries the injection seams (`env` for tests, `warn`/`hookWarn`, `extensionsHooks`, `hookRuntime`).
++- `ExtensionState` = `{plugins, pluginCommands, pluginAgents, hooksSettings, hooks, fileWatchTargets, skills, mcpConfig, counts}`; `counts = {skills, plugins, hooks}` (hooks = total hook commands across `CANONICAL_HOOK_EVENTS` in the MERGED settings — `countHookCommands`, now exported from plugins.ts so a widened event set moves both the list and the count).
++- `rescanExtensions(): Promise<{skills, plugins, hooks}>` — re-runs the SAME build (boot cwd/argv/seams stored by `initExtensionRuntime`), swaps the module box, and fans the fresh state out to every registered sink with **observer isolation** (a throwing sink never blocks the others). Uninitialized (a headless `wudao plugin` process) → builds fresh counts, fires nothing.
++- `registerExtensionSwapSink(sink) → unregister`, `getExtensionState()`, `resetExtensionRuntime()` (test seam).
++- Extensions (`.wudao/extensions/*.mjs`) are CODE and are **not rescanned** — re-import would double-register state; their boot `hooks` object rides every rebuild (`attachBootExtensions` at boot; `opts.extensionsHooks` from rescan).
++
++### 2. Cache invariant (THE assertion)
++
++The rescan may move ONLY the trailing `<available_skills>` manifest of the system prompt. Skills ride the absolute tail of `buildSystemPrompt`; every prompt rebuild goes through `buildSystemPrompt(root, <session-static hasMcpTools>, fresh.skills)`. `packages/core/src/state.ts` gained `replaceSystemPrompt(state, next)` — the ONE sanctioned rewrite of the (still-`readonly`) `AgentState.systemPrompt`, documenting the tail-only/turn-boundary contract; the field stays readonly everywhere else so nothing else can shift prompt bytes mid-session. Pinned by tests: prompt-before/after rescan with the tail stripped are **byte-equal**, the tail grows/shrinks by exactly the changed skill lines, and `promptAfter.startsWith(prefix)`.
++
++### 3. Driver seam — `agent-driver.ts`
++
++- `AgentDriver.replaceExtensions(ext: DriverExtensionSwap)` with `{skills?, pluginCommands?, pluginAgents?, hooks?, systemPrompt?}`. Idle → applied immediately (option slots merged + `replaceSystemPrompt`). **Busy → parked** (successive parks merge, later fields win) and landed at **run settle** — the same turn-boundary discipline as a queued `/model` switch; the in-flight run keeps its prompt/hook bytes, and a settle notice lands in history.
++- Why a setter at all: `setOptions` swaps `o` wholesale but the loop reads **state.systemPrompt**, which `opts.systemPrompt` only seeds at creation — the TUI's per-render `setOptions` could never land a new prompt. This is the finding that made the explicit setter necessary (the brief anticipated exactly this fork).
++
++### 4. Frontend wiring (sinks registered at startup, unregistered at teardown)
++
++- **REPL** (`repl.ts`): the frozen `skills`/`opts.pluginCommands`/`opts.hooks` locals became one mutable `live` box read at every site (loop options, gates, /skill: + plugin-command routing, /help listing, status counts, compaction hooks, the loop controller), `slashCommands` rebuilt on swap, and the prompt rewritten via `replaceSystemPrompt`. The REPL is sequential — a rescan can only land between turns.
++- **TUI** (`tui/app.tsx`): an `extLive` React-state overlay (props stay the fallback) re-derives the slash menu, routing parse, `systemPrompt` memo and the useAgent opts; the same sink also calls `driver.replaceExtensions` for the state-side prompt. The sink's session-static facts (workspaceRoot/hasMcpTools/hasReadTool) are captured once — the invariant depends on them never shifting.
++- **ui/Slack** (`driver/session-engine.ts`): sink → `driverBox.current?.replaceExtensions(...)`; unregistered in `close()`.
++- `index.ts`: boot now calls `buildExtensionState` → `loadExtensions` (needs the plugin command names) → `attachBootExtensions` → `initExtensionRuntime`; `loadMcpToolsFor` reads the live `getExtensionState()?.mcpConfig` (pre-A3 merge kept as the never-live fallback).
++
++### 5. MCP hot-swap scope (deliberate boundary)
++
++A rescan hot-swaps the merged MCP **config** (a plugin's `.mcp.json` server joins `mcpConfig` immediately — asserted in tests) and the hooks fire-runtime, but it does NOT respawn MCP tool sets mid-session: spawned tools live in the tool array, and a tool-list change shifts the tool-schema prefix (the exact cache break the harness elsewhere treats as a one-time declared event, cf. defer/load_tools). Plugin MCP servers take effect on restart or the next `loadMcpToolsFor` consumer. Flagged for B1's notice copy.
++
++## A2-review piggybacks (separate focused commit)
++
++1. **rootless project uninstall no longer guesses** — `pluginUninstall` on a project record without `root` now mirrors the remove-cascade: warn + keep the record + delete nothing (the old `match.root ?? deps.workspaceRoot ?? process.cwd()` chain could `rm` a same-named dir in a different workspace). Test: rootless record + decoy dir in another workspace → warn names the plugin + "root", record intact, decoy untouched.
++2. **project roots are realpath-normalized** — `pluginInstall` records `normalizeWorkspaceRoot(ws)` (realpath with raw fallback); discovery's filter compares through `sameWorkspaceRoot` (both sides normalized). A symlinked workspace (or macOS `/var` vs `/private/var`) no longer splits one workspace in two and fails OPEN the enabledPlugins filter. Tests: install via a symlinked alias records the real path and is discoverable through BOTH spellings; a disable set through one spelling filters through the other. The pre-existing `root: ws.dir` assertion was updated to `realpathSync(ws.dir)` accordingly.
++
++## Tests (deterministic; tmpdirs; no network)
++
++`tests/rescan.test.ts` (12): assembly shape + determinism; boot→rescan no-change counts; new-skill rescan (tail +1 line, prefix byte-equal, new name only in the tail); skill removal (tail −1, prefix byte-equal); hooks+mcp hot-swap at state level; sink isolation; unregister + uninitialized-rescan; driver idle swap (o + state prompt + next run reads new hooks — the run's `onRunStop` fires B, not A); busy parking (in-flight run keeps the old prompt, swap lands at settle); successive parked swaps merge. Plus the symlinked-workspace boot/rescan consistency case.
++
++## Decisions worth flagging
++
++- **`replaceSystemPrompt` in core** rather than widening `AgentState.systemPrompt` to mutable — keeps the readonly invariant for every other writer; the sanctioned seam carries the contract in its doc.
++- **Parked swaps apply unconditionally at settle (even inactive drivers)**, with the history notice gated on `active` — a StrictMode remount or unmount can never strand a swap.
++- **Headless `rescanExtensions()` returns real counts** (fresh build from process cwd, no sinks) so B1's `/plugin`/CLI receipt works in the subcommand process where no session was booted.
++- **countHookCommands exported** (was private) — one implementation over `CANONICAL_HOOK_EVENTS`, shared by `formatPluginList` and the rescan count.
++
++Not done (on purpose, per plan): B1's `/plugin` slash+CLI entry points (they call `rescanExtensions()` after installs), C1/C2 web ops+tab, D/E batches.
+diff --git a/packages/cli/src/driver/agent-driver.ts b/packages/cli/src/driver/agent-driver.ts
+index 53f0209..c1141ab 100644
+--- a/packages/cli/src/driver/agent-driver.ts
++++ b/packages/cli/src/driver/agent-driver.ts
+@@ -2,21 +2,21 @@
+ // verbatim from tui/use-agent.ts. One driver owns one conversation: it drives
+ // the loop, maps events to HistoryEntry[] (the append-only channel), keeps a
+ // small full-snapshot status (the state channel — NEVER containing history,
+ // so a streaming delta cannot fan out O(history) payloads), parks permission
+ // asks, owns the runtime mode, and exposes the ops every frontend submits
+ // through. React (the TUI) is a useSyncExternalStore adapter over this class;
+ // the WS server (wudao ui) is another consumer.
+ import { open, readFile, readdir, realpath, stat } from "node:fs/promises";
+ import { extname, join, relative, sep } from "node:path";
+ import { randomUUID } from "node:crypto";
+-import { runAgentLoop, resolveWorkspacePath, repairOrphanedToolCalls, parseTodoBoard, estimateTokens, estimateTokensBreakdown, toModelToolDefinition, createJsonlSessionStore, applySummaryMarkers, manualCompact, branchSummaryNote, chainForTurn, commonPrefixLength, forkPredatesCompaction, listBranchLeaves, nodeKey, renderBranchTree, activeBranchLeafKey, resumeChain, SUMMARY_MARKER } from "@wudao-org/core";
++import { runAgentLoop, resolveWorkspacePath, repairOrphanedToolCalls, parseTodoBoard, estimateTokens, estimateTokensBreakdown, toModelToolDefinition, createJsonlSessionStore, applySummaryMarkers, manualCompact, branchSummaryNote, chainForTurn, commonPrefixLength, forkPredatesCompaction, listBranchLeaves, nodeKey, renderBranchTree, activeBranchLeafKey, resumeChain, SUMMARY_MARKER, replaceSystemPrompt } from "@wudao-org/core";
+ import type { AgentHooks, AgentMessage, AgentState, FileHistory, LoopEvent, LoopOptions, ModelClient, NotificationKind, PermissionDecision, ReadStateTable, SessionStartSource, Terminal, Tool, ImageBlock } from "@wudao-org/core";
+ import { isValidImageBlock } from "@wudao-org/core";
+ import { truncate, formatCompactedLine, modelLabel } from "../log.js";
+ import { createFileChangeWatcher } from "../file-change.js";
+ import { SESSION_END_BUDGET_MS, buildConfiguredHooks, composeAgentHooks } from "../hooks-config.js";
+ import { languageBlockFor, resolveLanguageBlockMode } from "../language.js";
+ import type { LanguageBlockMode } from "../language.js";
+ import { createExternalChangeProber, type ExternalChangeProber } from "../file-changes.js";
+ import { buildPlanPrompt, planModeDenied, buildPlanRevisionPrompt, buildPlanExecutionPrompt, parsePlanReviewInput, lastTodoBoard, PLAN_REVIEW_HINT } from "../plan.js";
+ import { askAnswerToDecision, protectedSettingsFile, modeLabel, type AskAnswer, type Mode } from "../permission.js";
+@@ -687,20 +687,35 @@ export type SubmitOutcome =
+   | "noop"
+   /** M80: the driver executed /clear itself — the conversation state is
+    *  wiped, the session id rotated to a fresh segment, and the empty history
+    *  reset frame (reset:true) already reached subscribers. The calling
+    *  frontend renders nothing: the reset frame owns the view. */
+   | "cleared"
+   /** A frontend-owned command (/help, /resume, /exit, plugin and extension
+    *  commands) — the driver did nothing; the calling frontend renders it. */
+   | "frontend";
+ 
++/** cc-plugins A3 — one hot-rescan swap (what rescanExtensions() hands the
++ *  driver through a frontend sink). Every field optional; present fields
++ *  replace their option-slot twins, and `systemPrompt` additionally replaces
++ *  state.systemPrompt (setOptions can NEVER land a new prompt: the loop reads
++ *  STATE, and opts.systemPrompt is only read at driver creation). Busy runs
++ *  park the swap — it lands at run settle, like a queued /model switch — so
++ *  an in-flight run's requests keep their prompt bytes. */
++export interface DriverExtensionSwap {
++  readonly skills?: readonly LoadedSkill[];
++  readonly pluginCommands?: readonly PluginCommand[];
++  readonly pluginAgents?: readonly RosterPluginAgent[];
++  readonly hooks?: AgentHooks;
++  readonly systemPrompt?: string;
++}
++
+ export interface AgentDriver {
+   /** Subscribe to status-channel changes. Returns the unsubscribe. */
+   subscribe(cb: () => void): () => void;
+   /** Subscribe to history changes. Append-only during a run: the callback
+    *  receives the newly appended batch (entries land exactly once; a
+    *  reconnect replays via getHistory()). On a whole-history replacement
+    *  (clear / loadHistory) the callback receives the FULL new list with
+    *  `reset: true` — subscribers replace, not append. */
+   onHistory(cb: (entries: readonly HistoryEntry[], reset: boolean) => void): () => void;
+   /** Subscribe to the raw LoopEvent stream (debug/tools). */
+@@ -708,20 +723,24 @@ export interface AgentDriver {
+   /** The current status snapshot (referentially stable until the next change). */
+   getStatus(): DriverStatus;
+   /** The full history (append-only; the reference changes only on append,
+    *  clear, or loadHistory). */
+   getHistory(): readonly HistoryEntry[];
+   getMode(): Mode;
+   getSessionId(): string;
+   /** Keep the driver's latest opts (the React adapter refreshes them every
+    *  render; a run reads model/gates/hooks at ITS start). */
+   setOptions(opts: AgentDriverOptions): void;
++  /** cc-plugins A3: land a rescanExtensions() swap — option-slot fields plus
++   *  the rebuilt system prompt. Idle → immediate; busy → parked to run
++   *  settle (the in-flight run keeps its prompt/hooks bytes). */
++  replaceExtensions(ext: DriverExtensionSwap): void;
+   /** The AgentState (runtime-mutable; shared with the tool set's probe/fork
+    *  closures). Undefined never happens — the state is created eagerly. */
+   readonly state: AgentState;
+   /** Submit one input line — the full routing seam (M43-A Task 3).
+    *  Driver-executable commands (/plan, /skill:name, /rewind) and @-mention
+    *  expansion run here; a plain prompt (and a plan-review `ok` / `改 …` while
+    *  a board is pending) starts or steers the run. Busy → parks as a steering
+    *  item (the loop drains it before the next model call; a late one
+    *  auto-starts at run end). `expand: false` submits a pre-built envelope
+    *  verbatim (skill/plugin invocations — their own @tokens are their
+@@ -901,20 +920,37 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
+   // is the mid-stream guard: a switch submitted while a model call is
+   // STREAMING is refused outright (spec §A 流式中禁止), not queued.
+   let pendingProviderApply: {
+     readonly config: import("@wudao-org/providers").ProviderConfig;
+     readonly provider: string;
+     readonly model: string;
+     readonly from?: string;
+     readonly writeEntry: () => void;
+   } | null = null;
+   let modelInFlight = false;
++  // cc-plugins A3: an extension rescan parked behind a busy run — applied at
++  // run settle (never mid-run: an in-flight run's requests keep their prompt
++  // and hook bytes). Successive parks merge, later fields winning.
++  let pendingExtSwap: DriverExtensionSwap | null = null;
++  const applyExtSwap = (ext: DriverExtensionSwap): void => {
++    o = {
++      ...o,
++      ...(ext.skills !== undefined ? { skills: ext.skills } : {}),
++      ...(ext.pluginCommands !== undefined ? { pluginCommands: ext.pluginCommands } : {}),
++      ...(ext.pluginAgents !== undefined ? { pluginAgents: ext.pluginAgents } : {}),
++      ...(ext.hooks !== undefined ? { hooks: ext.hooks } : {}),
++    };
++    // setOptions can never land a prompt: the loop reads STATE. The swap is
++    // the ONE seam that may rewrite it (idle, or at run settle) — through
++    // core's sanctioned rewriter, which documents the tail-only contract.
++    if (ext.systemPrompt !== undefined) replaceSystemPrompt(state, ext.systemPrompt);
++  };
+   // M55 §B9 (/export): a render parked because the target file exists — `ok`
+   // overwrites, anything else cancels (the /init confirmation convention).
+   let pendingExport: { readonly path: string; readonly content: string } | null = null;
+   // M55 §C1 (/add-dir): live set of added workspace directories (not persisted in driver).
+   const addedDirs: string[] = [];
+   // M55 §C1: session store for recording added_dir entries (only if provided).
+   const sessionStore = opts.sessionStore;
+ 
+   const state: AgentState = {
+     systemPrompt: opts.systemPrompt,
+@@ -1754,20 +1790,31 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
+           state.messages.push({ role: "assistant", content: `(error: ${msg})` });
+         }
+       } finally {
+         // Settle any pending delta window before the run-end state change —
+         // the clearing emit below is the one subscribers see, and a stale
+         // timer must not outlive the run.
+         flushDeltaEmit();
+         gen = null;
+         abort = null;
+         busy = false;
++        // cc-plugins A3: an extension rescan parked while this run was in
++        // flight lands HERE — the turn boundary. The settled run's requests
++        // all carried the old prompt/hooks bytes; the NEXT run reads the new
++        // ones (deliberate symmetry with pendingModelApply: an interrupted
++        // run settles here too, so a queued rescan survives an Esc).
++        if (pendingExtSwap !== null) {
++          const swap = pendingExtSwap;
++          pendingExtSwap = null;
++          applyExtSwap(swap);
++          if (active) appendHistory({ kind: "notice", text: "↻ extension rescan landed at run settle — the next run carries the new skills/plugins/hooks" });
++        }
+         // M63 §A: the mid-stream guard is per-run — an aborted call that
+         // never reached model_call_finished must not wedge /provider closed.
+         modelInFlight = false;
+         if (state.status === "running") state.status = "idle";
+         if (active) {
+           live = { reasoning: "", answer: "", busyTools: [] };
+           emit();
+           // M37 §1: a finished plan run leaves its artifact under review — the
+           // latest board is the plan (a board-less plan run just says so).
+           if (planRun) {
+@@ -3247,20 +3294,27 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
+     },
+     getMode(): Mode {
+       return mode;
+     },
+     getSessionId(): string {
+       return sessionId;
+     },
+     setOptions(next: AgentDriverOptions): void {
+       o = next;
+     },
++    replaceExtensions(ext: DriverExtensionSwap): void {
++      if (busy) {
++        pendingExtSwap = pendingExtSwap === null ? ext : { ...pendingExtSwap, ...ext };
++        return;
++      }
++      applyExtSwap(ext);
++    },
+     state,
+     submit(text: string, submitOpts?: { readonly plan?: boolean; readonly expand?: boolean; readonly images?: readonly ImageBlock[] }): SubmitOutcome {
+       return routedSubmit(text, submitOpts);
+     },
+     interrupt(): void {
+       // M61 §2: Esc clears /loop's PENDING wakeups only — explicit scheduled
+       // tasks stay armed (spec: Esc 只清 /loop 的 pending 唤醒).
+       const cleared = loopController?.clearPendingOnEsc() ?? 0;
+       if (cleared > 0) appendHistory({ kind: "notice", text: `⏹ /loop: ${cleared} pending wakeup(s) cleared (explicit scheduled tasks untouched)` });
+       if (!busy) return;
+diff --git a/packages/cli/src/driver/session-engine.ts b/packages/cli/src/driver/session-engine.ts
+index 1edcd4b..dee3289 100644
+--- a/packages/cli/src/driver/session-engine.ts
++++ b/packages/cli/src/driver/session-engine.ts
+@@ -36,20 +36,21 @@ import { decideRichPermission, modeFromArgv, createSessionAllowlist, createPermi
+ import type { Sidecar } from "../sidecar.js";
+ import { createProviderModelResolver, createSessionRegistry } from "../agents/index.js";
+ import type { AgentRegistry, RosterPluginAgent } from "../agents/index.js";
+ import { selectMessagesToPersist } from "../persist.js";
+ import { createCronRuntime, type CronRuntime } from "../cron.js";
+ import type { LoopController } from "../commands/loop.js";
+ import type { LoadedSkill } from "../skills.js";
+ import type { PluginCommand } from "../plugins.js";
+ import type { ExtensionRuntime } from "../extensions/api.js";
+ import { appendSessionEntry, buildDeferredLoadedEntry, buildCompactBoundaryEntry, buildClearBoundaryEntry } from "../session-entry.js";
++import { registerExtensionSwapSink } from "../extension-state.js";
+ import { getContextRules, createContextRuleMatcher } from "../rules.js";
+ import { VERSION } from "../version.js";
+ 
+ export interface DriverSessionOptions {
+   readonly config: ProviderConfig;
+   readonly workspaceRoot: string;
+   readonly contextWindowTokens: number;
+   /** M62 §7: the auto-compaction master switch (false → the driver gets NO
+    *  compaction — the loop runs un-compacted; manual /compact still works). */
+   readonly compactionEnabled?: boolean;
+@@ -500,26 +501,43 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
+     // M80: the routed /clear rotated the session id — the clear_boundary
+     // marker lands on the PRE-clear id's JSONL (append-only; this engine
+     // owns the store, so the seam writes it — the driver holds no
+     // sessionStore here).
+     onSessionCleared: (info) => {
+       appendSessionEntry(store, info.fromSessionId, buildClearBoundaryEntry(info.toSessionId)).catch(persistFailed);
+     },
+   });
+   driverBox.current = driver;
+ 
++  // cc-plugins A3: rescanExtensions() hot-swaps this session's extension
++  // surface. replaceExtensions lands the option slots AND state.systemPrompt
++  // (setOptions can never land a prompt); the prompt rebuild keeps the cache
++  // invariant — only the trailing <available_skills> manifest moves
++  // (hasMcpTools/hasReadTool are session-static tool-set facts). Busy runs
++  // park the swap; it lands at run settle inside the driver.
++  const unregisterExtensionSwap = registerExtensionSwapSink((fresh) => {
++    driverBox.current?.replaceExtensions({
++      skills: fresh.skills,
++      pluginCommands: fresh.pluginCommands,
++      ...(fresh.pluginAgents.length > 0 ? { pluginAgents: fresh.pluginAgents } : {}),
++      ...(fresh.hooks !== undefined ? { hooks: fresh.hooks } : {}),
++      systemPrompt: buildSystemPrompt(workspaceRoot, hasMcpTools, hasReadTool ? fresh.skills : []),
++    });
++  });
++
+   return {
+     driver,
+     registry,
+     allowlist,
+     close: async () => {
+       // M43-B review: SIGINT must exit even with a run in flight — abort the
+       // driver's fetch/tool race first (its pending request would otherwise
+       // hold the event loop open past the shutdown).
++      unregisterExtensionSwap(); // A3: the session is over — no more swaps land here
+       driverBox.current?.interrupt();
+       registry.abortAll();
+       driver.dispose();
+       // M61 §1: stop the scheduler's tick with the session.
+       cron.stop();
+     },
+   };
+ }
+diff --git a/packages/cli/src/extension-state.ts b/packages/cli/src/extension-state.ts
+new file mode 100644
+index 0000000..cdf4e91
+--- /dev/null
++++ b/packages/cli/src/extension-state.ts
+@@ -0,0 +1,214 @@
++// cc-plugins A3 — the re-entrant extension assembly + hot rescan seam.
++//
++// The boot-time extension assembly (plugins → plugin commands/agents → hooks
++// settings → skills → merged MCP config) used to live inline in index.ts's
++// main(), frozen at process start. It is now ONE function —
++// buildExtensionState(cwd, argv) — that boot calls once and rescanExtensions()
++// re-runs on demand (REPL/TUI fire it after a plugin install/uninstall), so a
++// rescan reproduces the EXACT boot seams instead of a second, drifting copy.
++//
++// The swap contract:
++//   • the fresh state lands in the module box (getExtensionState) — any later
++//     consumer (e.g. loadMcpToolsFor's merged config) sees it;
++//   • every registered frontend sink (REPL/TUI/ui register at startup) gets
++//     the fresh state, isolated observer-style — one sink throwing never
++//     blocks the others or the rescan;
++//   • the CACHE INVARIANT: a rescan changes ONLY the trailing
++//     <available_skills> manifest of the system prompt. Skills ride the
++//     ABSOLUTE tail of buildSystemPrompt; everything before it (sections,
++//     project context, MCP section) is session-static, so the prefix stays
++//     byte-equal and the provider prefix cache survives the swap. Frontends
++//     rebuild the prompt via buildSystemPrompt(root, <static hasMcpTools>,
++//     fresh.skills) — never from anything else.
++//
++// Extensions (.wudao/extensions/*.mjs) are CODE and are NOT rescanned: their
++// boot-time hooks object rides every rebuild (extensionsHooks below), because
++// re-importing a module would double-register its state for zero benefit.
++import type { AgentHooks } from "@wudao-org/core";
++import { loadSkills, applySkillVisibility, loadSkillOverrides } from "./skills.js";
++import type { LoadedSkill } from "./skills.js";
++import { loadPlugins, appendPluginSkills, collectPluginCommands, collectPluginAgents, mergeMcpConfigs, mergeHooksSettings, countHookCommands, type PluginWarn, type PluginCommand } from "./plugins.js";
++import type { LoadedPlugin } from "./plugins.js";
++import { loadHooksSettings, buildConfiguredHooks, composeAgentHooks, fileChangeTargets, type NonNeverRuntime } from "./hooks-config.js";
++import type { HooksSettings } from "./hooks-config.js";
++import { loadMcpConfig } from "./mcp/config.js";
++import type { McpConfig } from "./mcp/config.js";
++import { parsePluginFlags } from "./args.js";
++import type { RosterPluginAgent } from "@wudao-org/core";
++
++/** The assembled extension surface — everything the boot entry feeds its
++ *  frontends and everything a rescan swaps. */
++export interface ExtensionState {
++  readonly plugins: readonly LoadedPlugin[];
++  readonly pluginCommands: readonly PluginCommand[];
++  /** M40: the roster's plugin agent layer (builtin < plugin < workspace). */
++  readonly pluginAgents: readonly RosterPluginAgent[];
++  /** The raw user hooks settings (pre-merge) — the fileChangeTargets source. */
++  readonly hooksSettings: HooksSettings;
++  /** The composed fire runtime: config hooks → plugin hooks (→ boot extension
++   *  hooks when attached via attachBootExtensions / opts.extensionsHooks). */
++  readonly hooks: AgentHooks | undefined;
++  /** M63-B: FileChanged watch targets from the merged hook config. */
++  readonly fileWatchTargets: readonly string[];
++  readonly skills: readonly LoadedSkill[];
++  /** M36: the ONE MCP startup list (user mcp.json + plugin servers, the
++   *  user's side winning conflicts). Rescan refreshes the CONFIG; spawned
++   *  MCP tool sets are tool-list-prefix-sensitive and stay boot-static. */
++  readonly mcpConfig: McpConfig;
++  readonly counts: { readonly skills: number; readonly plugins: number; readonly hooks: number };
++}
++
++/** buildExtensionState's injection seams (the settings-layer pattern): `env`
++ *  isolates the global home in tests; `warn` sinks plugin/skill/mcp
++ *  diagnostics; `hookWarn` sinks hook-compile diagnostics (the boot entry
++ *  routes these to the live driver's notice channel); `hookRuntime` carries
++ *  buildConfiguredHooks' live-context closures (mode/stdin fields/mcp
++ *  backend/rewake) — the boot entry passes its module-level view so every
++ *  rescan compiles against the SAME live boxes. */
++export interface BuildExtensionOpts {
++  readonly warn?: PluginWarn;
++  readonly env?: NodeJS.ProcessEnv;
++  readonly hookWarn?: (msg: string) => void;
++  /** Boot-time .mjs extension hooks — composed LAST (composeAgentHooks:
++   *  blocks short-circuit, rewrites chain). Extensions are code and are
++   *  never rescanned; this object rides every rebuild. */
++  readonly extensionsHooks?: AgentHooks;
++  readonly hookRuntime?: NonNeverRuntime;
++}
++
++/** The one re-entrant boot assembly. Byte-parity with the pre-A3 inline code
++ *  in index.ts is the contract: same loaders, same order, same merge seams.
++ *  Never throws — every constituent loader is warn-not-crash by design. */
++export async function buildExtensionState(cwd: string, argv: readonly string[], opts: BuildExtensionOpts = {}): Promise<ExtensionState> {
++  const warn = opts.warn ?? (() => {});
++  const env = opts.env ?? process.env;
++
++  // M36 plugins: `.wudao/plugins/*` + `<globalHome>/plugins/*` + `--plugin`
++  // mounts (A2 user scope + the enabledPlugins filter live inside loadPlugins).
++  const plugins = loadPlugins(cwd, parsePluginFlags(argv), warn, { env });
++  const pluginCommands = collectPluginCommands(plugins, warn);
++  const pluginAgents = collectPluginAgents(plugins, warn);
++
++  // .wudao/settings.json hooks (M19) + plugin hooks (M36, mapped event names
++  // appended AFTER the user's per event) → the compiled fire runtime.
++  const hooksSettings = await loadHooksSettings(cwd, warn, env);
++  const merged = mergeHooksSettings(hooksSettings, plugins);
++  const hooks = composeAgentHooks(
++    buildConfiguredHooks(merged, {
++      workspaceRoot: cwd,
++      ...(opts.hookWarn !== undefined ? { warn: opts.hookWarn } : { warn }),
++      ...(opts.hookRuntime?.getMode !== undefined ? { getMode: opts.hookRuntime.getMode } : {}),
++      ...(opts.hookRuntime?.common !== undefined ? { common: opts.hookRuntime.common } : {}),
++      ...(opts.hookRuntime?.mcp !== undefined ? { mcp: opts.hookRuntime.mcp } : {}),
++      ...(opts.hookRuntime?.rewake !== undefined ? { rewake: opts.hookRuntime.rewake } : {}),
++    }),
++    opts.extensionsHooks,
++  );
++  const fileWatchTargets = fileChangeTargets(merged);
++
++  // M27 skills (three workspace roots + the global tier) + M36 plugin skills
++  // (fourth source) + the M58 §C#4 visibility overlay (both tiers unioned).
++  const skills = applySkillVisibility(
++    appendPluginSkills(loadSkills(cwd, warn, env), plugins, warn),
++    await loadSkillOverrides(cwd, warn, env),
++  );
++
++  // M36: plugin MCP servers merge into the one startup list AFTER the user's
++  // mcp.json (name conflicts keep the user's side — mergeMcpConfigs warns).
++  const mcpConfig = mergeMcpConfigs(loadMcpConfig(cwd, warn), plugins, warn);
++
++  return {
++    plugins,
++    pluginCommands,
++    pluginAgents,
++    hooksSettings,
++    hooks,
++    fileWatchTargets,
++    skills,
++    mcpConfig,
++    counts: { skills: skills.length, plugins: plugins.length, hooks: countHookCommands(merged) },
++  };
++}
++
++/** Compose the boot extensions' hooks over an already-built state — boot runs
++ *  buildExtensionState BEFORE loadExtensions (the loader needs the plugin
++ *  command names for precedence), then attaches. A rescan reaches the same
++ *  composition by passing opts.extensionsHooks directly. */
++export function attachBootExtensions(state: ExtensionState, extensionsHooks: AgentHooks | undefined): ExtensionState {
++  if (extensionsHooks === undefined) return state;
++  return { ...state, hooks: composeAgentHooks(state.hooks, extensionsHooks) };
++}
++
++// ---------------------------------------------------------------------------
++// The live runtime box + swap sinks
++// ---------------------------------------------------------------------------
++
++/** A frontend's swap handler: receives every fresh state a rescan produces.
++ *  Observers — a throwing sink is isolated, never blocking the others. */
++export type ExtensionSwapSink = (fresh: ExtensionState) => void;
++
++interface ExtensionRuntimeBox {
++  readonly cwd: string;
++  readonly argv: readonly string[];
++  readonly rebuild: BuildExtensionOpts;
++  state: ExtensionState;
++}
++
++let runtime: ExtensionRuntimeBox | undefined;
++const swapSinks = new Set<ExtensionSwapSink>();
++
++/** Boot handoff: remember the assembly inputs (a rescan re-runs the SAME
++ *  cwd/argv/seams — `--plugin` mounts and warn sinks stay the session's) and
++ *  park the boot state as the live one. Idempotent per process; tests reset
++ *  via resetExtensionRuntime. */
++export function initExtensionRuntime(cwd: string, argv: readonly string[], state: ExtensionState, rebuild: BuildExtensionOpts = {}): void {
++  runtime = { cwd, argv, rebuild, state };
++}
++
++/** The current state — the boot assembly's until the first rescan swaps it. */
++export function getExtensionState(): ExtensionState | undefined {
++  return runtime?.state;
++}
++
++/** Register a swap sink (REPL/TUI/ui at startup). Returns the unregister. */
++export function registerExtensionSwapSink(sink: ExtensionSwapSink): () => void {
++  swapSinks.add(sink);
++  return () => {
++    swapSinks.delete(sink);
++  };
++}
++
++/** Drop the runtime box + every sink (the test seam; also safe for a
++ *  re-boot). Idempotent. */
++export function resetExtensionRuntime(): void {
++  runtime = undefined;
++  swapSinks.clear();
++}
++
++/** Re-run the boot assembly and swap the live state: the fresh state lands in
++ *  the module box and reaches every registered frontend sink (isolated).
++ *  Returns the fresh counts for the caller's notice (B1's /plugin install
++ *  receipt). Before any initExtensionRuntime (a headless `wudao plugin`
++ *  process), it still builds fresh counts from the process cwd — nothing to
++ *  swap, no sink fires.
++ *
++ *  Cache invariant (asserted by tests/rescan.test.ts): the ONLY prompt bytes
++ *  a rescan may move are the trailing <available_skills> manifest — sinks
++ *  rebuild the prompt as buildSystemPrompt(root, <static hasMcpTools>,
++ *  fresh.skills), never from anything else. */
++export async function rescanExtensions(): Promise<{ skills: number; plugins: number; hooks: number }> {
++  if (runtime === undefined) {
++    const fresh = await buildExtensionState(process.cwd(), process.argv);
++    return fresh.counts;
++  }
++  const fresh = await buildExtensionState(runtime.cwd, runtime.argv, runtime.rebuild);
++  runtime.state = fresh;
++  for (const sink of [...swapSinks]) {
++    try {
++      sink(fresh);
++    } catch {
++      /* observer isolation — one broken sink never blocks the rescan */
++    }
++  }
++  return fresh.counts;
++}
+diff --git a/packages/cli/src/index.ts b/packages/cli/src/index.ts
+index e49ca19..3ad4e47 100644
+--- a/packages/cli/src/index.ts
++++ b/packages/cli/src/index.ts
+@@ -13,21 +13,21 @@ import { createOpenAICompatibleProvider, type ProviderConfig } from "@wudao/prov
+ import { createFileAttachmentStore, type ImageBlock } from "@wudao-org/core";
+ import { buildRunPlan, buildUiBootPlan, formatOneShotResumeLine, lastModelState, recordModelState, type LastModelState } from "./run.js";
+ import { loadImageFiles } from "./driver/attachment-ops.js";
+ import { buildSystemPrompt } from "./prompt.js";
+ import { expandMentions } from "./mentions.js";
+ 
+ 
+ import { parseLogLevel, summarizeToolCall, truncate, stripLogFlags, modelLabel, LEVEL_ORDER, type LogLevel } from "./log.js";
+ import { createCronRuntime } from "./cron.js";
+ import { createGoalController, buildEvaluatorModel, goalEvaluatorAvailable, parseGoalCommand, routeHeadlessGoalCommand } from "./goal.js";
+-import { parseSessionFlags, parseSandboxFlags, parseProviderFlags, parsePluginFlags, parsePlanFlag, parseForkSessionFlag, parseAblationFlags, applyAblationFlagsToEnv, isFeatureAblated, parseImageFlags } from "./args.js";
++import { parseSessionFlags, parseSandboxFlags, parseProviderFlags, parsePlanFlag, parseForkSessionFlag, parseAblationFlags, applyAblationFlagsToEnv, isFeatureAblated, parseImageFlags } from "./args.js";
+ import { forkSessionFile } from "./fork-session.js";
+ import { buildPlanPrompt, buildPlanExecutionPrompt, lastTodoBoard, planModeDenied } from "./plan.js";
+ import { modeFromArgv, modeLabel, createPermissionGate, toolMetaResolverFor, loadPermissionTiers, loadPermissionSettings, decideRichPermission, createDurableAskTierGate } from "./permission.js";
+ import { lintPermissionRules, formatLintReport } from "./perms-lint.js";
+ import { loadSidecarSettings, resolveSidecarRuntime, createSidecarFromConfig, type Sidecar } from "./sidecar.js";
+ import { printBanner } from "./tui/banner.js";
+ import { formatAskUserPrompt, mapAskUserLine } from "./ask-user-line.js";
+ import { createCacheTrackingModel, formatUsageLine } from "./cache.js";
+ import { runRepl } from "./repl.js";
+ import { selectMessagesToPersist } from "./persist.js";
+@@ -49,27 +49,28 @@ import { workflowMain } from "./workflow/cli.js";
+ import { collectSessionRows, formatSessionTable, ensureSessionName, ensureWorkspaceRootEntry, defaultSessionListFilter } from "./session-list.js";
+ import { appendSessionEntry, buildDeferredLoadedEntry, buildCompactBoundaryEntry } from "./session-entry.js";
+ import { createMemoryRuntime, surfacePendingReview } from "./memory/index.js";
+ import { spawnBackgroundReview, REVIEW_MIN_TOOL_CALLS } from "./memory/review.js";
+ import { createSessionSearchIndex, runSessionSearch } from "./session-search.js";
+ import { metaMain } from "./meta/journal.js";
+ import { formatStatuslineLine, statuslineFromWorkspace } from "./statusline.js";
+ import { createTaintTracker, argsCarryTaint } from "./taint.js";
+ import { loadMcpConfig } from "./mcp/config.js";
+ import { loadMcpTools, closeMcpTools, bestEffortCloseMcpTools } from "./mcp/tools.js";
+-import { loadSkills, createSkillReadClassifier, applySkillVisibility, loadSkillOverrides } from "./skills.js";
++import { createSkillReadClassifier } from "./skills.js";
+ import type { LoadedSkill } from "./skills.js";
+-import { loadPlugins, appendPluginSkills, collectPluginCommands, collectPluginAgents, mergeMcpConfigs, mergeHooksSettings, pluginMain } from "./plugins.js";
++import { collectPluginAgents, mergeMcpConfigs, pluginMain } from "./plugins.js";
+ import type { LoadedPlugin } from "./plugins.js";
++import { buildExtensionState, attachBootExtensions, initExtensionRuntime, getExtensionState } from "./extension-state.js";
+ import { loadExtensions } from "./extensions/loader.js";
+ import type { ExtensionRuntime } from "./extensions/api.js";
+-import { loadHooksSettings, buildConfiguredHooks, composeAgentHooks, fileChangeTargets, SESSION_END_BUDGET_MS } from "./hooks-config.js";
++import { SESSION_END_BUDGET_MS } from "./hooks-config.js";
+ import { getContextRules, createContextRuleMatcher } from "./rules.js";
+ import { setSessionOutputStyle } from "./output-styles.js";
+ import { setProjectContextExcludes } from "./project-context.js";
+ import {
+   parseClaudeMdExcludes,
+   resolveAutoCompactSettings,
+   resolveMemorySettings,
+   resolveMcpEnabled,
+   parseFallbackModels,
+   readDeferModeSetting,
+@@ -177,23 +178,24 @@ function mcpWarn(msg: string): void {
+ }
+ 
+ // M62 §7: the MCP master switch + timeouts (module-level because the
+ // loadMcpToolsFor helper below predates main()'s settings resolution — set
+ // once in main before any frontend loads tools).
+ let mcpRuntime: { enabled: boolean; timeouts: ReturnType<typeof parseMcpTimeouts> } = { enabled: true, timeouts: {} };
+ 
+ async function loadMcpToolsFor(cwd: string, plugins: readonly LoadedPlugin[]): Promise<Tool[]> {
+   // M62 §7: mcpEnabled:false → zero MCP surface (no config read, no spawn).
+   if (!mcpRuntime.enabled) return [];
+-  // M36: plugin MCP servers merge into the one startup list AFTER the user's
+-  // mcp.json (name conflicts keep the user's side — mergeMcpConfigs warns).
+-  const config = mergeMcpConfigs(loadMcpConfig(cwd, mcpWarn), plugins, mcpWarn);
++  // A3: the merged startup list (user mcp.json + plugin servers) is part of
++  // the extension state — a rescan refreshes it in place. The pre-A3 merge
++  // stays as the fallback for the (never-live) un-bootstrapped path.
++  const config = getExtensionState()?.mcpConfig ?? mergeMcpConfigs(loadMcpConfig(cwd, mcpWarn), plugins, mcpWarn);
+   return loadMcpTools(config, mcpWarn, mcpRuntime.timeouts);
+ }
+ 
+ // Resolve the session for interactive/one-shot runs: --resume <id> rehydrates a
+ // known session; --continue rehydrates the most recent; otherwise fresh id.
+ // applySummaryMarkers rebuilds the tier-2 summary prefix from the frozen marker
+ // lines in the JSONL, reproducing the exact in-memory shape the last run left
+ // behind (cache-stable across resume/continue). repairOrphanedToolCalls fixes
+ // history truncated between a tool_use and its tool_result (crash mid-run).
+ // M28: entries (model_change / thinking_level_change) ride the same JSONL —
+@@ -409,86 +411,71 @@ async function main(): Promise<void> {
+   if (argv[2] === "statusline") {
+     const snapshot = await statuslineFromWorkspace(process.cwd(), process.env, VERSION);
+     if (argv.includes("--json")) {
+       process.stdout.write(`${JSON.stringify(snapshot, null, 2)}\n`);
+     } else {
+       process.stdout.write(`${formatStatuslineLine(snapshot)}\n`);
+     }
+     return;
+   }
+ 
+-  // M36 plugins: `.wudao/plugins/*` + `--plugin <path>` mounts (optional,
+-  // warn-not-crash like MCP/skills). Their assets feed the existing seams:
+-  // skills (4th source), slash commands, MCP servers, hooks. M40: agents
+-  // translate into the roster's plugin layer (builtin < plugin < workspace).
+-  const plugins = loadPlugins(process.cwd(), parsePluginFlags(argv), mcpWarn);
+-  const pluginCommands = collectPluginCommands(plugins, mcpWarn);
+-  const pluginAgents = collectPluginAgents(plugins, mcpWarn);
++  // cc-plugins A3: the extension boot assembly lives in ONE re-entrant
++  // builder — buildExtensionState(cwd, argv) — so rescanExtensions() can
++  // re-run the EXACT same seams mid-session (plugins → commands/agents →
++  // hooks → skills → merged MCP config) instead of a second, drifting copy.
++  // M36 plugins: `.wudao/plugins/*` + `<globalHome>/plugins/*` + `--plugin`
++  // mounts, warn-not-crash; their assets feed the existing seams. M19 hooks:
++  // user settings + plugin hooks (mapped event names) + extension hooks,
++  // composed config → plugins → extensions.
++  const extensionWarn = mcpWarn;
++  const extensionHookWarn = (m: string): void => { (hookWarn.current ?? ((x) => process.stderr.write(`${x}\n`)))(m); };
++  // M63-C: the fire-runtime view handed to every (re)build — mode + the §2
++  // common stdin fields + the mcp_tool backend + asyncRewake, all reading the
++  // module-level live boxes so a rescan compiles against the SAME runtime.
++  const extensionHookRuntime = {
++    getMode: () => hookCommon.mode,
++    common: hookRuntimeView.common,
++    mcp: hookRuntimeView.mcp,
++    rewake: hookRuntimeView.rewake,
++  };
++  let extState = await buildExtensionState(process.cwd(), argv, {
++    warn: extensionWarn,
++    hookWarn: extensionHookWarn,
++    hookRuntime: extensionHookRuntime,
++  });
++  const { plugins, pluginCommands, pluginAgents } = extState;
+ 
+   // M39 extensions: `.wudao/extensions/*.mjs` — CODE, loading is execution
+   // (same trust class as hook commands; see the README trust model). Optional
+   // like plugins; a broken extension warns and is skipped, never fatal. The
+   // runtime rides the existing seams: AgentHooks (after the config hooks),
+   // the tool array (ext_-prefixed, appended at the end), slash-command
+   // routing (builtin/plugin names win), and the M35 session-entry channel.
++  // A3: extensions are NOT rescanned (re-import would double-register their
++  // state); their boot hooks object rides every rescan instead.
+   const extensions = await loadExtensions(process.cwd(), {
+     warn: mcpWarn,
+     pluginCommandNames: pluginCommands.map((c) => c.name),
+   });
+-
+-  // .wudao/settings.json hooks (M19): loaded once, threaded into every entry
+-  // path. Missing/malformed config → undefined (zero behavior change).
+-  // M36: plugin hooks (mapped event names) append AFTER the user's per event.
+-  // M39: extension hooks compose LAST (config → extensions, blocks
+-  // short-circuit, rewrites chain — composeAgentHooks).
+-  const hooksSettings = await loadHooksSettings(process.cwd());
+-  // M63-C: the fire runtime's context. The common §2 stdin fields ride every
+-  // JSON payload (prompt_id/agent_id/agent_type are child-run concepts —
+-  // omitted at the top level); `if` gates on the LAUNCH mode (shift+tab
+-  // mid-session does not re-gate hooks — the launch mode is the policy
+-  // tier the operator configured against); asyncRewake hands exit-2 wakes to
+-  // the live driver's steering lane (frontends assign the sink below).
+-  const hooks = composeAgentHooks(
+-    buildConfiguredHooks(mergeHooksSettings(hooksSettings, plugins), {
+-      workspaceRoot: hookWorkspaceRoot.current ?? process.cwd(),
+-      getMode: () => hookCommon.mode,
+-      // R6-I1: route hook output to the driver's notice channel when one is
+-      // live; the pre-driver fallback stays stderr (config-load warnings).
+-      warn: (m) => { (hookWarn.current ?? ((x) => process.stderr.write(`${x}\n`)))(m); },
+-      common: () => ({
+-        ...((hookSessionId.current ?? hookCommon.sessionId) !== undefined ? { session_id: (hookSessionId.current ?? hookCommon.sessionId) } : {}),
+-        ...((hookSessionId.current ?? hookCommon.sessionId) !== undefined ? { transcript_path: join(hookWorkspaceRoot.current ?? process.cwd(), ".wudao", "sessions", `${hookSessionId.current ?? hookCommon.sessionId}.jsonl`) } : {}),
+-        ...(hookPromptId.current !== undefined ? { prompt_id: hookPromptId.current } : {}),
+-        permission_mode: hookCommon.mode,
+-        ...(hookCommon.effort !== undefined && hookCommon.effort !== "" ? { effort: hookCommon.effort } : {}),
+-      }),
+-      // M63-C §3: the mcp_tool backend — the call seam rides the loaded MCP
+-      // tool set (mcp__<server>__<tool>), late-bound for the entry paths that
+-      // load MCP after the hooks build.
+-      mcp: {
+-        call: async (server: string, tool: string, input: Record<string, unknown>) => {
+-          const all = hookMcpTools.current ?? [];
+-          const t = all.find((x) => x.name === `mcp__${server}__${tool}`);
+-          if (t === undefined) return { ok: false, error: `unknown mcp server/tool ${server}/${tool}` };
+-          const r = await t.execute(input);
+-          return r.isError === true
+-            ? { ok: false, error: r.content }
+-            : { ok: true, text: r.content };
+-        },
+-      },
+-      rewake: (message: string) => hookRewake.current?.(message),
+-    }),
+-    extensions.hooks,
+-  );
++  extState = attachBootExtensions(extState, extensions.hooks);
++  // The live handoff: remember the assembly inputs so rescanExtensions()
++  // re-runs this exact build, and park the state as the current one.
++  initExtensionRuntime(process.cwd(), argv, extState, {
++    warn: extensionWarn,
++    hookWarn: extensionHookWarn,
++    extensionsHooks: extensions.hooks,
++    hookRuntime: extensionHookRuntime,
++  });
++  const hooks = extState.hooks;
+   // M63-B: the FileChanged watch targets (the plain onFileChanged matchers)
+   // and the skills root for the skills-position ConfigChange face.
+-  const fileWatchTargets = fileChangeTargets(mergeHooksSettings(hooksSettings, plugins));
++  const fileWatchTargets = extState.fileWatchTargets;
+   const configSkillsRoot = join(process.cwd(), ".wudao", "skills");
+ 
+   // M62: session-static config surfaces, resolved ONCE here — BEFORE any
+   // prompt is built (the memoized loaders freeze bytes from the first read).
+   //   §7 claudeMdExcludes → which M54b context files the loader skips;
+   //   §4 outputStyle     → the style whose body joins the prompt tail;
+   //   §6 tools.defer     → auto|on|off for the defer candidates;
+   //   §7 memory*/mcp*    → the memory store's switch/dir, the MCP master
+   //                        switch + timeouts;
+   //   §7 fallbackModel   → the ordered chain threaded into every provider
+@@ -581,32 +568,29 @@ async function main(): Promise<void> {
+   const webDoctor: WebDoctorInput = { search: webSettings.search };
+ 
+   // M45: sidecar resolution once per process (settings → env → flag); each
+   // frontend builds its instance from its own provider config below.
+   const sidecarRuntime = isFeatureAblated("sidecar")
+     ? { enabled: false, settings: undefined } as const
+     : resolveSidecarRuntime(await loadSidecarSettings(process.cwd(), mcpWarn), process.env, argv);
+   const buildSidecar = (config: ProviderConfig): Sidecar | undefined =>
+     sidecarRuntime.enabled ? createSidecarFromConfig(config, sidecarRuntime.settings as never) : undefined;
+ 
+-  // M27 skills (.agents/skills + .wudao/skills, optional): loaded once and
+-  // threaded into every entry path — prompt tail manifest + /skill:name
+-  // resolution. Like MCP: optional, warn-not-crash.
+-  // M36: plugin skills are the FOURTH source feeding the same list (workspace
+-  // skills win on name conflicts).
+-  // M58 §C#4: the settings overlay (skills.overrides, both tiers unioned) is
+-  // applied ONCE here — a hidden skill drops out of every frontend's prompt
+-  // manifest (zero resident bytes) while staying /skill:-invocable.
+-  const skills = applySkillVisibility(
+-    appendPluginSkills(loadSkills(process.cwd(), mcpWarn), plugins, mcpWarn),
+-    await loadSkillOverrides(process.cwd(), mcpWarn),
+-  );
++  // M27 skills (.agents/skills + .wudao/skills + the global tier, optional):
++  // loaded once and threaded into every entry path — prompt tail manifest +
++  // /skill:name resolution. Like MCP: optional, warn-not-crash. M36: plugin
++  // skills are the FOURTH source. M58 §C#4: the settings overlay (both tiers
++  // unioned) hides skills from the manifest while keeping /skill: working.
++  // A3: the whole list comes from buildExtensionState — rescanExtensions()
++  // rebuilds it and the frontends' swap sinks land it in the live session
++  // (only the prompt's trailing <available_skills> manifest moves).
++  const skills = extState.skills;
+ 
+   // Best-effort MCP shutdown on hard exits (SIGINT paths call process.exit):
+   // close()'s synchronous stdin-EOF still runs; the 2s wait/SIGTERM may not.
+   process.once("exit", () => bestEffortCloseMcpTools());
+ 
+   if (parseSessionFlags(argv).list) {
+     // M33 §3: the table — id · mtime · messages · first user message (50) ·
+     // model · name. M58 §C#7: inside a worktree the default hides sessions
+     // recorded under a different root; --all lifts the filter.
+     const sessionsDir = join(process.cwd(), ".wudao", "sessions");
+diff --git a/packages/cli/src/marketplace.ts b/packages/cli/src/marketplace.ts
+index ed8efd8..57147d4 100644
+--- a/packages/cli/src/marketplace.ts
++++ b/packages/cli/src/marketplace.ts
+@@ -27,21 +27,21 @@
+ // registry they cannot fully parse. (The one deliberate exception:
+ // marketplaceRemove's CASCADE warns and removes NOTHING on a corrupt
+ // install registry — deleting plugins is exactly the guess it refuses.)
+ import { execFile } from "node:child_process";
+ import { existsSync, readFileSync, statSync } from "node:fs";
+ import { mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from "node:fs/promises";
+ import { homedir } from "node:os";
+ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+ import { promisify } from "node:util";
+ import { readGlobalSettings, resolveGlobalHome, saveGlobalSettings } from "./settings-layer.js";
+-import { inspectPluginDir } from "./plugins.js";
++import { inspectPluginDir, normalizeWorkspaceRoot } from "./plugins.js";
+ 
+ const execFileAsync = promisify(execFile);
+ 
+ /** One git child-process budget (clone/pull of a real market repo). */
+ const GIT_TIMEOUT_MS = 300_000;
+ 
+ // ---------------------------------------------------------------------------
+ // Types + typed errors
+ // ---------------------------------------------------------------------------
+ 
+@@ -896,21 +896,26 @@ export async function pluginInstall(
+     throw err instanceof MarketplaceError ? err : new MarketplaceError("invalid-source", `cannot install plugin "${name}" from ${entry.source}: ${errorMessage(err)}`);
+   }
+ 
+   const commit = (await gitHead(dest, run)) ?? (await gitHead(marketDir, run));
+   const record: InstalledRecord = {
+     name,
+     market,
+     scope,
+     ...(version !== undefined ? { version } : {}),
+     ...(commit !== undefined ? { commit } : {}),
+-    ...(scope === "project" ? { root: ws } : {}),
++    // A2-review piggyback: project roots store the workspace's REALPATH (raw
++    // fallback) — every later root compare (the enabledPlugins filter, the
++    // remove cascade, uninstall) normalizes the same way, so a symlinked
++    // workspace or macOS /var vs /private/var never splits one workspace in
++    // two (fail-open) or names a dir we would refuse to delete.
++    ...(scope === "project" ? { root: normalizeWorkspaceRoot(ws) } : {}),
+   };
+   await writeInstalledRegistry([...installed, record], env);
+   return { dir: dest, detail };
+ }
+ 
+ /** Resolve an install id — `"<name>@<market>"` exact, or a bare `<name>` that
+  *  must hit exactly one record. Zero hits → not-found; a bare name with
+  *  several hits → ambiguous (the message names every candidate). */
+ function resolveInstalledId(id: string, installed: readonly InstalledRecord[], env: NodeJS.ProcessEnv): InstalledRecord {
+   const at = id.indexOf("@"); // neither names nor markets can contain "@" (isSafeName)
+@@ -927,33 +932,44 @@ function resolveInstalledId(id: string, installed: readonly InstalledRecord[], e
+       at === -1
+         ? `"${id}" is installed from several marketplaces (${matches.map((r) => `${r.name}@${r.market}`).join(", ")}) — use "<name>@<market>"`
+         : `"${id}" is installed more than once (${matches.map((r) => r.scope).join(", ")}) — fix ${installedPluginsPath(env)} by hand`,
+     );
+   }
+   return matches[0]!;
+ }
+ 
+ /** Uninstall: remove the scope dir, drop the record, and clear the id's
+  *  enabledPlugins key (a stale disable must not hit a future install of the
+- *  same name). A project record without its root falls back to the caller's
+- *  workspace — the CLI passes its cwd, the web op the session workspace. */
++ *  same name). A project record without its root cannot be located without
++ *  GUESSING where its directory lives — the A2 review removed the old
++ *  `root ?? deps.workspaceRoot ?? process.cwd()` fallback chain (a cwd guess
++ *  could delete a same-named dir in a different workspace); the op now
++ *  mirrors the remove-cascade's stance: warn, keep the record, delete
++ *  nothing. */
+ export async function pluginUninstall(id: string, deps: PluginEngineDeps = {}): Promise<void> {
+   const env = deps.env ?? process.env;
++  const warn = deps.warn ?? defaultWarn;
+   const installed = await readInstalledRegistry(env);
+   const match = resolveInstalledId(id, installed, env);
+-  const ws = match.scope === "project" ? match.root ?? deps.workspaceRoot ?? process.cwd() : process.cwd();
++  if (match.scope === "project" && match.root === undefined) {
++    warn(
++      `${installedPluginsPath(env)}: project-scope plugin "${match.name}" has no "root" — nothing was uninstalled (fix the record or remove ${join("<workspace>", ".wudao", "plugins", match.name)} by hand)`,
++    );
++    return;
++  }
++  const ws = match.scope === "project" ? (match.root as string) : process.cwd();
+   await rm(pluginInstallDir(match.name, match.scope, env, ws), { recursive: true, force: true });
+   await writeInstalledRegistry(
+     installed.filter((r) => r !== match),
+     env,
+   );
+-  await clearEnabledPluginKeys([`${match.name}@${match.market}`], env, deps.warn ?? defaultWarn);
++  await clearEnabledPluginKeys([`${match.name}@${match.market}`], env, warn);
+ }
+ 
+ /** Enable/disable a plugin via the GLOBAL settings' enabledPlugins map
+  *  (`<name>@<market>` → false). Default = installed = enabled: disabling
+  *  writes the key, re-enabling DELETES it (an absent key is the default —
+  *  the settings file stays minimal). Discovery (plugins.ts) filters on it. */
+ export async function pluginEnable(id: string, on: boolean, deps: PluginEngineDeps = {}): Promise<void> {
+   const env = deps.env ?? process.env;
+   const match = resolveInstalledId(id, await readInstalledRegistry(env), env);
+   const key = `${match.name}@${match.market}`;
+diff --git a/packages/cli/src/plugins.ts b/packages/cli/src/plugins.ts
+index 2cab79c..1707a31 100644
+--- a/packages/cli/src/plugins.ts
++++ b/packages/cli/src/plugins.ts
+@@ -11,21 +11,21 @@
+ //   commands/*.md         → slash commands sharing the /skill: submission path
+ //   .mcp.json | mcp.json  → merged into MCP startup (user mcp.json wins)
+ //   hooks/hooks.json      → merged into the hooks config (event-name mapping)
+ //   agents/*.md           → translated AgentRoleProfiles in the roster's
+ //                           plugin layer (builtin < plugin < workspace, M40)
+ // Nothing is executed here: `*.ts/js` payloads and `themes/` are warned about
+ // and skipped. The only code a plugin can cause to run is hook/MCP commands
+ // the USER's config could equally declare — the same trust decision as
+ // hand-writing .wudao/settings.json. (The INSTALL engine — marketplace.ts —
+ // copies plugin dirs into the two roots; this file only ever reads them.)
+-import { readdirSync, readFileSync, statSync } from "node:fs";
++import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+ import type { Dirent } from "node:fs";
+ import { join, resolve } from "node:path";
+ import { isProviderName } from "@wudao-org/providers";
+ import { loadSkillsUnderDir, parseSkillFrontmatter } from "./skills.js";
+ import type { LoadedSkill } from "./skills.js";
+ import { normalizeServer } from "./mcp/config.js";
+ import type { McpConfig, McpServerConfig } from "./mcp/config.js";
+ import type { HookCommandConfig, HooksSettings, CanonicalHookEvent } from "./hooks-config.js";
+ import { CANONICAL_HOOK_EVENTS } from "./hooks-config.js";
+ import type { AgentRoleProfile, RosterPluginAgent } from "@wudao-org/core";
+@@ -187,21 +187,21 @@ function disabledPluginKeys(env: NodeJS.ProcessEnv, workspaceRoot: string, warn:
+   const disabledIds = new Set<string>();
+   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+     if (value === false) disabledIds.add(key);
+   }
+   if (disabledIds.size === 0) return new Set();
+ 
+   const skip = new Set<string>();
+   for (const record of readInstalledRecordsTolerant(env, warn)) {
+     if (!disabledIds.has(`${record.name}@${record.market}`)) continue;
+     if (record.scope === "user") skip.add(`user:${record.name}`);
+-    else if (record.scope === "project" && record.root === workspaceRoot) skip.add(`project:${record.name}`);
++    else if (record.scope === "project" && sameWorkspaceRoot(record.root, workspaceRoot)) skip.add(`project:${record.name}`);
+   }
+   return skip;
+ }
+ 
+ /** `<globalHome>/plugins/installed.json` (== marketplace.installedPluginsPath
+  *  — deliberately re-derived here so plugins.ts never imports its own importer)
+  *  read TOLERANTLY: discovery must never die on a corrupt registry — warn
+  *  once, filter nothing. (The install engine's reader is strict; that
+  *  asymmetry is the point: writes guess nothing, reads break nothing.) */
+ function readInstalledRecordsTolerant(env: NodeJS.ProcessEnv, warn: PluginWarn): readonly InstalledRecordRef[] {
+@@ -746,20 +746,47 @@ function scanUnsupportedAssets(dir: string, plugin: string, warnings: string[]):
+ }
+ 
+ function isDir(path: string): boolean {
+   try {
+     return statSync(path).isDirectory();
+   } catch {
+     return false;
+   }
+ }
+ 
++// ---------------------------------------------------------------------------
++// Workspace-root normalization (A2 review piggyback, landed with A3)
++// ---------------------------------------------------------------------------
++
++/** The canonical spelling of a workspace path: realpath when it resolves
++ *  (symlinks, macOS /var vs /private/var, worktrees), the raw input when it
++ *  does not (a deleted/phantom root must still compare/serialize, never
++ *  throw). Project-scope install records store this form, so every later
++ *  root compare — whatever spelling the live session hands in — matches. */
++export function normalizeWorkspaceRoot(path: string): string {
++  try {
++    return realpathSync(path);
++  } catch {
++    return path;
++  }
++}
++
++/** Root equality under aliasing: both sides normalize (realpath with the raw
++ *  fallback), then compare. Without this, a project-scope record written from
++ *  one spelling silently fails-open against another (`record.root ===
++ *  workspaceRoot` was strict string equality). */
++export function sameWorkspaceRoot(a: string | undefined, b: string | undefined): boolean {
++  if (a === undefined || b === undefined || a === "" || b === "") return false;
++  if (a === b) return true;
++  return normalizeWorkspaceRoot(a) === normalizeWorkspaceRoot(b);
++}
++
+ // ---------------------------------------------------------------------------
+ // Merges (the seams index.ts feeds)
+ // ---------------------------------------------------------------------------
+ 
+ /** Workspace skills first, then plugin skills; a plugin skill whose name is
+  *  already loaded warns + is skipped (workspace wins). Returns the input list
+  *  untouched when no plugin contributes a skill. */
+ export function appendPluginSkills(
+   base: readonly LoadedSkill[],
+   plugins: readonly LoadedPlugin[],
+@@ -894,21 +921,23 @@ export function buildPluginCommandMessage(cmd: PluginCommand, args: string): str
+ export function formatPluginCommandError(name: string, commands: readonly PluginCommand[]): string {
+   if (commands.length === 0) return `⚠️ no plugin command "/${name}" (no plugins loaded)`;
+   const list = commands.map((c) => `  - /${c.name}${c.description ? ` — ${c.description}` : ""} (plugin: ${c.plugin})`).join("\n");
+   return `⚠️ no plugin command "/${name}". Available plugin commands:\n${list}`;
+ }
+ 
+ // ---------------------------------------------------------------------------
+ // `wudao plugin list`
+ // ---------------------------------------------------------------------------
+ 
+-function countHookCommands(hooks: HooksSettings): number {
++/** Total hook commands across every canonical event — A3's rescan count face
++ *  (shared with formatPluginList so a widened event set moves both). */
++export function countHookCommands(hooks: HooksSettings): number {
+   // THE shared event enumeration (hooks-config.CANONICAL_HOOK_EVENTS) — a
+   // fixed 4-event list here would silently stop counting when E1 widens the
+   // plugin hook map to the full canonical set.
+   let count = 0;
+   for (const event of CANONICAL_HOOK_EVENTS) count += hooks[event]?.length ?? 0;
+   return count;
+ }
+ 
+ /** One row per plugin (name, version, asset counts, warning count) plus the
+  *  warning lines beneath. Read-only: listing never touches the plugin dirs. */
+diff --git a/packages/cli/src/repl.ts b/packages/cli/src/repl.ts
+index 8b7d395..fedcc37 100644
+--- a/packages/cli/src/repl.ts
++++ b/packages/cli/src/repl.ts
+@@ -1,15 +1,15 @@
+ import { join } from "node:path";
+ import * as readline from "node:readline/promises";
+ import { stdin, stdout } from "node:process";
+ import { randomUUID } from "node:crypto";
+-import { runAgentLoop, createJsonlSessionStore, createTaskTool, createAskUserTool, createCronTools, repairOrphanedToolCalls, manualCompact, toModelToolDefinition, nodeKey, renderBranchTree, type AgentHooks, type AgentMessage, type AgentState, type LoopEvent, type LoopGates, type ModelClient, type ReadStateTable } from "@wudao-org/core";
++import { runAgentLoop, createJsonlSessionStore, createTaskTool, createAskUserTool, createCronTools, repairOrphanedToolCalls, manualCompact, toModelToolDefinition, nodeKey, renderBranchTree, replaceSystemPrompt, type AgentHooks, type AgentMessage, type AgentState, type LoopEvent, type LoopGates, type ModelClient, type ReadStateTable } from "@wudao-org/core";
+ import { buildContextReport, formatContextReport } from "./context-report.js";
+ import type { ProviderConfig } from "@wudao-org/providers";
+ import { createOpenAICompatibleProvider, createKeyPool } from "@wudao-org/providers";
+ import { createFileAttachmentStore } from "@wudao-org/core";
+ import { CostRegistry } from "./commands/cost.js";
+ import { parseLogLevel, summarizeToolCall, truncate, formatCompactedLine, modelLabel, LEVEL_ORDER, type LogLevel } from "./log.js";
+ import type { PermissionDecision } from "@wudao-org/core";
+ import { decideRichPermission, modeFromArgv, modeLabel, cycleMode, parseAskAnswer, createSessionAllowlist, createPermissionSettingsWatcher, applyAskAnswer, protectedSettingsFile, withSidecarLayer, withPermissionRequestHook, toolMetaResolverFor } from "./permission.js";
+ import { SESSION_END_BUDGET_MS } from "./hooks-config.js";
+ import type { SidecarEscalation } from "./permission.js";
+@@ -17,20 +17,21 @@ import type { Sidecar } from "./sidecar.js";
+ import type { Mode } from "./permission.js";
+ import { listSlashCommands, slashCompleter, formatSlashHelp } from "./slash-commands.js";
+ import { formatAskUserPrompt, mapAskUserLine } from "./ask-user-line.js";
+ import { expandMentions } from "./mentions.js";
+ import { buildSystemPrompt } from "./prompt.js";
+ import { buildSkillInvocationMessage, createSkillReadClassifier, findSkill, formatSkillError, isSkillPruned } from "./skills.js";
+ import type { LoadedSkill } from "./skills.js";
+ import { getContextRules, createContextRuleMatcher } from "./rules.js";
+ import { buildPluginCommandMessage, formatPluginCommandError, isBuiltinCommandName } from "./plugins.js";
+ import type { PluginCommand } from "./plugins.js";
++import { registerExtensionSwapSink } from "./extension-state.js";
+ import { createCacheTrackingModel, formatUsageLine } from "./cache.js";
+ import { createExternalChangeProber } from "./file-changes.js";
+ import { buildPlanPrompt, buildPlanRevisionPrompt, buildPlanExecutionPrompt, parsePlanReviewInput, planModeDenied, lastTodoBoard, PLAN_REVIEW_HINT } from "./plan.js";
+ import { parseRewindTarget, formatRewindList, applyRewind } from "./rewind.js";
+ import { gitRiskAskWarning } from "./git-safety.js";
+ import { runExtensionCommand } from "./extensions/dispatch.js";
+ import type { ExtensionCommand } from "./extensions/api.js";
+ import { createMemoryRuntime, runMemoryCommand, surfacePendingReview } from "./memory/index.js";
+ import { spawnBackgroundReview, REVIEW_MIN_TOOL_CALLS } from "./memory/review.js";
+ import { runSessionSearch } from "./session-search.js";
+@@ -434,28 +435,39 @@ export async function runRepl(opts: {
+ 
+   // Spread into a mutable copy: buildTools returns readonly Tool[] (runRepl
+   // treats the caller's array as immutable), but AgentState.tools is Tool[].
+   // The state handle lets the caller's probe/fork closures see the state
+   // once it exists (tools are built first).
+   const stateHandle: ReplStateHandle = {};
+   const tools = [...opts.buildTools(model, stateHandle)];
+   const hasMcpTools = (opts.extraTools ?? []).some((t) => t.name.startsWith("mcp__"));
+   // Skills manifest only when the model can act on it (a read tool exists).
+   const hasReadTool = tools.some((t) => t.name === "read_file");
+-  const skills = hasReadTool ? (opts.skills ?? []) : [];
++  // cc-plugins A3: the extension surfaces the rescan swaps live (boot consts
++  // become one mutable box — every read below goes through it, so a rescan
++  // lands between turns without restarting).
++  const live: {
++    skills: readonly LoadedSkill[];
++    pluginCommands: readonly PluginCommand[];
++    hooks: AgentHooks | undefined;
++  } = {
++    skills: hasReadTool ? (opts.skills ?? []) : [],
++    pluginCommands: opts.pluginCommands ?? [],
++    hooks: opts.hooks,
++  };
+ 
+   // M42 §2: the slash-command registry drives readline's Tab completer — the
+   // REPL's simple version of the TUI suggestion menu (list on ambiguity,
+-  // inline completion on a single hit).
+-  const slashCommands = listSlashCommands({
+-    skills,
+-    pluginCommands: opts.pluginCommands ?? [],
++  // inline completion on a single hit). Rebuilt on every extension swap.
++  let slashCommands = listSlashCommands({
++    skills: live.skills,
++    pluginCommands: live.pluginCommands,
+     extensionCommands: opts.extensionCommands ?? [],
+   });
+ 
+   // M58 §C#10: preload readline's native ↑ history with this project's
+   // cross-session prompts (newest last — the direction the walk starts at).
+   // A read failure degrades to the usual empty history, never fatal.
+   const priorPrompts = await loadPromptHistory(opts.workspaceRoot).catch(() => [] as readonly string[]);
+ 
+   const rl = readline.createInterface({
+     input: stdin,
+@@ -497,46 +509,63 @@ export async function runRepl(opts: {
+     sessionId: opts.sessionId ?? "repl",
+     table: cronRuntime.table(),
+     env: process.env,
+   }));
+   // M61 §2: the dynamic /loop's self-scheduling tool. The controller is
+   // created below (after runTurn exists); the box is the late-bound seam.
+   const replLoopBox: { current?: LoopController } = {};
+   tools.push(createScheduleWakeupTool(() => replLoopBox.current));
+ 
+   const state: AgentState = {
+-    systemPrompt: buildSystemPrompt(opts.workspaceRoot, hasMcpTools, skills),
++    systemPrompt: buildSystemPrompt(opts.workspaceRoot, hasMcpTools, live.skills),
+     messages: opts.resumeHistory ? [...opts.resumeHistory] : [],
+     tools,
+     status: "idle",
+   };
+   stateHandle.state = state;
+ 
++  // cc-plugins A3: rescanExtensions() reaches this REPL through the swap
++  // sink. The REPL is sequential (one line = one turn), so a rescan can only
++  // ever land BETWEEN turns — never mid-run. The prompt rebuild keeps the
++  // cache invariant: only the trailing <available_skills> manifest moves
++  // (hasMcpTools/hasReadTool are session-static tool-set facts).
++  const unregisterExtensionSwap = registerExtensionSwapSink((fresh) => {
++    live.skills = hasReadTool ? fresh.skills : [];
++    live.pluginCommands = fresh.pluginCommands;
++    live.hooks = fresh.hooks;
++    slashCommands = listSlashCommands({
++      skills: live.skills,
++      pluginCommands: live.pluginCommands,
++      extensionCommands: opts.extensionCommands ?? [],
++    });
++    replaceSystemPrompt(state, buildSystemPrompt(opts.workspaceRoot, hasMcpTools, live.skills));
++  });
++
+   // M63-A: the REPL drives the loop directly (no AgentDriver), so it fires
+   // the session-surface events itself. Startup: explicit source wins ("fork"),
+   // else derived from the seed history. Isolated like every observer hook.
+   const fireSessionStart = (source: import("@wudao-org/core").SessionStartSource): void => {
+     void (async () => {
+       try {
+-        await opts.hooks?.onSessionStart?.(source, { sessionId: opts.sessionId });
++        await live.hooks?.onSessionStart?.(source, { sessionId: opts.sessionId });
+       } catch {
+         /* observer isolation */
+       }
+     })();
+   };
+   // M63-B R1 fix (6): the SessionEnd counterpart — same isolation, and the
+   // SHARED budget deadline created at the firing site (every composed layer
+   // consumes the one window).
+   const fireSessionEnd = (source: import("@wudao-org/core").SessionEndSource): void => {
+     void (async () => {
+       try {
+-        await opts.hooks?.onSessionEnd?.(source, {
++        await live.hooks?.onSessionEnd?.(source, {
+           sessionId: opts.sessionId,
+           budgetEndsAt: Date.now() + SESSION_END_BUDGET_MS,
+         });
+       } catch {
+         /* observer isolation */
+       }
+     })();
+   };
+   fireSessionStart(opts.sessionStartSource ?? (opts.resumeHistory !== undefined && opts.resumeHistory.length > 0 ? "resume" : "startup"));
+   // M63-C: asyncRewake sinks render as notices (no driver steering lane here).
+@@ -618,21 +647,21 @@ export async function runRepl(opts: {
+           escalate: askHuman,
+           receipt: (line) => stdout.write(`${line}\n`),
+           taintProbe: (_toolName, input) => argsCarryTaint(taint, input),
+           // M51 §3: tool_flags + the custom verdict-cache equivalence, read
+           // from the session's tool set (built above at line ~215).
+           toolMeta: toolMetaResolverFor(() => tools),
+         },
+         staticDecide,
+       )
+     : undefined;
+-  const layeredDecide = withPermissionRequestHook(opts.hooks?.onPermissionRequest, () => modeRef.mode, staticDecide, {
++  const layeredDecide = withPermissionRequestHook(live.hooks?.onPermissionRequest, () => modeRef.mode, staticDecide, {
+     sidecarPresent: opts.sidecar !== undefined,
+     ...(sidecarLayer !== undefined ? { classify: sidecarLayer } : {}),
+   });
+   const baseCanUseTool = async (toolName: string, input: Record<string, unknown>): Promise<PermissionDecision> => {
+     const d = await layeredDecide(toolName, input);
+     return d !== "ask" ? d : askHuman(toolName, input, { circuitOpen: false });
+   };
+ 
+   // M37 §1: plan runs layer the read-only whitelist BEFORE the normal gate
+   // (the whitelist is strictest); normal runs pass through unchanged.
+@@ -772,41 +801,41 @@ export async function runRepl(opts: {
+         // M53 §5: the --no-loop-safety ablation seam.
+         ...(isFeatureAblated("loop-safety") ? { loopSafety: false } : {}),
+         canUseTool: canUseTool(plan),
+         // M62 §7: autoCompactEnabled:false runs the loop WITHOUT compaction
+         // (manual /compact still works — it calls the compactor directly).
+         ...(opts.compactionEnabled === false
+           ? {}
+           : {
+               compaction: {
+                 contextWindowTokens: opts.contextWindowTokens,
+-                classifySkillRead: createSkillReadClassifier(skills),
++                classifySkillRead: createSkillReadClassifier(live.skills),
+                 ...(compactInstructionsRider !== undefined ? { compactInstructions: compactInstructionsRider } : {}),
+                 // M58 §C#12: the LIVE config's effort (a settled /model //effort
+                 // switch counts) rides the tier-2 summary requests.
+                 ...(liveConfig.reasoningEffort !== undefined ? { reasoningEffort: liveConfig.reasoningEffort } : {}),
+               },
+             }),
+         signal: ac.signal,
+         // M61 §3: the goal evaluator composes at the stop-hook position
+         // (user-configured hook first; its block wins).
+         hooks: replGoal !== undefined
+           ? {
+-              ...opts.hooks,
++              ...live.hooks,
+               onRunStop: async (stopState) => {
+                 let user: import("@wudao-org/core").StopHookDecision = "allow";
+-                try { user = (await opts.hooks?.onRunStop?.(stopState)) ?? "allow"; } catch { user = "allow"; }
++                try { user = (await live.hooks?.onRunStop?.(stopState)) ?? "allow"; } catch { user = "allow"; }
+                 if (typeof user === "object") return user;
+                 return replGoal.onStop(stopState);
+               },
+             }
+-          : opts.hooks,
++          : live.hooks,
+         // M58 §C#8: external-change probe + the git-status fingerprint, both
+         // at turn boundaries (beforeModelCall), both projection-only.
+         beforeModelCall: async () => {
+           if (prober !== undefined) await prober.probe();
+           await gitProber.probe();
+         },
+         // M61 §1: scheduled fires ride the steering channel — drained between
+         // turns, before the model input is built (turn-tail append).
+         steering: { take: () => cronRuntime.takeInjection() },
+         metaNotes: { take: () => metaNotes.shift() },
+@@ -985,21 +1014,21 @@ export async function runRepl(opts: {
+         notify: (text) => stdout.write(`${text}\n`),
+         env: process.env,
+       })
+     : undefined;
+ 
+   // M61 §2: the /loop controller (submit goes through runTurn; each settled
+   // turn re-arms the next wakeup from runTurn's finally).
+   replLoopBox.current = createLoopController({
+     cron: cronRuntime,
+     workspaceRoot: opts.workspaceRoot,
+-    skills,
++    skills: live.skills,
+     submit: (prompt) => {
+       void runTurn(prompt, false);
+     },
+     notify: (text) => stdout.write(`${text}\n`),
+   });
+ 
+   try {
+     // M61 §1: fire-on-idle — a scheduled task that armed while no turn is in
+     // flight submits itself here. rl.write feeds the readline line buffer, so
+     // the pending (or next) `wudao> ` question receives it as a normal input
+@@ -1025,21 +1054,21 @@ export async function runRepl(opts: {
+       // M58 §C#12: `!cmd` — a user-initiated shell line (no permission gate:
+       // the human typed it, same trust class as their terminal). Echo the
+       // capped capture; park it as the next prompt's context prefix.
+       const bang = parseBangCommand(line);
+       if (bang !== undefined) {
+         const r = await runBangCommand(bang);
+         stdout.write(`${formatBangEcho(r)}\n\n`);
+         replBangContext = buildBangContextPrefix(r);
+         continue;
+       }
+-      const cmd = parseReplCommand(line, (opts.pluginCommands ?? []).map((c) => c.name), (opts.extensionCommands ?? []).map((c) => c.name));
++      const cmd = parseReplCommand(line, live.pluginCommands.map((c) => c.name), (opts.extensionCommands ?? []).map((c) => c.name));
+       // M63-B R1 fix (6): /exit ends the session (the REPL's own seam).
+       if (cmd.kind === "exit") {
+         fireSessionEnd("exit");
+         break;
+       }
+       if (cmd.kind === "noop") continue;
+       if (cmd.kind === "help") {
+         // M42 §4: /help renders from the same listSlashCommands source the
+         // Tab completer and the TUI menu use, closing with keys + live mode.
+         stdout.write(`${formatSlashHelp(slashCommands, {
+@@ -1153,32 +1182,32 @@ export async function runRepl(opts: {
+         continue;
+       }
+       // M52 §1: /compact — manual compaction now, regardless of occupancy
+       // (reason manual). The REPL keeps history in memory only: the frozen
+       // summary already rides state.messages, nothing extra to persist.
+       // M58 §C#2: the optional focus suffix + the session's standing compact
+       // instructions ride the tier-2 summary instruction.
+       if (cmd.kind === "compact") {
+         try {
+           const reads = new Map<string, { name: string; path: string }>();
+-          const classifier = createSkillReadClassifier(skills);
++          const classifier = createSkillReadClassifier(live.skills);
+           for (const m of state.messages) {
+             if (m.role !== "assistant" || !m.toolCalls) continue;
+             for (const tc of m.toolCalls) {
+               const read = classifier(tc.name, tc.arguments as Record<string, unknown>);
+               if (read !== undefined) reads.set(tc.id, read);
+             }
+           }
+           // M63-A: the manual PreCompact gate (defer skips this /compact)
+           // and the PostCompact observer after it lands — the same contract
+           // the driver's /compact path applies.
+-          const manualPreHook = opts.hooks?.onPreCompact;
++          const manualPreHook = live.hooks?.onPreCompact;
+           if (manualPreHook !== undefined) {
+             let manualPre: import("@wudao-org/core").PreCompactDecision = "compact";
+             try {
+               manualPre = (await manualPreHook(state.messages, "manual")) ?? "compact";
+             } catch {
+               manualPre = "compact";
+             }
+             if (typeof manualPre === "object" && manualPre.defer) {
+               stdout.write(`(compact deferred: ${manualPre.reason ?? "deferred by preCompact hook"})\n\n`);
+               continue;
+@@ -1195,21 +1224,21 @@ export async function runRepl(opts: {
+               ...(compactInstructionsRider !== undefined ? { compactInstructions: compactInstructionsRider } : {}),
+               ...(liveConfig.reasoningEffort !== undefined ? { reasoningEffort: liveConfig.reasoningEffort } : {}),
+             },
+           );
+           if (out === null) {
+             stdout.write("(nothing to compact — no span, no dual partition, nothing large to clear)\n\n");
+             continue;
+           }
+           state.messages = out.messages;
+           try {
+-            await opts.hooks?.onPostCompact?.(state.messages, "manual");
++            await live.hooks?.onPostCompact?.(state.messages, "manual");
+             fireSessionStart("compact");
+           } catch {
+             /* observer isolation */
+           }
+           stdout.write(`${formatCompactedLine(out.tier, "manual", out.beforeTokens, out.afterTokens)}\n\n`);
+         } catch (err) {
+           stdout.write(`⚠️ compact failed: ${err instanceof Error ? err.message : String(err)}\n\n`);
+         }
+         continue;
+       }
+@@ -1229,22 +1258,22 @@ export async function runRepl(opts: {
+       if (cmd.kind === "status") {
+         stdout.write(`${formatStatusReport({
+           version: VERSION,
+           provider: liveConfig.provider,
+           model: liveConfig.model,
+           mode: modeLabel(modeRef.mode),
+           sessionId: opts.sessionId ?? "",
+           ctx: null,
+           keys: keyPool.snapshot(),
+           surfaces: {
+-            skills: skills.length,
+-            plugins: (opts.pluginCommands ?? []).length,
++            skills: live.skills.length,
++            plugins: live.pluginCommands.length,
+             extensions: (opts.extensionCommands ?? []).length,
+             mcp: (opts.extraTools ?? []).filter((t) => t.name.startsWith("mcp__")).length,
+             tools: tools.length,
+           },
+         })}\n\n`);
+         continue;
+       }
+       // M55 §A3: /cost — session usage totals from the cache-tracking model
+       // (the same stats the per-turn cache line prints). M56 §3: the registry
+       // adds the $ line + the unpriced-model note.
+@@ -1658,37 +1687,37 @@ export async function runRepl(opts: {
+         } catch (err) {
+           stdout.write(`⚠️ rewind failed: ${err instanceof Error ? err.message : String(err)}\n\n`);
+         }
+         continue;
+       }
+       // M27 /skill:name: resolve against the loaded skills; the expansion is
+       // submitted as an ordinary user turn (so onPromptSubmit hooks see it
+       // like any prompt). Unknown name → list what IS loaded and re-prompt.
+       let turnText: string;
+       if (cmd.kind === "skill") {
+-        const skill = findSkill(skills, cmd.name);
++        const skill = findSkill(live.skills, cmd.name);
+         if (!skill) {
+-          stdout.write(`${formatSkillError(cmd.name, skills)}\n\n`);
++          stdout.write(`${formatSkillError(cmd.name, live.skills)}\n\n`);
+           continue;
+         }
+         // M48 §3: a pruned marker for this skill in the transcript means
+         // compaction ate its earlier read — hint the reload alongside the
+         // fresh full-content injection.
+         turnText = buildSkillInvocationMessage(skill, cmd.args, {
+           prunedFromContext: isSkillPruned(state.messages, skill.name),
+         });
+       } else if (cmd.kind === "pluginCommand") {
+         // M36: expand the plugin command template and submit it as an ordinary
+         // user turn (same pipeline as /skill: — onPromptSubmit hooks see it).
+-        const pluginCmd = (opts.pluginCommands ?? []).find((c) => c.name === cmd.name);
++        const pluginCmd = live.pluginCommands.find((c) => c.name === cmd.name);
+         if (!pluginCmd) {
+-          stdout.write(`${formatPluginCommandError(cmd.name, opts.pluginCommands ?? [])}\n\n`);
++          stdout.write(`${formatPluginCommandError(cmd.name, live.pluginCommands)}\n\n`);
+           continue;
+         }
+         turnText = buildPluginCommandMessage(pluginCmd, cmd.args);
+       } else if (cmd.kind === "extensionCommand") {
+         // M39: run the extension's handler in isolation, then submit whatever
+         // it ctx.submit-ed as an ordinary user turn (same pipeline as /skill:).
+         const extCmd = (opts.extensionCommands ?? []).find((c) => c.name === cmd.name);
+         if (!extCmd) {
+           stdout.write(`⚠️ no extension command "/${cmd.name}"\n\n`);
+           continue;
+@@ -1748,13 +1777,14 @@ export async function runRepl(opts: {
+         const parentKey = state.messages.length > 0 ? nodeKey(state.messages[state.messages.length - 1] as AgentMessage) : undefined;
+         branchLink = { uuid: randomUUID(), ...(parentKey !== undefined ? { parentUuid: parentKey } : {}) };
+         stdout.write(`⑂ branched — ${cut} messages kept on the active chain (the old turns stay in the session tree)\n`);
+       }
+       await runTurn(turnText, false, branchLink);
+     }
+   } finally {
+     process.off("SIGINT", onSigint);
+     rl.off("SIGINT", onSigint);
+     if (keypressWired) stdin.off("keypress", onKeypress);
++    unregisterExtensionSwap(); // A3: the session is over — no more swaps land here
+   }
+   rl.close();
+ }
+diff --git a/packages/cli/src/skills.ts b/packages/cli/src/skills.ts
+index 83418e2..8844415 100644
+--- a/packages/cli/src/skills.ts
++++ b/packages/cli/src/skills.ts
+@@ -155,33 +155,33 @@ function isOutsideWorkspace(relPath: string): boolean {
+ /** Load every skill under the global tier plus the three workspace discovery
+  *  roots (first-wins on duplicate names, with a diagnostic warning that names
+  *  the WINNING source). Discovery order (M57 §1: defaults < global < project):
+  *   <workspaceRoot>/.agents/skills, .wudao/skills, .claude/skills  (project)
+  *   ~/.wudao/skills/<name>/SKILL.md   (global — WUDAO_GLOBAL_HOME-aware)
+  *  A same-name PROJECT skill wins over the global one (the project roots are
+  *  scanned first and claim the name; the global tier only fills gaps).
+  *  Missing roots are silent (skills are optional); unreadable/skill-less
+  *  dirs are skipped. `warn` receives one message per skipped file and per
+  *  duplicate name. */
+-export function loadSkills(workspaceRoot: string, warn: (msg: string) => void = () => {}): readonly LoadedSkill[] {
++export function loadSkills(workspaceRoot: string, warn: (msg: string) => void = () => {}, env: NodeJS.ProcessEnv = process.env): readonly LoadedSkill[] {
+   const byName = new Map<string, LoadedSkill>();
+   for (const segs of SKILL_ROOT_SEGMENTS) {
+     for (const s of loadSkillsUnderDir(join(workspaceRoot, ...segs), workspaceRoot, warn)) {
+       const existing = byName.get(s.name);
+       if (existing) {
+         warn(`skill name "${s.name}" already loaded from ${existing.filePath}; skipping ${s.filePath}`);
+         continue;
+       }
+       byName.set(s.name, s);
+     }
+   }
+-  for (const s of loadSkillsUnderDir(join(resolveGlobalHome(), "skills"), workspaceRoot, warn)) {
++  for (const s of loadSkillsUnderDir(join(resolveGlobalHome(env), "skills"), workspaceRoot, warn)) {
+     const existing = byName.get(s.name);
+     if (existing) {
+       warn(`skill "${s.name}": project ${existing.filePath} shadows global ${s.filePath} (project wins)`);
+       continue;
+     }
+     byName.set(s.name, s);
+   }
+   return [...byName.values()];
+ }
+ 
+@@ -285,22 +285,23 @@ function skillOverridesNode(settings: Readonly<Record<string, unknown>> | undefi
+   return (skills as Record<string, unknown>)["overrides"];
+ }
+ 
+ /** Both tiers' `skills.overrides`, with the disable flags UNIONed per name: a
+  *  `true` in EITHER tier hides the skill (a project `false` cannot un-hide a
+  *  global `true` — hiding is the conservative direction, and "两层并集" is
+  *  the spec's word). Missing/malformed tiers → empty. */
+ export async function loadSkillOverrides(
+   workspaceRoot: string,
+   warn: (msg: string) => void = () => {},
++  env: NodeJS.ProcessEnv = process.env,
+ ): Promise<ReadonlyMap<string, SkillOverride>> {
+-  const layered = await loadLayeredSettings(workspaceRoot, warn);
++  const layered = await loadLayeredSettings(workspaceRoot, warn, env);
+   const global = parseSkillOverrides(skillOverridesNode(layered.global));
+   const project = parseSkillOverrides(skillOverridesNode(layered.project));
+   const out = new Map<string, SkillOverride>();
+   for (const [name, o] of global) {
+     const p = project.get(name);
+     out.set(name, {
+       disableModelInvocation: (o.disableModelInvocation ?? false) || (p?.disableModelInvocation ?? false) || undefined,
+     });
+   }
+   for (const [name, p] of project) {
+diff --git a/packages/cli/src/tui/app.tsx b/packages/cli/src/tui/app.tsx
+index 38b1338..da84cd2 100644
+--- a/packages/cli/src/tui/app.tsx
++++ b/packages/cli/src/tui/app.tsx
+@@ -49,20 +49,21 @@ import { PermissionPrompt } from "./permission.js";
+ import { AskUserPrompt } from "./ask-user.js";
+ import { Markdown } from "./markdown.js";
+ import { DiffView } from "./diff.js";
+ import { parseReplCommand } from "../repl.js";
+ import { listSlashCommands, formatSlashHelp } from "../slash-commands.js";
+ import { decideRichPermission, modeFromArgv, modeLabel, cycleMode, createSessionAllowlist, createPermissionSettingsWatcher, applyAskAnswer, askAnswerToDecision, protectedSettingsFile, withSidecarLayer, withPermissionRequestHook } from "../permission.js";
+ import type { AskAnswer, Mode, SessionAllowlist, SidecarEscalation } from "../permission.js";
+ import type { Sidecar } from "../sidecar.js";
+ import { buildSystemPrompt } from "../prompt.js";
+ import type { LoadedSkill } from "../skills.js";
++import { registerExtensionSwapSink } from "../extension-state.js";
+ import { getContextRules, createContextRuleMatcher } from "../rules.js";
+ import { buildPluginCommandMessage, formatPluginCommandError } from "../plugins.js";
+ import type { PluginCommand } from "../plugins.js";
+ import { runExtensionCommand } from "../extensions/dispatch.js";
+ import type { ExtensionRuntime } from "../extensions/api.js";
+ import { parsePlanReviewInput } from "../plan.js";
+ import { gitRiskAskWarning } from "../git-safety.js";
+ import { createCacheTrackingModel } from "../cache.js";
+ import { collectSessionRows, formatResumePickerLine, ensureSessionName, firstUserMessage, deriveSessionName, defaultSessionListFilter } from "../session-list.js";
+ import type { SessionRow } from "../session-list.js";
+@@ -356,20 +357,31 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
+   const [askUserPending, setAskUserPending] = useState<PendingAskUser | null>(null);
+   // M42 §4: a /clear awaiting its single-key y/N confirmation.
+   const [clearPending, setClearPending] = useState(false);
+   // M53 §1: an armed /edit — the driver's branch point is set; the original
+   // text sits in the input for editing (nonce keys the buffer replacement).
+   const [editDraft, setEditDraft] = useState<{ readonly text: string; readonly nonce: number } | null>(null);
+   // M44 §2: the session's submitted-prompt history, held HERE (not inside
+   // TextInput) so it survives the input's unmounts while a permission ask /
+   // ask_user question / clear confirm owns the screen.
+   const [inputHistory, setInputHistory] = useState(createInputHistory);
++  // cc-plugins A3: the live extension overlay. Boot props stay the fallback;
++  // a rescanExtensions() swap replaces skills/plugin commands/plugin agents/
++  // hooks in place (React state re-derives the prompt/menus/routing), and the
++  // effect below also lands the rebuilt system prompt on the DRIVER —
++  // setOptions alone can never land a prompt (the loop reads STATE).
++  const [extLive, setExtLive] = useState<{
++    readonly skills: readonly LoadedSkill[];
++    readonly pluginCommands: readonly PluginCommand[];
++    readonly pluginAgents: readonly RosterPluginAgent[];
++    readonly hooks: AgentHooks | undefined;
++  } | null>(null);
+   // M58 §C#12: a pending bang capture (the command+output context block
+   // awaiting the next submitted prompt). A ref, not state: it is consumed at
+   // submit time and never renders.
+   const bangContextRef = useRef<string | null>(null);
+   // M33 §3: the session's display name (kebab short name recorded in the
+   // JSONL) and the /resume picker's candidate rows (null = picker closed).
+   const [sessionName, setSessionName] = useState<string | undefined>(() => {
+     const first = resumeHistory !== undefined && resumeHistory.length > 0 ? firstUserMessage(resumeHistory) : undefined;
+     return first !== undefined ? deriveSessionName(first) : undefined;
+   });
+@@ -595,50 +607,83 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
+       setSwitchedModel(client);
+       setLiveModelMeta({ provider: next.provider, model: next.model });
+       return client;
+     },
+   }), [wrapTracked]);
+   // M30: role/caller model overrides resolve through the provider config and
+   // come back cache-tracked (the reasoning receipt's `effective` side).
+   const resolveModel = useMemo(() => createProviderModelResolver({ wrap: wrapTracked }), [wrapTracked]);
+   // M27: the skills manifest rides the prompt tail only when the model has a
+   // read tool to act on it (props.tools stubs the full set, which always has
+-  // read_file unless a test says otherwise).
+-  const skills = props.skills ?? [];
++  // read_file unless a test says otherwise). A3: these flow through the live
++  // extension overlay — a rescan swaps them without a restart.
++  const skills = extLive?.skills ?? props.skills ?? [];
++  const pluginCommands = extLive?.pluginCommands ?? props.pluginCommands ?? [];
++  const pluginAgents = extLive?.pluginAgents ?? props.pluginAgents;
++  const liveHooks = extLive?.hooks ?? hooks;
+   const hasReadTool = props.tools ? props.tools.some((t) => t.name === "read_file") : true;
++  const hasMcpTools = (props.extraTools ?? []).some((t) => t.name.startsWith("mcp__"));
+   // M42 §2: the slash-command registry (builtin + skills + plugins +
+   // extensions) — the suggestion menu's single data source.
+   const slashCommands = useMemo(
+     () => listSlashCommands({
+       skills,
+-      pluginCommands: props.pluginCommands ?? [],
++      pluginCommands,
+       extensionCommands: props.extensions?.commands ?? [],
+     }),
+-    [skills, props.pluginCommands, props.extensions],
++    [skills, pluginCommands, props.extensions],
+   );
+   const systemPrompt = useMemo(
+-    () => buildSystemPrompt(workspaceRoot, (props.extraTools ?? []).some((t) => t.name.startsWith("mcp__")), hasReadTool ? skills : []),
+-    [workspaceRoot, props.extraTools, hasReadTool, skills],
++    () => buildSystemPrompt(workspaceRoot, hasMcpTools, hasReadTool ? skills : []),
++    [workspaceRoot, hasMcpTools, hasReadTool, skills],
++  );
++
++  // cc-plugins A3: the rescanExtensions() swap sink. Two halves on purpose:
++  // React state (above) re-derives the menus/prompt/opts the next render
++  // feeds setOptions, and driver.replaceExtensions lands the rebuilt prompt
++  // on the DRIVER's state — the half setOptions can never do. Busy runs park
++  // inside the driver; the swap lands at run settle.
++  useEffect(
++    () =>
++      registerExtensionSwapSink((fresh) => {
++        setExtLive({
++          skills: fresh.skills,
++          pluginCommands: fresh.pluginCommands,
++          pluginAgents: fresh.pluginAgents,
++          hooks: fresh.hooks,
++        });
++        apiRef.current?.driver.replaceExtensions({
++          skills: fresh.skills,
++          pluginCommands: fresh.pluginCommands,
++          ...(fresh.pluginAgents.length > 0 ? { pluginAgents: fresh.pluginAgents } : {}),
++          ...(fresh.hooks !== undefined ? { hooks: fresh.hooks } : {}),
++          systemPrompt: buildSystemPrompt(workspaceRoot, hasMcpTools, hasReadTool ? fresh.skills : []),
++        });
++      }),
++    // The session-static facts (workspaceRoot, hasMcpTools, hasReadTool) are
++    // captured once — the cache invariant depends on them never shifting.
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++    [],
+   );
+ 
+   // M33 §1: session allowlist (`a` answers) + hot-reloading settings rules
+   // (.wudao/settings.json permissions). Layered decision (session → settings →
+   // builtin mode) shared by the main gate and the subagent gate. Watcher
+   // receipts/warnings surface as dim notice lines via notifyRef (assigned
+   // below; the closure only fires mid-run, after render).
+   const allowlistRef = useRef<SessionAllowlist>(createSessionAllowlist());
+   // M63-B: the ConfigChange consult — a blocking onConfigChange hook vetoes
+   // the permission-rules swap (the previously accepted rules stay cached).
+   const watcherRef = useRef(createPermissionSettingsWatcher(workspaceRoot, (line) => notifyRef.current(line), {
+     configChange: async (positions) => {
+       for (const position of positions) {
+-        const decision = await hooks?.onConfigChange?.(position, {});
++        const decision = await liveHooks?.onConfigChange?.(position, {});
+         if (typeof decision === "object" && decision.block) return false;
+       }
+       return true;
+     },
+   }));
+   const richDecide = useCallback(
+     async (toolName: string, input: Record<string, unknown>) =>
+       decideRichPermission({
+         // Live mode: a mid-run shift+tab takes effect on the very next tool
+         // call (the gate reads the driver's live value, not a snapshot).
+@@ -692,26 +737,26 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
+               taintProbe: (toolName, input) => apiRef.current?.driver.taintProbe(input),
+             },
+             richDecide,
+           )
+         : undefined,
+     [props.sidecar, subagentEscalate, richDecide],
+   );
+   const hookedDecide = useCallback(
+     (toolName: string, input: Record<string, unknown>) =>
+       withPermissionRequestHook(
+-        props.hooks?.onPermissionRequest,
++        liveHooks?.onPermissionRequest,
+         () => apiRef.current?.getMode() ?? initialMode.current,
+         richDecide,
+         { sidecarPresent: props.sidecar !== undefined, ...(subagentSidecarLayer !== undefined ? { classify: subagentSidecarLayer } : {}) },
+       )(toolName, input),
+-    [props.hooks, props.sidecar, richDecide, subagentSidecarLayer],
++    [liveHooks, props.sidecar, richDecide, subagentSidecarLayer],
+   );
+   const subagentGate = useCallback(
+     async (toolName: string, input: Record<string, unknown>): Promise<PermissionDecision> => {
+       const d = await hookedDecide(toolName, input);
+       if (d !== "ask") return d;
+       return askAnswerToDecision(await onPermissionAsk(toolName, summarizeToolCall(toolName, input), input));
+     },
+     [hookedDecide, onPermissionAsk],
+   );
+ 
+@@ -761,32 +806,32 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
+       // M30 orchestration: the shared registry + per-session model overrides.
+       // M31 §1: overlap warnings surface as dim notice lines (notifyRef is
+       // assigned below; the closure only fires mid-run, after render).
+       agents: {
+         registry: agentsRegistry,
+         runId: sessionId,
+         resolveModel,
+         defaultEffort: config.reasoningEffort ?? "off",
+         onNotice: (text: string) => notifyRef.current(text),
+         // M40 §2: plugin agents join the roster between builtins and workspace.
+-        ...(props.pluginAgents ? { pluginAgents: props.pluginAgents } : {}),
++        ...(pluginAgents !== undefined ? { pluginAgents } : {}),
+         // M63-B: the SubagentStart/Stop faces ride the task tool.
+-        ...(hooks !== undefined ? { hooks } : {}),
++        ...(liveHooks !== undefined ? { hooks: liveHooks } : {}),
+         // M63-C R1: the fire-runtime view rides the subagent position.
+         ...(props.hookRuntime !== undefined ? { hookRuntime: props.hookRuntime } : {}),
+       },
+     })), ...(props.extraTools ?? []),
+     // M34 §1: ask_user rides the TOP-LEVEL set only (appended OUTSIDE the
+     // pool the task tool draws child sets from). The TUI is interactive by
+     // construction, so the seam is always wired.
+     createAskUserTool({ askUser: onAskUser })],
+-    [props.tools, props.extraTools, props.pluginAgents, workspaceRoot, model, subagentGate, contextWindowTokens, onSubagentEvent, props.sandbox, spillDir, fileHistory, agentsRegistry, sessionId, resolveModel, config.reasoningEffort, props.readState, onAskUser, memoryStore],
++    [props.tools, props.extraTools, pluginAgents, workspaceRoot, model, subagentGate, contextWindowTokens, onSubagentEvent, props.sandbox, spillDir, fileHistory, agentsRegistry, sessionId, resolveModel, config.reasoningEffort, props.readState, onAskUser, memoryStore],
+   );
+ 
+   // M33 §1: the mode gate is the layered decision (session allowlist →
+   // settings rules → builtin mode); "ask" flows to onPermissionAsk in useAgent.
+   // M45: with a sidecar, auto-mode write/exec calls classify BETWEEN the
+   // static rules and the allow — high/error verdicts and the open breaker
+   // escalate through the driver's ask (the parked prompt carries the reason);
+   // low allows with a receipt; the 🛡 checking badge rides busyTools.
+   // M63-A: the main gate mirrors the subagent gate — the sidecar layer
+   // becomes the hook layer's no-opinion fall-through (mandated order: after
+@@ -804,21 +849,21 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
+           getMode: () => apiRef.current?.getMode() ?? initialMode.current,
+           escalate: sidecarGate,
+           receipt: (line) => notifyRef.current(line),
+           onGating: (toolName, on) => apiRef.current?.driver.setGating(toolName, on),
+           // M49 §4: args embedding taint-tracked content classify [untrusted].
+           taintProbe: (toolName, input) => apiRef.current?.driver.taintProbe(input),
+         },
+         richDecide,
+       )
+     : undefined;
+-  const modeGate = withPermissionRequestHook(props.hooks?.onPermissionRequest, () => apiRef.current?.getMode() ?? initialMode.current, richDecide, {
++  const modeGate = withPermissionRequestHook(liveHooks?.onPermissionRequest, () => apiRef.current?.getMode() ?? initialMode.current, richDecide, {
+     sidecarPresent: props.sidecar !== undefined,
+     ...(mainSidecarLayer !== undefined ? { classify: mainSidecarLayer } : {}),
+   });
+ 
+   // Persistence is fire-and-forget but never unhandled: a failed write turns
+   // into a dim notice line (the run itself already succeeded).
+   const persistFailed = useCallback((e: unknown): void => {
+     notifyRef.current(`⚠️ session save failed: ${e instanceof Error ? e.message : String(e)}`);
+   }, []);
+ 
+@@ -878,44 +923,44 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
+     systemPrompt,
+     canUseTool: modeGate,
+     maxTurns: props.maxTurns ?? maxTurns(),
+     gates: props.gates,
+     initialMessages: loadedRef.current,
+     sessionId,
+     compaction: (props.compactionEnabled ?? true) ? { contextWindowTokens } : undefined,
+     // M62 §1: path-gated context rules — the matcher over this workspace's
+     // gated rules (absent when there are none, zero cost).
+     ...(gatedRuleMatcher !== undefined ? { contextRules: { match: gatedRuleMatcher } } : {}),
+-    hooks,
++    hooks: liveHooks,
+     ...(props.rewakeSink !== undefined ? { rewakeSink: props.rewakeSink } : {}),
+     ...(props.hookRuntime !== undefined ? { hookRuntime: props.hookRuntime } : {}),
+     ...(props.promptIdBox !== undefined ? { promptIdBox: props.promptIdBox } : {}),
+     ...(props.sessionIdBox !== undefined ? { sessionIdBox: props.sessionIdBox } : {}),
+     ...(props.hookWarnSink !== undefined ? { hookWarnSink: props.hookWarnSink } : {}),
+     // M63-A: the explicit creation source ("fork"); absent → the driver
+     // derives startup/resume from the seed history.
+     ...(props.sessionStartSource !== undefined ? { sessionStartSource: props.sessionStartSource } : {}),
+     // M63-B: the FileChanged watchers + the skills ConfigChange poll.
+-    ...(props.fileChangeTargets !== undefined && props.fileChangeTargets.length > 0 && hooks?.onFileChanged !== undefined
++    ...(props.fileChangeTargets !== undefined && props.fileChangeTargets.length > 0 && liveHooks?.onFileChanged !== undefined
+       ? {
+           fileChangeWatch: {
+             targets: props.fileChangeTargets,
+-            fire: (path: string) => hooks!.onFileChanged?.(path),
++            fire: (path: string) => liveHooks!.onFileChanged?.(path),
+           },
+         }
+       : {}),
+-    ...(props.configSkillsPath !== undefined && hooks?.onConfigChange !== undefined
++    ...(props.configSkillsPath !== undefined && liveHooks?.onConfigChange !== undefined
+       ? {
+           configChangeSkills: {
+             path: props.configSkillsPath,
+             decide: async (position: "skills", path: string) => {
+-              const decision = await hooks!.onConfigChange?.(position, { path });
++              const decision = await liveHooks!.onConfigChange?.(position, { path });
+               return !(typeof decision === "object" && decision.block);
+             },
+           },
+         }
+       : {}),
+     summarize: summarizeToolCall,
+     workspaceRoot,
+     // M59 §3: /doctor web checks ride the driver as data (sync dispatch).
+     ...(props.webDoctor !== undefined ? { webDoctor: props.webDoctor } : {}),
+     onPermissionAsk,
+@@ -935,33 +980,33 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
+     },
+     // M43-A: the driver owns the runtime mode + bg counts (status channel).
+     mode: initialMode.current,
+     agentsRegistry,
+     // M45: the sidecar's counters/breaker ride the status channel; the
+     // driver resets its run state at every run start.
+     ...(props.sidecar ? { sidecar: props.sidecar } : {}),
+     // M43-A Task 3: the driver-executable commands' data (skill routing,
+     // command listing) + the file history driving driver-level /rewind.
+     skills: props.skills ?? [],
+-    pluginCommands: props.pluginCommands ?? [],
++    pluginCommands,
+     extensionCommands: props.extensions?.commands ?? [],
+     fileHistory,
+     // M55 §A: /status display labels + the /rename header refresh seam.
+     sessionMeta: { provider: liveModelMeta.provider, model: liveModelMeta.model },
+     // M55 §B7: the /model //effort switch seam — mutates the live provider
+     // config (next-turn effect) and refreshes the labels above.
+     onModelSwitch,
+     // M63 §A: the /provider switch seam — resolve/build (client rebuild at
+     // the turn boundary; see onProviderSwitch above).
+     onProviderSwitch,
+     // M55 §B12: the plugin agent layer for the driver's /agents listing.
+-    pluginAgents: props.pluginAgents,
++    pluginAgents,
+     onSessionRenamed: setSessionName,
+     // M49 §1: bounded auto-recall rides the run's first model call (MetaNote
+     // channel — projection-only, never a persisted conversation message).
+     memoryRecall: memoryRuntime.recall,
+     // M49 §2: the background review fork after successful ≥3-tool-call runs
+     // (through this session's registry; WUDAO_BG_REVIEW=off disables).
+     backgroundReview: true,
+     // M53 §3: identity meta for the statusline snapshot (single source).
+     // M56: the key pool rides it (the `keys n/m` segment + /status line) and
+     // the cost registry feeds /cost's $ summary.
+@@ -1157,21 +1202,21 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
+     const bang = parseBangCommand(text);
+     if (bang !== undefined) {
+       void runBangCommand(bang)
+         .then((r) => {
+           a.notify(formatBangEcho(r));
+           bangContextRef.current = buildBangContextPrefix(r);
+         })
+         .catch(() => {});
+       return;
+     }
+-    const cmd = parseReplCommand(text, (props.pluginCommands ?? []).map((c) => c.name), (props.extensions?.commands ?? []).map((c) => c.name));
++    const cmd = parseReplCommand(text, pluginCommands.map((c) => c.name), (props.extensions?.commands ?? []).map((c) => c.name));
+     if (cmd.kind === "noop") return;
+     if (cmd.kind === "exit") {
+       exit();
+       return;
+     }
+     if (cmd.kind === "help") {
+       a.notify(formatSlashHelp(slashCommands, { mode: modeLabel(apiRef.current?.getMode() ?? initialMode.current) }));
+       return;
+     }
+     if (cmd.kind === "resume") {
+@@ -1230,23 +1275,23 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
+     if (cmd.kind === "tree" || cmd.kind === "switch") {
+       setEditDraft(null);
+       a.submit(text);
+       return;
+     }
+     // M36 /<plugin-cmd> [args]: expand the template and submit through the
+     // normal prompt path (same pipeline as /skill:). Unknown → listing notice
+     // (defensive — parse only matches registered names). M43-A: the envelope
+     // is submitted verbatim — its own @tokens are the template author's.
+     if (cmd.kind === "pluginCommand") {
+-      const pluginCmd = (props.pluginCommands ?? []).find((c) => c.name === cmd.name);
++      const pluginCmd = pluginCommands.find((c) => c.name === cmd.name);
+       if (!pluginCmd) {
+-        a.notify(formatPluginCommandError(cmd.name, props.pluginCommands ?? []));
++        a.notify(formatPluginCommandError(cmd.name, pluginCommands));
+         return;
+       }
+       a.submit(buildPluginCommandMessage(pluginCmd, cmd.args), { expand: false });
+       return;
+     }
+     // M39 /<ext-cmd> [args]: run the extension handler in isolation — notice
+     // lines surface as notifies; a ctx.submit-ed turn rides the normal prompt
+     // path (queued as steering while a run is in flight).
+     if (cmd.kind === "extensionCommand") {
+       const extCmd = (props.extensions?.commands ?? []).find((c) => c.name === cmd.name);
+diff --git a/packages/cli/tests/marketplace.test.ts b/packages/cli/tests/marketplace.test.ts
+index 794bb57..7022b7d 100644
+--- a/packages/cli/tests/marketplace.test.ts
++++ b/packages/cli/tests/marketplace.test.ts
+@@ -1,21 +1,21 @@
+ // cc-plugins A1 — the marketplace module: CC-compatible source parsing
+ // (owner/repo | git url#ref | local dir | local marketplace.json), the
+ // marketplace.json reader (unknown fields ignored, bad plugin entries
+ // dropped + counted, missing plugins array = typed error), and the
+ // add/list/update/remove lifecycle over `<globalHome>/marketplaces/` + the
+ // `marketplaces.json` registry. All git paths run against LOCAL fixture
+ // repos (`git init` in a tmpdir, cloned over file://) — the suite never
+ // touches the network.
+ import { describe, it, expect } from "vitest";
+ import { execFileSync } from "node:child_process";
+-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
++import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { dirname, join } from "node:path";
+ import { pathToFileURL } from "node:url";
+ import {
+   parseMarketSource,
+   readMarketplaceFile,
+   marketplaceAdd,
+   marketplaceList,
+   marketplaceUpdate,
+   marketplaceRemove,
+@@ -861,21 +861,24 @@ describe("A2: project scope + uninstall + enable", () => {
+     const src = tmpDir("wudao-proj-src-");
+     const ws = tmpDir("wudao-proj-ws-");
+     const { home, deps, cleanup } = tmpHomeDeps();
+     try {
+       makeRichMarket(src.dir, "fixture-market");
+       await marketplaceAdd(src.dir, undefined, deps);
+ 
+       const { dir } = await pluginInstall("rich", "fixture-market", "project", { ...deps, workspaceRoot: ws.dir });
+       expect(dir).toBe(join(ws.dir, ".wudao", "plugins", "rich"));
+       const records = JSON.parse(readFileSync(join(home, "plugins", "installed.json"), "utf8")) as { name: string; scope: string; root?: string }[];
+-      expect(records).toEqual([{ name: "rich", market: "fixture-market", scope: "project", version: "1.0.0", root: ws.dir }]);
++      // A2-review piggyback: the recorded root is the workspace's REALPATH —
++      // mkdtemp hands back /var/... on macOS while the canonical form is
++      // /private/var/... (a symlinked install records the same canonical root)
++      expect(records).toEqual([{ name: "rich", market: "fixture-market", scope: "project", version: "1.0.0", root: realpathSync(ws.dir) }]);
+       expect((await pluginListInstalled(deps))[0]?.scope).toBe("project");
+       // discovery hits the PROJECT root for this workspace
+       expect(loadPlugins(ws.dir, [], () => {}, { env: deps.env }).map((p) => p.name)).toEqual(["rich"]);
+ 
+       // disable (bare name — unique), then uninstall: dir, record AND settings key all gone
+       await pluginEnable("rich", false, deps);
+       const settings = JSON.parse(readFileSync(join(home, "settings.json"), "utf8")) as { enabledPlugins?: Record<string, boolean> };
+       expect(settings.enabledPlugins).toEqual({ "rich@fixture-market": false });
+       await pluginUninstall("rich@fixture-market", deps);
+       expect(existsSync(dir)).toBe(false);
+@@ -1045,20 +1048,121 @@ describe("A2: marketplaceRemove cascade (both scopes + enabledPlugins cleanup)",
+       expect(warns[0]).toContain("root");
+       // the record survives (still listed) — we refused to guess where its dir lives
+       expect((await pluginListInstalled(deps)).map((r) => r.id)).toEqual(["rich@fixture-market"]);
+     } finally {
+       src.cleanup();
+       cleanup();
+     }
+   });
+ });
+ 
++// ---------------------------------------------------------------------------
++// A2 review piggybacks (landed with A3):
++//   1. pluginUninstall on a rootless project record — the old
++//      `match.root ?? deps.workspaceRoot ?? process.cwd()` chain was a cwd
++//      guess (a same-named dir under a different workspace could be deleted).
++//      It now mirrors the cascade's stance: warn + keep the record, delete
++//      nothing.
++//   2. project-scope roots are REALPATH-normalized at write, and the
++//      discovery-side compare normalizes both sides — a symlinked workspace
++//      (or macOS /var vs /private/var) no longer silently fails-open the
++//      enabledPlugins filter.
++// ---------------------------------------------------------------------------
++
++describe("A2-review piggyback: uninstall + root normalization", () => {
++  it("uninstall of a rootless project record warns, keeps the record, and deletes nothing (no cwd guess)", async () => {
++    const src = tmpDir("wudao-un-noroot-");
++    const ws = tmpDir("wudao-un-noroot-ws-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeRichMarket(src.dir, "fixture-market");
++      await marketplaceAdd(src.dir, undefined, deps);
++      // a hand-written rootless project record + a decoy dir a cwd guess
++      // could have hit (same plugin name, DIFFERENT workspace)
++      const decoy = join(ws.dir, ".wudao", "plugins", "rich");
++      mkdirSync(join(decoy, ".claude-plugin"), { recursive: true });
++      writeFileSync(join(decoy, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "rich" }), "utf8");
++      const registry = join(home, "plugins", "installed.json");
++      mkdirSync(join(home, "plugins"), { recursive: true });
++      writeFileSync(registry, JSON.stringify([{ name: "rich", market: "fixture-market", scope: "project" }]), "utf8");
++
++      const warns: string[] = [];
++      await pluginUninstall("rich@fixture-market", { env: deps.env, warn: (m) => warns.push(m) });
++      expect(warns.length).toBe(1);
++      expect(warns[0]).toContain("rich");
++      expect(warns[0]).toContain("root");
++      // the record survives and the decoy dir is untouched
++      expect((await pluginListInstalled(deps)).map((r) => r.id)).toEqual(["rich@fixture-market"]);
++      expect(existsSync(decoy)).toBe(true);
++    } finally {
++      src.cleanup();
++      ws.cleanup();
++      cleanup();
++    }
++  });
++
++  it("project-scope install records the REALPATH of the workspace root (symlinked installs normalize)", async () => {
++    const src = tmpDir("wudao-real-src-");
++    const realWs = tmpDir("wudao-real-ws-");
++    const aliasParent = tmpDir("wudao-real-alias-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeRichMarket(src.dir, "fixture-market");
++      await marketplaceAdd(src.dir, undefined, deps);
++      const alias = join(aliasParent.dir, "ws");
++      symlinkSync(realWs.dir, alias);
++
++      await pluginInstall("rich", "fixture-market", "project", { ...deps, workspaceRoot: alias });
++      const records = JSON.parse(readFileSync(join(home, "plugins", "installed.json"), "utf8")) as { root?: string }[];
++      expect(records[0]?.root).toBe(realpathSync(realWs.dir)); // the canonical form, not the alias
++      // discovery through EITHER spelling sees the install
++      expect(loadPlugins(realWs.dir, [], () => {}, { env: deps.env }).map((p) => p.name)).toEqual(["rich"]);
++      expect(loadPlugins(alias, [], () => {}, { env: deps.env }).map((p) => p.name)).toEqual(["rich"]);
++    } finally {
++      src.cleanup();
++      realWs.cleanup();
++      aliasParent.cleanup();
++      cleanup();
++    }
++  });
++
++  it("a disable set through one path spelling filters discovery through the other (compare is normalized)", async () => {
++    const src = tmpDir("wudao-norm-src-");
++    const realWs = tmpDir("wudao-norm-ws-");
++    const aliasParent = tmpDir("wudao-norm-alias-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeRichMarket(src.dir, "fixture-market");
++      await marketplaceAdd(src.dir, undefined, deps);
++      const alias = join(aliasParent.dir, "ws");
++      symlinkSync(realWs.dir, alias);
++
++      // install + disable through the REAL path, then discover through the ALIAS
++      await pluginInstall("rich", "fixture-market", "project", { ...deps, workspaceRoot: realWs.dir });
++      await pluginEnable("rich@fixture-market", false, deps);
++      // project records only disable in their own workspace — the alias IS the
++      // same workspace once both sides are realpath-normalized (the old strict
++      // compare failed OPEN here: alias !== real → the disable never applied)
++      expect(loadPlugins(alias, [], () => {}, { env: deps.env })).toEqual([]);
++      // and the real spelling keeps filtering too (cross-workspace isolation
++      // is pinned separately in plugins.test.ts)
++      expect(loadPlugins(realWs.dir, [], () => {}, { env: deps.env })).toEqual([]);
++      void home;
++    } finally {
++      src.cleanup();
++      realWs.cleanup();
++      aliasParent.cleanup();
++      cleanup();
++    }
++  });
++});
++
+ // ---------------------------------------------------------------------------
+ // A1 review INFO — `foo/bar` vs a same-shaped existing relative dir: the
+ // GitHub shorthand wins; a local source must spell `./` or an absolute path.
+ // ---------------------------------------------------------------------------
+ 
+ describe("parseMarketSource: shorthand precedence over same-shaped local dirs", () => {
+   it("`foo/bar` stays github even when ./foo/bar exists relative to cwd; `./foo/bar` is the local escape hatch", () => {
+     const holder = tmpDir("wudao-parse-cwd-");
+     const before = process.cwd();
+     try {
+diff --git a/packages/cli/tests/rescan.test.ts b/packages/cli/tests/rescan.test.ts
+new file mode 100644
+index 0000000..545a824
+--- /dev/null
++++ b/packages/cli/tests/rescan.test.ts
+@@ -0,0 +1,370 @@
++// cc-plugins A3 — the rescanExtensions hot-rescan seam. The boot extension
++// assembly (plugins → commands/agents → hooks settings → skills → merged MCP
++// config) is extracted into ONE re-entrant buildExtensionState(cwd, argv);
++// rescanExtensions() re-runs it, swaps the live state box, and fans the fresh
++// state out to every registered frontend sink (REPL/TUI/ui driver). The cache
++// invariant under test: a rescan changes ONLY the trailing <available_skills>
++// manifest — the prompt prefix (everything before the tail) stays byte-equal.
++import { describe, it, expect, beforeEach, afterEach } from "vitest";
++import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { buildSystemPrompt } from "../src/prompt.js";
++import { createScriptedModel } from "@wudao-org/core";
++import type { AssistantMessage, AgentHooks, Tool } from "@wudao-org/core";
++import { buildTool } from "@wudao-org/core";
++import { summarizeToolCall } from "../src/log.js";
++import { createAgentDriver } from "../src/driver/agent-driver.js";
++import {
++  buildExtensionState,
++  initExtensionRuntime,
++  registerExtensionSwapSink,
++  resetExtensionRuntime,
++  rescanExtensions,
++  type ExtensionState,
++} from "../src/extension-state.js";
++
++const wait = (ms = 10) => new Promise((r) => setTimeout(r, ms));
++
++async function until(cond: () => boolean, what: string, timeoutMs = 4000): Promise<void> {
++  const start = Date.now();
++  await wait();
++  while (!cond()) {
++    if (Date.now() - start > timeoutMs) throw new Error(`timeout waiting for ${what}`);
++    await wait();
++  }
++}
++
++/** Strip the TRAILING <available_skills> manifest (the only section a rescan
++ *  may touch). Absent section → unchanged (the no-skills baseline). */
++function stripSkillsTail(prompt: string): string {
++  return prompt.replace(/\n\n<available_skills>[\s\S]*\n<\/available_skills>$/, "");
++}
++
++const manifestLines = (prompt: string): number =>
++  (prompt.match(/^- name: /gm) ?? []).length;
++
++function stubReadTool(): Tool {
++  return buildTool({
++    name: "read_file",
++    description: "stub read",
++    parameters: { type: "object" as const, properties: {}, additionalProperties: false },
++    execute: async () => ({ content: "CONTENT" }),
++  });
++}
++
++interface Fixture {
++  readonly ws: string;
++  readonly env: NodeJS.ProcessEnv;
++  cleanup: () => void;
++}
++
++function tmpFixture(): Fixture {
++  const ws = mkdtempSync(join(tmpdir(), "rescan-ws-"));
++  const home = mkdtempSync(join(tmpdir(), "rescan-home-"));
++  return {
++    ws,
++    env: { ...process.env, WUDAO_GLOBAL_HOME: home },
++    cleanup: () => {
++      rmSync(ws, { recursive: true, force: true });
++      rmSync(home, { recursive: true, force: true });
++    },
++  };
++}
++
++function writeSkill(ws: string, name: string, description = `the ${name} skill`): void {
++  const dir = join(ws, ".wudao", "skills", name);
++  mkdirSync(dir, { recursive: true });
++  writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: ${description}\n---\n\n${name} body\n`, "utf8");
++}
++
++/** A minimal CC plugin under the project root: manifest + optional assets. */
++function writePlugin(ws: string, dir: string, assets: { hooks?: boolean; mcp?: boolean; skill?: string }): string {
++  const pluginDir = join(ws, ".wudao", "plugins", dir);
++  mkdirSync(join(pluginDir, ".claude-plugin"), { recursive: true });
++  writeFileSync(join(pluginDir, ".claude-plugin", "plugin.json"), JSON.stringify({ name: dir, version: "1.0.0" }), "utf8");
++  if (assets.hooks === true) {
++    mkdirSync(join(pluginDir, "hooks"), { recursive: true });
++    writeFileSync(
++      join(pluginDir, "hooks", "hooks.json"),
++      JSON.stringify({ hooks: { UserPromptSubmit: [{ type: "command", command: "echo plug" }] } }),
++      "utf8",
++    );
++  }
++  if (assets.mcp === true) {
++    writeFileSync(join(pluginDir, ".mcp.json"), JSON.stringify({ mcpServers: { "plug-server": { command: "echo" } } }), "utf8");
++  }
++  if (assets.skill !== undefined) {
++    mkdirSync(join(pluginDir, "skills", assets.skill), { recursive: true });
++    writeFileSync(
++      join(pluginDir, "skills", assets.skill, "SKILL.md"),
++      `---\nname: ${assets.skill}\ndescription: plugin skill\n---\n\nbody\n`,
++      "utf8",
++    );
++  }
++  return pluginDir;
++}
++
++const quiet = (): void => {};
++
++describe("A3: buildExtensionState — the re-entrant boot assembly", () => {
++  let f: Fixture;
++  beforeEach(() => {
++    f = tmpFixture();
++    resetExtensionRuntime();
++  });
++  afterEach(() => {
++    resetExtensionRuntime();
++    f.cleanup();
++  });
++
++  it("assembles every boot seam: plugins, commands, agents, hooks, skills, merged MCP config, counts", async () => {
++    writePlugin(f.ws, "p1", { hooks: true, mcp: true, skill: "plug-skill" });
++    writeSkill(f.ws, "ws-skill");
++    const st = await buildExtensionState(f.ws, [], { warn: quiet, env: f.env });
++    expect(st.plugins.map((p) => p.name)).toEqual(["p1"]);
++    expect(st.pluginCommands).toEqual([]); // this fixture plugin declares none
++    expect(st.pluginAgents).toEqual([]);
++    // plugin hooks merged into the fire runtime (compiled, never executed here)
++    expect(st.hooksSettings).toEqual({});
++    expect((st.hooks?.onPromptSubmit as unknown) !== undefined).toBe(true);
++    // skills: workspace first, then the plugin's (appendPluginSkills order)
++    expect(st.skills.map((s) => s.name)).toEqual(["ws-skill", "plug-skill"]);
++    expect(st.mcpConfig.servers["plug-server"]).toMatchObject({ command: "echo" });
++    expect(st.counts).toEqual({ skills: 2, plugins: 1, hooks: 1 });
++  });
++
++  it("is deterministic: two runs over an unchanged workspace produce identical counts and skill lists", async () => {
++    writeSkill(f.ws, "one");
++    const a = await buildExtensionState(f.ws, [], { warn: quiet, env: f.env });
++    const b = await buildExtensionState(f.ws, [], { warn: quiet, env: f.env });
++    expect(a.counts).toEqual(b.counts);
++    expect(a.skills.map((s) => s.name)).toEqual(b.skills.map((s) => s.name));
++    expect(a.mcpConfig).toEqual(b.mcpConfig);
++  });
++});
++
++describe("A3: rescanExtensions — counts + live swap", () => {
++  let f: Fixture;
++  beforeEach(() => {
++    f = tmpFixture();
++    resetExtensionRuntime();
++  });
++  afterEach(() => {
++    resetExtensionRuntime();
++    f.cleanup();
++  });
++
++  it("boot → rescan with nothing changed → identical counts, and the swap sink sees the same shape", async () => {
++    writeSkill(f.ws, "one");
++    const boot = await buildExtensionState(f.ws, [], { warn: quiet, env: f.env });
++    initExtensionRuntime(f.ws, [], boot, { warn: quiet, env: f.env });
++    const seen: ExtensionState[] = [];
++    registerExtensionSwapSink((fresh) => seen.push(fresh));
++
++    const counts = await rescanExtensions();
++    expect(counts).toEqual(boot.counts);
++    expect(counts).toEqual({ skills: 1, plugins: 0, hooks: 0 });
++    expect(seen).toHaveLength(1);
++    expect(seen[0]?.counts).toEqual(boot.counts);
++  });
++
++  it("installing a skill then rescanning: the manifest tail grows by one line, the prompt prefix stays byte-equal", async () => {
++    writeSkill(f.ws, "one");
++    const boot = await buildExtensionState(f.ws, [], { warn: quiet, env: f.env });
++    initExtensionRuntime(f.ws, [], boot, { warn: quiet, env: f.env });
++    // the "session": a driver whose prompt was built from the boot skills
++    const promptBefore = buildSystemPrompt(f.ws, false, boot.skills);
++    const driver = createAgentDriver({
++      model: createScriptedModel([{ role: "assistant", content: "ok" }]),
++      tools: [stubReadTool()],
++      systemPrompt: promptBefore,
++      summarize: summarizeToolCall,
++      canUseTool: async () => ({ behavior: "allow" as const }),
++    });
++    // the frontend sink, wired exactly like the real ones: swap skills and the
++    // rebuilt prompt into the live driver
++    registerExtensionSwapSink((fresh) =>
++      driver.replaceExtensions({ skills: fresh.skills, systemPrompt: buildSystemPrompt(f.ws, false, fresh.skills) }),
++    );
++
++    writeSkill(f.ws, "two");
++    const counts = await rescanExtensions();
++    expect(counts.skills).toBe(2);
++
++    const promptAfter = driver.state.systemPrompt;
++    // THE cache invariant: only the trailing manifest changed
++    expect(stripSkillsTail(promptBefore)).toBe(stripSkillsTail(promptAfter));
++    expect(promptAfter.startsWith(stripSkillsTail(promptBefore))).toBe(true);
++    expect(manifestLines(promptAfter)).toBe(manifestLines(promptBefore) + 1);
++    expect(promptAfter).toContain("- name: two");
++    expect(promptBefore).not.toContain("- name: two");
++    driver.dispose();
++  });
++
++  it("removing the skill again shrinks only the tail (prefix still byte-equal)", async () => {
++    writeSkill(f.ws, "one");
++    writeSkill(f.ws, "two");
++    const boot = await buildExtensionState(f.ws, [], { warn: quiet, env: f.env });
++    initExtensionRuntime(f.ws, [], boot, { warn: quiet, env: f.env });
++    const promptBefore = buildSystemPrompt(f.ws, false, boot.skills);
++    const driver = createAgentDriver({
++      model: createScriptedModel([{ role: "assistant", content: "ok" }]),
++      tools: [stubReadTool()],
++      systemPrompt: promptBefore,
++      summarize: summarizeToolCall,
++      canUseTool: async () => ({ behavior: "allow" as const }),
++    });
++    registerExtensionSwapSink((fresh) =>
++      driver.replaceExtensions({ skills: fresh.skills, systemPrompt: buildSystemPrompt(f.ws, false, fresh.skills) }),
++    );
++
++    rmSync(join(f.ws, ".wudao", "skills", "two"), { recursive: true, force: true });
++    const counts = await rescanExtensions();
++    expect(counts.skills).toBe(1);
++    const promptAfter = driver.state.systemPrompt;
++    expect(stripSkillsTail(promptBefore)).toBe(stripSkillsTail(promptAfter));
++    expect(manifestLines(promptAfter)).toBe(manifestLines(promptBefore) - 1);
++    expect(promptAfter).not.toContain("- name: two");
++    driver.dispose();
++  });
++
++  it("hooks and MCP changes hot-swap in the fresh state (the plugin's hook commands join, its MCP server merges)", async () => {
++    const boot = await buildExtensionState(f.ws, [], { warn: quiet, env: f.env });
++    initExtensionRuntime(f.ws, [], boot, { warn: quiet, env: f.env });
++    expect(boot.counts).toEqual({ skills: 0, plugins: 0, hooks: 0 });
++    expect(boot.mcpConfig.servers).toEqual({});
++
++    writePlugin(f.ws, "p1", { hooks: true, mcp: true, skill: "plug-skill" });
++    const counts = await rescanExtensions();
++    expect(counts).toEqual({ skills: 1, plugins: 1, hooks: 1 });
++    const live = await rescanExtensions(); // idempotent on a second pass
++    expect(live).toEqual(counts);
++  });
++
++  it("a throwing sink is isolated: later sinks still receive the swap and the rescan still resolves", async () => {
++    writeSkill(f.ws, "one");
++    const boot = await buildExtensionState(f.ws, [], { warn: quiet, env: f.env });
++    initExtensionRuntime(f.ws, [], boot, { warn: quiet, env: f.env });
++    registerExtensionSwapSink(() => {
++      throw new Error("sink blew up");
++    });
++    const seen: ExtensionState[] = [];
++    registerExtensionSwapSink((fresh) => seen.push(fresh));
++
++    const counts = await rescanExtensions();
++    expect(counts.skills).toBe(1);
++    expect(seen).toHaveLength(1);
++  });
++
++  it("unregistering stops delivery; a rescan before any boot returns fresh counts without firing sinks", async () => {
++    // uninitialized: no live session — sinks must not fire
++    resetExtensionRuntime();
++    const seen: ExtensionState[] = [];
++    const unregister = registerExtensionSwapSink((fresh) => seen.push(fresh));
++    unregister();
++    const counts = await rescanExtensions();
++    expect(typeof counts.skills).toBe("number");
++    expect(typeof counts.plugins).toBe("number");
++    expect(typeof counts.hooks).toBe("number");
++    expect(seen).toEqual([]);
++  });
++});
++
++describe("A3: driver replaceExtensions — the option/prompt swap seam", () => {
++  it("idle: skills/pluginCommands/hooks land in the option set AND state.systemPrompt; the next run reads the new hooks", async () => {
++    const fired: string[] = [];
++    const hooksA: AgentHooks = { onRunStop: async () => { fired.push("A"); } };
++    const hooksB: AgentHooks = { onRunStop: async () => { fired.push("B"); } };
++    const driver = createAgentDriver({
++      model: createScriptedModel([{ role: "assistant", content: "done" }]),
++      tools: [stubReadTool()],
++      systemPrompt: "PROMPT-A",
++      hooks: hooksA,
++      summarize: summarizeToolCall,
++      canUseTool: async () => ({ behavior: "allow" as const }),
++    });
++    expect(driver.state.systemPrompt).toBe("PROMPT-A");
++
++    driver.replaceExtensions({ hooks: hooksB, systemPrompt: "PROMPT-B", pluginCommands: [] });
++    expect(driver.state.systemPrompt).toBe("PROMPT-B");
++
++    driver.submit("go");
++    await until(() => driver.getStatus().busy === false, "run to finish");
++    expect(fired).toEqual(["B"]); // the run started AFTER the swap read hooksB
++    driver.dispose();
++  });
++
++  it("busy: the swap parks and lands at run settle — the in-flight run keeps the old prompt", async () => {
++    let release: (() => void) | undefined;
++    const model = {
++      generate: () =>
++        new Promise<AssistantMessage>((res) => {
++          release = () => res({ role: "assistant", content: "late" });
++        }),
++    };
++    const driver = createAgentDriver({
++      model,
++      tools: [stubReadTool()],
++      systemPrompt: "PROMPT-A",
++      summarize: summarizeToolCall,
++      canUseTool: async () => ({ behavior: "allow" as const }),
++    });
++    driver.submit("go");
++    await until(() => driver.getStatus().busy === true, "run to start");
++
++    driver.replaceExtensions({ systemPrompt: "PROMPT-B" });
++    expect(driver.state.systemPrompt).toBe("PROMPT-A"); // parked, not landed
++
++    release?.();
++    await until(() => driver.getStatus().busy === false, "run to finish");
++    expect(driver.state.systemPrompt).toBe("PROMPT-B"); // landed at settle
++    driver.dispose();
++  });
++
++  it("busy merges successive parked swaps; the later one wins on overlapping fields", async () => {
++    let release: (() => void) | undefined;
++    const model = {
++      generate: () =>
++        new Promise<AssistantMessage>((res) => {
++          release = () => res({ role: "assistant", content: "late" });
++        }),
++    };
++    const driver = createAgentDriver({
++      model,
++      tools: [stubReadTool()],
++      systemPrompt: "PROMPT-A",
++      summarize: summarizeToolCall,
++      canUseTool: async () => ({ behavior: "allow" as const }),
++    });
++    driver.submit("go");
++    await until(() => driver.getStatus().busy === true, "run to start");
++    driver.replaceExtensions({ systemPrompt: "PROMPT-B" });
++    driver.replaceExtensions({ systemPrompt: "PROMPT-C" });
++    release?.();
++    await until(() => driver.getStatus().busy === false, "run to finish");
++    expect(driver.state.systemPrompt).toBe("PROMPT-C");
++    driver.dispose();
++  });
++});
++
++describe("A3: rescan through a symlinked workspace stays consistent with the real root", () => {
++  it("boot via the alias, rescan via the same stored cwd — counts stable either way", async () => {
++    const f = tmpFixture();
++    const aliasParent = mkdtempSync(join(tmpdir(), "rescan-alias-"));
++    try {
++      resetExtensionRuntime();
++      writeSkill(f.ws, "one");
++      const alias = join(aliasParent, "ws");
++      symlinkSync(f.ws, alias);
++      const boot = await buildExtensionState(alias, [], { warn: quiet, env: f.env });
++      initExtensionRuntime(alias, [], boot, { warn: quiet, env: f.env });
++      const counts = await rescanExtensions();
++      expect(counts).toEqual({ skills: 1, plugins: 0, hooks: 0 });
++    } finally {
++      resetExtensionRuntime();
++      rmSync(aliasParent, { recursive: true, force: true });
++      f.cleanup();
++    }
++  });
++});
+diff --git a/packages/core/src/index.ts b/packages/core/src/index.ts
+index 0795270..df4fc65 100644
+--- a/packages/core/src/index.ts
++++ b/packages/core/src/index.ts
+@@ -126,20 +126,21 @@ export {
+   IMAGE_TOKEN_ESTIMATE, estimateImageTokens,
+   DEFAULT_MAX_IMAGES, DEFAULT_MAX_REQUEST_IMAGE_BYTES, DEFAULT_ATTACHMENT_LIMITS,
+   AttachmentAdmissionError, UnsupportedContentError,
+ } from "./attachments.js";
+ export type {
+   ImageAttachmentRef, ImageBlock, ImageSaveInput, AttachmentStore, AttachmentLimits,
+   AttachmentErrorCode, UnsupportedContentReason,
+ } from "./attachments.js";
+ 
+ export type { AgentState, AgentStatus } from "./state.js";
++export { replaceSystemPrompt } from "./state.js";
+ 
+ export { createJsonlSessionStore } from "./session/store.js";
+ export type { SessionStore, SessionEntry, ModelChangeEntry, ThinkingLevelChangeEntry, ProviderChangeEntry, SessionNameEntry, GenericSessionEntry } from "./session/store.js";
+ export { isValidAgentMessage, isValidSessionEntry, repairOrphanedToolCalls } from "./session/validate.js";
+ export { UNAVAILABLE_TOOL_RESULT } from "./session/validate.js";
+ // M53 §1/§2: session branching — the pure tree algebra (uuid/parentUuid
+ // chains, /tree rendering, /switch leaf listing) + the branch-summary digest.
+ // M53 review fix: active_branch session-entry reading + branch-aware resume.
+ export {
+   nodeKey,
+diff --git a/packages/core/src/state.ts b/packages/core/src/state.ts
+index c7db62e..8ed117b 100644
+--- a/packages/core/src/state.ts
++++ b/packages/core/src/state.ts
+@@ -2,10 +2,21 @@ import type { AgentMessage } from "./types.js";
+ import type { Tool } from "./tool.js";
+ 
+ export type AgentStatus = "idle" | "running" | "error";
+ 
+ export interface AgentState {
+   readonly systemPrompt: string;
+   messages: AgentMessage[];
+   tools: Tool[];
+   status: AgentStatus;
+ }
++
++/** cc-plugins A3 — the ONE sanctioned systemPrompt rewrite: a hot extension
++ *  rescan swapping the trailing <available_skills> manifest at a TURN
++ *  BOUNDARY (idle, or run settle). The field is readonly precisely so
++ *  nothing else can shift prompt bytes mid-session; this seam exists because
++ *  the rescan's contract is narrower than "rewrite the prompt" — the caller
++ *  guarantees the bytes before the tail are unchanged (the provider
++ *  prefix-cache invariant, asserted by tests/rescan.test.ts). */
++export function replaceSystemPrompt(state: AgentState, systemPrompt: string): void {
++  (state as { -readonly [K in "systemPrompt"]: string }).systemPrompt = systemPrompt;
++}

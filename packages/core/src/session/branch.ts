@@ -10,7 +10,7 @@
 // store); the driver owns the I/O (reading the JSONL for /tree //switch,
 // slicing the active chain on an armed /edit).
 import type { AgentMessage } from "../types.js";
-import { messageEntryId } from "../compaction.js";
+import { messageEntryId } from "../compaction/compaction.js";
 import { truncateSafe } from "../text-truncate.js";
 import type { SessionEntry } from "./store.js";
 

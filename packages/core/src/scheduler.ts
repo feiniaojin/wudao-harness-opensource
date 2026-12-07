@@ -21,8 +21,8 @@ import { lstat, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { truncateSafe } from "./text-truncate.js";
 import { randomInt } from "node:crypto";
-import { buildTool } from "./tool.js";
-import type { Tool } from "./tool.js";
+import { buildTool } from "./tools/tool.js";
+import type { Tool } from "./tools/tool.js";
 
 // ---------------------------------------------------------------------------
 // Schedules

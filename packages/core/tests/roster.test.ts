@@ -8,7 +8,7 @@ import {
   toSubagentType,
   intersectToolNames,
 } from "../src/agents/roster.js";
-import { BUILTIN_SUBAGENT_TYPES } from "../src/subagent.js";
+import { BUILTIN_SUBAGENT_TYPES } from "../src/agents/subagent.js";
 
 let root: string;
 let warnings: string[];

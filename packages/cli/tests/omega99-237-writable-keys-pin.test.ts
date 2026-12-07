@@ -29,7 +29,7 @@ const TRUTH_14 = [
 
 describe("ω99-237 settings-ops writable 枚举计数钉（真值 14）", () => {
   it("unknown-key 错误串枚举恰 14 名、逐字等于权威清单、无重复", () => {
-    const src = readFileSync(new URL("../src/driver/settings-ops.ts", import.meta.url), "utf8");
+    const src = readFileSync(new URL("../../engine/src/driver/settings-ops.ts", import.meta.url), "utf8");
     const m = src.match(/\(writable: ([^)]+)\)/);
     expect(m).not.toBeNull(); // 枚举串在场（本弧起注释/测试都指向他——单一事实源）
     const names = m![1]!.split(",").map((s) => s.trim());
@@ -39,7 +39,7 @@ describe("ω99-237 settings-ops writable 枚举计数钉（真值 14）", () => 
   });
 
   it("枚举与行为不漂移：每个名都有对应 settingsSet 分支（key === \"<name>\"）", () => {
-    const src = readFileSync(new URL("../src/driver/settings-ops.ts", import.meta.url), "utf8");
+    const src = readFileSync(new URL("../../engine/src/driver/settings-ops.ts", import.meta.url), "utf8");
     for (const name of TRUTH_14) {
       expect(src).toContain(`key === "${name}"`);
     }

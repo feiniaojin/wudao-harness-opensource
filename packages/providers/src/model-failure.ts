@@ -144,6 +144,45 @@ export class ProviderHttpError extends Error {
  *  thrown BEFORE the retry ladder (validatedInputEffort's spot — never
  *  sleeps, never hits the wire) and never model-fallback-eligible below
  *  (a sibling model re-hits the identical conflict). */
+/** 2026-12-01 provider-page rebuild §4.4 — the key vanished at RUNTIME.
+ *
+ *  A config built WITH a key (`config.apiKey !== undefined`) whose key pool is
+ *  now empty means that key was deleted out from under a live session (the
+ *  per-request resolver reads the credentials file every call — §4.1). Sending
+ *  anyway would put the full request body on the wire with no `authorization`
+ *  header and hand the user a raw 401; this refuses BEFORE the wire, with the
+ *  fix named.
+ *
+ *  Deliberately distinct from the keyless case: a config built with NO key
+ *  (`apiKey === undefined`, Ollama/vLLM) is legitimately keyless — an empty
+ *  pool there means "omit the header and send". Only the keyed-then-emptied
+ *  shape is the anomaly.
+ *
+ *  Deterministic: a deleted key never recovers on retry, so this is
+ *  non-retryable (named explicitly in isRetryableProviderError) and
+ *  model-fallback-ineligible (a sibling model hits the identical wall). */
+export class MissingRuntimeKeyError extends Error {
+  readonly provider: string | undefined;
+  constructor(provider: string | undefined) {
+    super(
+      `供应商 ${provider ?? "(当前)"} 当前没有可用的 Key —— 可能刚被删除。在设置页重新保存 Key，或用 /provider 切换`,
+    );
+    this.name = "MissingRuntimeKeyError";
+    this.provider = provider;
+  }
+}
+
+/** wire-r2 follow-up ① — the typed request-construction conflict thrown by
+ *  the anthropic adapter when an EXPLICIT maxTokens (input.maxTokens or
+ *  config.maxTokens — either is a cap someone chose) sits at/below the
+ *  thinking budget implied by reasoningEffort: the wire structurally
+ *  requires max_tokens > thinking.budget_tokens, and silently raising a
+ *  chosen cap (the pre-narrowing budget+1024 bump) was the fail-closed
+ *  tension the wire-r2 review flagged. Only the adapter's own implicit
+ *  default cap keeps the historic raise. Deterministic config conflict:
+ *  thrown BEFORE the retry ladder (validatedInputEffort's spot — never
+ *  sleeps, never hits the wire) and never model-fallback-eligible below
+ *  (a sibling model re-hits the identical conflict). */
 export class MaxTokensThinkingBudgetConflictError extends Error {
   /** F1 (clip-conflict): the stable cross-package stamp. Core's loop duck-
    *  types this string to route COMPUTED-cap conflicts (the ω-2b admission
@@ -264,6 +303,20 @@ export class ReasoningMandatoryError extends Error {
   }
 }
 
+/** True when an error may trigger a CROSS-provider fallback leg (2026-11-25，
+ *  真机定谳后的新链）：别家的凭据、配额、路由、网关都是独立的——所以同供应商
+ *  链里「永不 fallback」的几类（key 类 401/403、账户级配额窗、强制推理路由、
+ *  persona 头拒、maxTokens/思考预算冲突、后台过载即退）在这里恰恰是**换厂商
+ *  就能过**的；仍然不换的只有跟厂商无关的几类：上下文溢出（同提示词换谁也放
+ *  不下）、用户中断、结构性内容错误（角色违规/附件仓缺失——换谁也表达不了）、
+ *  JSON 语法错（请求体本身坏了）。 */
+export function isCrossProviderFallbackEligible(err: unknown): boolean {
+  if (err instanceof ContextLengthError) return false;
+  if (err instanceof Error && err.name === "AbortError") return false;
+  if (err instanceof UnsupportedContentError && err.reason !== "model-no-image-modality") return false;
+  return !(err instanceof SyntaxError);
+}
+
 /** True when an error may trigger the model-fallback chain: model-class
  *  HTTP failures and transport errors — never aborts (user intent), never
  *  context overflow (a prompt that does not fit the primary will not fit a
@@ -275,6 +328,12 @@ export class ReasoningMandatoryError extends Error {
 export function isModelFallbackEligible(err: unknown): boolean {
   if (err instanceof ProviderHttpError) return !isKeyClassFailure(err);
   if (err instanceof ContextLengthError) return false;
+  // 2026-12-01 §4.4: a key deleted mid-session is key-class — a sibling model
+  // on the SAME provider rides the identical empty pool and hits the identical
+  // wall, so same-provider model fallback is futile (the 401/403 rule). The
+  // cross-provider chain (isCrossProviderFallbackEligible) still runs: a
+  // sibling PROVIDER carries its own key and can recover.
+  if (err instanceof MissingRuntimeKeyError) return false;
   // ω99-42: a mandatory-reasoning rejection is ROUTE semantics, not model
   // health — a sibling model on the same mandatory route re-hits the
   // identical 400 (and the repairable flavor already rode the ladder once).

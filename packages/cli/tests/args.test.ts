@@ -347,7 +347,7 @@ describe("ω99-22: promptFromArgv strips the four leaked flags", () => {
 // regex (exempt by construction).
 describe("ω99-22: flag universe — every --flag parsed in args.ts is stripped from the prompt", () => {
   it("stripLogFlags consumes every --flag literal in args.ts (code, comments exempt)", async () => {
-    const src = await readFile(fileURLToPath(new URL("../src/args.ts", import.meta.url)), "utf8");
+    const src = await readFile(fileURLToPath(new URL("../../engine/src/services/args.ts", import.meta.url)), "utf8");
     const noBlocks = src.replace(/\/\*[\s\S]*?\*\//g, "");
     const noLines = noBlocks.replace(/\/\/[^\n]*/g, "");
     const universe = [...new Set(noLines.match(/--[a-z][a-z-]*/g) ?? [])].sort();

@@ -814,7 +814,7 @@ describe("ω99-282 戳一戳两边界收紧（搬运中不戳 / data-poked 瞬�
 // --- ω99-113：接线——帧里的 busyNarration 落进气泡旁白 --------------------------
 
 describe("ω99-113 busyNarration 接线（pet 入口 wiring）", () => {
-  it("帧带旁白 → 气泡 narration 形态说人话；机器照入 working（busyToolCount 驱动不变）", async () => {
+  it("帧带旁白 → 不开气泡（M-UX：它说话的时候才弹气泡）；机器照入 working（busyToolCount 驱动不变）", async () => {
     const el = document.querySelector<HTMLElement>("[data-pet-root]");
     await act(async () => {
       stateHandler()({
@@ -823,9 +823,9 @@ describe("ω99-113 busyNarration 接线（pet 入口 wiring）", () => {
       });
     });
     expect(el?.getAttribute("data-pet-state")).toBe("working");
-    const bubbleEl = document.querySelector<HTMLElement>("[data-bubble]");
-    expect(bubbleEl?.getAttribute("data-bubble-state")).toBe("narration");
-    expect(bubbleEl?.textContent).toContain("正在读页面…");
+    // 旁白不再开窗：无气泡元素（窗保持 compact——干活的动静不弹窗）。
+    expect(document.querySelector("[data-bubble]")).toBeNull();
+    expect(document.querySelector("[data-bubble-narration]")).toBeNull();
   });
 
   it("老帧无 busyNarration 字段 → 兼容无旁白（stream 照显，机器照走）", async () => {

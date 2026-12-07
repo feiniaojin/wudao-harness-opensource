@@ -15,11 +15,11 @@ import { fileURLToPath } from "node:url";
 const read = (rel: string): string =>
   readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
-const permissionSrc = (): string => read("../src/permission.ts");
+const permissionSrc = (): string => read("../../engine/src/services/permission.ts");
 const tuiSrc = (): string => read("../src/tui/app.tsx");
-const sessionEngineSrc = (): string => read("../src/driver/session-engine.ts");
-const driverSrc = (): string => read("../src/driver/agent-driver.ts");
-const bangSrc = (): string => read("../src/bang.ts");
+const sessionEngineSrc = (): string => read("../../engine/src/driver/session.ts");
+const driverSrc = (): string => read("../../engine/src/driver/agent-driver.ts");
+const bangSrc = (): string => read("../../engine/src/services/bang.ts");
 
 describe("ω99-166e-i — 余量回执族中文化源接线钉", () => {
   it("wiring pin: always-rule 写入失败回执为中文（#1-#4 四车道全翻，一断言三读）", () => {
@@ -27,9 +27,9 @@ describe("ω99-166e-i — 余量回执族中文化源接线钉", () => {
     // permissions: always-rule write failed (…) — this session's rule still applies
     //   → permissions：always-rule 写入失败（…）——本会话规则仍然生效。
     for (const [name, src] of [
-      ["permission.ts", permissionSrc()],
+      ["services/permission.ts", permissionSrc()],
       ["tui/app.tsx", tuiSrc()],
-      ["driver/session-engine.ts", sessionEngineSrc()],
+      ["driver/session.ts", sessionEngineSrc()],
     ] as const) {
       expect(src, name).toContain("permissions：always-rule 写入失败（");
       expect(src, name).not.toContain("always-rule write failed");

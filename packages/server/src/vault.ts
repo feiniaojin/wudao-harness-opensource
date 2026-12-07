@@ -35,14 +35,15 @@ export function isVaultedMutation(o: Record<string, unknown>): boolean {
     // mid-flap replay re-serves the armed text instead of re-arming.
     case "edit":
     case "settingsSaveKey":
-    // 用户 2026-11-22：删除是保存的对面，同为凭据的写 —— vault 保证
-    // 断线重放不重复执行（幂等，但回执也要原样再送一次）。
-    case "settingsDeleteCredential":
     case "settingsSet":
     // Provider management §5: a provider write is a side effect that must
     // survive a mid-flap replay exactly once — vaulted like settingsSet
     // (delete converges on replay, the /models probe is a read: not vaulted).
     case "settingsSaveProvider":
+    // 2026-12-01 provider-page rebuild — minting a preset row is NOT
+    // convergent (each call lands a NEW id); a mid-flap replay must join the
+    // original mint instead of creating a duplicate instance. Vaulted.
+    case "settingsCreatePreset":
     case "switchWorkspace":
     case "panelRootSet":
     case "agentRootSwitch":

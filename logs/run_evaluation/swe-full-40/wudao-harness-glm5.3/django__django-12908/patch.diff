@@ -1,0 +1,26 @@
+diff --git a/django/db/models/query.py b/django/db/models/query.py
+index e0eeccefa6..5121544a6f 100644
+--- a/django/db/models/query.py
++++ b/django/db/models/query.py
+@@ -1142,6 +1142,7 @@ class QuerySet:
+             "Cannot create distinct fields once a slice has been taken."
+         obj = self._chain()
+         obj.query.add_distinct_fields(*field_names)
++        obj.check_distinct_fields_in_combined_queries()
+         return obj
+ 
+     def extra(self, select=None, where=None, params=None, tables=None,
+@@ -1379,6 +1380,13 @@ class QuerySet:
+                 % (operation_name, self.query.combinator)
+             )
+ 
++    def check_distinct_fields_in_combined_queries(self):
++        if self.query.combinator and self.query.distinct_fields:
++            raise NotSupportedError(
++                'Calling QuerySet.distinct() with fields on a combined queryset '
++                'is not supported.'
++            )
++
+ 
+ class InstanceCheckMeta(type):
+     def __instancecheck__(self, instance):

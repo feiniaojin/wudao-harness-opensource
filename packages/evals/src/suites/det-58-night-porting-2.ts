@@ -258,7 +258,7 @@ export const det58Eval: EvalDefinition<{ readonly root: string }, NightPorting2E
     const class500 = cooldownClassForStatus(500);
     let t = 0;
     const pool = createKeyPool(["A", "B"], { now: () => t });
-    const picks = (): string[] => [pool.select(), pool.select()];
+    const picks = (): string[] => [pool.select()!, pool.select()!];
     // rate: holds at 59.999s, lapses at 60s.
     pool.markCooldown("A", "rate");
     t = DEFAULT_KEY_COOLDOWN_MS - 1;

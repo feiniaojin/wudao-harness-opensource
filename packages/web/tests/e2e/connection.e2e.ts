@@ -1,16 +1,12 @@
-// PB-3 E2E @e2e @slow — 断连重连：杀 server→重连横幅出现→同 port 重启→
-// 横幅消失→历史重放→可继续发消息。核心钉 #4。
+// PB-3 E2E @e2e @slow — 断连重连（A0 H3 起 SSE 语义）：杀 server→重连横幅
+// 出现→同 port 重启→EventSource 原生重连接上→横幅退场→历史在场→可继续发
+// 消息。核心钉 #4。传输装配：默认 http-sse（POST /op + GET /events——
+// window.__WUDAO_TRANSPORT__ 断言）；?transport=ws 逃生阀冒烟一条（spec
+// 2026-12-06 §3 裁决 3：WS 保留一个版本周期，退役弧删）。
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { releaseBrowser, startE2E, type E2EFixture } from "./harness.js";
 
 let fx: E2EFixture | null = null;
-beforeEach(async () => {
-  fx = await startE2E({
-    mode: "buddy",
-    mainScript: [{ reply: "断连前的回复", delayMs: 40 }, { reply: "重连后的回复：恢复正常", delayMs: 40 }],
-  });
-  await fx.page.expectAppReady();
-});
 afterEach(async () => {
   await fx?.dispose();
   fx = null;
@@ -19,23 +15,38 @@ afterAll(async () => {
   await releaseBrowser();
 });
 
-describe("@e2e @slow 断连重连：server 死→横幅→server 回→横幅退场→可发消息", () => {
-  it("杀 server → 重连横幅 → 重启 → 横幅消失 → 发消息可用（核心钉 #4）", async () => {
+describe("@e2e @slow 断连重连（SSE 语义）：server 死→横幅→server 回→横幅退场→可发消息", () => {
+  beforeEach(async () => {
+    fx = await startE2E({
+      mode: "buddy",
+      mainScript: [{ reply: "断连前的回复", delayMs: 40 }, { reply: "重连后的回复：恢复正常", delayMs: 40 }],
+    });
+    await fx.page.expectAppReady();
+  });
+
+  it("默认装配 = http-sse（主窗 stamp 断言）", async () => {
+    const { page } = fx as E2EFixture;
+    await page.expectTransport("http-sse");
+  });
+
+  it("杀 server → 重连横幅 → 重启 → 原生重连接上横幅退场 → 发消息可用（核心钉 #4）", async () => {
     const { page, driver } = fx as E2EFixture;
 
-    // ① 正常发一条，收到回复（基线）。
+    // ① 正常发一条，收到回复（基线：POST /op 一问一答 + SSE 推流）。
     await page.submitComposer("断连前的问题");
     await page.expectText(".entry", "断连前的回复", 15_000);
 
-    // ② 杀 server：WS 异常断开 → 「连接断开 — 正在重连」横幅立即在场。
+    // ② 杀 server：SSE 连接被终结 → error+CONNECTING（浏览器原生自动重连
+    //    进行中）→ 「连接断开 — 正在重连」横幅立即在场。
     await page.expectGone(".banner.quiet", 1_000).catch(() => {});
     const kill = fx as E2EFixture;
     await kill.server.close();
     await page.expectVisible(".banner.quiet", 10_000);
     await page.expectText(".banner.quiet", "连接断开");
 
-    // ③ 同 port 重启（fake 状态全程存活）：重连梯子（1s 起退避）接上，
-    //    横幅退场，历史整段重放（断连前的问答都还在）。
+    // ③ 同 port 重启（fake 状态全程存活）：EventSource 原生重连（自动回带
+    //    Last-Event-ID，服务端按缺口补发/压轴 state）接上，横幅退场——
+    //    断连前的问答都在（重连引导 reset 重放或本地快照保留，两路都绿）。
     await kill.restartServer();
     await page.expectGone(".banner.quiet", 30_000);
     await page.expectText(".entry", "断连前的回复", 10_000);
@@ -58,5 +69,23 @@ describe("@e2e @slow 断连重连：server 死→横幅→server 回→横幅退
     await page.expectText(".entry", "留在页面上的问题", 2_000);
     await holder.restartServer();
     await page.expectGone(".banner.quiet", 30_000);
+  });
+});
+
+describe("@e2e @slow WS 逃生阀冒烟（?transport=ws——spec §3 裁决 3）", () => {
+  beforeEach(async () => {
+    fx = await startE2E({
+      mode: "buddy",
+      transport: "ws",
+      mainScript: [{ reply: "ws 逃生阀的回复", delayMs: 40 }],
+    });
+    await fx.page.expectAppReady();
+  });
+
+  it("?transport=ws → WudaoClient+WS 装配，一问一答可用", async () => {
+    const { page } = fx as E2EFixture;
+    await page.expectTransport("ws");
+    await page.submitComposer("走 ws 的问题");
+    await page.expectText(".entry", "ws 逃生阀的回复", 15_000);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { runAgentLoop, type LoopEvent, type Terminal } from "../src/loop.js";
-import type { ModelClient, ModelInput, ModelStreamEvent } from "../src/model-client.js";
+import { runAgentLoop, type LoopEvent, type Terminal } from "../src/loop/loop.js";
+import type { ModelClient, ModelInput, ModelStreamEvent } from "../src/ports/model-client.js";
 import type { AgentMessage } from "../src/types.js";
 
 // 夜移 001（2026-08-28 night porting，dsh interrupted-stream finalization）：

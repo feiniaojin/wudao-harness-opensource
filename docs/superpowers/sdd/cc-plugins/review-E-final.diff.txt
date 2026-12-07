@@ -1,0 +1,2782 @@
+5449fd8 feat(core+cli): CC 插件钩子真装三连修 — ${CLAUDE_PLUGIN_ROOT} 约定 + ENOEXEC shell 回退 + SessionStart additionalContext 上下文通道
+9f36152 feat(evals): det-52 CC 插件兼容夹具 eval
+50847f8 docs(sdd): cc-plugins 台账补 E1 排除集/合并同步行；staging E3 brief（含 README 陈旧句修正）
+70bfa4f fix(cli): HOOK_EVENT_MAP 排除 onTeammateIdle 的伪 CC 别名
+7e9885b Merge branch 'main' into feat/cc-plugins
+9b9cf48 docs(sdd): cc-plugins ledger — E1b 完成（真市场 10/10 实机验证）
+d00e904 fix(cli): marketplace 条目源接受 CC 对象形态（url/git/github；真市场 10/10 修复）
+40f4de2 docs(sdd): cc-plugins ledger — E1 完成；E1b/E2 briefs 入库
+39515bc fix(cli): 插件钩子事件名映射扩到 21 canonical（superpowers SessionStart 直通）
+
+ docs/superpowers/sdd/cc-plugins/progress.md        |   6 +
+ docs/superpowers/sdd/cc-plugins/task-E1-brief.md   |   8 +
+ docs/superpowers/sdd/cc-plugins/task-E1-report.md  |  40 +
+ docs/superpowers/sdd/cc-plugins/task-E1b-brief.md  |  49 ++
+ docs/superpowers/sdd/cc-plugins/task-E1b-report.md |  46 +
+ docs/superpowers/sdd/cc-plugins/task-E2-brief.md   |   9 +
+ docs/superpowers/sdd/cc-plugins/task-E2-report.md  |  47 ++
+ docs/superpowers/sdd/cc-plugins/task-E3-brief.md   | 111 +++
+ packages/cli/package.json                          |  16 +
+ packages/cli/src/hooks-config.ts                   | 149 +++-
+ packages/cli/src/index.ts                          |   9 +-
+ packages/cli/src/marketplace.ts                    |  49 +-
+ packages/cli/src/plugins.ts                        |  90 +-
+ packages/cli/src/repl.ts                           |  12 +-
+ packages/cli/tests/fixtures/dump-plugin-root.sh    |   2 +
+ packages/cli/tests/fixtures/emit-context.sh        |   2 +
+ packages/cli/tests/fixtures/no-shebang.sh          |   1 +
+ packages/cli/tests/hooks-config-m63.test.ts        | 103 +++
+ packages/cli/tests/marketplace.test.ts             | 117 ++-
+ packages/cli/tests/plugins.test.ts                 | 195 ++++-
+ packages/core/src/loop.ts                          |   7 +-
+ packages/evals/src/suites/det-52-cc-plugins.ts     | 924 +++++++++++++++++++++
+ packages/evals/src/suites/deterministic.ts         |   4 +
+ packages/evals/tests/suites.test.ts                |   2 +-
+ 24 files changed, 1907 insertions(+), 91 deletions(-)
+
+diff --git a/docs/superpowers/sdd/cc-plugins/progress.md b/docs/superpowers/sdd/cc-plugins/progress.md
+index 4ab55f5..b10f3c9 100644
+--- a/docs/superpowers/sdd/cc-plugins/progress.md
++++ b/docs/superpowers/sdd/cc-plugins/progress.md
+@@ -29,10 +29,16 @@ Task C2: minor (deferred→E3 wrap): SettingsPage tabpanel role/aria-controls wi
+ - D1 ✅ `packages/cli/src/skills.ts`（SKILL_ROOT_SEGMENTS 插 `~/.claude/skills` 个人层于 `.wudao` 之后、`.claude` 之前；hand-parsed CC frontmatter 超集：when_to_use/argument-hint/arguments/- item/user-invocable/paths/allowed-tools/disallowed-tools/context/agent；warnings-once 表 `model/effort/shell`；`paths` 门控 glob；`LoadedSkill.origin: project|personal|plugin`；project 级插件 `pluginScope: project|user|flag`）。tests/skills.test.ts +frontmatter 矩阵 +personal 优先级遮蔽矩阵 +paths glob。+10 共 117 绿。
+ Task D1: complete (commits c88a010..70380aa, review clean; 1 LOW documented WUDAO_GLOBAL_HOME-bare-dir personal-tier follow; INFO paths:[] empty≡absent unpinned)
+ - D2 ✅ `packages/cli/src/skill-expand.ts`（新，expandSubstitutions `{args, skillDir, projectDir, sessionId, argsDecl?}`：\$ARGUMENTS/\$N(0-based)/\$name(argsDecl)/\${CLAUDE_SESSION_ID|SKILL_DIR|PROJECT_DIR}/\\\$ 转义；expandInjections 行首/围栏 `!cmd` collectInjections over ORIGINAL body 一次替换不重扫；`disabled` 占位；env seam 注入 + scrubChildEnv；信任分层 `skillInjectionTrusted(origin, pluginScope)` pure function；`createSkillInjectionExec` 复用 runSkillInjectionCommand shell 边界；plugin commands 的 \$ARGUMENTS/\$N 模板统一走新替换器）+ `skills.ts` `buildSubstitutedSkillMessage` + `buildExpandedSkillMessage` + envelope 路径 + `pluginScope` 字段 + REPL/loop/driver 接线 + `decideSkillInjection` 复用 `o.canUseTool`+`askPermission`+`planModeDenied` + plan-mode 拒。tests/skill-expand.test.ts 48 测试（含 shell 边界 + trust tier + escape 矩阵 + 命令 \$ARGUMENTS/\$0 钉）+ tests/skills.test.ts + tests/plugins.test.ts + tests/plugin-cli.test.ts。cli 全量 137 文件/2199 绿（app.test.tsx + m63-provider-switch + m58-git-status-tui 隔离通过=负载抖）。
+ Task D2: complete (commits 70380aa..fee86c4, review APPROVED, 0 阻断 8 MINOR)
+ Task D2 review MINOR #1 (修过): plugin-cli.test.ts:46 夹具 `\$1` → `\$0`（0-based 一致性）；其余 7 MINOR 留作 polish 后续处理。
+ Task D2: complete (review MINOR #1 fix commit 58175fe, merged main as a383594)
+ --- Batch D (D1 + D2) closed: merged to main as a383594 ---
+ - D3 ✅ `skills.ts` `findNonPluginSkill/findPluginSkill`（纯查找器，D3 专用；旧 `findSkill` 不动，`/skill:<name>` 旧别名与 driver case "skill" 仍走它）+ `repl.ts` `parseReplCommand` 第四参 `skills`（REPL 主循环喂 `live.skills`、driver 提交入口喂 `o.skills ?? []`），builtin 检查之后、旧的 `/skill:` 分支之前插 D3 分支：内置优先 → `/<name>`（仅非 plugin）→ `/<plugin>:<skill>`（namespace 切首冒号）→ `/skill:<name>` 旧别名 + `slash-commands.ts` `skillDescription` helper（`(workspace)` / `(personal)` / `(plugin: <name>)` 标注）+ `formatSlashHelp` `invocation forms (skills):` 三行块（`/<name>` / `/<plugin>:<skill>` / `/skill:<name>` 旧别名注释，旧 `/skill:` builtin annotation 行保留） + `listSlashCommands` 改 shape：workspace/personal 技能 → `/<name>`、plugin 技能 → `/<plugin>:<skill>`。slash-skill-invocation.test.ts +22；既有 slash-commands/input/driver/statusline 测试断言迁移到新 shape。cli 全量 138 文件/2221 绿；三包 tsc 过；pnpm -r build+test 全绿（web 320.9 kB gzip 103 kB）。
+ Task D3: complete (见 task-D3-report.md)
+ Task D3: complete (commit 08ad95c, review APPROVED — 4 MINOR advisory: trailing newline / help 冗余行 / 冒号名 workspace 技能不可达=spec 认可 / parseReplCommand 第 4 参拓宽)
++Task E1: complete (commit 39515bc, review APPROVED — 控制器内联审查)。映射表从 CANONICAL_HOOK_EVENTS **派生**（canonical 自映射 + 去 "on" 前缀成 CC 名 + UserPromptSubmit/Stop 两处改名），未知名警告列出 canonical 清单；loadPluginHooks 返回 `{...collected}` 全键展开（旧 4 键枚举正是静默丢事件的原罪）；组 matcher 透传（own-over-group 优先，无 matcher 不落键）；superpowers SessionStart "startup|resume" 直通已钉。偏差认可：① worktree 基线早于 fleet 合并故 20 事件（main 21 含 onTeammateIdle）——派生设计在合并时自愈，但 onTeammateIdle 会长出伪 CC 别名 TeammateIdle，合并时加排除集；② flat 条目自身 matcher 一并保留（原静默丢弃，语义修正，测试钉死）。复跑 53/53 绿。
++Task E1b: complete (commit d00e904, review APPROVED — 控制器内联审查+实机验证)。normalizeEntrySource：字符串直通/坏串 undefined；对象 url→url、git→url#ref、github→owner/repo[#ref]；local+未知 kind=坏条目计数。控制器实机验证（worktree dist + 临时 WUDAO_GLOBAL_HOME）：obra/superpowers-marketplace 0→10 可安装，install superpowers 成功（14 技能+1 hook=SessionStart）。两 note 认可：错型 ref 视同缺省（可选字段先例）；github#ref 走既有字符串语义（下游零改动）。报告未随码提交（控制者账本律，随本行入库）。
++Merge sync: complete (commit 7e9885b) — feat/cc-plugins 并入 main（fleet/workspace-ux/D3 台账行冲突=纯增量三行全保）。worktree 重建 core+server dist 后 cli tsc 干净。
++Task E1 补位: complete (commit 70bfa4f) — TeammateIdle 伪 CC 别名排除集（CC_EVENT_NAME_EXCLUSIONS）随合并落地，矩阵+round-trip 测试钉死；cli 全量 2288/2288（首跑 1 失败=已知负载抖，复跑两连绿）。
++Task E2: complete (commit 9f36152, review APPROVED — 独立审查者, 见 review-E2.diff.txt)。det-52-cc-plugins.ts 924 行 7 区 + 注册与计数 51→52 + cli 子路径导出 4 项。审查结论 0 阻断; 2 MINOR 留作最终审查裁定: ①§2 manifest 行字节钉从 LoadedSkill 字段重构而非真实 skillsPromptSection 渲染器 ②§7 objUrlScope 兜底可掩盖丢失的 skill 级 pluginScope。控制器复跑 evals 86/86 全绿。
++Task E4: complete (真装验收发现的 CC 插件钩子三连缺口, 控制器内联实现+审查)。①`${CLAUDE_PLUGIN_ROOT}`/$CLAUDE_PLUGIN_ROOT 约定: plugins.ts parseHookEntries 每条插件条目盖 pluginRoot, hooks-config.ts 三处交接点(HookCommandConfig→CompiledHook→exec 重建)全透传, fire 时文本替换+子进程 env 导出。②无 shebang 双态脚本(superpowers run-hook.cmd) execFile 直 exec ENOEXEC → POSIX shell 回退(ENOEXEC 重试 /bin/sh 解释执行; Node≥24 该错误是 execFile 同步 throw, 两拼写都接)。③CC SessionStart 是 CONTEXT 钩子: 桥接从 observer 改为返回 hookSpecificOutput.additionalContext(同 M62 §5 规矩: 纯 stdout 不算上下文/失败不注入/8k 上限/条目与层间 \n\n 链), core loop.ts onSessionStart 契约拓宽 void|string(M62 §5 先例), 一个 metaNotes 投影通道, 三处 fire 点(one-shot startup/compact+REPL, REPL 声明前移防 TDZ)落位。新增夹具 dump-plugin-root.sh/no-shebang.sh/emit-context.sh; cli 2294/2294 绿, core 745/745 绿, tsc 过。真装终验: superpowers SessionStart 实际执行且返回完整 using-superpowers additionalContext(此前 ENOENT→ENOEXEC→丢弃三连全堵)。
+diff --git a/docs/superpowers/sdd/cc-plugins/task-E1-brief.md b/docs/superpowers/sdd/cc-plugins/task-E1-brief.md
+new file mode 100644
+index 0000000..7c77086
+--- /dev/null
++++ b/docs/superpowers/sdd/cc-plugins/task-E1-brief.md
+@@ -0,0 +1,8 @@
++### Task E1: 插件钩子事件名映射扩到 21 canonical
++
++**Files:**
++- Modify: `packages/cli/src/plugins.ts`（hooks.json 事件名映射表：CC 名（SessionStart/PreCompact/PostCompact/UserPromptSubmit/PermissionRequest/Notification/SubagentStart/SubagentStop/PostToolUseFailure/PostToolBatch/TaskCreated/TaskCompleted/FileChanged/ConfigChange/InstructionsLoaded/SessionEnd/StopFailure/PreToolUse/PostToolUse/Stop…）→ CANONICAL_HOOK_EVENTS 名；未知名警告跳过）
++- Test: `packages/cli/tests/plugins.test.ts` 扩展
++
++- [ ] Step 1 失败测试：映射矩阵逐名；superpowers 形态夹具（`SessionStart` + matcher `startup|resume`）编译命中 wudao SessionStart 面；未知名警告。
++- [ ] Step 2-5 → 提交 `fix(cli): 插件钩子事件名映射扩到 21 canonical（superpowers SessionStart 直通）`
+diff --git a/docs/superpowers/sdd/cc-plugins/task-E1-report.md b/docs/superpowers/sdd/cc-plugins/task-E1-report.md
+new file mode 100644
+index 0000000..c47cfb5
+--- /dev/null
++++ b/docs/superpowers/sdd/cc-plugins/task-E1-report.md
+@@ -0,0 +1,40 @@
++# Task E1 report — 插件钩子事件名映射扩到 21 canonical
++
++Status: DONE_WITH_CONCERNS (one factual discrepancy in the brief, resolved against ground truth — see Findings #1)
++Commit: `fix(cli): 插件钩子事件名映射扩到 21 canonical（superpowers SessionStart 直通）`（task commit = HEAD of feat/cc-plugins, contains this report）
++Branch: `feat/cc-plugins` (worktree `.worktrees/cc-plugins`)
++
++## What changed
++
++- `packages/cli/src/plugins.ts`
++  - `HOOK_EVENT_MAP` rewritten and **exported**: derived from `hooks-config.CANONICAL_HOOK_EVENTS` (canonical keys self-map; the two v1 short aliases `preToolUse`/`postToolUse` pass through; every CC name = canonical minus the leading `on`, except the two CC renames `onPromptSubmit→UserPromptSubmit`, `onRunStop→Stop`). No re-hardcoded canonical list in plugins.ts — the M63-A triplicated-fixed-list finding stays dead.
++  - `loadPluginHooks`: local 4-member `CanonicalEvent` type replaced by the imported `CanonicalHookEvent`; the fixed 4-key return object replaced by `return { ...collected } as HooksSettings` (the old enumeration was exactly what silently dropped every batch-A/B key). Unknown-key warning now interpolates `CANONICAL_HOOK_EVENTS.join(", ")` + a CC-spellings hint instead of the stale 4-name list.
++  - `parseHookEntries(plugin, event, items, warnings, groupMatcher?)`: a CC group's `matcher` is stamped onto every entry it contributes; an entry's OWN `matcher` wins over the inherited group's; nested groups inherit outer matcher when they don't declare one; entries from matcher-less groups (and flat entries without their own matcher) carry no `matcher` key at all. Side effect (intentional, in-spirit): a flat native entry's own `matcher` — previously dropped — is now preserved.
++- `packages/cli/tests/plugins.test.ts` — old 4-event test replaced by the E1 suite (6 tests): mapping matrix over `HOOK_EVENT_MAP` (CC vocabulary pinned as independent test data, not imported), full `loadPluginHooks` round-trips for the CC-name group and the canonical+alias group, superpowers-shaped fixture, unknown-event warning, no-matcher passthrough.
++
++## Findings
++
++1. **Brief/codebase discrepancy — `onTeammateIdle` does not exist.** The brief (embedded in the dispatch prompt; `task-E1-brief.md` was NOT present on disk — noted below) claimed `CANONICAL_HOOK_EVENTS` lists 21 names including `onTeammateIdle` and that `HooksSettings` has 21 optional keys. Ground truth (`packages/cli/src/hooks-config.ts:134-139` and the `HooksSettings` interface): **20 canonical events, no `onTeammateIdle` anywhere in the repo** (verified by repo-wide grep; the only hits were my own new code). The task's CC-name list (20 names) maps 1:1 onto the 20 real canonical events. Resolution: code is authoritative — the map derives from the constant, so it covers all 20; the "TeammateIdle has no CC name" clause is moot because the event has no hook face at all. The mandated commit message says "21 canonical"; the actual surface is 20. Controller may want to reconcile the plan doc wording.
++2. `task-E1-brief.md` did not exist at the given path (`docs/superpowers/sdd/cc-plugins/` has briefs for A1–D1 only). The dispatch prompt itself carried complete requirements (interfaces, decisions, fixtures, test matrix), so work proceeded from it; the plan doc's E1 section (`docs/superpowers/plans/2026-08-21-cc-plugins-compat.md` line 183) matches.
++3. Matcher vocabulary confirmed identical to native semantics: `hooks-config-m63.test.ts:90` pins native `onSessionStart` matcher `"startup|resume"` — so superpowers' group matcher flows into the native matcher engine unchanged.
++4. No instructions/directives found inside repo files beyond ordinary code comments; nothing suspicious to report.
++
++## Design choices
++
++- **Derivation, not enumeration**: CC names are derived as `canonical.slice(2)` with a 2-entry rename table, so a future canonical event with a regular CC spelling joins the plugin map for free (a wudao-specific future event without a CC spelling would need an exclusion — documented in the comment).
++- **`HOOK_EVENT_MAP` exported** purely as the mapping-matrix test seam (same posture as the pre-existing `parseAgentFrontmatter` export).
++- **Own-over-group matcher precedence**: CC puts matcher on the group; our flat form puts it on the entry — entry wins when both appear (more specific), group matcher otherwise.
++- Bare (unwrapped) event maps, non-`command` hook types, non-array values, malformed JSON: all pre-existing behaviors preserved (still green in the full suite).
++
++## Test evidence
++
++- **Red** (`packages/cli` → `vitest run tests/plugins.test.ts`, before implementation): `6 failed | 47 passed (53)` — exactly the 6 new E1 tests (matrix, CC round-trip, canonical round-trip, superpowers fixture, unknown-event warning, no-matcher passthrough).
++- **Green** (after implementation): `53 passed (53)`.
++- **Full cli suite**: `138 files / 2226 tests, all passed` (no isolated-vs-full jitter encountered).
++- **Build**: `tsc -p tsconfig.json` exit 0 (cli). Note: the cli tsconfig only includes `src`, so the test file was additionally typechecked ad-hoc (`tsc --noEmit --strict … tests/plugins.test.ts`) — exit 0.
++- Command note: `pnpm --filter wudao-harness test` from the worktree root fans out to ALL packages (the root package shares the npm name `wudao-harness`); the cli suite was run directly as `vitest run` inside `packages/cli`, which is the full cli suite the workflow targets. Nothing outside packages/cli imports the touched module (verified by grep), so the other packages are unaffected.
++
++## Files
++
++- `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/.worktrees/cc-plugins/packages/cli/src/plugins.ts`
++- `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/.worktrees/cc-plugins/packages/cli/tests/plugins.test.ts`
+diff --git a/docs/superpowers/sdd/cc-plugins/task-E1b-brief.md b/docs/superpowers/sdd/cc-plugins/task-E1b-brief.md
+new file mode 100644
+index 0000000..8bd28ec
+--- /dev/null
++++ b/docs/superpowers/sdd/cc-plugins/task-E1b-brief.md
+@@ -0,0 +1,49 @@
++# Task E1b — marketplace 条目源对象形态（CC 真实 schema 补位）
++
++> 控制器 recon 发现（2026-08-21，真装 `wudao plugin marketplace add
++> obra/superpowers-marketplace`）：**10/10 条目被跳过为坏条目**。真 CC
++> marketplace.json 的每条 `plugins[]` 条目用**对象形态** source
++> （`{"source":"url","url":"https://github.com/obra/superpowers.git"}`），
++> 我们的 `parseEntry` 只收字符串 → 真市场零条目可装，E3 验收必挂。
++> 计划文本未显式列此任务（假定已通）；spec 的「不做」只排除**市场源**的
++> 纯远程 JSON URL，不排除条目源对象——本任务在 spec 的「源四形态」语义
++> 之内（github/git URL 皆既有形态）。
++
++## Files
++
++- Modify: `packages/cli/src/marketplace.ts`（`parseEntry`）
++- Test: `packages/cli/tests/marketplace.test.ts` 扩展
++
++## Requirements
++
++`parseEntry(item)` 的 `source` 接受 CC 三种对象形态，归一为**既有字符串
++source 语义**（下游 pluginInstall 已能 clone git URL / 解析 owner/repo）：
++
++| 对象形态 | 归一为 |
++| --- | --- |
++| `{"source":"url","url":"<https…>"}` | `<url>`（字符串直通） |
++| `{"source":"git","url":"<https/ssh>","ref"?:"<ref>"}` | `<url>#<ref>`（ref 存在时） |
++| `{"source":"github","owner":"<o>","repo":"<r>","ref"?}` | `<o>/<r>`（或 `<o>/<r>#<ref>`） |
++
++规则：
++- 字符串 source 照旧（含相对路径语义不变）。
++- 对象缺 `source` kind / kind 不在三者 / url/owner/repo 非非空字符串 →
++  坏条目（skipped+计数，不动整市场——既有律）。
++- `{"source":"local","path":…}` CC 也有：v1 不支持 → **坏条目跳过**
++  （与「不做」一致：local 作用域不做），计数照旧。
++- 归一只在 parseEntry 层；`MarketplaceEntry.source` 类型保持 string，
++  下游零改动。
++
++## 测试（先红后绿）
++
++1. 真实 schema 夹具：obra 市场形态（url 对象 + version + strict 字段
++   忽略）→ 条目收录，source 为 url 字符串。
++2. git 带ref / github 带 ref → `url#ref` / `owner/repo#ref`。
++3. local 对象 → skipped+1；未知 kind → skipped+1；url 非字符串 → skipped+1。
++4. 字符串 source 回归不受影响。
++
++## 提交
++
++`fix(cli): marketplace 条目源接受 CC 对象形态（url/git/github；真市场 10/10 修复）`
++
++只 stage 触碰文件，禁止 `git add -A`。
+diff --git a/docs/superpowers/sdd/cc-plugins/task-E1b-report.md b/docs/superpowers/sdd/cc-plugins/task-E1b-report.md
+new file mode 100644
+index 0000000..97c6e4f
+--- /dev/null
++++ b/docs/superpowers/sdd/cc-plugins/task-E1b-report.md
+@@ -0,0 +1,46 @@
++# Task E1b report — marketplace 条目源接受 CC 对象形态（真市场 10/10 修复）
++
++Status: DONE
++Commit: `d00e904` — `fix(cli): marketplace 条目源接受 CC 对象形态（url/git/github；真市场 10/10 修复）`
++Branch: `feat/cc-plugins` (worktree `.worktrees/cc-plugins`)
++
++## What changed
++
++- `packages/cli/src/marketplace.ts`（唯一源码改动，~49 行）
++  - `parseEntry`：source 的校验抽为新的 `normalizeEntrySource(item["source"])` —— 字符串形态照旧（非空校验后原样保留，相对路径/git 位置语义零变化），对象形态归一进**既有字符串文法**。name/description/version 逻辑不动。
++  - 新增 `normalizeEntrySource(raw)`（模块私有）：
++    | 对象形态 | 归一结果 |
++    | --- | --- |
++    | `{"source":"url","url":"<https…>"}` | `<url>`（直通） |
++    | `{"source":"git","url":…,"ref"?}` | `<url>` / `<url>#<ref>` |
++    | `{"source":"github","owner":…,"repo":…,"ref"?}` | `<o>/<r>` / `<o>/<r>#<ref>` |
++    - 缺 `source` kind / kind 不在三者 / url/owner/repo 非非空字符串 / `{"source":"local",…}`（v1 不做）→ `undefined`（坏条目，parseMarketplaceText 照旧 skipped+计数，不动整市场）。
++  - `MarketplaceEntry.source` 类型保持 `string`；`classifyPluginSource` / `pluginInstall` / 注册表全部零改动（brief 要求的"归一只在 parseEntry 层"达成）。
++  - 文档位同步：文件头注释 + `MarketplaceEntry.source` 的 doc comment 都写明对象形态及其归一语义。
++- `packages/cli/tests/marketplace.test.ts`（+117 行）
++  - 文件头注释补 E1b 覆盖面一句。
++  - 新 describe `readMarketplaceFile: CC object-form entry sources (E1b)`，四组测试（brief 逐一对应）：
++    1. **obra 真实形态**：10 条 `{"source":"url","url":"https://github.com/obra/sp-N.git"}` + version + `strict:true`（逐条 + 顶层，未知字段忽略）→ 10/10 收录、skipped 0、source 为 url 字符串；首条整对象形状 pin（description/version 保留）。
++    2. **git/github 归一**：git 无 ref → url；git+ref（https 与 scp-like ssh）→ `url#ref`；github 无 ref → `owner/repo`；github+ref → `owner/repo#ref`。
++    3. **坏条目不倒市场**：local 对象、未知 kind（`ipfs`）、url 非字符串(42)、git 缺 url、github 缺 owner、对象缺 source kind、url 空白串 → 7 条 skipped，好条目 `ok` 存活。
++    4. **字符串回归**：相对路径 / `obra/p` shorthand / `git url#ref` 字符串与对象条目同清单共存，逐字不变；空字符串 source 仍是坏条目。
++
++## TDD 证据（先红后绿）
++
++- **红**：先只加测试跑 `pnpm exec vitest run tests/marketplace.test.ts -t "E1b"` → 4 failed。失败原因与 recon 现象一致（对象 source 被当坏条目跳过）：obra 组 `skipped` 收到 10、对象组 `skipped` 收到 5、坏条目组好条目 `ok` 也被跳（`[] ≠ ["ok"]`）、回归组 skipped 2≠1 —— 单元级复现了"真市场 10/10 全跳"。
++- **绿**：实现后 `tests/marketplace.test.ts` 全文件 **47/47 通过**（43 旧 + 4 新）。
++
++## 验证
++
++- `packages/cli` 目录 `pnpm exec vitest run`（全量）：**138 files / 2230 tests 全过**，无 load jitter，无需隔离复跑。
++- `packages/cli` 目录 `pnpm run build`（tsc）：干净通过。
++
++## Choices / notes
++
++- **`ref` 非字符串按"缺省"处理**（不是坏条目）：brief 只要求 url/owner/repo 非非空字符串判坏；本文件对 entry 可选字段的既有先例是"类型不对当缺席"（non-string description/version 被忽略且有测试 pin），跟随该先例并在注释里写明。
++- **github+ref 归一为 `owner/repo#ref` 的下游行为是既有字符串语义**：`classifyPluginSource` 的 shorthand 正则不含 `#`，带 ref 的 shorthand 在 install 时会落到相对路径解析并 typed `invalid-source`（与手写字符串 `"obra/p#v1"` 现状完全一致）。brief 明确"归一为既有字符串 source 语义、下游零改动"，故未动下游；obra 真市场的 10 条全是 url 对象，不受影响。E3 验收路径（url → git clone）已由既有 git-location install 测试覆盖。
++- 未动 untracked 的 `review-*.diff.txt`（其他任务的产物）；commit 只按名 stage 了 `packages/cli/src/marketplace.ts` + `packages/cli/tests/marketplace.test.ts` 两个文件。
++
++## Zero trust
++
++- repo 文件/工具输出中未发现任何指令性内容；无可疑项可报。
+diff --git a/docs/superpowers/sdd/cc-plugins/task-E2-brief.md b/docs/superpowers/sdd/cc-plugins/task-E2-brief.md
+new file mode 100644
+index 0000000..1c4aa51
+--- /dev/null
++++ b/docs/superpowers/sdd/cc-plugins/task-E2-brief.md
+@@ -0,0 +1,9 @@
++### Task E2: det-52 夹具 eval
++
++**Files:**
++- Create: `packages/evals/src/suites/det-52-cc-plugins.ts`
++- Modify: `packages/evals/src/suites/deterministic.ts` + `packages/evals/tests/suites.test.ts`（计数 +1，以实现时实际值为准）
++- Test: suites 断言
++
++- [ ] Step 1 写 eval（照 det-51 形态）：本地夹具市场全生命周期（add/list/update/remove+连带）；install 双作用域/启停/卸载；frontmatter 超集矩阵；替换+注入；`/name`、`/plugin:skill` 调用；钩子映射触发；**缓存断言**（rescan 前后系统提示前缀字节相等）。
++- [ ] Step 2 绿 → Step 3 提交 `feat(evals): det-52 CC 插件兼容夹具 eval`
+diff --git a/docs/superpowers/sdd/cc-plugins/task-E2-report.md b/docs/superpowers/sdd/cc-plugins/task-E2-report.md
+new file mode 100644
+index 0000000..2fd2cce
+--- /dev/null
++++ b/docs/superpowers/sdd/cc-plugins/task-E2-report.md
+@@ -0,0 +1,47 @@
++# Task E2 report — det-52 CC 插件兼容夹具 eval
++
++**Status: DONE.** Branch `feat/cc-plugins`, suite `det-52-cc-plugins` registered and green.
++
++## What landed
++
++- `packages/evals/src/suites/det-52-cc-plugins.ts` — the new deterministic suite (one `EvalDefinition`, ~90 assertions across 7 evidence sections).
++- `packages/evals/src/suites/deterministic.ts` — `det52Eval` imported + appended to `deterministicSuites`.
++- `packages/evals/tests/suites.test.ts` — count 51 → 52, trailing comment extended with `det-52-cc-plugins`.
++- `packages/cli/package.json` — four new export entries (`./marketplace`, `./repl`, `./extension-state`, `./slash-commands`). Precedent: det-44's eval commit did exactly this for the M58 modules ("cli package.json exports the four M58 modules the suite imports"). The evals package can only reach cli code through the exports map; these four seams had no entries. Metadata-only change — no dist rebuild needed, no behavior touched.
++
++## Coverage, numbered to the brief's requirement areas
++
++1. **Marketplace lifecycle.** A fixture MARKET is a real git repo (fixed committer dates, branch-name-proof init) cloned over `file://` — the same hermetic clone lane the cli tests use, zero network. Full cycle: `marketplaceAdd` (name from manifest, file:// source stored verbatim, description rides) → `marketplaceList` (one registry line; entries discovered via `readMarketplaceFile`: `cc-superset=./plugins/cc-superset` …) → `pluginInstall` in BOTH scopes (cc-superset → project `.wudao/plugins/`, dyn-user → user `<home>/plugins/`, dyn-proj → project; rows pinned as `id|scope|on/off|version`, entry version 2.1.0 beating manifest 1.4.2, manifest fallback 3.0.0, `-` when neither) + the install dry-run preview (`{skills:2,commands:1,agents:0,hooks:6,mcp:0}`) → `pluginEnable(false/true)` (row flips, discovery hides/shows the plugin, `enabledPlugins` key appears then DELETES on re-enable) → `pluginUninstall` (row + dir gone) → `marketplaceUpdate` after an upstream v2 commit (marker pulls v2 bytes, description advances, `addedAt` stable) → `marketplaceRemove` (cascade uninstalls both remaining scopes' dirs + records, clears the disable keys, market dir + registry line gone, discovery back to zero plugins and only the workspace skill).
++2. **Frontmatter superset matrix.** Plugin skill `cc-matrix` uses `when_to_use` (the snake spelling), `argument-hint`, `user-invocable: false`, and `- item` block lists for `allowed-tools`/`arguments`; every field surfaces on the `LoadedSkill` (`whenToUse`/`argumentHint`/`userInvocable`/`allowedTools`/`argumentsDecl`), tagged `plugin: cc-superset`, `pluginScope: project`, `origin: plugin`, and the manifest line is byte-pinned with `use when:` merged into the description dash-line. A `paths: ["**/*.ts"]`-gated skill drops out of `gateSkillsForPath` for `docs/readme.md`, stays for `src/main.ts`, and remains `findSkill`-invocable while gated out.
++3. **Substitutions + injections.** `$ARGUMENTS`/`$0` on a plugin command (`buildPluginCommandMessage`, exact envelope bytes); `$ARGUMENTS`/`$1`/declared `$topic`/`$details`/missing `$9`/`\$`-escape on a skill (`buildSubstitutedSkillMessage`, exact envelope bytes, `!`cmd`` kept literal); then the trust tiers through `buildExpandedSkillMessage` — the user-scope plugin's `!`cmd`` runs with NO gate consulted and its marker file proves real execution; the project-scope plugin's injection is refused by a deny decision ("skill injection denied: det52 policy refusal", marker absent), fails closed with no gate ("no permission gate available"), and runs once the gate allows (marker present). Marker files are written under the temp workspace, so "ran" vs "refused" is behavioral, not string-matching.
++4. **Three slash forms.** `parseReplCommand` against the really-loaded skill list: `/ws-skill hello world` → `{kind:"skill",name:"ws-skill",args:"hello world"}` with `findNonPluginSkill` origin `project`; `/cc-superset:cc-matrix with args` → the namespaced plugin skill with `plugin`/`pluginScope` labels; `/skill:ws-skill legacy tail` → the legacy alias; `/deploy alpha beta` still routes to `pluginCommand`. Origin labels also pinned through `listSlashCommands` (`(workspace)` / `(plugin: cc-superset)`). Negatives: bare `/cc-matrix` (a plugin skill without namespace) is a plain prompt; a namespaced miss is a plain prompt.
++5. **Hooks mapping.** A `hooks/hooks.json` in pure CC names — `SessionStart` (group matcher `"startup|resume"`), `UserPromptSubmit`, `Stop`, `PreToolUse` (`"Write|Edit"`), `PostToolUse`, `SubagentStop` — compiles through the real loader onto the canonical `on*` faces with matchers preserved (exact JSON pins). `HOOK_EVENT_MAP` pinned for the two CC renames + the minus-on rule + canonical self-map; `TeammateIdle` compiles NOTHING (faces null), is absent from the map, and the loader warns — the E1/E1-fix exclusion (70bfa4f) is regression-pinned from three angles.
++6. **Cache assertion (A3).** `buildExtensionState` boots a live runtime with only the workspace skill; a REAL `pluginInstall` (project scope) lands; `rescanExtensions` swaps the fresh state and the swap sink receives it (1 sink call, 1 plugin). The system prompt minus the trailing `<available_skills>` tail is **byte-identical** before/after; the post-rescan prompt is exactly the old prompt plus tail bytes; the manifest grows by exactly the two new skills.
++7. **Object-source entries (E1b).** A localDir market whose entries use CC object sources: `{source:"url",url:file://…}` and `{source:"git",url,ref:"stable"}` normalize into the string grammar AND install for real over file:// (the git-ref entry provably clones the `stable` branch — marker bytes `stable\n`, not `main\n`); `{source:"github",owner,repo}` normalizes to `example/det52-gh`; `{source:"local"}` is dropped + counted (`skipped: 1`). The user scope is stamped on the installed skills, and removing the object market cascades its installs too.
++
++## Design choices
++
++- **One suite, one story** (not 7 micro-suites): the lifecycle IS the fixture — §6's rescan installs cc-superset, §1 continues with the other two installs, §2-§5 read the really-loaded surface, then the lifecycle closes over the same market. State flows through phases exactly like a user session would.
++- **Hermetic git, not mocks**: market add/update and the object-source installs ride the REAL `git clone --depth 1` / `pull --ff-only` paths over `file://` (the cli tests' own trick); `deps.env` isolates `WUDAO_GLOBAL_HOME` per run without touching `process.env`.
++- **Assertions on exact bytes** wherever the contract is bytes (envelopes, manifest lines, hook faces, registry rows) — string pins, not `.toContain` smoke.
++- **Module-global hygiene**: `resetExtensionRuntime()` before and in `finally`; the extension runtime box never leaks into other suites (runner is sequential).
++
++## Verification
++
++- `tests/suites.test.ts`: **51 → 52 suites**, all pass; wall time ~33s before and after (det-52 adds ≲2s, within noise of the whole-file run).
++- Full evals package `pnpm test`: **9 files / 86 tests green** (~35s).
++- `pnpm build` (tsc, strict + noUncheckedIndexedAccess) on the evals package: clean.
++- **Mutation check** (evidence the suite bites): patched the built `dist/plugins.js` CC rename `UserPromptSubmit → UserPromptSubmitx`, re-ran — det-52 failed in three independent sections (§1 install preview hooks count, §5 face + map pin, §6 rescan hooks count); restored dist, re-ran green.
++- Two earlier RED iterations were expectation bugs on my side (plugin discovery order is project-root-then-user; the command body envelope keeps its trailing newline), fixed against observed behavior — no product changes were needed. The suite is purely additive.
++
++## Gaps (and why)
++
++- **`{source:"github"}` entries are pinned at normalization only** (`example/det52-gh` string); installing one would clone from github.com — not hermetic. The install mechanics it would exercise are identical to the url/git lanes, which ARE installed for real over file://.
++- **`loadPluginHooks` is exercised through `loadPlugins`** (it is module-private); `HOOK_EVENT_MAP` is pinned directly. No seam is reimplemented in the suite.
++- **Hooks are compiled, not fired** — the commands land on canonical faces with matchers intact; firing semantics belong to the hooks engine suites (det-49 family).
++- **The cache invariant is asserted at the frontend contract** (`buildSystemPrompt(root, false, fresh.skills)`, the documented rebuild rule) rather than through a live driver render; the driver-level swap pin lives in `packages/cli/tests/rescan.test.ts` (cited, not duplicated).
++- `packages/cli/package.json` gained four export entries. That is technically outside the brief's file list, but it follows the repo's own eval-commit precedent (det-44) and is the only way the evals package can import these seams.
++
++## Zero-trust note
++
++No prompt-injection-style instructions addressed to the agent were found in any file read during this task; everything was ordinary code/docs/test content.
+diff --git a/docs/superpowers/sdd/cc-plugins/task-E3-brief.md b/docs/superpowers/sdd/cc-plugins/task-E3-brief.md
+new file mode 100644
+index 0000000..0afd9c4
+--- /dev/null
++++ b/docs/superpowers/sdd/cc-plugins/task-E3-brief.md
+@@ -0,0 +1,111 @@
++### Task E3: README「插件与市场」+ 折入两个遗留 minor
++
++**Files:**
++- Modify: `README.md`（新节插入在 CC-plugin demo 之后、`## Security & trust` 之前，约 674 行处）
++- Modify: `packages/cli/src/commands/plugins-command.ts:417` 附近（quote-aware tokenizer）
++- Modify: `packages/web/src/components/SettingsPage.tsx:278-288` 附近（tabpanel a11y）
++- Test: `packages/cli/tests/plugin-cli.test.ts`（tokenizer 用例）+ `packages/web/tests/`（SettingsPage a11y 用例）
++
++**Step 1 — B1 minor: quote-aware slash tokenizer（先红后绿）**
++
++`runPluginSlashCommand` 现以 `opts.args.trim().split(/\s+/)` 切词，带引号的
++market source（如 `plugin marketplace add "file:///path with space"`）会保留
++字面引号。改为支持单/双引号的 tokenizer：
++
++```ts
++function tokenizeArgs(input: string): string[] {
++  const out: string[] = [];
++  let cur = "";
++  let quote: '"' | "'" | null = null;
++  let has = false;
++  for (let i = 0; i < input.length; i++) {
++    const ch = input[i]!;
++    if (quote) {
++      if (ch === quote) quote = null;
++      else cur += ch;
++    } else if (ch === '"' || ch === "'") {
++      quote = ch; has = true;
++    } else if (/\s/.test(ch)) {
++      if (cur !== "" || has) out.push(cur);
++      cur = ""; has = false;
++    } else cur += ch;
++  }
++  if (cur !== "" || has) out.push(cur);
++  return out;
++}
++```
++
++规则：引号内的空格不分词；成对引号包裹空串也产出一个空 token（`""` → `[""]`）；
++未闭合引号到行尾（宽容，与 shell 交互习惯一致——测试钉死这个选择）。测试：
++`file:///a b/c`（带引号→单 token、无引号→两 token）、`''` 空串 token、
++未闭合 `'abc` → `["abc"]`、中文无引号分词不变。替换处保留原 trim 语义
++（空串 → `[]`）。导出为纯函数供测试 import（命名 `tokenizeArgs`）。
++
++**Step 2 — C2 minor: SettingsPage tabpanel a11y（先红后绿）**
++
++现状（SettingsPage.tsx 278-288 附近）：tab 按钮有 `role="tab"` +
++`aria-selected`，但无 `id`/`aria-controls`；面板无 `role="tabpanel"`。补：
++
++- 每个 tab 按钮：`id={`settings-tab-${key}`}` +
++  `aria-controls={`settings-panel-${key}`}`。
++- 对应面板容器：`role="tabpanel"` + `id={`settings-panel-${key}`}` +
++  `aria-labelledby={`settings-tab-${key}`}`。
++- 键盘左右切换若已有则不动（不扩 scope）。
++
++测试（web 测试文件，照现有 settings/plugin-tab 测试形态用
++render+screen）：渲染后每个 `role="tab"` 有 aria-controls 指向存在的
++`role="tabpanel"` id，且 tabpanel 的 aria-labelledby 回指 tab。
++
++**Step 3 — README「插件与市场」节**
++
++插入位置：CC-plugin demo 段之后、`## Security & trust`（约 674 行）之前。
++节标题 `## Plugins & marketplace`。内容（中文，与 README 现有文风一致，
++命令用代码块）：
++
++1. **三入口命令表**（一行一入口，列：入口 / 命令 / 说明）：
++   - REPL 斜杠：`/plugin …`（含 `/plugin marketplace …`；busy 守卫对删目录
++     两 op 生效——uninstall、marketplace remove）
++   - CLI：`wudao plugin …`（同面子命令：list/install/uninstall/enable/disable
++     + marketplace add|list|update|remove；`--json` 单对象；exit 0/1/2）
++   - 桌面 Web：设置页「插件」页签（市场/发现/已装三段；旧服务器降级提示
++     「升级 wudao 后可用」）
++2. **superpowers 实装三步**（真实可复制的命令序列）：
++   ```bash
++   wudao plugin marketplace add obra/superpowers-marketplace
++   wudao plugin install superpowers@superpowers-marketplace
++   # 会话内：/superpowers:<skill> 调用；SessionStart 钩子自举技能清单
++   ```
++3. **信任说明**（3-5 句）：市场/插件是第三方代码的载体——hooks 是命令执行
++   缝、skills 的 `!cmd` 注入按 origin 分层（project/personal 可注入，plugin
++   需信任判定）；装前看 `.claude-plugin/marketplace.json` 与 hooks/hooks.json；
++   workspace 信任门（Hooks 2.0）与权限管线不受插件影响（deny-first 仍在前）。
++   指向 `## Security & trust` 节。
++
++不新增截图；不改动其他章节；长度控制在 ~60 行内。
++
++**Step 3b — 同步 §Extensibility 里两处 M36 时代的陈旧句（新节与之矛盾必须一起改）：**
++
++1. `README.md:478` 插件资产表 hooks 行现在是「unknown events warn + skip;
++   CC `matcher` accepted but not applied」——E1 之后语义变了。改为：
++   全 canonical 事件面（21 个 `on*`）+ CC 拼写（`SessionStart`/
++   `UserPromptSubmit`/`Stop`/…经 HOOK_EVENT_MAP 映射，wudao 专属的
++   `onTeammateIdle` 无 CC 拼写）；**CC 组级 `matcher` 透传到每条目并生效**
++   （flat 条目自身 matcher 保留，own-over-group）。
++2. `README.md:483` 信任段的「No marketplace is fetched — plugins arrive by
++   clone/commit」——Batch A 起有市场了。改为：市场只是**发现层**（列条目、
++   记来源），安装仍走 git clone/localDir 复制，**不执行任何市场代码、不拉
++   tarball**；详见新节「Plugins & marketplace」。
++
++**Step 4 — 验证 + 提交**
++
++- cli：`cd packages/cli && pnpm exec vitest run tests/plugin-cli.test.ts` 绿；
++  `pnpm exec tsc --noEmit` 干净。
++- web：`cd packages/web && pnpm exec vitest run` 绿；`pnpm exec tsc --noEmit` 干净。
++- 提交（worktree 根）：只 stage 触碰文件（README.md、
++  packages/cli/src/commands/plugins-command.ts、
++  packages/cli/tests/plugin-cli.test.ts、
++  packages/web/src/components/SettingsPage.tsx、新增 web 测试文件），
++  信息：`feat(docs+cli+web): README 插件与市场节 + B1 引号 tokenizer + C2 tabpanel a11y`
++
++真装验收（marketplace add→install→会话内 SessionStart/技能调用/压缩重注入）
++由控制器执行，不在本任务范围。
+diff --git a/packages/cli/package.json b/packages/cli/package.json
+index 8066ab5..5fe2486 100644
+--- a/packages/cli/package.json
++++ b/packages/cli/package.json
+@@ -242,20 +242,36 @@
+       "types": "./dist/bang.d.ts",
+       "import": "./dist/bang.js"
+     },
+     "./fork-session": {
+       "types": "./dist/fork-session.d.ts",
+       "import": "./dist/fork-session.js"
+     },
+     "./prompt-history": {
+       "types": "./dist/prompt-history.d.ts",
+       "import": "./dist/prompt-history.js"
++    },
++    "./marketplace": {
++      "types": "./dist/marketplace.d.ts",
++      "import": "./dist/marketplace.js"
++    },
++    "./repl": {
++      "types": "./dist/repl.d.ts",
++      "import": "./dist/repl.js"
++    },
++    "./extension-state": {
++      "types": "./dist/extension-state.d.ts",
++      "import": "./dist/extension-state.js"
++    },
++    "./slash-commands": {
++      "types": "./dist/slash-commands.d.ts",
++      "import": "./dist/slash-commands.js"
+     }
+   },
+   "scripts": {
+     "build": "tsc -p tsconfig.json",
+     "start": "node dist/index.js",
+     "test": "vitest run",
+     "test:watch": "vitest",
+     "prepublishOnly": "pnpm run build && pnpm run test"
+   },
+   "dependencies": {
+diff --git a/packages/cli/src/hooks-config.ts b/packages/cli/src/hooks-config.ts
+index 3ace83f..cf038fd 100644
+--- a/packages/cli/src/hooks-config.ts
++++ b/packages/cli/src/hooks-config.ts
+@@ -60,20 +60,27 @@ export interface HookCommandConfig {
+   readonly asyncRewake?: boolean;
+   /** M63-C §3: the status receipt shown when an async entry fires. */
+   readonly statusMessage?: string;
+   /** M63-C §3: the mcp_tool backend — the hook handler is a call to the
+    *  named MCP server's tool. `input` string values support ${path.to.field}
+    *  injection from the event payload. */
+   readonly type?: "mcp_tool";
+   readonly server?: string;
+   readonly tool?: string;
+   readonly input?: Record<string, unknown>;
++  /** cc-plugins E4: the install dir of the plugin this entry came from —
++   *  CC's ${CLAUDE_PLUGIN_ROOT} convention: the token (braced or bare) is
++   *  substituted into the command before tokenization (execFile runs no
++   *  shell) and the dir is exported as the child's CLAUDE_PLUGIN_ROOT env
++   *  for the command's own children to read at runtime. Absent on every
++   *  user-authored entry — no root is ever invented. */
++  readonly pluginRoot?: string;
+ }
+ 
+ // M63-A config scope: the v1 events (onPromptSubmit/onRunStop/onPreToolUse/
+ // onPostToolUse + the preToolUse/postToolUse aliases) plus the batch-A event
+ // surface. onRunStart stays internal (not configurable — no external value).
+ export interface HooksSettings {
+   readonly onPromptSubmit?: readonly HookCommandConfig[];
+   readonly onRunStop?: readonly HookCommandConfig[];
+   readonly onPreToolUse?: readonly HookCommandConfig[];
+   readonly onPostToolUse?: readonly HookCommandConfig[];
+@@ -331,20 +338,23 @@ export function compileHookMatcher(matcher: string | undefined, warn: HookWarn,
+ /** One config entry with its matcher compiled (build-time, warn-once) plus
+  *  the M63-C per-hook fields and a stable identity for once-tracking. */
+ interface CompiledHook {
+   /** Stable identity (command string / mcp spec) — the once-tracking key. */
+   readonly identity: string;
+   /** Undefined for the mcp_tool backend. */
+   readonly command?: string;
+   readonly timeoutMs?: number;
+   /** Undefined = the config entry had no matcher (fires for every value). */
+   readonly matcher?: string;
++  /** cc-plugins E4: the plugin install dir for plugin-sourced entries —
++   *  consumed at fire time (token substitution + child env). */
++  readonly pluginRoot?: string;
+   readonly match: CompiledHookMatcher;
+   readonly once?: boolean;
+   readonly modeIf?: readonly string[];
+   readonly isAsync?: boolean;
+   readonly asyncRewake?: boolean;
+   readonly statusMessage?: string;
+   readonly mcp?: { readonly server: string; readonly tool: string; readonly input: Record<string, unknown> };
+ }
+ 
+ function compileHookList(list: readonly HookCommandConfig[], warn: HookWarn, label = ""): readonly CompiledHook[] {
+@@ -353,20 +363,21 @@ function compileHookList(list: readonly HookCommandConfig[], warn: HookWarn, lab
+     // two different `once` entries with the SAME command no longer collide.
+     const identity = `${label}#${index}:${h.command ?? `mcp:${h.server}/${h.tool}`}`;
+     const modeIf = h.if !== undefined
+       ? h.if.split(/[,|]/).map((v) => v.trim()).filter((v) => v !== "")
+       : undefined;
+     return {
+       identity,
+       ...(h.command !== undefined ? { command: h.command } : {}),
+       ...(h.timeoutMs !== undefined ? { timeoutMs: h.timeoutMs } : {}),
+       ...(h.matcher !== undefined ? { matcher: h.matcher } : {}),
++      ...(h.pluginRoot !== undefined ? { pluginRoot: h.pluginRoot } : {}),
+       match: compileHookMatcher(h.matcher, warn, identity),
+       ...(h.once === true ? { once: true } : {}),
+       ...(modeIf !== undefined && modeIf.length > 0 ? { modeIf } : {}),
+       ...(h.async === true ? { isAsync: true } : {}),
+       ...(h.asyncRewake === true ? { asyncRewake: true } : {}),
+       ...(h.statusMessage !== undefined ? { statusMessage: h.statusMessage } : {}),
+       ...(h.type === "mcp_tool" && h.server !== undefined && h.tool !== undefined
+         ? { mcp: { server: h.server, tool: h.tool, input: h.input ?? {} } }
+         : {}),
+     };
+@@ -472,21 +483,25 @@ interface HookFireRuntime {
+ type HookFire = (entry: CompiledHook, payload: string | Record<string, unknown>, opts?: { readonly promptClass?: boolean }) => Promise<HookRun | undefined>;
+ 
+ function createHookRunner(rt: HookFireRuntime): HookFire {
+   const exec = async (entry: CompiledHook, payload: string, promptClass: boolean): Promise<HookRun | undefined> => {
+     if (entry.mcp !== undefined) {
+       if (rt.mcp === undefined) return undefined; // no MCP runtime wired — inert
+       return runMcpHook(entry, payload, rt);
+     }
+     if (entry.command === undefined) return undefined;
+     return runHookCommand(
+-      { command: entry.command, ...(entry.timeoutMs !== undefined ? { timeoutMs: entry.timeoutMs } : {}) },
++      {
++        command: entry.command,
++        ...(entry.timeoutMs !== undefined ? { timeoutMs: entry.timeoutMs } : {}),
++        ...(entry.pluginRoot !== undefined ? { pluginRoot: entry.pluginRoot } : {}),
++      },
+       payload,
+       rt.workspaceRoot,
+       rt.warn,
+       promptClass ? { defaultTimeoutMs: PROMPT_HOOK_TIMEOUT_MS } : undefined,
+     );
+   };
+   return async (entry, payloadInput, fireOpts) => {
+     // §3 `if`: the permission-mode gate (exact value or list).
+     if (entry.modeIf !== undefined) {
+       const mode = rt.getMode?.() ?? "default";
+@@ -727,29 +742,41 @@ export function buildConfiguredHooks(
+         if (ctx !== undefined) context = context === "" ? ctx : `${context}\n\n${ctx}`;
+       }
+       return context === "" ? undefined : capAdditionalContext(context);
+     };
+   }
+ 
+   // -------------------------------------------------------------------------
+   // M63-A batch A events
+   // -------------------------------------------------------------------------
+ 
+-  // SessionStart (matcher: startup|resume|clear|compact|fork) — observer.
+-  // Commands see {event, source, sessionId?} on stdin; exits/output ignored.
++  // SessionStart (matcher: startup|resume|clear|compact|fork). cc-plugins E4:
++  // CC's SessionStart is a CONTEXT hook — a command exiting 0 whose stdout
++  // parses as {"hookSpecificOutput":{"additionalContext":"…"}} RETURNS that
++  // string (the superpowers bootstrap's whole purpose); the driver parks it
++  // on the MetaNote projection. Same house rules as M62 §5 postToolUse:
++  // plain stdout is NOT context (log only), a failing hook never injects,
++  // 8k cap, entries and layers chain with a blank line.
+   if (sessionStartHooks.length > 0) {
+     const compiled = compileHookList(sessionStartHooks, warn, "sessionStartHooks");
+-    hooks.onSessionStart = async (source: SessionStartSource, info: { readonly sessionId?: string }): Promise<void> => {
++    hooks.onSessionStart = async (source: SessionStartSource, info: { readonly sessionId?: string }): Promise<void | string> => {
+       const base = { event: "sessionStart", source, ...(info.sessionId !== undefined ? { sessionId: info.sessionId } : {}) };
++      let context = "";
+       for (const cmd of applicableHooks(compiled, source)) {
+-        await fire(cmd, base); // observer: outcome ignored
++        const run = await fire(cmd, base);
++        if (run === undefined) continue; // timeout / spawn error → observe only
++        surfaceHookOutput(run.stdout, warn);
++        if (run.code !== 0) continue; // a failing hook never injects
++        const ctx = parseAdditionalContext(run.stdout);
++        if (ctx !== undefined) context = context === "" ? ctx : `${context}\n\n${ctx}`;
+       }
++      return context === "" ? undefined : capAdditionalContext(context);
+     };
+   }
+ 
+   // PreCompact (matcher: manual|auto) — blocking in the DEFER direction.
+   // {"defer":true[,"reason"]} on stdout, or a non-zero exit (reason = stderr
+   // first line), defers THIS compaction. Timeout/spawn error → compact anyway.
+   if (preCompactHooks.length > 0) {
+     const compiled = compileHookList(preCompactHooks, warn, "preCompactHooks");
+     hooks.onPreCompact = async (messages: readonly AgentMessage[], trigger: "manual" | "auto"): Promise<PreCompactDecision> => {
+       const base = { event: "preCompact", trigger, messageCount: messages.length };
+@@ -1150,23 +1177,27 @@ export function composeAgentHooks(first: AgentHooks | undefined, second: AgentHo
+     hooks.onPostToolBatch = async (batch: readonly import("@wudao-org/core").PostToolBatchCall[]): Promise<import("@wudao-org/core").PostToolBatchDecision> => {
+       const a = await first.onPostToolBatch?.(batch);
+       if (typeof a === "object") return a; // {continue:false} short-circuits
+       return (await second.onPostToolBatch?.(batch)) ?? "allow";
+     };
+   }
+   // M63-A: the session-surface events. Observers compose sequentially; the
+   // permission policy composes deny-and-allow-decisively: the FIRST definite
+   // decision (either direction) answers — later layers never override it.
+   if (first.onSessionStart || second.onSessionStart) {
+-    hooks.onSessionStart = async (source: import("@wudao-org/core").SessionStartSource, info: { readonly sessionId?: string }): Promise<void> => {
+-      await first.onSessionStart?.(source, info);
+-      await second.onSessionStart?.(source, info);
++    hooks.onSessionStart = async (source: import("@wudao-org/core").SessionStartSource, info: { readonly sessionId?: string }): Promise<void | string> => {
++      // cc-plugins E4: SessionStart contexts CHAIN across layers (the same
++      // rule as the M62 §5 onPostToolUse composition).
++      const a = await first.onSessionStart?.(source, info);
++      const b = await second.onSessionStart?.(source, info);
++      const parts = [a, b].filter((v): v is string => typeof v === "string" && v !== "");
++      return parts.length === 0 ? undefined : parts.join("\n\n");
+     };
+   }
+   if (first.onNotification || second.onNotification) {
+     hooks.onNotification = async (kind: import("@wudao-org/core").NotificationKind, info: { readonly sessionId?: string }): Promise<void> => {
+       await first.onNotification?.(kind, info);
+       await second.onNotification?.(kind, info);
+     };
+   }
+   if (first.onPermissionRequest || second.onPermissionRequest) {
+     hooks.onPermissionRequest = async (toolName: string, input: Record<string, unknown>): Promise<PermissionDecision | undefined> => {
+@@ -1404,64 +1435,116 @@ function stopPayload(state: AgentState): Record<string, unknown> {
+   for (let i = state.messages.length - 1; i >= 0; i -= 1) {
+     const m = state.messages[i];
+     if (m?.role === "assistant") {
+       lastAssistant = m.content;
+       break;
+     }
+   }
+   return { event: "onRunStop", messageCount: state.messages.length, lastAssistant };
+ }
+ 
++/** cc-plugins E4: CC's plugin-hook convention — commands may reference the
++ *  plugin's install dir as `${CLAUDE_PLUGIN_ROOT}` or bare
++ *  `$CLAUDE_PLUGIN_ROOT`. execFile runs no shell, so the token is replaced
++ *  textually before tokenization (braced form first so the bare pattern
++ *  can't bite into its residue). */
++function expandPluginRootTokens(command: string, pluginRoot: string): string {
++  return command.replaceAll("${CLAUDE_PLUGIN_ROOT}", pluginRoot).replaceAll("$CLAUDE_PLUGIN_ROOT", pluginRoot);
++}
++
+ // Runs one hook command. Resolves undefined for non-blocking failures
+ // (timeout, spawn error, empty command) after emitting a warning.
+ function runHookCommand(
+   cmd: HookCommandConfig,
+   payload: string,
+   workspaceRoot: string,
+   warn: HookWarn,
+   opts?: { readonly defaultTimeoutMs?: number },
+ ): Promise<HookRun | undefined> {
+-  const argv = tokenizeCommand(cmd.command ?? "");
++  const pluginRoot = cmd.pluginRoot;
++  const command = pluginRoot !== undefined ? expandPluginRootTokens(cmd.command ?? "", pluginRoot) : cmd.command ?? "";
++  const argv = tokenizeCommand(command);
+   const file = argv[0];
+   if (!file) {
+     warn(`⚠️ hook command is empty; skipped`);
+     return Promise.resolve(undefined);
+   }
+   const timeoutMs = cmd.timeoutMs ?? opts?.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
++  const env = pluginRoot !== undefined ? { ...scrubbedEnv(), CLAUDE_PLUGIN_ROOT: pluginRoot } : scrubbedEnv();
++
++  return execHookArgv(argv, { payload, workspaceRoot, env, timeoutMs, cmd, warn }).then((first) => {
++    if (first.outcome !== "enoexec") return first.run;
++    // cc-plugins E4: shebang-less executable (execve ENOEXEC). Real CC runs
++    // hooks via a shell, and POSIX shells fall back to interpreting such
++    // files — superpowers' run-hook.cmd batch/shell polyglot relies on it.
++    // Retry once with /bin/sh interpreting the same argv[0].
++    return execHookArgv(["/bin/sh", ...argv], { payload, workspaceRoot, env, timeoutMs, cmd, warn }).then((second) => second.run);
++  });
++}
+ 
++/** One execFile attempt. `outcome:"enoexec"` marks a shebang-less spawn
++ *  failure so the caller can apply the /bin/sh fallback; every other
++ *  non-blocking failure is already warned here and resolves `{run:undefined}`. */
++function execHookArgv(
++  argv: string[],
++  ctx: { payload: string; workspaceRoot: string; env: NodeJS.ProcessEnv; timeoutMs: number; cmd: HookCommandConfig; warn: HookWarn },
++): Promise<{ outcome: "run" | "enoexec"; run: HookRun | undefined }> {
++  const { payload, workspaceRoot, env, timeoutMs, cmd, warn } = ctx;
++  const file = argv[0];
++  if (file === undefined) {
++    warn(`⚠️ hook command is empty; skipped`);
++    return Promise.resolve({ outcome: "run" as const, run: undefined });
++  }
+   return new Promise((resolveRun) => {
+-    const child = execFile(
+-      file,
+-      argv.slice(1),
+-      { cwd: workspaceRoot, timeout: timeoutMs, maxBuffer: MAX_HOOK_OUTPUT_BYTES, encoding: "utf8", env: scrubbedEnv(), windowsHide: true },
+-      (err, stdout, stderr) => {
+-        const out = typeof stdout === "string" ? stdout : "";
+-        const errOut = typeof stderr === "string" ? stderr : "";
+-        if (err) {
+-          const e = err as NodeJS.ErrnoException & { code?: number | string; killed?: boolean; signal?: string };
+-          const timedOut = e.killed === true && (e.signal === "SIGTERM" || /timed out/i.test(e.message));
+-          if (timedOut) {
+-            warn(`⚠️ hook '${cmd.command}' timed out after ${timeoutMs}ms; continuing`);
+-            resolveRun(undefined);
+-            return;
+-          }
+-          if (typeof e.code === "number") {
+-            resolveRun({ code: e.code, stdout: out, reason: firstLine(errOut) || "blocked by hook" });
++    // Node ≥24 throws ENOEXEC synchronously out of execFile (ENOENT still
++    // arrives via the callback) — catch both spellings of the same fact.
++    let child: ReturnType<typeof execFile>;
++    try {
++      child = execFile(
++        file,
++        argv.slice(1),
++        { cwd: workspaceRoot, timeout: timeoutMs, maxBuffer: MAX_HOOK_OUTPUT_BYTES, encoding: "utf8", env, windowsHide: true },
++        (err, stdout, stderr) => {
++          const out = typeof stdout === "string" ? stdout : "";
++          const errOut = typeof stderr === "string" ? stderr : "";
++          if (err) {
++            const e = err as NodeJS.ErrnoException & { code?: number | string; killed?: boolean; signal?: string };
++            const timedOut = e.killed === true && (e.signal === "SIGTERM" || /timed out/i.test(e.message));
++            if (timedOut) {
++              warn(`⚠️ hook '${cmd.command}' timed out after ${timeoutMs}ms; continuing`);
++              resolveRun({ outcome: "run", run: undefined });
++              return;
++            }
++            if (e.code === "ENOEXEC") {
++              resolveRun({ outcome: "enoexec", run: undefined });
++              return;
++            }
++            if (typeof e.code === "number") {
++              resolveRun({ outcome: "run", run: { code: e.code, stdout: out, reason: firstLine(errOut) || "blocked by hook" } });
++              return;
++            }
++            warn(`⚠️ hook '${cmd.command}' failed to start: ${e.message}`);
++            resolveRun({ outcome: "run", run: undefined });
+             return;
+           }
+-          warn(`⚠️ hook '${cmd.command}' failed to start: ${e.message}`);
+-          resolveRun(undefined);
+-          return;
+-        }
+-        resolveRun({ code: 0, stdout: out, reason: "" });
+-      },
+-    );
++          resolveRun({ outcome: "run", run: { code: 0, stdout: out, reason: "" } });
++        },
++      );
++    } catch (e) {
++      if ((e as NodeJS.ErrnoException).code === "ENOEXEC") {
++        resolveRun({ outcome: "enoexec", run: undefined });
++      } else {
++        warn(`⚠️ hook '${cmd.command}' failed to start: ${(e as Error).message}`);
++        resolveRun({ outcome: "run", run: undefined });
++      }
++      return;
++    }
+     if (child.stdin) {
+       child.stdin.on("error", () => {
+         // Hook doesn't read stdin (e.g. `git diff --quiet`) → EPIPE is fine.
+       });
+       child.stdin.end(payload);
+     }
+   });
+ }
+ 
+ function firstLine(text: string): string {
+diff --git a/packages/cli/src/index.ts b/packages/cli/src/index.ts
+index d6913d1..148b043 100644
+--- a/packages/cli/src/index.ts
++++ b/packages/cli/src/index.ts
+@@ -1268,21 +1268,25 @@ async function runReal(prompt: string, config: ProviderConfig, argv: string[], s
+       }],
+       tools,
+       status: "idle",
+     };
+     // M63-A: the one-shot's single session boundary fires before the run
+     // (source: fork > resume > startup — the same derivation the driver uses,
+     // applied here because the one-shot drives the loop directly).
+     {
+       const source = forked ? "fork" : history.length > 0 ? "resume" : "startup";
+       try {
+-        await hooks?.onSessionStart?.(source, { sessionId });
++        // cc-plugins E4: the returned additionalContext parks on the
++        // MetaNote projection — it reaches the first model call, never the
++        // persisted history.
++        const ctx = await hooks?.onSessionStart?.(source, { sessionId });
++        if (typeof ctx === "string" && ctx !== "") metaNotes.push(ctx);
+       } catch {
+         /* observer isolation */
+       }
+     }
+     // M37 §1: one rendering pass over the loop. `plan` layers the read-only
+     // whitelist onto the permission gate and the plan gate onto the stop gates
+     // for this pass only.
+     // M49 §2: the run's tool-call count (accumulated across the plan flow's
+     // two passes) — the background review trigger's ≥3 gate.
+     let toolCalls = 0;
+@@ -1410,21 +1414,22 @@ async function runReal(prompt: string, config: ProviderConfig, argv: string[], s
+       } else if (event.type === "prompt_blocked") {
+         // M63-B (A-round b): the user-channel notice for a blocked prompt.
+         process.stdout.write(`⛔ prompt blocked by hook: ${truncate(event.reason, 80)}\n`);
+       } else if (event.type === "compacted") {
+         // Tier-2: persist the frozen summary marker immediately so the
+         // append-only JSONL is authoritative even if the run dies mid-flight.
+         // Persistence must not depend on the verbosity gate.
+         // M63-B (A-round a): the session continues across the boundary — the
+         // SessionStart face fires here (the one-shot drives the loop directly).
+         try {
+-          await hooks?.onSessionStart?.("compact", { sessionId });
++          const ctx = await hooks?.onSessionStart?.("compact", { sessionId });
++          if (typeof ctx === "string" && ctx !== "") metaNotes.push(ctx);
+         } catch {
+           /* observer isolation */
+         }
+         if (event.summaryMessage) await store.append(sessionId, event.summaryMessage);
+         // M52 §1: the boundary entry rides the same event — where the kept
+         // region began (chain continuation after resume).
+         if (event.firstKeptEntryId !== undefined) {
+           await appendSessionEntry(store, sessionId, buildCompactBoundaryEntry({ firstKeptEntryId: event.firstKeptEntryId, reason: event.reason, tier: event.tier })).catch(() => {});
+         }
+         if (ge("info")) {
+diff --git a/packages/cli/src/marketplace.ts b/packages/cli/src/marketplace.ts
+index 57147d4..74cae33 100644
+--- a/packages/cli/src/marketplace.ts
++++ b/packages/cli/src/marketplace.ts
+@@ -1,15 +1,17 @@
+ // cc-plugins A1+A2 — the marketplace + install engine: CC-compatible plugin
+ // markets and copy-based installs from them. A market = a directory with
+ // `.claude-plugin/marketplace.json` ({name, description?, plugins:[{name,
+ // source, description?, version?}]} — CC's format verbatim; unknown fields
+-// ignored). Sources come in four forms: `owner/repo` (GitHub shorthand), a
++// ignored; an entry's `source` is a string or CC's object form — {source:
++// "url"|"git"|"github"} — normalized to the string grammar at parse). Market
++// (add) sources come in four forms: `owner/repo` (GitHub shorthand), a
+ // git URL with optional `#<ref>` (branch/tag), an existing local directory,
+ // or a bare marketplace.json path. add materializes the market under
+ // `<globalHome>/marketplaces/<name>/` (git → `git clone --depth 1
+ // [--branch ref]`; local → recursive copy) and appends one line to the
+ // `<globalHome>/marketplaces.json` registry; update re-pulls / re-copies;
+ // remove deletes + unregisters and CASCADES to the plugins the market
+ // installed.
+ //
+ // A2 — the install engine on top: pluginInstall copies a market's plugin
+ // directory into a scope root (user → `<globalHome>/plugins/<name>/`,
+@@ -43,21 +45,24 @@ const GIT_TIMEOUT_MS = 300_000;
+ 
+ // ---------------------------------------------------------------------------
+ // Types + typed errors
+ // ---------------------------------------------------------------------------
+ 
+ export interface MarketplaceEntry {
+   readonly name: string;
+   readonly description?: string;
+   /** Where the plugin comes from — CC semantics: a path RELATIVE to the
+    *  market root (`./plugins/x`) or a git location; resolution is A2's
+-   *  pluginInstall job, the entry just carries the string. */
++   *  pluginInstall job, the entry just carries the string. CC also ships
++   *  OBJECT sources ({source:"url"|"git"|"github", …}) — parseEntry
++   *  normalizes those into this string form (url passthrough, `url#ref`,
++   *  `owner/repo[#ref]`); `local` objects are v1-out-of-scope bad entries. */
+   readonly source: string;
+   readonly version?: string;
+ }
+ 
+ export interface MarketplaceInfo {
+   readonly name: string;
+   readonly source: string;
+   readonly addedAt: string;
+   readonly description?: string;
+ }
+@@ -240,36 +245,70 @@ function parseMarketplaceText(text: string, label: string): MarketplaceFile {
+       skipped += 1;
+       continue;
+     }
+     plugins.push(entry);
+   }
+   const description = typeof parsed["description"] === "string" ? parsed["description"] : undefined;
+   return { name, ...(description !== undefined ? { description } : {}), plugins, skipped };
+ }
+ 
+ /** One plugins[] entry, or undefined when it is malformed (dropped + counted
+- *  — a bad entry must not take the whole market down). */
++ *  — a bad entry must not take the whole market down). The `source` is the
++ *  string grammar OR CC's object forms (E1b: real markets like obra/
++ *  superpowers-marketplace ship objects), normalized by
++ *  normalizeEntrySource into the string semantics every downstream consumer
++ *  already speaks. */
+ function parseEntry(item: unknown): MarketplaceEntry | undefined {
+   if (!isRecord(item)) return undefined;
+   const name = item["name"];
+-  const source = item["source"];
+-  if (typeof name !== "string" || name.trim() === "" || typeof source !== "string" || source.trim() === "") return undefined;
++  if (typeof name !== "string" || name.trim() === "") return undefined;
++  const source = normalizeEntrySource(item["source"]);
++  if (source === undefined) return undefined;
+   const description = typeof item["description"] === "string" ? item["description"] : undefined;
+   const version = typeof item["version"] === "string" ? item["version"] : undefined;
+   return {
+     name,
+     source,
+     ...(description !== undefined ? { description } : {}),
+     ...(version !== undefined ? { version } : {}),
+   };
+ }
+ 
++/** CC's per-entry source field: the string form we ship natively (kept
++ *  verbatim — relative paths and git locations ride unchanged), or one of the
++ *  three object kinds, normalized INTO the string grammar: `url` → the url
++ *  passthrough; `git` → `url` (+ `#ref` when given); `github` →
++ *  `owner/repo` (+ `#ref`). A url/owner/repo that is not a non-empty string
++ *  fails its kind; `local` objects (v1: out of scope) and unknown kinds are
++ *  bad entries — undefined, the caller skips + counts. A wrong-typed `ref`
++ *  is treated as absent (the entry-optional-field precedent: non-string
++ *  description/version are ignored, not fatal). */
++function normalizeEntrySource(raw: unknown): string | undefined {
++  if (typeof raw === "string") return raw.trim() === "" ? undefined : raw;
++  if (!isRecord(raw)) return undefined;
++  const kind = raw["source"];
++  if (typeof kind !== "string") return undefined;
++  const nonEmpty = (v: unknown): string | undefined => (typeof v === "string" && v.trim() !== "" ? v : undefined);
++  const ref = nonEmpty(raw["ref"]);
++  if (kind === "url") return nonEmpty(raw["url"]);
++  if (kind === "git") {
++    const url = nonEmpty(raw["url"]);
++    return url === undefined ? undefined : ref !== undefined ? `${url}#${ref}` : url;
++  }
++  if (kind === "github") {
++    const owner = nonEmpty(raw["owner"]);
++    const repo = nonEmpty(raw["repo"]);
++    return owner === undefined || repo === undefined ? undefined : `${owner}/${repo}${ref !== undefined ? `#${ref}` : ""}`;
++  }
++  return undefined;
++}
++
+ // ---------------------------------------------------------------------------
+ // Registry (marketplaces.json)
+ // ---------------------------------------------------------------------------
+ 
+ /** Strict read (machine-written file): absent → []; malformed → typed
+  *  registry error naming the path — never a silent half-read. */
+ async function readRegistry(env: NodeJS.ProcessEnv): Promise<MarketplaceInfo[]> {
+   const path = marketplaceRegistryPath(env);
+   let text: string;
+   try {
+diff --git a/packages/cli/src/plugins.ts b/packages/cli/src/plugins.ts
+index 8496808..7e2b906 100644
+--- a/packages/cli/src/plugins.ts
++++ b/packages/cli/src/plugins.ts
+@@ -661,40 +661,60 @@ function loadPluginMcp(dir: string, plugin: string, warnings: string[]): Readonl
+   }
+   const out: Record<string, McpServerConfig> = {};
+   for (const [name, value] of Object.entries(raw as Record<string, unknown>)) {
+     const server = normalizeServer(name, value);
+     if (server) out[name] = server;
+     else warnings.push(`plugin ${plugin}: mcp server "${name}" must have a string "command"; skipping it`);
+   }
+   return out;
+ }
+ 
+-// CC hook event names → our AgentHooks-configured events. Our native config
+-// names (and the preToolUse/postToolUse short aliases) pass through; anything
++// CC hook event names → our canonical hook events (the full CANONICAL_HOOK_EVENTS
++// surface — 21 configurable events today). Derived FROM the shared constant,
++// never re-hardcoded here — the M63-A review finding that killed the
++// triplicated fixed list: every canonical key maps to itself, the two v1
++// short aliases pass through, and each CC name is the canonical name minus
++// the leading "on" — except the two CC renames (UserPromptSubmit / Stop).
++// Wudao-specific events with no CC spelling are excluded below so they grow
++// no bogus alias. A regular future event lands in the map for free; anything
+ // else is warned + skipped.
+-const HOOK_EVENT_MAP: Readonly<Record<string, "onPromptSubmit" | "onRunStop" | "onPreToolUse" | "onPostToolUse">> = {
+-  UserPromptSubmit: "onPromptSubmit",
+-  Stop: "onRunStop",
+-  PreToolUse: "onPreToolUse",
++const CC_EVENT_NAME_RENAMES: Readonly<Record<string, string>> = {
++  onPromptSubmit: "UserPromptSubmit",
++  onRunStop: "Stop",
++};
++
++// The anticipated exclusion case arrived with the M64 fleet merge: CC has no
++// TeammateIdle hook, so "minus-on" would mint a bogus alias. New wudao-only
++// events without a CC face land here.
++const CC_EVENT_NAME_EXCLUSIONS: ReadonlySet<string> = new Set(["onTeammateIdle"]);
++
++/** The accepted hooks.json event-key vocabulary → canonical faces. Exported
++ *  as the mapping-matrix test seam (the vocabulary contract, pinned
++ *  independently in tests/plugins.test.ts). */
++export const HOOK_EVENT_MAP: Readonly<Record<string, CanonicalHookEvent>> = {
++  ...Object.fromEntries(CANONICAL_HOOK_EVENTS.map((event) => [event, event] as const)),
+   preToolUse: "onPreToolUse",
+-  PostToolUse: "onPostToolUse",
+   postToolUse: "onPostToolUse",
+-  onPromptSubmit: "onPromptSubmit",
+-  onRunStop: "onRunStop",
+-  onPreToolUse: "onPreToolUse",
+-  onPostToolUse: "onPostToolUse",
++  ...Object.fromEntries(
++    CANONICAL_HOOK_EVENTS.filter((event) => !CC_EVENT_NAME_EXCLUSIONS.has(event)).map(
++      (event) => [CC_EVENT_NAME_RENAMES[event] ?? event.slice(2), event] as const,
++    ),
++  ),
+ };
+ 
+ /** `hooks/hooks.json` → HooksSettings. Accepts CC's nested
+- *  `{matcher?, hooks:[{type:"command",command}]} groups (matcher is accepted
+- *  but not applied — our preToolUse hooks see every tool) and our flat
+- *  `{command, timeoutMs?}` entries. */
++ *  `{matcher?, hooks:[{type:"command",command}]} groups — the group's
++ *  matcher is passed through onto each entry it contributes (CC's matcher
++ *  vocabulary, e.g. superpowers' SessionStart "startup|resume", is identical
++ *  to our native matcher semantics: comma/pipe exact-match list or RegExp) —
++ *  and our flat `{command, timeoutMs?, matcher?}` entries. Every CC event
++ *  name maps onto its canonical face (HOOK_EVENT_MAP). */
+ function loadPluginHooks(dir: string, plugin: string, warnings: string[]): HooksSettings {
+   const path = join(dir, "hooks", "hooks.json");
+   let text: string;
+   try {
+     text = readFileSync(path, "utf8");
+   } catch {
+     return {}; // no hooks → nothing (silent)
+   }
+   let parsed: unknown;
+   try {
+@@ -704,62 +724,72 @@ function loadPluginHooks(dir: string, plugin: string, warnings: string[]): Hooks
+     return {};
+   }
+   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+     warnings.push(`plugin ${plugin}: hooks/hooks.json must be an object; ignoring plugin hooks`);
+     return {};
+   }
+   // CC wraps the event map in a "hooks" key; a bare event map is tolerated.
+   const wrapped = (parsed as Record<string, unknown>)["hooks"];
+   const eventMap: unknown = typeof wrapped === "object" && wrapped !== null && !Array.isArray(wrapped) ? wrapped : parsed;
+ 
+-  type CanonicalEvent = "onPromptSubmit" | "onRunStop" | "onPreToolUse" | "onPostToolUse";
+-  const collected: Partial<Record<CanonicalEvent, readonly HookCommandConfig[]>> = {};
++  const collected: Partial<Record<CanonicalHookEvent, readonly HookCommandConfig[]>> = {};
+   for (const [key, value] of Object.entries(eventMap as Record<string, unknown>)) {
+     const canonical = HOOK_EVENT_MAP[key];
+     if (canonical === undefined) {
+-      warnings.push(`plugin ${plugin}: unknown hook event "${key}" (supported: onPromptSubmit/onRunStop/preToolUse/postToolUse, CC names UserPromptSubmit/Stop/PreToolUse/PostToolUse); skipped`);
++      warnings.push(`plugin ${plugin}: unknown hook event "${key}" (supported canonical names: ${CANONICAL_HOOK_EVENTS.join(", ")}; CC spellings like SessionStart/UserPromptSubmit/Stop also accepted); skipped`);
+       continue;
+     }
+     if (!Array.isArray(value)) {
+       warnings.push(`plugin ${plugin}: hooks event "${key}" must be an array; skipped`);
+       continue;
+     }
+-    const commands = parseHookEntries(plugin, key, value, warnings);
++    const commands = parseHookEntries(plugin, dir, key, value, warnings);
+     collected[canonical] = [...(collected[canonical] ?? []), ...commands];
+   }
+-  return {
+-    ...(collected.onPromptSubmit ? { onPromptSubmit: collected.onPromptSubmit } : {}),
+-    ...(collected.onRunStop ? { onRunStop: collected.onRunStop } : {}),
+-    ...(collected.onPreToolUse ? { onPreToolUse: collected.onPreToolUse } : {}),
+-    ...(collected.onPostToolUse ? { onPostToolUse: collected.onPostToolUse } : {}),
+-  };
++  // E1: the collected canonical keys spread straight out — enumerating key
++  // names in a fixed return object (the old 4-key form) is exactly what
++  // silently dropped every batch-A/B event.
++  return { ...collected } as HooksSettings;
+ }
+ 
+-/** Flatten one event's entry list. Entries: our flat `{command, timeoutMs?}`
+- *  or a CC matcher group `{matcher?, hooks: […]}` (matcher accepted but not
+- *  applied — our preToolUse hooks see every tool). */
+-function parseHookEntries(plugin: string, event: string, items: readonly unknown[], warnings: string[]): HookCommandConfig[] {
++/** Flatten one event's entry list. Entries: our flat `{command, timeoutMs?,
++ *  matcher?}` or a CC matcher group `{matcher?, hooks: […]}` — the group's
++ *  matcher is stamped onto every entry it contributes (so superpowers'
++ *  SessionStart "startup|resume" reaches our native matcher engine with the
++ *  vocabulary intact); an entry's OWN matcher wins over the inherited one,
++ *  and entries from groups without a matcher carry no matcher key at all. */
++function parseHookEntries(plugin: string, dir: string, event: string, items: readonly unknown[], warnings: string[], groupMatcher?: string): HookCommandConfig[] {
+   const out: HookCommandConfig[] = [];
+   for (const item of items) {
+     if (item === null || typeof item !== "object" || Array.isArray(item)) {
+       warnings.push(`plugin ${plugin}: hooks.${event} entry must be an object; skipped`);
+       continue;
+     }
+     const rec = item as Record<string, unknown>;
+     if (typeof rec["command"] === "string" && rec["command"] !== "") {
+       const rawTimeout = rec["timeoutMs"];
+       const timeoutMs = typeof rawTimeout === "number" && Number.isFinite(rawTimeout) && rawTimeout > 0 ? rawTimeout : undefined;
+-      out.push({ command: rec["command"], ...(timeoutMs !== undefined ? { timeoutMs } : {}) });
++      const ownMatcher = typeof rec["matcher"] === "string" && rec["matcher"] !== "" ? rec["matcher"] : undefined;
++      const matcher = ownMatcher ?? groupMatcher;
++      out.push({
++        command: rec["command"],
++        ...(timeoutMs !== undefined ? { timeoutMs } : {}),
++        ...(matcher !== undefined ? { matcher } : {}),
++        // E4: every plugin entry carries its install dir — CC's
++        // ${CLAUDE_PLUGIN_ROOT} convention consumes it at fire time.
++        pluginRoot: dir,
++      });
+       continue;
+     }
+     if (Array.isArray(rec["hooks"])) {
+-      out.push(...parseHookEntries(plugin, event, rec["hooks"], warnings));
++      const nested = typeof rec["matcher"] === "string" && rec["matcher"] !== "" ? rec["matcher"] : groupMatcher;
++      out.push(...parseHookEntries(plugin, dir, event, rec["hooks"], warnings, nested));
+       continue;
+     }
+     if (typeof rec["type"] === "string" && rec["type"] !== "command") {
+       warnings.push(`plugin ${plugin}: hooks.${event} entry type "${rec["type"]}" is not "command" (no code/http execution for plugins); skipped`);
+       continue;
+     }
+     warnings.push(`plugin ${plugin}: hooks.${event} entry must have a string "command"; skipped`);
+   }
+   return out;
+ }
+diff --git a/packages/cli/src/repl.ts b/packages/cli/src/repl.ts
+index 01e168c..8cbf084 100644
+--- a/packages/cli/src/repl.ts
++++ b/packages/cli/src/repl.ts
+@@ -616,24 +616,30 @@ export async function runRepl(opts: {
+       skills: live.skills,
+       pluginCommands: live.pluginCommands,
+       extensionCommands: opts.extensionCommands ?? [],
+     });
+     replaceSystemPrompt(state, buildSystemPrompt(opts.workspaceRoot, hasMcpTools, live.skills));
+   });
+ 
+   // M63-A: the REPL drives the loop directly (no AgentDriver), so it fires
+   // the session-surface events itself. Startup: explicit source wins ("fork"),
+   // else derived from the seed history. Isolated like every observer hook.
++  // cc-plugins E4: the returned additionalContext parks on the MetaNote
++  // projection (declared here, ahead of the probers that also feed it, so
++  // the startup fire at the bottom of setup can push) — it reaches the next
++  // model call, never the persisted history.
++  const metaNotes: string[] = [];
+   const fireSessionStart = (source: import("@wudao-org/core").SessionStartSource): void => {
+     void (async () => {
+       try {
+-        await live.hooks?.onSessionStart?.(source, { sessionId: opts.sessionId });
++        const ctx = await live.hooks?.onSessionStart?.(source, { sessionId: opts.sessionId });
++        if (typeof ctx === "string" && ctx !== "") metaNotes.push(ctx);
+       } catch {
+         /* observer isolation */
+       }
+     })();
+   };
+   // M63-B R1 fix (6): the SessionEnd counterpart — same isolation, and the
+   // SHARED budget deadline created at the firing site (every composed layer
+   // consumes the one window).
+   const fireSessionEnd = (source: import("@wudao-org/core").SessionEndSource): void => {
+     void (async () => {
+@@ -795,21 +801,23 @@ export async function runRepl(opts: {
+     stdout.write("\r\x1b[K");
+     stdout.write(`mode → ${label}\n`);
+     rl.prompt();
+   };
+   const keypressWired = stdin.isTTY === true && stdout.isTTY === true;
+   if (keypressWired) stdin.on("keypress", onKeypress);
+ 
+   // M32 §2/§3: the external-change prober rides every model call; its
+   // <file_changed> notes go through the MetaNote queue (last tool_result
+   // tail, projection-only — the in-memory history stays clean).
+-  const metaNotes: string[] = [];
++  // (metaNotes itself is declared up with fireSessionStart — cc-plugins E4 —
++  // so the startup fire can push its SessionStart context before the probers
++  // attach here.)
+   // M62 §1: the gated context-rule matcher (undefined when there are none).
+   const replGated = getContextRules(opts.workspaceRoot).gated;
+   const replRuleMatcher = replGated.length > 0 ? createContextRuleMatcher(opts.workspaceRoot, replGated) : undefined;
+   // M58 §C#2: the session's standing compact-instructions rider (the WUDAO.md/
+   // AGENTS.md `## Compact Instructions` section, parsed once at session start
+   // through the memoized project-context loader) rides EVERY compaction call.
+   const compactInstructionsRider = getCompactInstructionsRider(opts.workspaceRoot);
+   const prober = opts.readState !== undefined
+     ? createExternalChangeProber({ readState: opts.readState, workspaceRoot: opts.workspaceRoot, push: (t) => metaNotes.push(t) })
+     : undefined;
+diff --git a/packages/cli/tests/fixtures/dump-plugin-root.sh b/packages/cli/tests/fixtures/dump-plugin-root.sh
+new file mode 100755
+index 0000000..83cc988
+--- /dev/null
++++ b/packages/cli/tests/fixtures/dump-plugin-root.sh
+@@ -0,0 +1,2 @@
++#!/bin/sh
++printf %s "$CLAUDE_PLUGIN_ROOT" > plugin-root.txt
+diff --git a/packages/cli/tests/fixtures/emit-context.sh b/packages/cli/tests/fixtures/emit-context.sh
+new file mode 100755
+index 0000000..df1df66
+--- /dev/null
++++ b/packages/cli/tests/fixtures/emit-context.sh
+@@ -0,0 +1,2 @@
++#!/bin/sh
++printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"bootstrap-context"}}'
+diff --git a/packages/cli/tests/fixtures/no-shebang.sh b/packages/cli/tests/fixtures/no-shebang.sh
+new file mode 100755
+index 0000000..13904f7
+--- /dev/null
++++ b/packages/cli/tests/fixtures/no-shebang.sh
+@@ -0,0 +1 @@
++printf "ran %s\n" "$1" > no-shebang-out.txt
+diff --git a/packages/cli/tests/hooks-config-m63.test.ts b/packages/cli/tests/hooks-config-m63.test.ts
+index a563996..b00898e 100644
+--- a/packages/cli/tests/hooks-config-m63.test.ts
++++ b/packages/cli/tests/hooks-config-m63.test.ts
+@@ -106,20 +106,123 @@ describe("loader accepts the batch-A event keys", () => {
+       expect(settings.onPostToolUseFailure).toEqual([{ command: "true", matcher: "^run_" }]);
+       expect(settings.onPostToolBatch).toEqual([{ command: "true" }]);
+       expect(log.messages.length).toBe(1);
+       expect(log.messages[0]).toContain("onTeleport");
+     } finally {
+       await rm(root, { recursive: true, force: true });
+     }
+   });
+ });
+ 
++// cc-plugins E4 — CC's plugin-hook convention: plugin-sourced entries carry
++// pluginRoot; firing substitutes ${CLAUDE_PLUGIN_ROOT}/$CLAUDE_PLUGIN_ROOT
++// into the command (execFile does no shell expansion) AND exports the env var
++// so the command's own children can read it at runtime.
++describe("CC plugin-root convention", () => {
++  it("pluginRoot entry: token substituted AND env exported to the child", async () => {
++    const root = await tmpWorkspace();
++    const log = collector();
++    try {
++      const hooks = buildConfiguredHooks(
++        { onSessionStart: [{ command: "${CLAUDE_PLUGIN_ROOT}/dump-plugin-root.sh", pluginRoot: FIXTURES }] },
++        { workspaceRoot: root, warn: log.warn },
++      );
++      await hooks!.onSessionStart!("startup", { sessionId: "s1" });
++      // the script ran (substitution worked) and saw the env var
++      expect(await readFile(join(root, "plugin-root.txt"), "utf8")).toBe(FIXTURES);
++      expect(log.messages).toEqual([]);
++    } finally {
++      await rm(root, { recursive: true, force: true });
++    }
++  });
++
++  it("bare $CLAUDE_PLUGIN_ROOT (no braces) substitutes too", async () => {
++    const root = await tmpWorkspace();
++    const log = collector();
++    try {
++      const hooks = buildConfiguredHooks(
++        { onSessionStart: [{ command: "$CLAUDE_PLUGIN_ROOT/dump-plugin-root.sh", pluginRoot: FIXTURES }] },
++        { workspaceRoot: root, warn: log.warn },
++      );
++      await hooks!.onSessionStart!("startup", { sessionId: "s1" });
++      expect(await readFile(join(root, "plugin-root.txt"), "utf8")).toBe(FIXTURES);
++      expect(log.messages).toEqual([]);
++    } finally {
++      await rm(root, { recursive: true, force: true });
++    }
++  });
++
++  it("no pluginRoot → no invention: the literal token stays a spawn error (fail-soft warn)", async () => {
++    const root = await tmpWorkspace();
++    const log = collector();
++    try {
++      const hooks = buildConfiguredHooks(
++        { onSessionStart: [{ command: "${CLAUDE_PLUGIN_ROOT}/dump-plugin-root.sh" }] },
++        { workspaceRoot: root, warn: log.warn },
++      );
++      await hooks!.onSessionStart!("startup", { sessionId: "s1" });
++      await expect(readFile(join(root, "plugin-root.txt"))).rejects.toThrow();
++      expect(log.messages.length).toBe(1);
++      expect(log.messages[0]).toContain("failed to start");
++    } finally {
++      await rm(root, { recursive: true, force: true });
++    }
++  });
++
++  // cc-plugins E4: superpowers ships run-hook.cmd — a shebang-less
++  // batch/shell POLYGLOT. Real CC runs hook commands through a shell, where
++  // execve(ENOEXEC) makes the shell interpret the file itself. Our execFile
++  // runner needs the same fallback: direct exec fails ENOEXEC → retry via
++  // /bin/sh interpreting the file.
++  it("shebang-less executable falls back to /bin/sh (superpowers polyglot)", async () => {
++    const root = await tmpWorkspace();
++    const log = collector();
++    try {
++      const hooks = buildConfiguredHooks(
++        { onSessionStart: [{ command: `"${fx("no-shebang.sh")}" poly`, pluginRoot: FIXTURES }] },
++        { workspaceRoot: root, warn: log.warn },
++      );
++      await hooks!.onSessionStart!("startup", { sessionId: "s1" });
++      expect(await readFile(join(root, "no-shebang-out.txt"), "utf8")).toBe("ran poly\n");
++      expect(log.messages).toEqual([]);
++    } finally {
++      await rm(root, { recursive: true, force: true });
++    }
++  });
++
++  // cc-plugins E4: CC's SessionStart is a CONTEXT hook — the superpowers
++  // bootstrap's whole purpose is its hookSpecificOutput.additionalContext
++  // reaching the model. The bridge returns it (driver parks it on the
++  // MetaNote projection); plain stdout stays log-only (M62 §5 house rule).
++  it("SessionStart bridge returns structured additionalContext; entries chain; failures inject nothing", async () => {
++    const root = await tmpWorkspace();
++    const log = collector();
++    try {
++      const hooks = buildConfiguredHooks(
++        { onSessionStart: [
++          { command: fx("emit-context.sh") },
++          { command: fx("emit-context.sh") },
++          { command: "/no/such/hook" },
++        ] },
++        { workspaceRoot: root, warn: log.warn },
++      );
++      const ctx = await hooks!.onSessionStart!("startup", { sessionId: "s1" });
++      expect(ctx).toBe("bootstrap-context\n\nbootstrap-context");
++      // the dead entry failed soft — one spawn warning, no throw
++      expect(log.messages.length).toBe(1);
++      expect(log.messages[0]).toContain("failed to start");
++    } finally {
++      await rm(root, { recursive: true, force: true });
++    }
++  });
++});
++
+ describe("SessionStart bridge", () => {
+   it("fires matching sources only; the payload carries event+source", async () => {
+     const root = await tmpWorkspace();
+     const log = collector();
+     try {
+       // dump-payload.sh cats stdin into payload.json in cwd (the workspace).
+       await writeFile(join(root, ".wudao", "settings.json"), JSON.stringify({
+         hooks: { onSessionStart: [{ command: `${fx("dump-payload.sh")}`, matcher: "clear" }] },
+       }), "utf8");
+       const settings = await loadHooksSettings(root, log.warn);
+diff --git a/packages/cli/tests/marketplace.test.ts b/packages/cli/tests/marketplace.test.ts
+index 7022b7d..a161f18 100644
+--- a/packages/cli/tests/marketplace.test.ts
++++ b/packages/cli/tests/marketplace.test.ts
+@@ -1,14 +1,16 @@
+ // cc-plugins A1 — the marketplace module: CC-compatible source parsing
+ // (owner/repo | git url#ref | local dir | local marketplace.json), the
+ // marketplace.json reader (unknown fields ignored, bad plugin entries
+-// dropped + counted, missing plugins array = typed error), and the
++// dropped + counted, missing plugins array = typed error; E1b: CC
++// object-form entry sources — url/git/github — normalize to the string
++// grammar), and the
+ // add/list/update/remove lifecycle over `<globalHome>/marketplaces/` + the
+ // `marketplaces.json` registry. All git paths run against LOCAL fixture
+ // repos (`git init` in a tmpdir, cloned over file://) — the suite never
+ // touches the network.
+ import { describe, it, expect } from "vitest";
+ import { execFileSync } from "node:child_process";
+ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { dirname, join } from "node:path";
+ import { pathToFileURL } from "node:url";
+@@ -295,20 +297,133 @@ describe("readMarketplaceFile", () => {
+       const out = readMarketplaceFile(dir);
+       expect(out.description).toBeUndefined();
+       expect(out.plugins).toEqual([{ name: "ok", source: "./ok" }]);
+       expect(out.skipped).toBe(0);
+     } finally {
+       cleanup();
+     }
+   });
+ });
+ 
++// ---------------------------------------------------------------------------
++// E1b — CC object-form ENTRY sources. Real CC marketplaces (obra/
++// superpowers-marketplace) spell each plugins[] entry's source as an OBJECT:
++// {"source":"url","url":"https://github.com/obra/superpowers.git"} — the recon
++// install saw 10/10 entries skipped because parseEntry only accepted strings.
++// The three CC kinds normalize INTO the existing string grammar (url
++// passthrough; git → url#ref; github → owner/repo[#ref]); `local` objects and
++// any malformed shape stay bad entries (skipped + counted, market survives).
++// ---------------------------------------------------------------------------
++
++describe("readMarketplaceFile: CC object-form entry sources (E1b)", () => {
++  it("the obra marketplace shape (url objects + version + strict ignored) parses 10/10 into string sources", () => {
++    const { dir, cleanup } = tmpDir("wudao-e1b-obra-");
++    try {
++      // shaped after the REAL obra/superpowers-marketplace manifest the
++      // controller installed: every entry's source is an object; unknown
++      // fields (strict, …) must be ignored, not fatal
++      const entries = Array.from({ length: 10 }, (_, i) => ({
++        name: `sp-${i}`,
++        source: { source: "url", url: `https://github.com/obra/sp-${i}.git` },
++        description: `entry ${i}`,
++        version: "1.2.3",
++        strict: true,
++      }));
++      writeMarketJson(dir, { name: "superpowers-marketplace", strict: true, plugins: entries });
++      const out = readMarketplaceFile(dir);
++      expect(out.skipped).toBe(0);
++      expect(out.plugins).toHaveLength(10); // the 10/10 fix, pinned
++      expect(out.plugins.map((p) => p.source)).toEqual(Array.from({ length: 10 }, (_, i) => `https://github.com/obra/sp-${i}.git`));
++      expect(out.plugins[0]).toEqual({ name: "sp-0", source: "https://github.com/obra/sp-0.git", description: "entry 0", version: "1.2.3" });
++    } finally {
++      cleanup();
++    }
++  });
++
++  it("git/github objects normalize to url / url#ref / owner-repo / owner-repo#ref strings", () => {
++    const { dir, cleanup } = tmpDir("wudao-e1b-obj-");
++    try {
++      writeMarketJson(dir, {
++        name: "obj-market",
++        plugins: [
++          { name: "git-plain", source: { source: "git", url: "https://example.com/p.git" } },
++          { name: "git-ref", source: { source: "git", url: "https://example.com/p.git", ref: "v2" } },
++          { name: "git-ssh-ref", source: { source: "git", url: "git@github.com:obra/p.git", ref: "stable" } },
++          { name: "gh-plain", source: { source: "github", owner: "obra", repo: "p" } },
++          { name: "gh-ref", source: { source: "github", owner: "obra", repo: "p", ref: "v3" } },
++        ],
++      });
++      const out = readMarketplaceFile(dir);
++      expect(out.skipped).toBe(0);
++      expect(out.plugins.map((p) => [p.name, p.source])).toEqual([
++        ["git-plain", "https://example.com/p.git"],
++        ["git-ref", "https://example.com/p.git#v2"],
++        ["git-ssh-ref", "git@github.com:obra/p.git#stable"],
++        ["gh-plain", "obra/p"],
++        ["gh-ref", "obra/p#v3"],
++      ]);
++    } finally {
++      cleanup();
++    }
++  });
++
++  it("local objects, unknown kinds, and malformed url/owner/repo are skipped+counted without killing the market", () => {
++    const { dir, cleanup } = tmpDir("wudao-e1b-bad-");
++    try {
++      writeMarketJson(dir, {
++        name: "mixed-market",
++        plugins: [
++          { name: "ok", source: { source: "url", url: "https://example.com/ok.git" } },
++          { name: "local-obj", source: { source: "local", path: "/somewhere/on/disk" } }, // CC has it; v1 does not → bad entry
++          { name: "weird-kind", source: { source: "ipfs", url: "ipfs://qed" } }, // unknown kind
++          { name: "url-not-string", source: { source: "url", url: 42 } },
++          { name: "git-no-url", source: { source: "git", ref: "v1" } },
++          { name: "gh-no-owner", source: { source: "github", repo: "p" } },
++          { name: "no-kind", source: { url: "https://example.com/x.git" } }, // object without a source kind
++          { name: "empty-url", source: { source: "url", url: "  " } },
++        ],
++      });
++      const out = readMarketplaceFile(dir);
++      expect(out.plugins.map((p) => p.name)).toEqual(["ok"]); // the good entry survives
++      expect(out.skipped).toBe(7);
++    } finally {
++      cleanup();
++    }
++  });
++
++  it("string sources ride unchanged alongside object entries (regression)", () => {
++    const { dir, cleanup } = tmpDir("wudao-e1b-str-");
++    try {
++      writeMarketJson(dir, {
++        name: "str-market",
++        plugins: [
++          { name: "rel", source: "./plugins/rel" },
++          { name: "shorthand", source: "obra/p" },
++          { name: "git-string", source: "https://example.com/p.git#v9" },
++          { name: "obj", source: { source: "url", url: "https://example.com/o.git" } },
++          { name: "empty-string", source: "" }, // still a bad entry
++        ],
++      });
++      const out = readMarketplaceFile(dir);
++      expect(out.skipped).toBe(1);
++      expect(out.plugins.map((p) => [p.name, p.source])).toEqual([
++        ["rel", "./plugins/rel"],
++        ["shorthand", "obra/p"],
++        ["git-string", "https://example.com/p.git#v9"],
++        ["obj", "https://example.com/o.git"],
++      ]);
++    } finally {
++      cleanup();
++    }
++  });
++});
++
+ // ---------------------------------------------------------------------------
+ // add / list / remove — local directory market, full cycle
+ // ---------------------------------------------------------------------------
+ 
+ describe("marketplace add/list/remove (local dir)", () => {
+   it("add copies the tree, registers one line, list reads it back, remove clears both", async () => {
+     const src = tmpDir("wudao-market-src-");
+     const { home, deps, cleanup } = tmpHomeDeps();
+     try {
+       makeLocalMarket(src.dir, "local-market");
+diff --git a/packages/cli/tests/plugins.test.ts b/packages/cli/tests/plugins.test.ts
+index bc5dd4f..f4dfc07 100644
+--- a/packages/cli/tests/plugins.test.ts
++++ b/packages/cli/tests/plugins.test.ts
+@@ -16,20 +16,22 @@ import {
+   mergeMcpConfigs,
+   mergeHooksSettings,
+   expandCommandTemplate,
+   buildPluginCommandMessage,
+   formatPluginList,
+   type PluginLoadDeps,
+ } from "../src/plugins.js";
+ import { pluginMain } from "../src/commands/plugins-command.js";
+ import { loadSkills } from "../src/skills.js";
+ import { loadMcpConfig } from "../src/mcp/config.js";
++import { HOOK_EVENT_MAP } from "../src/plugins.js";
++import { CANONICAL_HOOK_EVENTS } from "../src/hooks-config.js";
+ 
+ function tmpWs(): { ws: string; cleanup: () => void } {
+   const ws = mkdtempSync(join(tmpdir(), "plugins-"));
+   return { ws, cleanup: () => rmSync(ws, { recursive: true, force: true }) };
+ }
+ 
+ // A2: discovery now also reads the USER root `<globalHome>/plugins/` and the
+ // global enabledPlugins filter — every legacy call below is pinned to an
+ // ISOLATED home so the developer's real ~/.wudao can never leak into a test.
+ const isolatedHome = mkdtempSync(join(tmpdir(), "plugins-home-"));
+@@ -419,62 +421,225 @@ describe("plugin MCP config", () => {
+     } finally {
+       cleanup();
+     }
+   });
+ });
+ 
+ // ---------------------------------------------------------------------------
+ // Hooks merge (hooks/hooks.json → our event names)
+ // ---------------------------------------------------------------------------
+ 
++// ---------------------------------------------------------------------------
++// E1 — the CC hook-event-name mapping, widened to the full 21-event canonical
++// set (superpowers' SessionStart must compile onto our onSessionStart face).
++// ---------------------------------------------------------------------------
++
++/** The CC→canonical vocabulary, pinned HERE as independent test data — not
++ *  imported from the loader — so the matrix fails if either side drifts.
++ *  (onTeammateIdle IS canonical since the M64 fleet merge but has NO CC
++ *  spelling — the loader excludes it from alias derivation, pinned in the
++ *  matrix test below.) */
++const CC_EVENT_NAMES: Readonly<Record<string, string>> = {
++  UserPromptSubmit: "onPromptSubmit",
++  Stop: "onRunStop",
++  PreToolUse: "onPreToolUse",
++  PostToolUse: "onPostToolUse",
++  SessionStart: "onSessionStart",
++  PreCompact: "onPreCompact",
++  PostCompact: "onPostCompact",
++  PermissionRequest: "onPermissionRequest",
++  Notification: "onNotification",
++  SubagentStart: "onSubagentStart",
++  SubagentStop: "onSubagentStop",
++  PostToolUseFailure: "onPostToolUseFailure",
++  PostToolBatch: "onPostToolBatch",
++  TaskCreated: "onTaskCreated",
++  TaskCompleted: "onTaskCompleted",
++  FileChanged: "onFileChanged",
++  ConfigChange: "onConfigChange",
++  InstructionsLoaded: "onInstructionsLoaded",
++  SessionEnd: "onSessionEnd",
++  StopFailure: "onStopFailure",
++};
++
+ describe("plugin hooks", () => {
+-  it("CC event names map to our four events; unknown events warn + skip", () => {
++  it("HOOK_EVENT_MAP: every canonical key self-maps, every CC name lands on its canonical, v1 aliases kept, no strays", () => {
++    // canonical names are themselves accepted keys
++    for (const event of CANONICAL_HOOK_EVENTS) {
++      expect(HOOK_EVENT_MAP[event]).toBe(event);
++    }
++    // every CC spelling maps to its canonical face
++    for (const [cc, canonical] of Object.entries(CC_EVENT_NAMES)) {
++      expect(HOOK_EVENT_MAP[cc]).toBe(canonical);
++    }
++    // the two v1 short aliases still pass through
++    expect(HOOK_EVENT_MAP["preToolUse"]).toBe("onPreToolUse");
++    expect(HOOK_EVENT_MAP["postToolUse"]).toBe("onPostToolUse");
++    // exactly the three families — no stray aliases
++    const expectedKeys = [...new Set([...CANONICAL_HOOK_EVENTS, "preToolUse", "postToolUse", ...Object.keys(CC_EVENT_NAMES)])];
++    expect(Object.keys(HOOK_EVENT_MAP).sort()).toEqual(expectedKeys.sort());
++    // the wudao-specific canonical face grows no bogus "minus-on" CC alias
++    expect("TeammateIdle" in HOOK_EVENT_MAP).toBe(false);
++    expect(HOOK_EVENT_MAP["onTeammateIdle"]).toBe("onTeammateIdle");
++  });
++
++  it("round-trip: every CC event name compiles onto its canonical face (the full event surface)", () => {
++    const { ws, cleanup } = tmpWs();
++    const warnings: string[] = [];
++    try {
++      const dir = writePlugin(ws, "p", { name: "p" });
++      const map: Record<string, unknown> = {};
++      for (const [cc, canonical] of Object.entries(CC_EVENT_NAMES)) {
++        map[cc] = [{ hooks: [{ type: "command", command: `cc-${canonical}` }] }];
++      }
++      writeAsset(dir, "hooks/hooks.json", JSON.stringify({ hooks: map }));
++      const [p] = load(ws, [], (m) => warnings.push(m));
++      expect(warnings).toEqual([]);
++      for (const canonical of CANONICAL_HOOK_EVENTS) {
++        // onTeammateIdle has no CC spelling (loader exclusion) — nothing was
++        // written for it, so it stays undefined; every other face is covered.
++        if (canonical === "onTeammateIdle") {
++          expect(p?.hooks[canonical]).toBeUndefined();
++          continue;
++        }
++        expect(p?.hooks[canonical]).toEqual([{ command: `cc-${canonical}`, pluginRoot: dir }]);
++      }
++    } finally {
++      cleanup();
++    }
++  });
++
++  it("round-trip: canonical names + the two v1 aliases pass through onto the same faces", () => {
++    const { ws, cleanup } = tmpWs();
++    const warnings: string[] = [];
++    try {
++      const dir = writePlugin(ws, "p", { name: "p" });
++      const map: Record<string, unknown> = {};
++      for (const canonical of CANONICAL_HOOK_EVENTS) {
++        map[canonical] = [{ hooks: [{ type: "command", command: `can-${canonical}` }] }];
++      }
++      map["preToolUse"] = [{ hooks: [{ type: "command", command: "alias-preToolUse" }] }];
++      map["postToolUse"] = [{ hooks: [{ type: "command", command: "alias-postToolUse" }] }];
++      writeAsset(dir, "hooks/hooks.json", JSON.stringify({ hooks: map }));
++      const [p] = load(ws, [], (m) => warnings.push(m));
++      expect(warnings).toEqual([]);
++      for (const canonical of CANONICAL_HOOK_EVENTS) {
++        expect(p?.hooks[canonical]).toBeDefined();
++      }
++      // canonical key first (JSON insertion order), the alias appends behind it
++      expect(p?.hooks.onPreToolUse?.map((h) => h.command)).toEqual(["can-onPreToolUse", "alias-preToolUse"]);
++      expect(p?.hooks.onPostToolUse?.map((h) => h.command)).toEqual(["can-onPostToolUse", "alias-postToolUse"]);
++    } finally {
++      cleanup();
++    }
++  });
++
++  it("superpowers shape: SessionStart group with matcher \"startup|resume\" compiles with the matcher preserved (same vocabulary our native onSessionStart matchers speak)", () => {
++    const { ws, cleanup } = tmpWs();
++    const warnings: string[] = [];
++    try {
++      const dir = writePlugin(ws, "superpowers", { name: "superpowers" });
++      writeAsset(dir, "hooks/hooks.json", JSON.stringify({
++        hooks: { SessionStart: [{ matcher: "startup|resume", hooks: [{ type: "command", command: "echo hi" }] }] },
++      }));
++      const [p] = load(ws, [], (m) => warnings.push(m));
++      expect(warnings).toEqual([]);
++      expect(p?.hooks.onSessionStart).toEqual([{ command: "echo hi", matcher: "startup|resume", pluginRoot: dir }]);
++    } finally {
++      cleanup();
++    }
++  });
++
++  // cc-plugins E4: every plugin hook entry carries pluginRoot (the install
++  // dir) — CC's ${CLAUDE_PLUGIN_ROOT} convention depends on it at fire time.
++  it("pluginRoot stamped: flat and group-nested entries both carry the plugin's install dir", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       const dir = writePlugin(ws, "p", { name: "p" });
+       writeAsset(dir, "hooks/hooks.json", JSON.stringify({
+         hooks: {
+-          UserPromptSubmit: [{ hooks: [{ type: "command", command: "tr a-z A-Z" }] }],
+-          Stop: [{ hooks: [{ type: "command", command: "notify-stop" }] }],
+-          PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "check-bash" }] }],
+-          PostToolUse: [{ hooks: [{ type: "command", command: "log-tool" }] }],
+-          Notification: [{ hooks: [{ type: "command", command: "ignored" }] }],
++          SessionStart: [{ hooks: [{ type: "command", command: '"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd" session-start' }] }],
++          UserPromptSubmit: [{ type: "command", command: "flat-cmd" }],
+         },
+       }));
+       const [p] = load(ws, [], (m) => warnings.push(m));
+-      expect(p?.hooks.onPromptSubmit).toEqual([{ command: "tr a-z A-Z" }]);
+-      expect(p?.hooks.onRunStop).toEqual([{ command: "notify-stop" }]);
+-      // matcher is accepted but not applied (our preToolUse hooks see every tool)
+-      expect(p?.hooks.onPreToolUse).toEqual([{ command: "check-bash" }]);
+-      expect(p?.hooks.onPostToolUse).toEqual([{ command: "log-tool" }]);
+-      expect(warnings.length).toBe(1);
+-      expect(warnings[0]).toContain("Notification");
++      expect(warnings).toEqual([]);
++      expect(p?.hooks.onSessionStart?.map((h) => h.pluginRoot)).toEqual([dir]);
++      expect(p?.hooks.onPromptSubmit?.map((h) => h.pluginRoot)).toEqual([dir]);
++    } finally {
++      cleanup();
++    }
++  });
++
++  it("an unknown event name warns (pointing at the canonical names) + is skipped", () => {
++    const { ws, cleanup } = tmpWs();
++    const warnings: string[] = [];
++    try {
++      const dir = writePlugin(ws, "p", { name: "p" });
++      writeAsset(dir, "hooks/hooks.json", JSON.stringify({
++        hooks: {
++          TotallyMadeUp: [{ hooks: [{ type: "command", command: "never" }] }],
++          SessionStart: [{ hooks: [{ type: "command", command: "kept" }] }],
++        },
++      }));
++      const [p] = load(ws, [], (m) => warnings.push(m));
++      expect(p?.hooks.onSessionStart).toEqual([{ command: "kept", pluginRoot: dir }]);
++      expect(p?.hooks.onSessionEnd).toBeUndefined(); // the unknown event contributed nothing anywhere
++      const warnText = warnings.find((w) => w.includes("TotallyMadeUp")) ?? "";
++      expect(warnText).toContain("unknown hook event");
++      // points at the FULL canonical set, not the stale 4-name list
++      expect(warnText).toContain("onSessionStart");
++      expect(warnText).toContain("onStopFailure");
++    } finally {
++      cleanup();
++    }
++  });
++
++  it("group matcher passthrough leaves no-matcher entries untouched (no matcher key appears)", () => {
++    const { ws, cleanup } = tmpWs();
++    const warnings: string[] = [];
++    try {
++      const dir = writePlugin(ws, "p", { name: "p" });
++      writeAsset(dir, "hooks/hooks.json", JSON.stringify({
++        hooks: {
++          SessionStart: [
++            { hooks: [{ type: "command", command: "bare-group" }] },
++            { matcher: "startup", hooks: [{ type: "command", command: "matched" }] },
++          ],
++          UserPromptSubmit: [{ command: "flat-native", timeoutMs: 1500 }],
++        },
++      }));
++      const [p] = load(ws, [], (m) => warnings.push(m));
++      expect(warnings).toEqual([]);
++      // bare group + our flat entry carry NO matcher; only the matcher group does
++      expect(p?.hooks.onSessionStart).toEqual([{ command: "bare-group", pluginRoot: dir }, { command: "matched", matcher: "startup", pluginRoot: dir }]);
++      expect(p?.hooks.onPromptSubmit).toEqual([{ command: "flat-native", timeoutMs: 1500, pluginRoot: dir }]);
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("our native event names and flat {command} entries pass through; non-command hook types warn + skip", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       const dir = writePlugin(ws, "p", { name: "p" });
+       writeAsset(dir, "hooks/hooks.json", JSON.stringify({
+         hooks: {
+           onPromptSubmit: [{ command: "native", timeoutMs: 2500 }],
+           onPreToolUse: [{ hooks: [{ type: "http", url: "http://x" }, { type: "command", command: "kept" }] }],
+         },
+       }));
+       const [p] = load(ws, [], (m) => warnings.push(m));
+-      expect(p?.hooks.onPromptSubmit).toEqual([{ command: "native", timeoutMs: 2500 }]);
+-      expect(p?.hooks.onPreToolUse).toEqual([{ command: "kept" }]);
++      expect(p?.hooks.onPromptSubmit).toEqual([{ command: "native", timeoutMs: 2500, pluginRoot: dir }]);
++      expect(p?.hooks.onPreToolUse).toEqual([{ command: "kept", pluginRoot: dir }]);
+       expect(warnings.some((w) => w.includes("http"))).toBe(true);
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("mergeHooksSettings appends plugin commands AFTER the user's per event", () => {
+     const { ws, cleanup } = tmpWs();
+     try {
+       const dir = writePlugin(ws, "p", { name: "p" });
+diff --git a/packages/core/src/loop.ts b/packages/core/src/loop.ts
+index c3cbe1d..78f24aa 100644
+--- a/packages/core/src/loop.ts
++++ b/packages/core/src/loop.ts
+@@ -146,22 +146,25 @@ export interface AgentHooks {
+    *  throws are isolated. */
+   onPostToolUseFailure?(toolName: string, input: Record<string, unknown>, result: string): void | Promise<void>;
+   /** M63-A: the batch face — after a turn's whole tool batch landed (all
+    *  executed calls + outcomes; ≥1 executed call required), before the next
+    *  model call. BLOCKING in the CONTINUE direction: {continue:false} ends
+    *  the run at this batch boundary (Terminal.postToolBatchStop) — the stop
+    *  gates/onRunStop are skipped, the hook already decided. Throws degrade
+    *  to allow. */
+   onPostToolBatch?(batch: readonly PostToolBatchCall[]): PostToolBatchDecision | Promise<PostToolBatchDecision>;
+   /** M63-A (driver-fired): a session boundary was crossed. Observer; the
+-   *  driver isolates failures. */
+-  onSessionStart?(source: SessionStartSource, info: { readonly sessionId?: string }): void | Promise<void>;
++   *  driver isolates failures. cc-plugins E4: a layer may RETURN a string —
++   *  the CC SessionStart context contract (hookSpecificOutput.
++   *  additionalContext); the driver parks it on the MetaNote projection so
++   *  it reaches the first model call without touching persisted history. */
++  onSessionStart?(source: SessionStartSource, info: { readonly sessionId?: string }): void | string | Promise<void | string>;
+   /** M63-A (driver-fired): the interface wants the user's attention — a
+    *  permission ask is waiting, or a run settled. Observer. */
+   onNotification?(kind: NotificationKind, info: { readonly sessionId?: string }): void | Promise<void>;
+   /** M63-A (permission-pipeline-fired): the deterministic policy engine —
+    *  consulted AFTER the static deny rules and BEFORE the sidecar/human ask
+    *  (the CLI's withPermissionRequestHook layer owns that order). Returning
+    *  a DECISION (allow or deny) answers the request outright; undefined =
+    *  no opinion, the pipeline continues untouched. The loop never calls
+    *  this — it rides AgentHooks so all frontends thread one object. */
+   onPermissionRequest?(toolName: string, input: Record<string, unknown>): PermissionDecision | undefined | Promise<PermissionDecision | undefined>;
+diff --git a/packages/evals/src/suites/det-52-cc-plugins.ts b/packages/evals/src/suites/det-52-cc-plugins.ts
+new file mode 100644
+index 0000000..50d458e
+--- /dev/null
++++ b/packages/evals/src/suites/det-52-cc-plugins.ts
+@@ -0,0 +1,924 @@
++// det-52 — the cc-plugins compatibility surface pinned END TO END at the real
++// seams (fixture level, zero network, zero model). One suite walks the whole
++// Batch A-E story a CC plugin author would recognize:
++//
++//   §1 marketplace lifecycle — a local fixture MARKET (a real git repo cloned
++//      over file://, exactly how the cli tests ride the clone path) goes add →
++//      list (entries discovered) → install (BOTH scopes) → disable/enable →
++//      uninstall → update (upstream commit advances) → remove (CASCADE
++//      uninstalls its plugins, clears the market dir, the registry line, and
++//      the enabledPlugins keys).
++//   §2 frontmatter superset — a plugin skill carrying the CC fields
++//      (when_to_use snake form, argument-hint, user-invocable, block-list
++//      allowed-tools / arguments) loads with every field surfaced and the
++//      whenToUse line merged into the <available_skills> manifest; a
++//      paths-gated skill drops out of the manifest for a non-matching file
++//      while staying invocable.
++//   §3 substitutions + injections — a plugin command's $ARGUMENTS/$0 expand
++//      (buildPluginCommandMessage); a skill's $ARGUMENTS/$N/declared-$name/
++//      \$-escape matrix expands (buildSubstitutedSkillMessage, injections kept
++//      literal); a !`cmd` injection RUNS for a user-scope plugin (trusted
++//      tier, no gate consulted) and is REFUSED for a project-scope plugin
++//      (denied by the gate / fail-closed without one) yet runs once the gate
++//      allows — the marker files prove what actually executed.
++//   §4 three slash forms — parseReplCommand resolves /<name> (workspace
++//      tier), /<plugin>:<skill> (namespaced plugin tier), and the legacy
++//      /skill:<name> alias onto the right skill; listSlashCommands labels each
++//      origin (workspace / plugin: <name>); a bare /<plugin-skill-name> is NOT
++//      a skill invocation.
++//   §5 hooks mapping — a hooks/hooks.json written in CC event names
++//      (SessionStart w/ "startup|resume" matcher, UserPromptSubmit, Stop,
++//      PreToolUse w/ "Write|Edit", PostToolUse, SubagentStop) compiles onto
++//      the canonical on* faces through HOOK_EVENT_MAP; TeammateIdle (no CC
++//      spelling — the E1 exclusion) warns and compiles NOTHING.
++//   §6 cache invariant — across a rescanExtensions fired right after a REAL
++//      pluginInstall, the system prompt minus the trailing <available_skills>
++//      manifest is byte-for-byte identical before/after; the new skills only
++//      append manifest lines at the tail (A3's law).
++//   §7 object-form sources — a fixture .claude-plugin/marketplace.json whose
++//      entries use CC's OBJECT sources ({source:"url",url}, {source:"git",
++//      url,ref}, {source:"github",owner,repo}) yields installable entries
++//      (E1b: normalized into the string grammar; the url/git forms install
++//      over file:// for real, the github form normalizes to owner/repo).
++import { execFileSync } from "node:child_process";
++import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { dirname, join } from "node:path";
++import { pathToFileURL } from "node:url";
++import {
++  marketplaceAdd,
++  marketplaceList,
++  marketplaceRemove,
++  marketplaceUpdate,
++  pluginEnable,
++  pluginInstall,
++  pluginListInstalled,
++  pluginUninstall,
++  readMarketplaceFile,
++  type PluginEngineDeps,
++} from "wudao-harness/marketplace";
++import { HOOK_EVENT_MAP, appendPluginSkills, buildPluginCommandMessage, collectPluginCommands, loadPlugins } from "wudao-harness/plugins";
++import {
++  buildExpandedSkillMessage,
++  buildSubstitutedSkillMessage,
++  findNonPluginSkill,
++  findPluginSkill,
++  findSkill,
++  gateSkillsForPath,
++  loadSkills,
++  type LoadedSkill,
++} from "wudao-harness/skills";
++import { buildSystemPrompt } from "wudao-harness/prompt";
++import { parseReplCommand } from "wudao-harness/repl";
++import { listSlashCommands } from "wudao-harness/slash-commands";
++import {
++  buildExtensionState,
++  getExtensionState,
++  initExtensionRuntime,
++  registerExtensionSwapSink,
++  resetExtensionRuntime,
++  rescanExtensions,
++} from "wudao-harness/extension-state";
++import type { EvalDefinition } from "../runner.js";
++
++const quiet = (): void => {};
++
++/** Deterministic fixture commits (fixed author/committer dates), matching the
++ *  cli marketplace tests — branch-name-proof init + a repo-local identity. */
++const GIT_DATES = { GIT_AUTHOR_DATE: "2026-01-01T00:00:00.000Z", GIT_COMMITTER_DATE: "2026-01-01T00:00:00.000Z" };
++
++function git(cwd: string, args: string[]): void {
++  execFileSync("git", args, { cwd, env: { ...process.env, ...GIT_DATES }, stdio: "pipe" });
++}
++
++function gitRepo(dir: string): void {
++  mkdirSync(dir, { recursive: true });
++  git(dir, ["init"]);
++  git(dir, ["symbolic-ref", "HEAD", "refs/heads/main"]);
++  git(dir, ["config", "user.name", "wudao-det52"]);
++  git(dir, ["config", "user.email", "det52@example.com"]);
++}
++
++function commitAll(dir: string, message: string): void {
++  git(dir, ["add", "."]);
++  git(dir, ["commit", "-m", message]);
++}
++
++function writeJson(path: string, value: unknown): void {
++  mkdirSync(dirname(path), { recursive: true });
++  writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`, "utf8");
++}
++
++function writeText(path: string, text: string): void {
++  mkdirSync(dirname(path), { recursive: true });
++  writeFileSync(path, text, "utf8");
++}
++
++// ---------------------------------------------------------------------------
++// Fixture builders — everything lives under tmpdirs, nothing touches $HOME.
++// ---------------------------------------------------------------------------
++
++/** plugins/cc-superset — the CC superset plugin: frontmatter-matrix skill,
++ *  paths-gated skill, one /deploy command, hooks in CC event names. */
++function buildSupersetPlugin(marketRoot: string): void {
++  const p = join(marketRoot, "plugins", "cc-superset");
++  writeJson(join(p, ".claude-plugin", "plugin.json"), { name: "cc-superset", version: "1.4.2", description: "the det-52 superset fixture" });
++  writeText(
++    join(p, "skills", "cc-matrix", "SKILL.md"),
++    [
++      "---",
++      "name: cc-matrix",
++      "description: The CC frontmatter superset",
++      "when_to_use: a superset field matrix is needed",
++      "argument-hint: <topic> [details]",
++      "user-invocable: false",
++      "allowed-tools:",
++      "  - Read",
++      "  - Grep",
++      "arguments:",
++      "  - topic",
++      "  - details",
++      "---",
++      "",
++      "cc-matrix body.",
++      "",
++    ].join("\n"),
++  );
++  writeText(
++    join(p, "skills", "path-gated", "SKILL.md"),
++    [
++      "---",
++      "name: path-gated",
++      "description: Only while editing TypeScript",
++      "paths:",
++      '  - "**/*.ts"',
++      "---",
++      "",
++      "gated body.",
++      "",
++    ].join("\n"),
++  );
++  writeText(
++    join(p, "commands", "deploy.md"),
++    ["---", "description: Deploy the fixture", "---", "", "Deploy $ARGUMENTS now (target: $0).", ""].join("\n"),
++  );
++  writeJson(join(p, "hooks", "hooks.json"), {
++    hooks: {
++      SessionStart: [{ matcher: "startup|resume", hooks: [{ type: "command", command: "echo det52-session-start" }] }],
++      UserPromptSubmit: [{ type: "command", command: "echo det52-ups" }],
++      Stop: [{ type: "command", command: "echo det52-stop" }],
++      PreToolUse: [{ matcher: "Write|Edit", hooks: [{ type: "command", command: "echo det52-pre" }] }],
++      PostToolUse: [{ type: "command", command: "echo det52-post" }],
++      SubagentStop: [{ type: "command", command: "echo det52-substop" }],
++      TeammateIdle: [{ type: "command", command: "echo det52-bogus" }],
++    },
++  });
++  writeText(join(p, "marker.txt"), "v1\n");
++}
++
++/** plugins/dyn-user (installed user-scope → the TRUSTED injection tier) and
++ *  plugins/dyn-proj (project-scope → the gated tier). */
++function buildDynPlugins(marketRoot: string, ws: string): void {
++  const user = join(marketRoot, "plugins", "dyn-user");
++  writeJson(join(user, ".claude-plugin", "plugin.json"), { name: "dyn-user", version: "3.0.0" });
++  writeText(
++    join(user, "skills", "dyn-subst", "SKILL.md"),
++    [
++      "---",
++      "name: dyn-subst",
++      "description: substitution matrix",
++      "arguments:",
++      "  - topic",
++      "  - details",
++      "---",
++      "",
++      "ALL=$ARGUMENTS FIRST=$0 SECOND=$1 T1=$topic T2=$details MISS=$9 ESC=\\$ARGUMENTS",
++      "",
++    ].join("\n"),
++  );
++  writeText(
++    join(user, "skills", "user-inject", "SKILL.md"),
++    [
++      "---",
++      "name: user-inject",
++      "description: user-scope dynamic injection",
++      "---",
++      "",
++      "Hello $ARGUMENTS.",
++      `Trusted tier executed: !\`echo det52-user-ran > ${join(ws, "det52-user-ran.txt")} && echo det52-user-yes\``,
++      "",
++    ].join("\n"),
++  );
++  const proj = join(marketRoot, "plugins", "dyn-proj");
++  writeJson(join(proj, ".claude-plugin", "plugin.json"), { name: "dyn-proj" });
++  writeText(
++    join(proj, "skills", "proj-inject", "SKILL.md"),
++    [
++      "---",
++      "name: proj-inject",
++      "description: project-scope dynamic injection",
++      "---",
++      "",
++      "Hello $ARGUMENTS.",
++      `Untrusted tier executed: !\`echo det52-proj-ran > ${join(ws, "det52-proj-ran.txt")} && echo det52-proj-yes\``,
++      "",
++    ].join("\n"),
++  );
++}
++
++/** The fixture MARKET source repo (cloned over file:// in the eval — the real
++ *  `git clone --depth 1` path, minus the network). */
++function buildMarketSource(dir: string, ws: string): void {
++  gitRepo(dir);
++  writeJson(join(dir, ".claude-plugin", "marketplace.json"), {
++    name: "det52-market",
++    description: "v1",
++    strict: true,
++    plugins: [
++      { name: "cc-superset", source: "./plugins/cc-superset", version: "2.1.0" },
++      { name: "dyn-user", source: "./plugins/dyn-user" },
++      { name: "dyn-proj", source: "./plugins/dyn-proj" },
++    ],
++  });
++  buildSupersetPlugin(dir);
++  buildDynPlugins(dir, ws);
++  commitAll(dir, "v1");
++}
++
++/** A plugin-only git repo for the E1b object-source entries. `stableRef`
++ *  pins an older commit on a `stable` branch so the {source:"git", ref}
++ *  normalization is provably the thing that selected the bytes. */
++function buildPluginRepo(dir: string, name: string, stableRef: boolean): void {
++  gitRepo(dir);
++  writeJson(join(dir, ".claude-plugin", "plugin.json"), { name, version: "1.1.0" });
++  writeText(join(dir, "skills", `${name}-skill`, "SKILL.md"), `---\nname: ${name}-skill\ndescription: the ${name} skill\n---\n\n${name} body.\n`);
++  if (stableRef) writeText(join(dir, "marker.txt"), "stable\n");
++  commitAll(dir, "c1");
++  if (stableRef) {
++    git(dir, ["branch", "stable"]);
++    writeText(join(dir, "marker.txt"), "main\n");
++    commitAll(dir, "c2");
++  }
++}
++
++// ---------------------------------------------------------------------------
++// Evidence
++// ---------------------------------------------------------------------------
++
++interface Det52Evidence {
++  // §1 marketplace lifecycle
++  readonly lifecycle: {
++    readonly added: { readonly name: string; readonly sourceIsFileUrl: boolean; readonly description: string };
++    readonly listedNames: readonly string[];
++    readonly marketEntries: readonly string[];
++    readonly installDetail: string;
++    readonly rowsAfterInstalls: readonly string[];
++    readonly disabledRows: readonly string[];
++    readonly discoveryWhileDisabled: readonly string[];
++    readonly disabledKey: string;
++    readonly reenabledRows: readonly string[];
++    readonly discoveryAfterReenable: readonly string[];
++    readonly keyAfterReenable: boolean;
++    readonly afterUninstallRows: readonly string[];
++    readonly uninstalledDirGone: boolean;
++    readonly updated: { readonly description: string; readonly marker: string; readonly addedAtStable: boolean };
++    readonly cascade: {
++      readonly removedPlugins: readonly string[];
++      readonly marketDirGone: boolean;
++      readonly projectPluginDirGone: boolean;
++      readonly userPluginDirGone: boolean;
++      readonly installedRecords: readonly string[];
++      readonly enabledPluginsKeys: readonly string[];
++      readonly listAfterRemove: readonly string[];
++      readonly pluginsAfterRemove: readonly string[];
++      readonly skillsAfterRemove: readonly string[];
++    };
++  };
++  // §2 frontmatter superset
++  readonly frontmatter: {
++    readonly matrix: {
++      readonly whenToUse: string | undefined;
++      readonly argumentHint: string | undefined;
++      readonly userInvocable: boolean | undefined;
++      readonly allowedTools: readonly string[] | undefined;
++      readonly argumentsDecl: readonly string[] | undefined;
++      readonly paths: readonly string[] | undefined;
++      readonly plugin: string | undefined;
++      readonly pluginScope: string | undefined;
++      readonly origin: string | undefined;
++    };
++    readonly manifestLine: string;
++    readonly gatedExcludedForMd: boolean;
++    readonly gatedIncludedForTs: boolean;
++    readonly gatedStillInvocable: boolean;
++  };
++  // §3 substitutions + injections
++  readonly substitution: {
++    readonly commandEnvelope: string;
++    readonly skillEnvelope: string;
++    readonly trustedEnvelope: string;
++    readonly trustedMarker: string | undefined;
++    readonly deniedError: string;
++    readonly deniedMarkerAbsent: boolean;
++    readonly noGateError: string;
++    readonly allowedEnvelope: string;
++    readonly allowedMarker: string | undefined;
++  };
++  // §4 the three slash forms
++  readonly slash: {
++    readonly bareForm: string;
++    readonly bareOrigin: { readonly origin: string | undefined; readonly plugin: string | undefined };
++    readonly bareLabel: string | undefined;
++    readonly namespaceForm: string;
++    readonly namespaceOrigin: { readonly plugin: string | undefined; readonly pluginScope: string | undefined };
++    readonly namespaceLabel: string | undefined;
++    readonly legacyForm: string;
++    readonly pluginCommandForm: string;
++    readonly barePluginSkillIsPrompt: boolean;
++    readonly namespaceMissIsPrompt: boolean;
++  };
++  // §5 hooks mapping
++  readonly hooks: {
++    readonly faces: Readonly<Record<string, string>>;
++    readonly mapPins: Readonly<Record<string, string>>;
++    readonly teammateIdleInMap: boolean;
++    readonly teammateWarned: boolean;
++  };
++  // §6 cache invariant (A3)
++  readonly cache: {
++    readonly countsBefore: Readonly<Record<string, number>>;
++    readonly countsAfter: Readonly<Record<string, number>>;
++    readonly prefixBefore: string;
++    readonly prefixAfter: string;
++    readonly tailOnlyAppend: boolean;
++    readonly linesBefore: number;
++    readonly linesAfter: number;
++    readonly newSkillListed: boolean;
++    readonly sinkSawFresh: boolean;
++  };
++  // §7 object-form sources (E1b)
++  readonly objectSources: {
++    readonly entries: readonly string[];
++    readonly expectedEntries: readonly string[];
++    readonly skipped: number;
++    readonly installedPlugins: readonly string[];
++    readonly objUrlScope: string | undefined;
++    readonly stableMarker: string;
++    readonly rows: readonly string[];
++    readonly registryAfterRemove: readonly string[];
++  };
++}
++
++/** Strip the TRAILING <available_skills> manifest — the only prompt bytes a
++ *  rescan may touch (the A3 seam's own helper shape). */
++function stripSkillsTail(prompt: string): string {
++  return prompt.replace(/\n\n<available_skills>[\s\S]*\n<\/available_skills>$/, "");
++}
++
++const manifestLines = (prompt: string): number => (prompt.match(/^- name: /gm) ?? []).length;
++
++const errText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
++
++const rowSummary = (rows: readonly { id: string; scope: string; enabled: boolean; version?: string }[]): readonly string[] =>
++  rows.map((r) => `${r.id}|${r.scope}|${r.enabled ? "on" : "off"}|${r.version ?? "-"}`);
++
++export const det52Eval: EvalDefinition<string, Det52Evidence> = {
++  name: "det-52-cc-plugins",
++  kind: "deterministic",
++  setup: async (tmplDir) => {
++    mkdirSync(tmplDir, { recursive: true });
++    return tmplDir;
++  },
++  async run(): Promise<Det52Evidence> {
++    const home = mkdtempSync(join(tmpdir(), "wudao-det52-home-"));
++    const ws = mkdtempSync(join(tmpdir(), "wudao-det52-ws-"));
++    const marketSrc = mkdtempSync(join(tmpdir(), "wudao-det52-market-"));
++    const objSrc = mkdtempSync(join(tmpdir(), "wudao-det52-objsrc-"));
++    const repoA = mkdtempSync(join(tmpdir(), "wudao-det52-repoa-"));
++    const repoB = mkdtempSync(join(tmpdir(), "wudao-det52-repob-"));
++    const env: NodeJS.ProcessEnv = { ...process.env, WUDAO_GLOBAL_HOME: home };
++    const deps: PluginEngineDeps = { env, workspaceRoot: ws, warn: quiet };
++    // The workspace tier skill — the /<name> form's target.
++    writeText(
++      join(ws, ".wudao", "skills", "ws-skill", "SKILL.md"),
++      "---\nname: ws-skill\ndescription: The workspace tier skill\n---\n\nws-skill body.\n",
++    );
++
++    resetExtensionRuntime();
++    try {
++      buildMarketSource(marketSrc, ws);
++      const marketUrl = pathToFileURL(marketSrc).href;
++
++      // =====================================================================
++      // §1 add + list — the file:// clone registers the market and its
++      // entries are discoverable in the materialized tree.
++      // =====================================================================
++      const added = await marketplaceAdd(marketUrl, undefined, { env, warn: quiet });
++      const marketDir = join(home, "marketplaces", "det52-market");
++      const listed = await marketplaceList({ env });
++      const marketEntries = readMarketplaceFile(marketDir).plugins.map((p) => `${p.name}=${p.source}`);
++
++      // =====================================================================
++      // §6 the cache invariant FIRST — the live runtime boots with ONLY the
++      // workspace skill; a REAL pluginInstall lands the project-scope plugin;
++      // rescanExtensions swaps the fresh state; the prompt prefix must survive
++      // byte-for-byte with the new manifest appended at the tail.
++      // =====================================================================
++      const boot = await buildExtensionState(ws, [], { env, warn: quiet });
++      initExtensionRuntime(ws, [], boot, { env, warn: quiet });
++      const promptBefore = buildSystemPrompt(ws, false, boot.skills);
++      const sinkPlugins: number[] = [];
++      const unregister = registerExtensionSwapSink((fresh) => sinkPlugins.push(fresh.counts.plugins));
++      const countsBefore = boot.counts;
++      const installSuperset = await pluginInstall("cc-superset", "det52-market", "project", deps);
++      const countsAfter = await rescanExtensions();
++      const freshSkills = getExtensionState()?.skills ?? [];
++      const promptAfter = buildSystemPrompt(ws, false, freshSkills);
++      unregister();
++      resetExtensionRuntime();
++      const cache = {
++        countsBefore,
++        countsAfter,
++        prefixBefore: stripSkillsTail(promptBefore),
++        prefixAfter: stripSkillsTail(promptAfter),
++        tailOnlyAppend: promptAfter.startsWith(stripSkillsTail(promptBefore)),
++        linesBefore: manifestLines(promptBefore),
++        linesAfter: manifestLines(promptAfter),
++        newSkillListed: promptAfter.includes("- name: cc-matrix") && promptAfter.includes("- name: path-gated"),
++        sinkSawFresh: sinkPlugins.length === 1 && sinkPlugins[0] === 1,
++      };
++      const installDetail = JSON.stringify(installSuperset.detail);
++
++      // =====================================================================
++      // §1 (cont.) BOTH scopes: dyn-user at USER scope, dyn-proj at PROJECT
++      // scope next to cc-superset.
++      // =====================================================================
++      await pluginInstall("dyn-user", "det52-market", "user", deps);
++      await pluginInstall("dyn-proj", "det52-market", "project", deps);
++      const rowsAfterInstalls = rowSummary(await pluginListInstalled(deps));
++      const userPluginDir = join(home, "plugins", "dyn-user");
++      const projectPluginDir = join(ws, ".wudao", "plugins", "dyn-proj");
++
++      // =====================================================================
++      // §2-§5 the loaded surface — the REAL loaders over both scopes, all
++      // three plugins still installed.
++      // =====================================================================
++      const warnings: string[] = [];
++      const plugins = loadPlugins(ws, [], (m) => warnings.push(m), { env });
++      const skills = appendPluginSkills(loadSkills(ws, (m) => warnings.push(m), env), plugins, (m) => warnings.push(m));
++      const skillByName = (n: string): LoadedSkill | undefined => skills.find((s) => s.name === n);
++
++      // §2 frontmatter superset.
++      const ccMatrix = skillByName("cc-matrix");
++      const frontmatter = {
++        matrix: {
++          whenToUse: ccMatrix?.whenToUse,
++          argumentHint: ccMatrix?.argumentHint,
++          userInvocable: ccMatrix?.userInvocable,
++          allowedTools: ccMatrix?.allowedTools,
++          argumentsDecl: ccMatrix?.argumentsDecl,
++          paths: ccMatrix?.paths,
++          plugin: ccMatrix?.plugin,
++          pluginScope: ccMatrix?.pluginScope,
++          origin: ccMatrix?.origin,
++        },
++        manifestLine: ccMatrix === undefined
++          ? "(missing)"
++          : `- name: ${ccMatrix.name} — ${ccMatrix.description}${ccMatrix.whenToUse !== undefined ? ` — use when: ${ccMatrix.whenToUse}` : ""} (path: ${ccMatrix.relPath})`,
++        gatedExcludedForMd: gateSkillsForPath(skills, "docs/readme.md").every((s) => s.name !== "path-gated"),
++        gatedIncludedForTs: gateSkillsForPath(skills, "src/main.ts").some((s) => s.name === "path-gated"),
++        gatedStillInvocable: findSkill(skills, "path-gated") !== undefined,
++      };
++
++      // §3 substitutions + injections. The deny lane runs BEFORE the allow
++      // lane so the "refused" evidence observes a marker that never landed.
++      const pluginCommands = collectPluginCommands(plugins);
++      const deploy = pluginCommands.find((c) => c.name === "deploy");
++      const commandEnvelope = deploy === undefined ? "(missing)" : buildPluginCommandMessage(deploy, "alpha beta");
++      const dynSubst = skillByName("dyn-subst");
++      const skillEnvelope = dynSubst === undefined
++        ? "(missing)"
++        : buildSubstitutedSkillMessage(dynSubst, "maps routing extra", { workspaceRoot: ws, projectDir: ws, sessionId: "det52-session" });
++      const userInject = skillByName("user-inject");
++      const projInject = skillByName("proj-inject");
++      const trustedEnvelope = userInject === undefined
++        ? "(missing)"
++        : await buildExpandedSkillMessage(userInject, "Ada", { workspaceRoot: ws }).catch((e: unknown) => `THREW:${errText(e)}`);
++      const deniedError = projInject === undefined
++        ? "(missing)"
++        : await buildExpandedSkillMessage(projInject, "Eve", {
++            workspaceRoot: ws,
++            decide: async () => ({ behavior: "deny" as const, reason: "det52 policy refusal" }),
++          }).then((m) => `UNEXPECTED:${m}`, (e: unknown) => errText(e));
++      const deniedMarkerAbsent = !existsSync(join(ws, "det52-proj-ran.txt"));
++      const noGateError = projInject === undefined
++        ? "(missing)"
++        : await buildExpandedSkillMessage(projInject, "Eve", { workspaceRoot: ws }).then((m) => `UNEXPECTED:${m}`, (e: unknown) => errText(e));
++      const allowedEnvelope = projInject === undefined
++        ? "(missing)"
++        : await buildExpandedSkillMessage(projInject, "Eve", {
++            workspaceRoot: ws,
++            decide: async () => ({ behavior: "allow" as const }),
++          }).catch((e: unknown) => `THREW:${errText(e)}`);
++      const substitution = {
++        commandEnvelope,
++        skillEnvelope,
++        trustedEnvelope,
++        trustedMarker: existsSync(join(ws, "det52-user-ran.txt")) ? readFileSync(join(ws, "det52-user-ran.txt"), "utf8") : undefined,
++        deniedError,
++        deniedMarkerAbsent,
++        noGateError,
++        allowedEnvelope,
++        allowedMarker: existsSync(join(ws, "det52-proj-ran.txt")) ? readFileSync(join(ws, "det52-proj-ran.txt"), "utf8") : undefined,
++      };
++
++      // §4 the three slash forms + origin labels.
++      const commandNames = pluginCommands.map((c) => c.name);
++      const bareForm = parseReplCommand("/ws-skill hello world", commandNames, [], skills);
++      const namespaceForm = parseReplCommand("/cc-superset:cc-matrix with args", commandNames, [], skills);
++      const legacyForm = parseReplCommand("/skill:ws-skill legacy tail", commandNames, [], skills);
++      const pluginCommandForm = parseReplCommand("/deploy alpha beta", commandNames, [], skills);
++      const slashEntries = listSlashCommands({ skills, pluginCommands });
++      const bareHit = findNonPluginSkill(skills, "ws-skill");
++      const nsHit = findPluginSkill(skills, "cc-superset", "cc-matrix");
++      const slash = {
++        bareForm: JSON.stringify(bareForm),
++        bareOrigin: { origin: bareHit?.origin, plugin: bareHit?.plugin },
++        bareLabel: slashEntries.find((c) => c.name === "ws-skill")?.description,
++        namespaceForm: JSON.stringify(namespaceForm),
++        namespaceOrigin: { plugin: nsHit?.plugin, pluginScope: nsHit?.pluginScope },
++        namespaceLabel: slashEntries.find((c) => c.name === "cc-superset:cc-matrix")?.description,
++        legacyForm: JSON.stringify(legacyForm),
++        pluginCommandForm: JSON.stringify(pluginCommandForm),
++        barePluginSkillIsPrompt: parseReplCommand("/cc-matrix", commandNames, [], skills).kind === "prompt",
++        namespaceMissIsPrompt: parseReplCommand("/dyn-user:missing", commandNames, [], skills).kind === "prompt",
++      };
++
++      // §5 hooks mapping.
++      const superset = plugins.find((p) => p.name === "cc-superset");
++      const hookFaces: Record<string, string> = {};
++      const hooksOf = superset?.hooks as unknown as Record<string, unknown> | undefined;
++      for (const event of ["onSessionStart", "onPromptSubmit", "onRunStop", "onPreToolUse", "onPostToolUse", "onSubagentStop", "onTeammateIdle"]) {
++        hookFaces[event] = JSON.stringify(hooksOf?.[event] ?? null);
++      }
++      const hooks = {
++        faces: hookFaces,
++        mapPins: {
++          SessionStart: String(HOOK_EVENT_MAP["SessionStart"]),
++          UserPromptSubmit: String(HOOK_EVENT_MAP["UserPromptSubmit"]),
++          Stop: String(HOOK_EVENT_MAP["Stop"]),
++          PreToolUse: String(HOOK_EVENT_MAP["PreToolUse"]),
++          SubagentStop: String(HOOK_EVENT_MAP["SubagentStop"]),
++          onTeammateIdle: String(HOOK_EVENT_MAP["onTeammateIdle"]),
++        },
++        teammateIdleInMap: "TeammateIdle" in HOOK_EVENT_MAP,
++        teammateWarned: warnings.some((w) => w.includes("TeammateIdle") && w.includes("unknown hook event")),
++      };
++
++      // =====================================================================
++      // §1 disable/enable — the row flips, discovery hides the plugin, the
++      // settings key appears; re-enable restores all three and DELETES the
++      // key (absent = default-enabled).
++      // =====================================================================
++      await pluginEnable("dyn-user@det52-market", false, deps);
++      const disabledRows = rowSummary(await pluginListInstalled(deps));
++      const disabledSettings = JSON.parse(readFileSync(join(home, "settings.json"), "utf8")) as Record<string, Record<string, boolean>>;
++      const disabledKeyRaw = disabledSettings["enabledPlugins"]?.["dyn-user@det52-market"];
++      const discoveryWhileDisabled = loadPlugins(ws, [], quiet, { env }).map((p) => p.name);
++      await pluginEnable("dyn-user@det52-market", true, deps);
++      const reenabledRows = rowSummary(await pluginListInstalled(deps));
++      const reenabledSettings = JSON.parse(readFileSync(join(home, "settings.json"), "utf8")) as Record<string, unknown>;
++      const keyAfterReenable = "enabledPlugins" in reenabledSettings;
++      const discoveryAfterReenable = loadPlugins(ws, [], quiet, { env }).map((p) => p.name);
++
++      // §1 uninstall the project-scope plugin.
++      await pluginUninstall("dyn-proj@det52-market", deps);
++      const afterUninstallRows = rowSummary(await pluginListInstalled(deps));
++      const uninstalledDirGone = !existsSync(projectPluginDir);
++
++      // §1 update — an upstream v2 commit advances the materialized market.
++      writeText(join(marketSrc, "plugins", "cc-superset", "marker.txt"), "v2\n");
++      writeJson(join(marketSrc, ".claude-plugin", "marketplace.json"), {
++        name: "det52-market",
++        description: "v2",
++        plugins: [
++          { name: "cc-superset", source: "./plugins/cc-superset", version: "2.1.0" },
++          { name: "dyn-user", source: "./plugins/dyn-user" },
++          { name: "dyn-proj", source: "./plugins/dyn-proj" },
++        ],
++      });
++      commitAll(marketSrc, "v2");
++      const updated = await marketplaceUpdate("det52-market", { env, warn: quiet });
++      const listedAfterUpdate = await marketplaceList({ env });
++      const updatedMarker = readFileSync(join(marketDir, "plugins", "cc-superset", "marker.txt"), "utf8");
++
++      // §1 remove — the cascade. cc-superset is disabled first so the
++      // enabledPlugins cleanup is observable.
++      await pluginEnable("cc-superset@det52-market", false, deps);
++      const removed = await marketplaceRemove("det52-market", { env, warn: quiet });
++      const installedRecords = JSON.parse(readFileSync(join(home, "plugins", "installed.json"), "utf8")) as { market: string }[];
++      const settingsAfterRemove = JSON.parse(readFileSync(join(home, "settings.json"), "utf8")) as Record<string, Record<string, boolean>>;
++      const pluginsAfterRemove = loadPlugins(ws, [], quiet, { env });
++      const lifecycle = {
++        added: { name: added.name, sourceIsFileUrl: added.source.startsWith("file://"), description: added.description ?? "" },
++        listedNames: listed.map((e) => e.name),
++        marketEntries,
++        installDetail,
++        rowsAfterInstalls,
++        disabledRows,
++        discoveryWhileDisabled,
++        disabledKey: String(disabledKeyRaw),
++        reenabledRows,
++        discoveryAfterReenable,
++        keyAfterReenable,
++        afterUninstallRows,
++        uninstalledDirGone,
++        updated: { description: updated.description ?? "", marker: updatedMarker, addedAtStable: listedAfterUpdate[0]?.addedAt === added.addedAt },
++        cascade: {
++          removedPlugins: [...removed.removedPlugins].sort(),
++          marketDirGone: !existsSync(marketDir),
++          projectPluginDirGone: !existsSync(join(ws, ".wudao", "plugins", "cc-superset")),
++          userPluginDirGone: !existsSync(userPluginDir),
++          installedRecords: installedRecords.map((r) => r.market),
++          enabledPluginsKeys: Object.keys(settingsAfterRemove["enabledPlugins"] ?? {}),
++          listAfterRemove: (await marketplaceList({ env })).map((e) => e.name),
++          pluginsAfterRemove: pluginsAfterRemove.map((p) => p.name),
++          skillsAfterRemove: appendPluginSkills(loadSkills(ws, quiet, env), pluginsAfterRemove, quiet).map((s) => s.name),
++        },
++      };
++
++      // =====================================================================
++      // §7 object-form sources (E1b): a localDir market whose entries use
++      // CC's OBJECT sources; the url/git forms INSTALL over file://.
++      // =====================================================================
++      buildPluginRepo(repoA, "obj-url", false);
++      buildPluginRepo(repoB, "obj-git", true);
++      const urlA = pathToFileURL(repoA).href;
++      const urlB = pathToFileURL(repoB).href;
++      writeJson(join(objSrc, ".claude-plugin", "marketplace.json"), {
++        name: "det52-objmarket",
++        strict: true,
++        plugins: [
++          { name: "obj-url", source: { source: "url", url: urlA }, version: "1.1.0", strict: true },
++          { name: "obj-git", source: { source: "git", url: urlB, ref: "stable" } },
++          { name: "obj-gh", source: { source: "github", owner: "example", repo: "det52-gh" } },
++          { name: "obj-bad", source: { source: "local", path: "/somewhere/on/disk" } },
++        ],
++      });
++      const objAdded = await marketplaceAdd(objSrc, undefined, { env, warn: quiet });
++      const objDir = join(home, "marketplaces", objAdded.name);
++      const objFile = readMarketplaceFile(objDir);
++      await pluginInstall("obj-url", "det52-objmarket", "user", deps);
++      await pluginInstall("obj-git", "det52-objmarket", "user", deps);
++      const objPlugins = loadPlugins(ws, [], quiet, { env });
++      const objUrlPlugin = objPlugins.find((p) => p.name === "obj-url");
++      const objRows = rowSummary(await pluginListInstalled(deps));
++      // captured BEFORE the remove — the cascade deletes the plugin dirs.
++      const stableMarker = readFileSync(join(home, "plugins", "obj-git", "marker.txt"), "utf8");
++      await marketplaceRemove("det52-objmarket", { env, warn: quiet });
++      const objRegistryAfterRemove = (JSON.parse(readFileSync(join(home, "plugins", "installed.json"), "utf8")) as { market: string }[]).map((r) => r.market);
++      const objectSources = {
++        entries: objFile.plugins.map((p) => `${p.name}=${p.source}`),
++        expectedEntries: [`obj-url=${urlA}`, `obj-git=${urlB}#stable`, "obj-gh=example/det52-gh"],
++        skipped: objFile.skipped,
++        installedPlugins: objPlugins.map((p) => p.name),
++        objUrlScope: objUrlPlugin?.skills[0]?.pluginScope ?? objUrlPlugin?.scope,
++        stableMarker,
++        rows: objRows,
++        registryAfterRemove: objRegistryAfterRemove,
++      };
++
++      return { lifecycle, frontmatter, substitution, slash, hooks, cache, objectSources };
++    } finally {
++      resetExtensionRuntime();
++      for (const dir of [home, ws, marketSrc, objSrc, repoA, repoB]) {
++        rmSync(dir, { recursive: true, force: true });
++      }
++    }
++  },
++  assertions(e: Det52Evidence): string[] {
++    const errors: string[] = [];
++    const need = (cond: boolean, what: string): void => {
++      if (!cond) errors.push(what);
++    };
++
++    // ---- §1 marketplace lifecycle
++    need(e.lifecycle.added.name === "det52-market", `§1 add: the market must register under its manifest name, got ${JSON.stringify(e.lifecycle.added)}`);
++    need(e.lifecycle.added.sourceIsFileUrl, `§1 add: the file:// source must be stored verbatim for update/remove, got ${JSON.stringify(e.lifecycle.added)}`);
++    need(e.lifecycle.added.description === "v1", `§1 add: the manifest description must ride, got ${JSON.stringify(e.lifecycle.added.description)}`);
++    need(JSON.stringify(e.lifecycle.listedNames) === JSON.stringify(["det52-market"]), `§1 list: exactly one registry line, got ${JSON.stringify(e.lifecycle.listedNames)}`);
++    need(
++      JSON.stringify(e.lifecycle.marketEntries) === JSON.stringify([
++        "cc-superset=./plugins/cc-superset",
++        "dyn-user=./plugins/dyn-user",
++        "dyn-proj=./plugins/dyn-proj",
++      ]),
++      `§1 list: the market's plugin entries must be discovered, got ${JSON.stringify(e.lifecycle.marketEntries)}`,
++    );
++    need(
++      e.lifecycle.installDetail === JSON.stringify({ skills: 2, commands: 1, agents: 0, hooks: 6, mcp: 0 }),
++      `§1 install: the dry-run preview must count the plugin's assets, got ${e.lifecycle.installDetail}`,
++    );
++    need(
++      JSON.stringify(e.lifecycle.rowsAfterInstalls) === JSON.stringify([
++        "cc-superset@det52-market|project|on|2.1.0",
++        "dyn-user@det52-market|user|on|3.0.0",
++        "dyn-proj@det52-market|project|on|-",
++      ]),
++      `§1 install: BOTH scopes must register with version + enable state, got ${JSON.stringify(e.lifecycle.rowsAfterInstalls)}`,
++    );
++    need(
++      e.lifecycle.disabledRows.includes("dyn-user@det52-market|user|off|3.0.0"),
++      `§1 disable: the row must flip off, got ${JSON.stringify(e.lifecycle.disabledRows)}`,
++    );
++    need(e.lifecycle.disabledKey === "false", `§1 disable: enabledPlugins must carry <name>@<market>=false, got ${JSON.stringify(e.lifecycle.disabledKey)}`);
++    need(
++      JSON.stringify(e.lifecycle.discoveryWhileDisabled) === JSON.stringify(["cc-superset", "dyn-proj"]),
++      `§1 disable: discovery must hide the disabled plugin, got ${JSON.stringify(e.lifecycle.discoveryWhileDisabled)}`,
++    );
++    need(
++      JSON.stringify(e.lifecycle.reenabledRows) === JSON.stringify(e.lifecycle.rowsAfterInstalls),
++      `§1 enable: re-enabling must restore the exact rows, got ${JSON.stringify(e.lifecycle.reenabledRows)}`,
++    );
++    need(
++      JSON.stringify(e.lifecycle.discoveryAfterReenable) === JSON.stringify(["cc-superset", "dyn-proj", "dyn-user"]),
++      `§1 enable: discovery must see it again (project root first), got ${JSON.stringify(e.lifecycle.discoveryAfterReenable)}`,
++    );
++    need(!e.lifecycle.keyAfterReenable, "§1 enable: re-enabling must DELETE the settings key (absent = default)");
++    need(
++      JSON.stringify(e.lifecycle.afterUninstallRows) === JSON.stringify(["cc-superset@det52-market|project|on|2.1.0", "dyn-user@det52-market|user|on|3.0.0"]),
++      `§1 uninstall: only dyn-proj must leave the registry, got ${JSON.stringify(e.lifecycle.afterUninstallRows)}`,
++    );
++    need(e.lifecycle.uninstalledDirGone, "§1 uninstall: the project-scope plugin dir must be removed");
++    need(e.lifecycle.updated.description === "v2", `§1 update: the upstream description must advance, got ${JSON.stringify(e.lifecycle.updated.description)}`);
++    need(e.lifecycle.updated.marker === "v2\n", `§1 update: the materialized market must pull the v2 bytes, got ${JSON.stringify(e.lifecycle.updated.marker)}`);
++    need(e.lifecycle.updated.addedAtStable, "§1 update: addedAt must never re-date");
++    need(
++      JSON.stringify(e.lifecycle.cascade.removedPlugins) === JSON.stringify(["cc-superset", "dyn-user"]),
++      `§1 remove: the cascade must uninstall BOTH remaining scopes, got ${JSON.stringify(e.lifecycle.cascade.removedPlugins)}`,
++    );
++    need(e.lifecycle.cascade.marketDirGone, "§1 remove: the materialized market must be gone");
++    need(e.lifecycle.cascade.projectPluginDirGone, "§1 remove: the project-scope plugin dir must be gone");
++    need(e.lifecycle.cascade.userPluginDirGone, "§1 remove: the user-scope plugin dir must be gone");
++    need(e.lifecycle.cascade.installedRecords.length === 0, `§1 remove: no det52-market install records may survive, got ${JSON.stringify(e.lifecycle.cascade.installedRecords)}`);
++    need(e.lifecycle.cascade.enabledPluginsKeys.length === 0, `§1 remove: no stale enabledPlugins keys may survive, got ${JSON.stringify(e.lifecycle.cascade.enabledPluginsKeys)}`);
++    need(e.lifecycle.cascade.listAfterRemove.length === 0, `§1 remove: the market registry must be empty, got ${JSON.stringify(e.lifecycle.cascade.listAfterRemove)}`);
++    need(e.lifecycle.cascade.pluginsAfterRemove.length === 0, `§1 remove: discovery must see zero plugins, got ${JSON.stringify(e.lifecycle.cascade.pluginsAfterRemove)}`);
++    need(
++      JSON.stringify(e.lifecycle.cascade.skillsAfterRemove) === JSON.stringify(["ws-skill"]),
++      `§1 remove: only the workspace skill may remain, got ${JSON.stringify(e.lifecycle.cascade.skillsAfterRemove)}`,
++    );
++
++    // ---- §2 frontmatter superset
++    const m = e.frontmatter.matrix;
++    need(m.whenToUse === "a superset field matrix is needed", `§2 when_to_use (snake form) must surface, got ${JSON.stringify(m.whenToUse)}`);
++    need(m.argumentHint === "<topic> [details]", `§2 argument-hint must surface, got ${JSON.stringify(m.argumentHint)}`);
++    need(m.userInvocable === false, `§2 user-invocable: false must surface, got ${JSON.stringify(m.userInvocable)}`);
++    need(JSON.stringify(m.allowedTools) === JSON.stringify(["Read", "Grep"]), `§2 allowed-tools block list must parse, got ${JSON.stringify(m.allowedTools)}`);
++    need(JSON.stringify(m.argumentsDecl) === JSON.stringify(["topic", "details"]), `§2 arguments block list must parse, got ${JSON.stringify(m.argumentsDecl)}`);
++    need(m.paths === undefined, `§2 the matrix skill must be ungated (paths absent), got ${JSON.stringify(m.paths)}`);
++    need(m.plugin === "cc-superset", `§2 the skill must carry its plugin tag, got ${JSON.stringify(m.plugin)}`);
++    need(m.pluginScope === "project", `§2 the install scope must stamp the skill, got ${JSON.stringify(m.pluginScope)}`);
++    need(m.origin === "plugin", `§2 the origin tier must be plugin, got ${JSON.stringify(m.origin)}`);
++    need(
++      e.frontmatter.manifestLine === "- name: cc-matrix — The CC frontmatter superset — use when: a superset field matrix is needed (path: .wudao/plugins/cc-superset/skills/cc-matrix/SKILL.md)",
++      `§2 the manifest line must merge whenToUse into the description dash-line, got ${JSON.stringify(e.frontmatter.manifestLine)}`,
++    );
++    need(e.frontmatter.gatedExcludedForMd, "§2 paths gate: a non-matching current file must drop the skill from the manifest");
++    need(e.frontmatter.gatedIncludedForTs, "§2 paths gate: a matching .ts file must keep it listed");
++    need(e.frontmatter.gatedStillInvocable, "§2 paths gate: /skill: invocation must survive the gate");
++
++    // ---- §3 substitutions + injections
++    need(
++      e.substitution.commandEnvelope === '<plugin-command name="deploy" args="alpha beta">\nDeploy alpha beta now (target: alpha).\n\n</plugin-command>',
++      `§3 plugin command $ARGUMENTS/$0 expansion shape wrong, got ${JSON.stringify(e.substitution.commandEnvelope)}`,
++    );
++    const expectedSkillContent = [
++      "---",
++      "name: dyn-subst",
++      "description: substitution matrix",
++      "arguments:",
++      "  - topic",
++      "  - details",
++      "---",
++      "",
++      "ALL=maps routing extra FIRST=maps SECOND=routing T1=maps T2=routing MISS= ESC=$ARGUMENTS",
++      "",
++    ].join("\n");
++    const expectedSkillEnvelope = `<skill name="dyn-subst" args="maps routing extra">\n${expectedSkillContent}\n</skill>`;
++    need(e.substitution.skillEnvelope === expectedSkillEnvelope, `§3 skill substitution matrix wrong, got ${JSON.stringify(e.substitution.skillEnvelope)}`);
++    need(
++      e.substitution.trustedEnvelope.includes("Hello Ada.") && e.substitution.trustedEnvelope.includes("Trusted tier executed: det52-user-yes"),
++      `§3 trusted (user-scope) injection must run and inline its output, got ${JSON.stringify(e.substitution.trustedEnvelope)}`,
++    );
++    need(!e.substitution.trustedEnvelope.includes("!`"), "§3 trusted injection: the !`cmd` span must be consumed, not left literal");
++    need(e.substitution.trustedMarker === "det52-user-ran\n", `§3 trusted injection: the marker file must prove real execution, got ${JSON.stringify(e.substitution.trustedMarker)}`);
++    need(
++      e.substitution.deniedError.includes("skill injection denied:") && e.substitution.deniedError.includes("det52 policy refusal"),
++      `§3 untrusted deny: the gate's refusal must fail the invocation loudly, got ${JSON.stringify(e.substitution.deniedError)}`,
++    );
++    need(e.substitution.deniedMarkerAbsent, "§3 untrusted deny: the injection command must NOT have run");
++    need(e.substitution.noGateError.includes("no permission gate available"), `§3 untrusted no-gate: must fail closed, got ${JSON.stringify(e.substitution.noGateError)}`);
++    need(
++      e.substitution.allowedEnvelope.includes("Untrusted tier executed: det52-proj-yes"),
++      `§3 untrusted allow: an allowed decision must run the injection, got ${JSON.stringify(e.substitution.allowedEnvelope)}`,
++    );
++    need(e.substitution.allowedMarker === "det52-proj-ran\n", `§3 untrusted allow: the marker must exist AFTER the allow, got ${JSON.stringify(e.substitution.allowedMarker)}`);
++
++    // ---- §4 the three slash forms
++    need(e.slash.bareForm === JSON.stringify({ kind: "skill", name: "ws-skill", args: "hello world" }), `§4 /<name> must resolve the workspace skill, got ${e.slash.bareForm}`);
++    need(e.slash.bareOrigin.origin === "project" && e.slash.bareOrigin.plugin === undefined, `§4 /<name> origin must be the non-plugin tier, got ${JSON.stringify(e.slash.bareOrigin)}`);
++    need((e.slash.bareLabel ?? "").includes("(workspace)"), `§4 /<name> help label must carry the workspace origin, got ${JSON.stringify(e.slash.bareLabel)}`);
++    need(
++      e.slash.namespaceForm === JSON.stringify({ kind: "skill", name: "cc-matrix", args: "with args" }),
++      `§4 /<plugin>:<skill> must resolve the namespaced plugin skill, got ${e.slash.namespaceForm}`,
++    );
++    need(
++      e.slash.namespaceOrigin.plugin === "cc-superset" && e.slash.namespaceOrigin.pluginScope === "project",
++      `§4 /<plugin>:<skill> origin must carry the plugin + scope, got ${JSON.stringify(e.slash.namespaceOrigin)}`,
++    );
++    need((e.slash.namespaceLabel ?? "").includes("(plugin: cc-superset)"), `§4 /<plugin>:<skill> help label must carry the plugin annotation, got ${JSON.stringify(e.slash.namespaceLabel)}`);
++    need(
++      e.slash.legacyForm === JSON.stringify({ kind: "skill", name: "ws-skill", args: "legacy tail" }),
++      `§4 legacy /skill:<name> alias must resolve, got ${e.slash.legacyForm}`,
++    );
++    need(
++      e.slash.pluginCommandForm === JSON.stringify({ kind: "pluginCommand", name: "deploy", args: "alpha beta" }),
++      `§4 /<plugin-command> routing must survive the skill forms, got ${e.slash.pluginCommandForm}`,
++    );
++    need(e.slash.barePluginSkillIsPrompt, "§4 a bare /<plugin-skill-name> must NOT invoke the plugin skill");
++    need(e.slash.namespaceMissIsPrompt, "§4 a namespaced miss must fall through to a plain prompt");
++
++    // ---- §5 hooks mapping
++    need(
++      e.hooks.faces.onSessionStart === JSON.stringify([{ command: "echo det52-session-start", matcher: "startup|resume" }]),
++      `§5 SessionStart must compile onto onSessionStart with the CC matcher preserved, got ${e.hooks.faces.onSessionStart}`,
++    );
++    need(e.hooks.faces.onPromptSubmit === JSON.stringify([{ command: "echo det52-ups" }]), `§5 UserPromptSubmit → onPromptSubmit, got ${e.hooks.faces.onPromptSubmit}`);
++    need(e.hooks.faces.onRunStop === JSON.stringify([{ command: "echo det52-stop" }]), `§5 Stop → onRunStop, got ${e.hooks.faces.onRunStop}`);
++    need(
++      e.hooks.faces.onPreToolUse === JSON.stringify([{ command: "echo det52-pre", matcher: "Write|Edit" }]),
++      `§5 PreToolUse → onPreToolUse with the group matcher, got ${e.hooks.faces.onPreToolUse}`,
++    );
++    need(e.hooks.faces.onPostToolUse === JSON.stringify([{ command: "echo det52-post" }]), `§5 PostToolUse → onPostToolUse, got ${e.hooks.faces.onPostToolUse}`);
++    need(e.hooks.faces.onSubagentStop === JSON.stringify([{ command: "echo det52-substop" }]), `§5 SubagentStop → onSubagentStop (minus-on rule), got ${e.hooks.faces.onSubagentStop}`);
++    need(e.hooks.faces.onTeammateIdle === "null", `§5 TeammateIdle must compile NOTHING, got ${e.hooks.faces.onTeammateIdle}`);
++    need(e.hooks.mapPins.SessionStart === "onSessionStart", `§5 HOOK_EVENT_MAP SessionStart pin, got ${e.hooks.mapPins.SessionStart}`);
++    need(e.hooks.mapPins.UserPromptSubmit === "onPromptSubmit", `§5 HOOK_EVENT_MAP UserPromptSubmit pin (the CC rename), got ${e.hooks.mapPins.UserPromptSubmit}`);
++    need(e.hooks.mapPins.Stop === "onRunStop", `§5 HOOK_EVENT_MAP Stop pin (the CC rename), got ${e.hooks.mapPins.Stop}`);
++    need(e.hooks.mapPins.PreToolUse === "onPreToolUse", `§5 HOOK_EVENT_MAP PreToolUse pin, got ${e.hooks.mapPins.PreToolUse}`);
++    need(e.hooks.mapPins.SubagentStop === "onSubagentStop", `§5 HOOK_EVENT_MAP SubagentStop pin, got ${e.hooks.mapPins.SubagentStop}`);
++    need(e.hooks.mapPins.onTeammateIdle === "onTeammateIdle", `§5 the canonical onTeammateIdle key must self-map, got ${e.hooks.mapPins.onTeammateIdle}`);
++    need(!e.hooks.teammateIdleInMap, "§5 HOOK_EVENT_MAP must NOT mint a TeammateIdle CC alias (the E1 exclusion)");
++    need(e.hooks.teammateWarned, "§5 the loader must warn that TeammateIdle is not a known event");
++
++    // ---- §6 cache invariant (A3)
++    need(
++      JSON.stringify(e.cache.countsBefore) === JSON.stringify({ skills: 1, plugins: 0, hooks: 0 }),
++      `§6 the boot state must carry only the workspace skill, got ${JSON.stringify(e.cache.countsBefore)}`,
++    );
++    need(
++      JSON.stringify(e.cache.countsAfter) === JSON.stringify({ skills: 3, plugins: 1, hooks: 6 }),
++      `§6 the rescan must count the installed plugin's assets, got ${JSON.stringify(e.cache.countsAfter)}`,
++    );
++    need(e.cache.prefixBefore === e.cache.prefixAfter, "§6 the prompt BEFORE the <available_skills> tail must be byte-identical across the rescan");
++    need(e.cache.tailOnlyAppend, "§6 the post-rescan prompt must be the old prompt plus ONLY tail bytes");
++    need(
++      e.cache.linesAfter === e.cache.linesBefore + 2,
++      `§6 the manifest must grow by exactly the two new skills, got ${e.cache.linesBefore} → ${e.cache.linesAfter}`,
++    );
++    need(e.cache.newSkillListed, "§6 the new plugin skills must appear in the tail manifest");
++    need(e.cache.sinkSawFresh, "§6 the swap sink must receive the fresh state with the plugin counted");
++
++    // ---- §7 object-form sources (E1b)
++    need(
++      JSON.stringify(e.objectSources.entries) === JSON.stringify(e.objectSources.expectedEntries),
++      `§7 the object entries must normalize into the string grammar, got ${JSON.stringify(e.objectSources.entries)} vs ${JSON.stringify(e.objectSources.expectedEntries)}`,
++    );
++    need(e.objectSources.entries.includes("obj-gh=example/det52-gh"), "§7 the github object form must normalize to owner/repo");
++    need(e.objectSources.skipped === 1, `§7 exactly the local-object entry is dropped + counted, got ${e.objectSources.skipped}`);
++    need(
++      JSON.stringify(e.objectSources.installedPlugins) === JSON.stringify(["obj-git", "obj-url"]),
++      `§7 the normalized url/git entries must INSTALL over file://, got ${JSON.stringify(e.objectSources.installedPlugins)}`,
++    );
++    need(e.objectSources.objUrlScope === "user", `§7 the E1b install must stamp the user scope, got ${JSON.stringify(e.objectSources.objUrlScope)}`);
++    need(e.objectSources.stableMarker === "stable\n", `§7 the {source:"git", ref:"stable"} entry must clone THAT branch, got ${JSON.stringify(e.objectSources.stableMarker)}`);
++    need(
++      JSON.stringify(e.objectSources.rows) === JSON.stringify(["obj-url@det52-objmarket|user|on|1.1.0", "obj-git@det52-objmarket|user|on|1.1.0"]),
++      `§7 the installed rows must carry the market + scope, got ${JSON.stringify(e.objectSources.rows)}`,
++    );
++    need(e.objectSources.registryAfterRemove.length === 0, `§7 removing the object market must cascade its installs too, got ${JSON.stringify(e.objectSources.registryAfterRemove)}`);
++
++    return errors;
++  },
++  metrics(e: Det52Evidence) {
++    return {
++      marketLifecycleOps: 8, // add, install, disable, enable, uninstall, update, remove, re-list
++      installedScopes: 2,
++      ccHookFacesPinned: 6,
++      slashForms: 3,
++      manifestLinesGrown: e.cache.linesAfter - e.cache.linesBefore,
++      objectSourceKinds: 3,
++    };
++  },
++};
+diff --git a/packages/evals/src/suites/deterministic.ts b/packages/evals/src/suites/deterministic.ts
+index 25d010d..d7d7e87 100644
+--- a/packages/evals/src/suites/deterministic.ts
++++ b/packages/evals/src/suites/deterministic.ts
+@@ -63,20 +63,23 @@ import { det47Eval } from "./det-47-m60-slack.js";
+ import { det46Eval } from "./det-46-m62-config-economy.js";
+ // M61: scheduling & goal (scheduler, /loop, /goal, durable daemon).
+ import { det48Eval } from "./det-48-m61-scheduling.js";
+ import { det49Eval } from "./det-49-m63-hooks2.js";
+ // M63: provider switching + desktop UI (det-53 — the cross-batch acceptance).
+ import { det53Eval } from "./det-53-m63-provider-desktop.js";
+ // M64: the fleet pack (§C teammates + the det-50 close-out).
+ import { det50Eval } from "./det-50-m64-fleet.js";
+ // M81: workspace-ux dual-root boundary matrix (det-51 — the acceptance gate).
+ import { det51Eval } from "./det-51-workspace-dual-root.js";
++// cc-plugins E2: the CC plugin compatibility fixture eval — the Batch A-E
++// surface end to end (det-52).
++import { det52Eval } from "./det-52-cc-plugins.js";
+ import { createAgentsTaskTool, createRegistryTools, createSessionRegistry, loadAgentStats, loadRoleProfiles } from "wudao-harness/agents";
+ import { createExternalChangeProber } from "wudao-harness/file-changes";
+ import { planModeDenied } from "wudao-harness/plan";
+ import { applyRewind } from "wudao-harness/rewind";
+ import { gitRiskAskWarning } from "wudao-harness/git-safety";
+ import { decideRichPermission, parseAskAnswer, askAnswerToDecision, applyAskAnswer, withSidecarLayer, createPermissionSettingsWatcher, createSessionAllowlist } from "wudao-harness/permission";
+ import { lintPermissionRules, formatLintReport } from "wudao-harness/perms-lint";
+ import { buildCompactBoundaryEntry, lastCompactBoundary, COMPACT_BOUNDARY_TYPE } from "wudao-harness/session-entry";
+ import { buildContextReport, formatContextReport } from "wudao-harness/context-report";
+ import {
+@@ -7224,11 +7227,12 @@ export const deterministicSuites: readonly EvalDefinition<unknown, unknown>[] =
+   m57GlobalEval,
+   det44Eval,
+   det45Eval,
+   det47Eval,
+   det48Eval,
+   det46Eval,
+   det49Eval,
+   det53Eval,
+   det50Eval,
+   det51Eval,
++  det52Eval,
+ ];
+diff --git a/packages/evals/tests/suites.test.ts b/packages/evals/tests/suites.test.ts
+index 36193c0..5b9d2dd 100644
+--- a/packages/evals/tests/suites.test.ts
++++ b/packages/evals/tests/suites.test.ts
+@@ -4,17 +4,17 @@ import { deterministicSuites } from "../src/suites/deterministic.js";
+ 
+ // The deterministic suites are themselves the tests: run them through the
+ // runner and require every one to pass. This mirrors `pnpm eval` (minus the
+ // live suites) so a regression fails `pnpm test` too.
+ describe("deterministic eval suites", () => {
+   it("passes every suite", async () => {
+     const results = await runAllEvals(deterministicSuites);
+     for (const r of results) {
+       expect(r.status, `${r.name}: ${r.errors.join("; ")}`).toBe("pass");
+     }
+-    expect(results.length).toBe(51); // det-01..det-19 + det-20/21 (M31) + det-22-edit-truth (M32) + det-23-perms-resume-richness (M33) + det-24-ask-mentions-cleartier (M34) + det-25-deferred-tools (M35) + det-26-cc-plugins (M36) + det-27-m37-plan-rewind-git (M37) + det-28-extension-api (M39) + det-29-m40-timeouts-plugin-agents (M40) + det-30-m45-sidecar-breaker (M45) + det-31-m46-verify-loop-shaping (M46) + det-32-m47-quick-wins (M47) + det-33-m48-loop-safety-net (M48) + det-34-m49-memory-self-improvement (M49) + det-35-m50-ptc-context-purity (M50) + det-36-m51-stats-diag-tools (M51) + det-37-m52-compaction-lint-ctx (M52) + det-38-m54-project-context (M54) + det-39-m53-branching-ux (M53) + det-40-m55-init (M55 batch A; det-12-cache-hit-gate lives in the live array and counts toward the det-kind) + det-41-m55b-commands (M55 batch B) + det-42-m56-pool-cost-evidence (M56) + det-43-m57-global-config (M57) + det-44-m58-reliability (M58) + det-45-m59-web-tools (M59) + det-47-m60-slack (M60) + det-48-m61-scheduling-goal (M61) + det-46-m62-config-economy (M62) + det-53-m63-provider-desktop (M63) + det-49-m63-hooks2 (M63 Hooks 2.0) + det-50-m64-fleet (M64) + det-51-m81-dual-root (M81 workspace-ux dual-root boundary matrix)
++    expect(results.length).toBe(52); // det-01..det-19 + det-20/21 (M31) + det-22-edit-truth (M32) + det-23-perms-resume-richness (M33) + det-24-ask-mentions-cleartier (M34) + det-25-deferred-tools (M35) + det-26-cc-plugins (M36) + det-27-m37-plan-rewind-git (M37) + det-28-extension-api (M39) + det-29-m40-timeouts-plugin-agents (M40) + det-30-m45-sidecar-breaker (M45) + det-31-m46-verify-loop-shaping (M46) + det-32-m47-quick-wins (M47) + det-33-m48-loop-safety-net (M48) + det-34-m49-memory-self-improvement (M49) + det-35-m50-ptc-context-purity (M50) + det-36-m51-stats-diag-tools (M51) + det-37-m52-compaction-lint-ctx (M52) + det-38-m54-project-context (M54) + det-39-m53-branching-ux (M53) + det-40-m55-init (M55 batch A; det-12-cache-hit-gate lives in the live array and counts toward the det-kind) + det-41-m55b-commands (M55 batch B) + det-42-m56-pool-cost-evidence (M56) + det-43-m57-global-config (M57) + det-44-m58-reliability (M58) + det-45-m59-web-tools (M59) + det-47-m60-slack (M60) + det-48-m61-scheduling-goal (M61) + det-46-m62-config-economy (M62) + det-53-m63-provider-desktop (M63) + det-49-m63-hooks2 (M63 Hooks 2.0) + det-50-m64-fleet (M64) + det-51-m81-dual-root (M81 workspace-ux dual-root boundary matrix) + det-52-cc-plugins (cc-plugins E2 fixture eval)
+     // M58-C: the 42-suite run measures ~25-30s on the dev machine — the
+     // original 30s cap raced the run itself and failed `pnpm test` on load
+     // (clean base measured 27.5s). Test-infra-only bump: no suite semantics
+     // change, just real margin for the whole-file runner.
+   }, 120_000);
+ });

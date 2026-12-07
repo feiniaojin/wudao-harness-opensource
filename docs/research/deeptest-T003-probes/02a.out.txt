@@ -1,0 +1,45 @@
+=== FRESH EYE A ===
+
+--- N1: formatUsd boundary (renderColdCacheNotice 间接) ---
+  ·  est=NaN -> "🕐 会话已闲置 10 分钟，继续将重建缓存（约多付 $NaN）——无需操作；若想轻装开局，可让助手归纳当前进展后开新窗口继续。"  (sane=false)
+[LOW] N1_NaN :: renderColdCacheNotice 渲染畸形 estimate 时含 NaN/Infinity/负价
+           repro: est=NaN
+  ·  est=+Inf -> "🕐 会话已闲置 10 分钟，继续将重建缓存（约多付 $Infinity）——无需操作；若想轻装开局，可让助手归纳当前进展后开新窗口继续。"  (sane=false)
+[LOW] N1_+Inf :: renderColdCacheNotice 渲染畸形 estimate 时含 NaN/Infinity/负价
+           repro: est=+Inf
+  ·  est=-Inf -> "🕐 会话已闲置 10 分钟，继续将重建缓存（约多付 $-Infinity）——无需操作；若想轻装开局，可让助手归纳当前进展后开新窗口继续。"  (sane=false)
+[LOW] N1_-Inf :: renderColdCacheNotice 渲染畸形 estimate 时含 NaN/Infinity/负价
+           repro: est=-Inf
+  ·  est=neg -> "🕐 会话已闲置 10 分钟，继续将重建缓存（约多付 $-0.005）——无需操作；若想轻装开局，可让助手归纳当前进展后开新窗口继续。"  (sane=true)
+  ·  est=0 -> "🕐 会话已闲置 10 分钟，继续将重建缓存（约多付 $0）——无需操作；若想轻装开局，可让助手归纳当前进展后开新窗口继续。"  (sane=true)
+--- N2: F4 cross-field residue actual consequence ---
+  ·  ledgerIdentity = {"model":"m2","provider":"p1"}
+  ·  currentIdentity = {"model":"m2","provider":"p2"}
+  ·  cacheIdentityEqual -> false
+  ·  classification = {"reason":"identity_changed","confidence":"expired","idleSeconds":1}
+[MED] N2 :: F4 跨字段残留 + provider 切换：model_change 缺 provider 行被误拼成「{新model, 旧provider}」，与 current「{新model, 新provider}」比较触发 identity_changed——而 session 从未显式发过 provider 切换。
+           repro: ledger=[m1/p1, m2]; current={m2, p2}
+--- N3: cacheIdentityEqual both-empty model ---
+  ·  eq({model:""},{model:""}) = true
+[LOW] N3 :: cacheIdentityEqual({model:""}, {model:""}) === true — 两个「未设模型」被当相等。语义可疑（应该不等或视作未知），且与 `eq("", {model:"a"}) === false` 不对称（空模型既当缺失又当合法值）
+           repro: cacheIdentityEqual({model:""}, {model:""})
+--- N4: policy NaN/Infinity fail-open across full chain ---
+  ·  NaN_minPrefix     classify={"reason":"idle","confidence":"warm","idleSeconds":0.6}  offer={"offer":false,"suppressed":"warm"}
+  ·  NaN_threshold     classify={"reason":"idle","confidence":"warm","idleSeconds":0.6}  offer={"offer":false,"suppressed":"warm"}
+  ·  Inf_minPrefix     classify={"reason":"idle","confidence":"warm","idleSeconds":0.6}  offer={"offer":false,"suppressed":"warm"}
+  ·  Inf_threshold     classify={"reason":"idle","confidence":"warm","idleSeconds":0.6}  offer={"offer":false,"suppressed":"warm"}
+  ·  0_minPrefix       classify={"reason":"idle","confidence":"warm","idleSeconds":0.6}  offer={"offer":false,"suppressed":"warm"}
+  ·  0_threshold       classify={"reason":"idle","confidence":"warm","idleSeconds":0.6}  offer={"offer":false,"suppressed":"warm"}
+  ·  neg_minPrefix     classify={"reason":"idle","confidence":"warm","idleSeconds":0.6}  offer={"offer":false,"suppressed":"warm"}
+  ·  neg_threshold     classify={"reason":"idle","confidence":"warm","idleSeconds":0.6}  offer={"offer":false,"suppressed":"warm"}
+  ·  NaN_floor         classify={"reason":"idle","confidence":"may_be_cold","idleSeconds":0.6}  offer={"offer":true}
+  ·  Inf_floor         classify={"reason":"idle","confidence":"warm","idleSeconds":0.6}  offer={"offer":false,"suppressed":"warm"}
+[LOW] N4a :: policy.costThresholdUsd=NaN 时 coldCacheOffer fail-open（NaN < x 为 false，落到 offer:true）——已 T002 §7.15 钉住
+           repro: coldCacheOffer(coldCls, est, {...DEFAULT, costThresholdUsd: NaN})
+  ·  NaN_floor classify={"reason":"idle","confidence":"may_be_cold","idleSeconds":0.6}
+  ·  Inf_threshold offer={"offer":false,"suppressed":"below-threshold"}
+[INFO] N4b :: policy.costThresholdUsd=Infinity 时 coldCacheOffer 永 false（每次都被阈值拒）——语义安全但保守
+           repro: coldCacheOffer(coldCls, est, {...DEFAULT, costThresholdUsd: Infinity})
+
+=== part A done ===
+

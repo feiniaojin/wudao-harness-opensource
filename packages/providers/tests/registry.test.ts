@@ -16,6 +16,7 @@ import {
   defaultProviderRegistryPath,
   isBuiltinProviderName,
   resolveProviderConfigResult,
+  PROVIDER_PRESETS,
 } from "../src/index.js";
 
 // 反馈① 收口 (2026-08-29 夜): the doc-verified builtin context pins. The
@@ -719,5 +720,67 @@ describe("efforts override — validated catalog-escape column (ω99-245)", () =
     expect(view.get("deepseek")?.efforts).toEqual(["high"]);
     expect(view.get("my-gw")?.efforts).toEqual(["low", "none"]);
     expect(view.get("glm")?.efforts).toBeUndefined();
+  });
+});
+
+// 2026-12-01 provider-page rebuild Task 3 — the keyless / preset registry
+// columns. keyless marks a no-Key endpoint (Ollama / vLLM without --api-key);
+// preset records which preset minted the row (list badge only). Both are
+// registry-only facts: absent stays absent (historical rows byte-identical),
+// junk values refuse the row fail-visibly (the wire/headers discipline).
+describe("keyless / preset 两列", () => {
+  it("keyless 必须 boolean", () => {
+    const ok = validateUserProviderEntry("ollama", { baseUrl: "http://localhost:11434/v1", keyless: true });
+    expect(ok.ok).toBe(true);
+    expect(ok.ok && ok.value.keyless).toBe(true);
+
+    const bad = validateUserProviderEntry("ollama", { baseUrl: "http://x/v1", keyless: "yes" });
+    expect(bad.ok).toBe(false);
+    expect(bad.ok === false && bad.reason).toContain("keyless");
+  });
+
+  it("preset 必须是枚举值之一", () => {
+    for (const p of ["ollama", "vllm"] as const) {
+      const r = validateUserProviderEntry("x-1", { baseUrl: "http://x/v1", preset: p });
+      expect(r.ok).toBe(true);
+      expect(r.ok && r.value.preset).toBe(p);
+    }
+    const bad = validateUserProviderEntry("x-1", { baseUrl: "http://x/v1", preset: "lmstudio" });
+    expect(bad.ok).toBe(false);
+    expect(bad.ok === false && bad.reason).toContain("preset");
+  });
+
+  it("两列缺省时不出现在 value 上（不写无谓的键）", () => {
+    const r = validateUserProviderEntry("x-1", { baseUrl: "http://x/v1" });
+    expect(r.ok).toBe(true);
+    expect(r.ok && "keyless" in r.value).toBe(false);
+    expect(r.ok && "preset" in r.value).toBe(false);
+  });
+
+  it("预设表：两条，id 基名与端点正确", () => {
+    expect(PROVIDER_PRESETS).toEqual([
+      { preset: "ollama", label: "Ollama", baseUrl: "http://localhost:11434/v1" },
+      { preset: "vllm", label: "vLLM", baseUrl: "http://localhost:8000/v1" },
+    ]);
+  });
+
+  it("合并：两列折叠进 EffectiveProfile", () => {
+    const profiles = effectiveProfiles(new Map([
+      ["ollama", { baseUrl: "http://localhost:11434/v1", keyless: true, preset: "ollama" as const }],
+    ]));
+    const p = profiles.get("ollama");
+    expect(p?.keyless).toBe(true);
+    expect(p?.preset).toBe("ollama");
+    expect(p?.custom).toBe(true);
+  });
+
+  it("合并：builtin overlay 同样折叠；缺省时不留键", () => {
+    const view = effectiveProfiles(new Map([
+      ["deepseek", { keyless: true }],
+    ]));
+    expect(view.get("deepseek")?.keyless).toBe(true);
+    expect("preset" in (view.get("deepseek") as object)).toBe(false);
+    // Untouched builtins never gain the columns.
+    expect("keyless" in (view.get("glm") as object)).toBe(false);
   });
 });

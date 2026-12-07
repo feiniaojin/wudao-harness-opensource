@@ -87,12 +87,14 @@
   cursor: pointer;
 }
 /* The empty state (spec §3: centered, --text-3). */
+/* 墨玉 §C1：查看器域是代码面（mono），但空态文案是人话——显式回比例栈。 */
 .fileviewer .viewer-empty {
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--text-3);
+  font-family: var(--font);
 }
 /* The binary placeholder card (spec §3). */
 .fileviewer .viewer-binary {
@@ -364,8 +366,11 @@
   height: 36px;
   border: 0;
   border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-ink);
+  /* 墨玉 §D7：滚动是导航不是活信号——旧 accent 实底圆钮与发送钮抢同一份配额。
+     中性浮起圆钮（--elev-1 自带顶光/描边入影）。 */
+  background: var(--surface);
+  color: var(--text-2);
+  box-shadow: var(--elev-1);
   font-size: 16px;
   line-height: 1;
   padding: 0;
@@ -376,7 +381,7 @@
 }
 /* ui-review-r1 P2: hover BRIGHTENS (the .send idiom) — 墨线律: the shadow
    tokens are retired, so there is no elevation left to drop. */
-.jump-bottom:hover { filter: brightness(1.08); }
+.jump-bottom:hover { background: var(--surface-2); color: var(--text-1); }
 /* ω99-243 M4: 主操作钮按压反馈——hover 亮 / active 暗 / focus-visible 环
    三态齐。压暗走 filter（零新色令牌、即时态不经动效），与 .send 的
    brightness(1.08) 同一属性轴。 */

@@ -503,7 +503,7 @@ describe("ω99-250 R6 — 红线（源码级零删除面）", () => {
   const src = async (p: string): Promise<string> => readFile(fileURLToPath(new URL(p, import.meta.url)), "utf8");
 
   it("tools.ts unlink 恒 6（capture 自清 + win32 层 8ca40407 三处 tmpdir 自清）；无 rmSync/rmdir", async () => {
-    const t = await src("../src/computer/tools.ts");
+    const t = await src("../../engine/src/computer/tools.ts");
     // 3→6：win32 执行层（8ca40407）合法新增三处 unlink 自落自清
     // （os.tmpdir 内 .catch(()=>{}) 形，2026-09-13 全量揭发升钉）。
     expect([...t.matchAll(/unlink/g)]).toHaveLength(6);
@@ -512,7 +512,7 @@ describe("ω99-250 R6 — 红线（源码级零删除面）", () => {
   });
 
   it("exec.ts 零删除 API（unlink/rmSync/rmdir 全无）", async () => {
-    const e = await src("../src/computer/exec.ts");
+    const e = await src("../../engine/src/computer/exec.ts");
     expect(e).not.toContain("unlink");
     expect(e).not.toContain("rmSync");
     expect(e).not.toContain("rmdir");

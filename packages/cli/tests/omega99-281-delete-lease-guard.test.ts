@@ -106,7 +106,7 @@ describe("ω99-281 sessionLeaseAlive — 坏 id 形状门", () => {
 describe("ω99-281 sessionLeaseAlive — EPERM 活属他人（钉实现形状）", () => {
   it("源级断言：helper 含 kill(pid,0) + EPERM 分支（跨用户场景无法可靠造，形状钉死）", async () => {
     const src = await readFile(
-      fileURLToPath(new URL("../src/driver/session-delete.ts", import.meta.url)),
+      fileURLToPath(new URL("../../engine/src/driver/session-delete.ts", import.meta.url)),
       "utf8",
     );
     // 判据与 core src/session/lease.ts 的 isAlive 字面孪生。

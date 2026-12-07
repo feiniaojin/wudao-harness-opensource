@@ -1,6 +1,6 @@
 // Core message + transition types for the agent loop.
 // These are provider-neutral shapes owned by core (not provider SDK types).
-import type { ImageBlock, FileBlock } from "./attachments.js";
+import type { ImageBlock, FileBlock } from "./attachments/attachments.js";
 
 export interface ToolCall {
   readonly id: string;

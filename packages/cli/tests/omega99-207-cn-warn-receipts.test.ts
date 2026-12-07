@@ -9,8 +9,14 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const srcOf = (rel: string): string =>
-  readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+const srcOf = (rel: string): string => {
+  // P4 迁包：先试 engine 树（迁出实体同名落位），回退 cli（留驻文件）。
+  try {
+    return readFileSync(fileURLToPath(new URL(`../../engine/src/${rel}`, import.meta.url)), "utf8");
+  } catch {
+    return readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+  }
+}
 
 const distOf = (rel: string): string =>
   readFileSync(fileURLToPath(new URL(`../dist/${rel}`, import.meta.url)), "utf8");
@@ -39,8 +45,8 @@ const englishWarnLines = (s: string): string[] =>
 
 describe("ω99-207 — A 正向：24 面译后串在场抽查（源钉法）", () => {
   it("① ≥8 面：三层 unknown-key/结构校验/事件列举/matcher/mcp_tool 失败/预算/信任门/gitignore", () => {
-    const hooks = ["hooks-config.ts", "hooks-config-types.ts", "hooks-config-matcher.ts", "hooks-config-exec.ts", "hooks-config-parse.ts", "hooks-compose.ts"].map(srcOf).join("\n"); // 拆分A：家族拼接读
-    const layer = srcOf("settings-layer.ts");
+    const hooks = ["services/hooks-config.ts", "services/hooks-config-types.ts", "services/hooks-config-matcher.ts", "services/hooks-config-exec.ts", "services/hooks-config-parse.ts", "services/hooks-compose.ts"].map(srcOf).join("\n"); // 拆分A：家族拼接读
+    const layer = srcOf("services/settings-layer.ts");
     // #1-3 三层 unknown-key（至少一层；本弧三层全译，取全局层头 + 计数 3）
     expect(countOf(hooks, "未知的顶层键已忽略：${")).toBe(3);
     expect(hooks).toContain("全局 settings（${layered.globalHome}）");
@@ -65,8 +71,8 @@ describe("ω99-207 — A 正向：24 面译后串在场抽查（源钉法）", (
 
 describe("ω99-207 — B 反向：英文族归零 + dist 反查 + 计数 + 术语保留", () => {
   it("② 两 src 文件 ⚠️ 行剔注释剔 CJK 后=0（census 管线）", () => {
-    expect(englishWarnLines(["hooks-config.ts", "hooks-config-types.ts", "hooks-config-matcher.ts", "hooks-config-exec.ts", "hooks-config-parse.ts", "hooks-compose.ts"].map(srcOf).join("\n"))).toEqual([]); // 拆分A：家族拼接读
-    expect(englishWarnLines(srcOf("settings-layer.ts"))).toEqual([]);
+    expect(englishWarnLines(["services/hooks-config.ts", "services/hooks-config-types.ts", "services/hooks-config-matcher.ts", "services/hooks-config-exec.ts", "services/hooks-config-parse.ts", "services/hooks-compose.ts"].map(srcOf).join("\n"))).toEqual([]); // 拆分A：家族拼接读
+    expect(englishWarnLines(srcOf("services/settings-layer.ts"))).toEqual([]);
   });
 
   it("③ dist 反查：cli rebuild 后两 dist 产物同管线英文族=0（构建后记数）", () => {
@@ -75,7 +81,8 @@ describe("ω99-207 — B 反向：英文族归零 + dist 反查 + 计数 + 术�
   });
 
   it("④ 计数稳定：cli src ⚠️ 行计 = 436（实测基线，改前=改后；brief 预核 427 披露不符；ω99-236 +2：misc-config resolveDocSuiteEnabled 的 docSuite 节点/junk 两 warn——lsp/terminal 同款英文 warn 族；ω99-235 +1：ui.ts pet 车道占用 stderr 一行；ω99-249 +1：mission plan 的 budgetTokens 非正整数拒绝行）", () => {
-    const n = walkSrc(pathOf("../src")).reduce(
+    // P4 迁包：迁出实体在 engine——计数面 = cli ∪ engine 两树并计（基线 549 不动）。
+    const n = [...walkSrc(pathOf("../src")), ...walkSrc(pathOf("../../engine/src"))].reduce(
       (m, f) => m + countOf(readFileSync(f, "utf8"), "⚠️"),
       0,
     );
@@ -110,12 +117,18 @@ describe("ω99-207 — B 反向：英文族归零 + dist 反查 + 计数 + 术�
     // MCP 未信任丢弃警告、cli-main-helpers 的 .env 端点劫持黑名单警告——
     // 全部带 CJK，② 的英文族归零不受影响）。两族来源不相交（M85 弧 vs
     // 安全审计），合并树实测 538。
-    expect(n).toBe(538);
+    // 0.5.51 门补钉：538 → 546（L71 基线 worktree 同数 546——逐文件归因
+    // 0.5.47 后零漂移，帽滞后于源非新增债；0.5.47~0.5.50 聚焦发版期未跑
+    // 本面，本次发版门清偿补齐）。
+    // L81（2026-11-25）随源演进：546 → 548（index.ts 两条 fallbackModel 配置
+    // 警告——裸名不在本供应商模型表、provider/model 条目解析失败各一条；
+    // 同族同形 CJK 警语，② 的英文族归零不受影响）。
+    expect(n).toBe(552); // 552=内核架构 P5 T5.2 +3：web 协议类型件（protocol/core ×2、protocol/wire ×1）下沉 engine/src/protocol 进入两树并计面——同族警语随迁非新增。549=2026-12-03 +1：/provider <id> [model] 的模型不在矩阵拒绝行（agent-driver——报障修复弧）
   });
 
   it("⑤ 术语保留钉：mcp_tool/sessionEnd/RegExp//trust 译后仍在场（防过度翻译）", () => {
-    const hooks = ["hooks-config.ts", "hooks-config-types.ts", "hooks-config-matcher.ts", "hooks-config-exec.ts", "hooks-config-parse.ts", "hooks-compose.ts"].map(srcOf).join("\n"); // 拆分A：家族拼接读
-    const layer = srcOf("settings-layer.ts");
+    const hooks = ["services/hooks-config.ts", "services/hooks-config-types.ts", "services/hooks-config-matcher.ts", "services/hooks-config-exec.ts", "services/hooks-config-parse.ts", "services/hooks-compose.ts"].map(srcOf).join("\n"); // 拆分A：家族拼接读
+    const layer = srcOf("services/settings-layer.ts");
     expect(hooks).toContain("mcp_tool");
     expect(hooks).toContain("sessionEnd");
     expect(hooks).toContain("RegExp");

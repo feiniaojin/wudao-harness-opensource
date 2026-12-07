@@ -96,7 +96,7 @@ describe("ω99-57 driver lane order", () => {
       childMail: lane,
       cron: { takeInjection: () => cronQueue.shift() } as unknown as AgentDriverOptions["cron"],
       peer: { takeInjection: () => peerQueue.shift(), approvalSink: { current: undefined }, stop: async () => {} } as unknown as AgentDriverOptions["peer"],
-      monitor: { takeInjection: () => monitorQueue.shift(), stop: () => {} } as unknown as AgentDriverOptions["monitor"],
+      monitor: { takeInjection: () => monitorQueue.shift(), pending: () => [], stop: () => {} } as unknown as AgentDriverOptions["monitor"],
     });
     // Arm everything while the tool (mid-run) executes; the user steer parks
     // in the user queue via a submit during the busy run.

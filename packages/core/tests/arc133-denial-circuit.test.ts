@@ -3,10 +3,10 @@
 // 强制中止 Terminal 带旗、SubagentRunInfo 终因、Task 工具的行为契约通知
 // （"用户确认前禁止恢复"）。
 import { describe, expect, it } from "vitest";
-import { detectLoop, type LoopSafetyTurn } from "../src/loop-safety.js";
+import { detectLoop, type LoopSafetyTurn } from "../src/loop/loop-safety.js";
 import { runAgentLoop, STOP_BLOCK_CAP } from "../src/index.js";
 import { createTaskTool, subagentDenialNotice, SUBAGENT_DENIAL_CONTRACT_PREFIX } from "../src/tools/task.js";
-import { buildTool } from "../src/tool.js";
+import { buildTool } from "../src/tools/tool.js";
 import type { ModelClient, ModelStreamEvent, AgentState, ModelInput, LoopEvent, Terminal } from "../src/index.js";
 
 const deniedCall = (name: string, args: Record<string, unknown>) => ({ name, args, isError: true, denied: true as const });

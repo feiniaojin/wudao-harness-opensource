@@ -15,10 +15,10 @@
 // once-only latches: after one fires, the watch stays armed for its terminal
 // event only. A watch therefore emits at most (armed conditions) + 1 events.
 import { randomInt } from "node:crypto";
-import { buildTool } from "../tool.js";
+import { buildTool } from "./tool.js";
 import { truncateSafe, truncateTailSafe } from "../text-truncate.js";
-import { neutralizeFrameTag } from "../frame-tag.js";
-import type { Tool } from "../tool.js";
+import { neutralizeFrameTag } from "../context/frame-tag.js";
+import type { Tool } from "./tool.js";
 import { commandLooksDestructive } from "./shell.js";
 
 // ---------------------------------------------------------------------------

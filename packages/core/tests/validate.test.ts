@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { validateToolArguments } from "../src/tool.js";
+import { validateToolArguments } from "../src/tools/tool.js";
 import { isValidAgentMessage, isValidSessionEntry, repairOrphanedToolCalls } from "../src/session/validate.js";
 
 const schema = {

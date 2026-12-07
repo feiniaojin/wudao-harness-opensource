@@ -47,7 +47,7 @@ const { resolverOpts } = vi.hoisted(() => ({
   resolverOpts: [] as Array<Record<string, unknown>>,
 }));
 
-vi.mock("../src/agents/index.js", async (importOriginal) => {
+vi.mock("@wudao-org/engine/agents/index", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/agents/index.js")>();
   return {
     ...actual,

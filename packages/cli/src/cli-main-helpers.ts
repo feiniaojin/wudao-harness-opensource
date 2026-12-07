@@ -54,7 +54,6 @@ import { forkSessionFile } from "./fork-session.js";
 import { buildPlanPrompt, buildPlanExecutionPrompt, createTodoBoardSource, planModeDenied, appendPlanApprovalTrace, planConfirmApproves } from "./plan.js";
 import { modeFromArgv, modeLabel, resolveInitialMode, createPermissionGate, toolMetaResolverFor, loadPermissionTiers, loadPermissionSettings, decideRichPermission, createDurableAskTierGate } from "./permission.js";
 import { lintPermissionRules, formatLintReport } from "./perms-lint.js";
-import { loadSidecarSettings, resolveSidecarRuntime, createSidecarFromConfig, type Sidecar } from "./sidecar.js";
 import { printBanner } from "./tui/banner.js";
 import { formatAskUserPrompt, mapAskUserLine } from "./ask-user-line.js";
 import { createBreakLineGuard, createCacheTrackingModel, formatUsageLine } from "./cache.js";

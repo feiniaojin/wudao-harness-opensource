@@ -38,7 +38,7 @@
 // lose progress), and focus returns to whatever opened it (去配置's banner
 // button; body on the cold first mount).
 import { useEffect, useRef, useState } from "react";
-import type { DriverStatus, ProviderCard, SettingsStatus, WudaoClient } from "../protocol.js";
+import type { DriverStatus, ProviderCard, SettingsStatus, UiClient } from "../protocol.js";
 import { WIZARD_COPY_VERSION } from "../wizard.js";
 import { useFocusReturn } from "../use-focus-return.js";
 import { cardModels } from "./ProviderTab.js";
@@ -55,10 +55,13 @@ const DOT_TEXT: Readonly<Record<ProviderCard["status"], string>> = {
   "missing-endpoint": "缺端点",
 };
 
+// 墨玉 §G（2026-11-25）：首屏的三句话与欢迎页 hero 同一个定位——桌面 AI 搭子
+// （产品观修正令 09-05：场景优先、buddy + 文档表格是主线）。旧三条只讲代码库，
+// 非技术用户在第一屏看不到自己要用的事。收益向、不露实现词（文案律）。
 const WELCOME_POINTS: readonly string[] = [
-  "读懂你的代码库 —— 直接读文件、检索、解释这段代码在做什么",
-  "动手干活 —— 修 bug、写页面、跑命令和测试,任何写入先征求你的同意",
-  "从一句话开始 —— 用大白话描述你想构建什么,它自己规划步骤并完成",
+  "读懂你的资料 —— 文档、表格、代码都能直接读，用人话讲给你听",
+  "动手干活 —— 改 bug、做表格和文档、跑命令和测试，任何写入先征求你的同意",
+  "从一句话开始 —— 用大白话说想做什么，它自己规划步骤并完成",
 ];
 
 const STEP_TITLES: readonly string[] = ["欢迎", "选择供应商", "粘贴 Key", "选择模型", "权限", "完成"];
@@ -73,7 +76,7 @@ export function Wizard({
   step: stepProp,
   total: totalProp,
 }: {
-  client: WudaoClient;
+  client: UiClient;
   status: DriverStatus | null;
   settings: SettingsStatus;
   /** completion or skip — App clears the overlay and refreshes the banner. */
@@ -173,7 +176,7 @@ export function Wizard({
         .then(() => {
           setKeySaved(true);
           setKeyDraft("");
-          notify("Key 已保存到凭据文件(权限 0600)—— 仅保存在本机");
+          notify("Key 已保存到凭据文件（权限 0600）—— 仅保存在本机");
         })
         .catch((e: unknown) => {
           // r3-review MINOR: a notify() receipt renders only at ⑥ — at ③ a
@@ -196,7 +199,7 @@ export function Wizard({
             .then(() => {
               setKeySaved(true);
               setKeyDraft("");
-              notify(`Key 已保存到凭据文件(权限 0600)—— 仅保存在本机`);
+              notify(`Key 已保存到凭据文件（权限 0600）—— 仅保存在本机`);
             })
             .catch((e: unknown) => notify(`⚠️ Key 保存失败：${errText(e)}`));
         }
@@ -217,11 +220,11 @@ export function Wizard({
     // = workspace/ask/auto 三档。
     client
       .settingsSet("permissions.defaultMode", shield)
-      .then(() => notify(`新会话默认权限档 → ${shield === "workspace" ? "accept(默认档)" : shield}(已持久化)`))
+      .then(() => notify(`新会话默认权限档 → ${shield === "workspace" ? "accept（默认档）" : shield}（已持久化）`))
       .catch((e: unknown) => addWriteError(`默认权限档写入失败：${errText(e)}`));
     client
       .setMode(shield)
-      .then(() => notify(`本会话权限档 → ${shield === "workspace" ? "accept(默认档)" : shield}`))
+      .then(() => notify(`本会话权限档 → ${shield === "workspace" ? "accept（默认档）" : shield}`))
       .catch((e: unknown) => addWriteError(`权限档设置失败：${errText(e)}`));
     client
       .settingsSet("ui.defaultMode", "simple")
@@ -235,13 +238,13 @@ export function Wizard({
     client
       .submit(`/provider ${providerChoice}`)
       // ω99-199: #4
-      .then(() => notify(`供应商 → ${providerChoice} — 本会话即刻生效(历史将在新端点重算,缓存全冷)`)) // ω99-310: 称谓随设置面统一
+      .then(() => notify(`供应商 → ${providerChoice} — 本会话即刻生效（历史将在新端点重算，缓存全冷）`)) // ω99-310: 称谓随设置面统一
       // R5-web review MINOR: the old catch promised「重启 wudao ui 后生效」—
       // but nothing persists the provider choice, so a restart alone never
       // lands it. The truth: the Key IS saved (step ③); only the live switch
       // failed. Re-picking the provider re-runs /provider against that saved
       // key and succeeds.
-      .catch((e: unknown) => addWriteError(`provider 切换失败：${errText(e)} —— 请重新选择供应商后重试(保存的 Key 已生效)`));
+      .catch((e: unknown) => addWriteError(`provider 切换失败：${errText(e)} —— 请重新选择供应商后重试（保存的 Key 已生效）`));
     if (model !== "") {
       client
         .submit(`/model ${model}`)
@@ -287,8 +290,9 @@ export function Wizard({
 
         {step === 1 ? (
           <div className="wiz-body" data-step="welcome">
-            <h2>wudao · 你的 AI 编程助手</h2>
-            <p className="wizard-sub">三次点击完成配置,马上开始。</p>
+            {/* 墨玉 §G：与欢迎页 hero 同名同定位（「wudao · AI 编程助手」是产品观修正前的旧说法）。 */}
+            <h2>悟道Harness · 你的桌面 AI 搭子</h2>
+            <p className="wizard-sub">三次点击完成配置，马上开始。</p>
             <ul className="wizard-points">
               {WELCOME_POINTS.map((p) => (
                 <li key={p}>{p}</li>
@@ -321,12 +325,12 @@ export function Wizard({
                   onClick={() => setProviderChoice(c.provider)}
                 >
                   <span className={`dot ${c.status}`} title={DOT_TEXT[c.status]} />
-                  <span className="card-name">{c.provider === "wudao" ? "兼容端点(wudao)" : c.label}</span>
+                  <span className="card-name">{c.provider === "wudao" ? "兼容端点（wudao）" : c.label}</span>
                   {c.status === "missing-endpoint" ? (
                     // r3 I1: the missing-endpoint mark at the CHOICE step —
                     // the user knows before ③ that this card needs
                     // WUDAO_BASE_URL (and that its key saves untested).
-                    <span className="wizard-badge" title="该供应商需要先设置 WUDAO_BASE_URL 端点;向导中粘贴的 Key 将不经连接测试直接保存">
+                    <span className="wizard-badge" title="该供应商需要先设置 WUDAO_BASE_URL 端点；向导中粘贴的 Key 将不经连接测试直接保存">
                       需 BASE_URL
                     </span>
                   ) : null}
@@ -341,13 +345,13 @@ export function Wizard({
         {step === 3 ? (
           <div className="wiz-body" data-step="key">
             <h3>{`粘贴 ${card?.label ?? providerChoice} 的 API Key`}</h3>
-            <p className="wizard-sub">Key 只写入本机凭据文件(~/.wudao/.credentials.yaml,权限 0600),不会出现在任何配置或界面上。</p>
+            <p className="wizard-sub">Key 只保存在这台电脑的本机凭据文件里（只有你的账户能读），不会出现在任何配置或界面上。</p>
             {endpointMissing ? (
               // r3 I1: the honest substitution — without WUDAO_BASE_URL the
               // test op can only ever fail, so this step saves the paste
               // untested and says so (the settings page owns the endpoint).
               <div className="hint" data-endpoint-warning="">
-                未配置 BASE_URL,连接测试跳过 —— 可稍后在设置中配置
+                未配置 BASE_URL，连接测试跳过 —— 可稍后在设置中配置
               </div>
             ) : null}
             <div className="keyrow">
@@ -380,7 +384,7 @@ export function Wizard({
             ) : null}
             {keySaved ? (
               <div className="hint">
-                {endpointMissing ? "Key 已保存(未配置 BASE_URL,连接测试已跳过)—— 可以继续。" : "测试通过,Key 已保存 —— 可以继续。"}
+                {endpointMissing ? "Key 已保存（未配置 BASE_URL，连接测试已跳过）—— 可以继续。" : "测试通过，Key 已保存 —— 可以继续。"}
                 {/* Re-paste affordance: a valid-but-wrong key (wrong account,
                  *  wrong provider) must be correctable in place, not just by
                  *  leaving the wizard for the settings page. */}
@@ -402,7 +406,7 @@ export function Wizard({
         {step === 4 ? (
           <div className="wiz-body" data-step="model">
             <h3>选择模型</h3>
-            <p className="wizard-sub">{`推荐使用 ${card?.defaultModel ?? ""}(该供应商默认);有其他需要也可以换。`}</p>
+            <p className="wizard-sub">{`推荐使用 ${card?.defaultModel ?? ""}（该供应商默认）；有其他需要也可以换。`}</p>
             <div className="card-models">
               {models.length === 0 ? (
                 // statecover C7 — the chosen provider resolved no models (an
@@ -420,7 +424,7 @@ export function Wizard({
                   onClick={() => setModelChoice(m)}
                 >
                   {m}
-                  {m === card?.defaultModel ? "(推荐)" : ""}
+                  {m === card?.defaultModel ? "（推荐）" : ""}
                 </button>
               ))}
             </div>
@@ -429,8 +433,10 @@ export function Wizard({
 
         {step === 5 ? (
           <div className="wiz-body" data-step="permission">
-            <h3>权限默认:accept</h3>
-            <p className="wizard-sub">accept(接受编辑):工作区内自由读写,只读命令(git status 等)放行,其他操作会询问 —— 你可以改为 ask(每次询问)、auto(全自动)或 plan(只读探查);这里是新会话的起步档,本会话也即刻生效,之后能随时在设置里调整。</p>
+            <h3>默认权限：accept（接受编辑）</h3>
+            {/* 墨玉 §G：说收益不露实现词——档位名保留英文（0.3.13 用户试用裁定：CC 词表），
+                括号里给人话；一句话讲清「哪些直接放行、哪些会先问你」。 */}
+            <p className="wizard-sub">工作区里的文件可以自由读写，只读命令（如 git status）直接放行，其他操作会先问你。想更稳妥选 ask（每次询问），想放手选 auto（全自动）；这是新会话的起步档，之后随时能在设置里改。</p>
             <ShieldSelector value={shield} onChange={setShield} direction="down" />
           </div>
         ) : null}
@@ -439,7 +445,7 @@ export function Wizard({
           <div className="wiz-body" data-step="done">
             {/* 116 弧 C：🎉 → party-popper 细线字形（完成仪式保留，位图退役）。 */}
             <h3>完成 <Icon name="party-popper" size={15} /></h3>
-            <p className="wizard-sub">{`已配置 ${card?.label ?? providerChoice}/${modelChoice ?? ""} —— 从一句话开始试试:描述你想构建什么。`}</p>
+            <p className="wizard-sub">{`已配置 ${card?.label ?? providerChoice}/${modelChoice ?? ""} —— 从一句话开始试试：说说你想做什么。`}</p>
             {receipts.length > 0 ? (
               <div className="settings-receipts">
                 {receipts.map((r, i) => {
@@ -472,7 +478,7 @@ export function Wizard({
         <div className="wizard-actions">
           {step > 1 && step < 6 ? (
             <button type="button" className="wizard-skip" onClick={skip}>
-              跳过,先逛逛
+              跳过，先逛逛
             </button>
           ) : (
             <span />
@@ -550,7 +556,7 @@ export function Wizard({
             }}
           >
             <h3>退出配置向导？</h3>
-            <div className="muted">将标记为已跳过(只读浏览模式),之后可从顶部横幅的「去配置」重新进入。</div>
+            <div className="muted">将标记为已跳过（只读浏览模式），之后可从顶部横幅的「去配置」重新进入。</div>
             <div className="btnrow">
               <button
                 type="button"

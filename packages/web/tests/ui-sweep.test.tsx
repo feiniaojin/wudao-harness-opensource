@@ -189,11 +189,18 @@ describe("ui-sweep B/M4 — the dead tokens-conformance whitelist entry is retir
 // A — the settings-domain token sweep (卡片半径/边线/底色、chip、表单控件).
 // ---------------------------------------------------------------------------
 describe("ui-sweep A — settings cards join the conversation card language", () => {
-  it("master/detail cards: --radius-md + --surface fill over the page --bg", () => {
-    for (const sel of [".provider-card", ".provider-detail", ".persona-row"]) {
+  it("detail/persona cards: --radius-md + --surface fill over the page --bg", () => {
+    for (const sel of [".provider-detail", ".persona-row"]) {
       expect(decl(sel, "border-radius")).toBe("var(--radius-md)");
       expect(decl(sel, "background")).toBe("var(--surface)");
     }
+  });
+
+  it("§1 provider rows are hairline LINES, not cards: no radius, a bottom hairline, a single grid line", () => {
+    // 2026-12-01 §1: the card chrome (radius/surface fill) retired with the
+    // row list — the list is a picker of hairline-separated lines.
+    expect(decl(".provider-row", "border-bottom")).toContain("var(--hair-1)");
+    expect(decl(".provider-row", "display")).toBe("grid");
   });
 
   it("the plugin tab's cards ride the same chrome", () => {

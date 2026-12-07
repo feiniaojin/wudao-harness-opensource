@@ -188,14 +188,14 @@ describe("tab switching", () => {
     // settings-split: the five tab LABELS always ride the nav, so "hidden" is
     // asserted on the panels/cards, not the container text.
     expect(h.container.querySelector("#settings-panel-provider")).toBeNull(); // other tabs' sections hidden
-    expect(h.container.querySelector(".provider-card")).toBeNull();
+    expect(h.container.querySelector(".provider-row")).toBeNull();
     expect(h.container.querySelector("[data-default-mode]")).toBeNull();
     expect(h.container.textContent).toContain("cc-market"); // the data landed
     await act(async () => {
       tabBtn(h.container, "provider").click();
     });
     expect(h.container.querySelector("#settings-panel-provider")).not.toBeNull();
-    expect(h.container.querySelector(".provider-card")).not.toBeNull();
+    expect(h.container.querySelector(".provider-row")).not.toBeNull();
     expect(h.container.querySelector("[data-plugin-tab]")).toBeNull();
   });
 });

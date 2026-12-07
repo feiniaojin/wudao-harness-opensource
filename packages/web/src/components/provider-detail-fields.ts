@@ -1,9 +1,31 @@
 // 拆分运动 C：从 ProviderDetail.tsx 原样外提的编辑/新增两面板共享域
 //（errText、格式/档位/协议选项表、sentinel 值、DetailDraft + draftOf）。
+// 2026-12-01 Task 11: RowDraft + modelsPayload moved back HERE from the
+// (deleted) ModelConfigModal — the single form owns the model rows now, and
+// this module is their shared shape.
 import type { ProviderCard } from "../protocol.js";
-import type { RowDraft } from "./ModelConfigModal.js";
 
 export const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** One model row's editable draft (ctx stays a string — the input's shape;
+ * the int conversion happens at save time). */
+export interface RowDraft {
+  readonly name: string;
+  readonly ctx: string;
+}
+
+/** The save payload's models array: trimmed, unnamed rows dropped, ctx parsed
+ * to a positive int (anything unparsable/empty = inherit → the field is
+ * simply absent, exactly the registry's "omit to inherit" rule). */
+export function modelsPayload(rows: readonly RowDraft[]): { name: string; contextLength?: number }[] {
+  return rows
+    .map((r) => ({ name: r.name.trim(), ctx: r.ctx.trim() }))
+    .filter((r) => r.name !== "")
+    .map((r) => {
+      const n = Number.parseInt(r.ctx, 10);
+      return r.ctx !== "" && Number.isInteger(n) && n > 0 ? { name: r.name, contextLength: n } : { name: r.name };
+    });
+}
 
 /** The add-form's reasoningFormat options — the mirror of providers/src
  *  config.ts REASONING_FORMATS (the web package never imports the providers

@@ -12,7 +12,7 @@ import {
   TODO_GENERATOR_DEFAULT_POLICY,
   type TodoBoardCensus,
   type TodoGeneratorPolicy,
-} from "../src/todo-generator.js";
+} from "../src/tools/todo-generator.js";
 import { parseTodoBoard } from "../src/tools/todo.js";
 
 describe("T004-探针3 — census 边界（腐数据）", () => {

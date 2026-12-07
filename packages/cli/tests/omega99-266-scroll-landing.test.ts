@@ -211,7 +211,7 @@ describe("ω99-266 R3 — 无 ref 路径零信息行", () => {
 // 261/262/265 件 solo 全绿）
 // ---------------------------------------------------------------------------
 describe("ω99-266 R4 — 共享缝既有消费零回归（源级钉）", () => {
-  const toolsSrc = () => readFileUtf8("../src/computer/tools.ts");
+  const toolsSrc = () => readFileUtf8("../../engine/src/computer/tools.ts");
 
   it("click ref/坐标与 drag 三调用点零改动（262/265/261 原形）", async () => {
     const src = await toolsSrc();
@@ -242,13 +242,13 @@ describe("ω99-266 R4 — 共享缝既有消费零回归（源级钉）", () => 
 // ---------------------------------------------------------------------------
 describe("ω99-266 R5 — 邻接零演进（源级直证）", () => {
   it("257 argv 形零演进：buildScrollArgs 的 at 形与占位形一字不动（hit 不扰动 argv 单源）", async () => {
-    const src = await readFileUtf8("../src/computer/exec.ts");
+    const src = await readFileUtf8("../../engine/src/computer/exec.ts");
     expect(src).toContain('return { ok: true, args: ["scroll", String(at.x), String(at.y), String(sx), String(-sy), "at"] };');
     expect(src).toContain('return { ok: true, args: ["scroll", "0", "0", String(sx), String(-sy)] };');
   });
 
   it("220/241 无 ref 回执模板零演进：`已${part}。` 基线句由 R4 钉；`已从 ${startLabel} ${how}到 ${endLabel}。`（261/257 drag）一字不动", async () => {
-    const src = await readFileUtf8("../src/computer/tools.ts");
+    const src = await readFileUtf8("../../engine/src/computer/tools.ts");
     expect(src).toContain("`已从 ${startLabel} ${how}到 ${endLabel}。`");
   });
 

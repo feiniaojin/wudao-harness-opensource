@@ -14,7 +14,7 @@ import {
   COMPACT_NOTICE_MAX_ENTRIES,
   COMPACT_NOTICE_MAX_TOTAL_BYTES,
   compactNoticeReducer,
-} from "../src/compaction-summary-guard.js";
+} from "../src/compaction/compaction-summary-guard.js";
 import type { AssistantMessage } from "../src/types.js";
 
 // ---------------------------------------------------------------------------

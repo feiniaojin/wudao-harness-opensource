@@ -9,10 +9,14 @@ describe("inkline tokens v2", () => {
   it("has the 5-step type scale + line-heights", () => {
     // DESIGN-SYSTEM P1（§2.5）：字号档升 caption 12 / ui 13（消灭半像素）+
     // 行高 1.4 两档；字重三令牌 --fw-regular/medium/strong 同批定义。
-    for (const v of ["--fs-caption:12px", "--fs-ui:13px", "--fs-body:14px",
-      "--fs-title:16px", "--fs-head:20px", // 0.5.9 用户反馈「文字太紧凑、行距小、压抑」——正文行高 1.55→1.72
-      // （中文正文舒适区），UI 1.4→1.5，caption 1.4→1.45。字号不动。
-      "--lh-body:1.72",
+    // 墨玉 §C2（2026-11-25）：字阶有顶——旧阶封顶 20px（hero 只有 20px，
+    // 「小一号」是廉价感最稳来源）。正文 14→15（CJK 14px 笔画挤），
+    // title 16→17、head 20→22，新增 display 28（首屏/向导，每屏至多一个）。
+    for (const v of ["--fs-caption:12px", "--fs-ui:13px", "--fs-body:15px",
+      "--fs-title:17px", "--fs-head:22px", "--fs-display:28px",
+      // 0.5.9 用户反馈「文字太紧凑、行距小、压抑」——正文行高 1.72 保留；
+      // head/display 行高按「大字号紧一点」配 1.25/1.2。
+      "--lh-body:1.72", "--lh-head:1.25", "--lh-display:1.2",
       "--lh-caption:1.45", "--lh-ui:1.5",
       "--fw-regular:400", "--fw-medium:500", "--fw-strong:600"]) {
       expect(css).toContain(v);
@@ -40,14 +44,16 @@ describe("inkline tokens v2", () => {
     expect(css).not.toMatch(/--radius-(card|chip)/);
     expect(css).not.toContain("--radius-composer");
     expect(css).not.toContain("--shadow-2");
-    expect(css).toContain("--elev-1: 0 0 0 .5px rgba(255,255,255,.09), 0 2px 6px 0 rgba(0,0,0,.05), 0 0 12px 0 rgba(0,0,0,.02)");
-    expect(css).toContain("--elev-2: 0 0 0 .5px rgba(255,255,255,.11), 0 4px 16px 0 rgba(0,0,0,.05), 0 0 24px 0 rgba(0,0,0,.03)");
-    expect(css).toContain("--elev-3: 0 0 0 .5px rgba(255,255,255,.13), 0 8px 24px 0 rgba(0,0,0,.05), 0 0 40px 0 rgba(0,0,0,.04)");
-    expect(css).toContain("--elev-1: 0 0 0 .5px rgba(0,0,0,.09), 0 2px 6px 0 rgba(0,0,0,.04), 0 0 12px 0 rgba(0,0,0,.02)");
-    expect(css).toContain("--elev-2: 0 0 0 .5px rgba(0,0,0,.11), 0 4px 16px 0 rgba(0,0,0,.05), 0 0 24px 0 rgba(0,0,0,.03)");
-    expect(css).toContain("--elev-3: 0 0 0 .5px rgba(0,0,0,.13), 0 8px 24px 0 rgba(0,0,0,.05), 0 0 40px 0 rgba(0,0,0,.04)");
+    // 墨玉 §B1：每档 elevation 前置 --edge-hi（顶光）——「浮起=受光」，一次
+    // 覆盖全部浮起面（菜单/弹窗/toast/composer/选中药丸）。
+    expect(css).toContain("--elev-1: var(--edge-hi), 0 0 0 .5px rgba(255,255,255,.09), 0 2px 6px 0 rgba(0,0,0,.05), 0 0 12px 0 rgba(0,0,0,.02)");
+    expect(css).toContain("--elev-2: var(--edge-hi), 0 0 0 .5px rgba(255,255,255,.11), 0 4px 16px 0 rgba(0,0,0,.05), 0 0 24px 0 rgba(0,0,0,.03)");
+    expect(css).toContain("--elev-3: var(--edge-hi), 0 0 0 .5px rgba(255,255,255,.13), 0 8px 24px 0 rgba(0,0,0,.05), 0 0 40px 0 rgba(0,0,0,.04)");
+    expect(css).toContain("--elev-1: var(--edge-hi), 0 0 0 .5px rgba(0,0,0,.09), 0 2px 6px 0 rgba(0,0,0,.04), 0 0 12px 0 rgba(0,0,0,.02)");
+    expect(css).toContain("--elev-2: var(--edge-hi), 0 0 0 .5px rgba(0,0,0,.11), 0 4px 16px 0 rgba(0,0,0,.05), 0 0 24px 0 rgba(0,0,0,.03)");
+    expect(css).toContain("--elev-3: var(--edge-hi), 0 0 0 .5px rgba(0,0,0,.13), 0 8px 24px 0 rgba(0,0,0,.05), 0 0 40px 0 rgba(0,0,0,.04)");
     // 描边与柔光可拆（composer focus 环 = accent 环 + 柔光，不带回边框）。
-    expect(css).toContain("--elev-2-soft: 0 4px 16px 0 rgba(0,0,0,.05), 0 0 24px 0 rgba(0,0,0,.03)");
+    expect(css).toContain("--elev-2-soft: var(--edge-hi), 0 4px 16px 0 rgba(0,0,0,.05), 0 0 24px 0 rgba(0,0,0,.03)");
   });
 
   // 116 弧 A：发丝线三档（黑白 alpha 叠层）接管全部中性边框；实色线退役。
@@ -59,13 +65,15 @@ describe("inkline tokens v2", () => {
     expect(css).toContain("--hover: rgba(255,255,255,.08);");
     expect(css).toContain("--hover: rgba(0,0,0,.05);");
   });
-  it("the frozen semantic palette rides the 116 弧 A cool-gray ladder", () => {
-    // 116 弧 A: 表面三阶迁冷灰（B−R 3~5，层间 HSL-L 步进 3~5）——语义色
-    // （ok/warn/danger/accent）逐值未动，风险面由 tokens-contrast 的六组合
-    // 门钉死。阶梯算值与全套对比度证明见 scripts/arc116-ladder.mjs。
+  it("the frozen semantic palette rides the 墨玉 (ink-jade) ladder", () => {
+    // 墨玉（DESIGN-LANGUAGE §A1，2026-11-25）：表面三阶从 dsh 的蓝调冷灰
+    // 迁到玉灰（青相；暗 #141917/#1C2220/#242B28，亮取官网纸色族
+    // #F7F9F7/#FFFFFF/#EEF3EF）——中性面是品牌的第一眼，官网纸色族是
+    // 同一血统。语义色（ok/warn/danger/accent）逐值未动，风险面由
+    // tokens-contrast 的六组合门钉死。
     for (const v of [
-      "--bg: #141519; --surface: #1C1D21; --surface-2: #25262A", // dark
-      "--bg: #F5F6F8; --surface: #FFFFFF; --surface-2: #EEF0F3", // light
+      "--bg: #141917; --surface: #1C2220; --surface-2: #242B28", // dark
+      "--bg: #F7F9F7; --surface: #FFFFFF; --surface-2: #EEF3EF", // light
       "--accent: #12A874", "--danger: #F87171",
     ]) {
       expect(css).toContain(v);

@@ -98,8 +98,9 @@ describe("ui-review-r1 I2 — WCAG AA contrast gate (tokens.css)", () => {
   it("the LIGHT user-bubble pair is NEUTRAL, single-sourced, and clears 4.5:1; no accent block overrides it (116 弧 A)", () => {
     const ink = light.get("bubble-user-ink");
     const bg = light.get("bubble-user-bg");
-    expect(ink).toBe("#1B1C22");
-    expect(bg).toBe("#E9EAEF");
+    // 墨玉（DESIGN-LANGUAGE §A1）：浅色气泡随玉灰阶梯（#E8EEEA / #1B211F）。
+    expect(ink).toBe("#1B211F");
+    expect(bg).toBe("#E8EEEA");
     expect(contrast(ink as string, bg as string)).toBeGreaterThanOrEqual(4.5);
     // The per-accent light overrides retired with the tint — the bubble must
     // not re-key with the accent picker.

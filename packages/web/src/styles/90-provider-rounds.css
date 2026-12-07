@@ -1,124 +1,23 @@
-/* --- round 6 (2026-08-30 spec, 用户第六轮反馈:五轮页面内重排都不是答案,行
-       业通用形态才是): ALL model editing moves into the ModelConfigModal —
-       the detail page keeps read rows + one 「配置模型」 button. Deleted with
-       the old surface: .model-cols header, the edit-table input ghosts, the
-       手工添加/pull furniture (.pull-*), .model-detail-card, the row-head
-       expansion. The row below is the CONSTANT shape — read and edit modes
-       render it identically (恒定形态). --- */
+/* --- 2026-12-01 §2 provider-page rebuild: the ModelConfigModal is DELETED
+       (the「配置模型」door is gone with it) — ALL model editing folds into the
+       provider-detail single form. The model rows are now inline inputs (see
+       `.model-row`/`.model-add` in 80-provider.css); the round-6 READ row
+       (.model-read-row + its ✕-less grid) retired with the modal. Only the
+       section head + the empty hint survive here. --- */
 .provider-detail .model-manager-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-}
-.provider-detail .model-config { font-size: var(--fs-ui); padding: var(--sp-1) var(--sp-3); }
-/* The read row: ONE aligned line — name 1fr / ctx 8rem / state max-content
-   (the round-3 aligned-grid lesson survives; there is no ✕ column — the
-   delete lives in the modal now). */
-.provider-detail .model-read-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 8rem max-content;
-  align-items: center;
-  column-gap: var(--sp-2);
-  padding: var(--sp-1) 0;
-  border-bottom: 1px solid var(--hair-1);
+  font-size: var(--fs-ui);
+  color: var(--text-2);
 }
 .provider-detail .model-empty { padding: var(--sp-2) 0; font-size: var(--fs-ui); color: var(--text-3); }
-@media (max-width: 720px) {
-  .provider-detail .model-read-row { grid-template-columns: minmax(0, 1fr) max-content; }
-  .provider-detail .model-read-row .model-row-ctx { grid-column: 2; }
-  .provider-detail .model-read-row .model-row-state { grid-column: 1 / -1; justify-content: flex-start; }
-}
 
-/* The ModelConfigModal itself — .modal-card carries the shell (surface,
-   radius, column flex, max-height); .mcm widens it (a model list needs
-   more room than the 480px confirm dialogs) and styles the dual-channel
-   add + the editable row list. */
-.modal-card.mcm { max-width: 620px; width: min(620px, calc(100vw - var(--sp-8))); gap: var(--sp-2); }
-/* ω99-301 (M16): the two wide panels join the family on the .mcm precedent —
-   620px cap + the family width formula (the 480px base card would cramp a
-   file list; wide content overrides, like mcm). */
+/* 2026-12-01 Task 11: the ModelConfigModal (.mcm-*) is DELETED — the model
+   editor folded into the provider-detail single form (`.model-*` rules in
+   80-provider.css). The wide-panel 620px idiom it introduced lives on for the
+   changes/computer/schedules panels. */
 .modal-card.changes-panel, .modal-card.computer-panel { max-width: 620px; width: min(620px, calc(100vw - var(--sp-8))); }
 /* ω99-317: the schedules panel joins the wide-panel family on the same
-   precedent (the row list needs the 620px cap; like mcm/changes/computer). */
+   precedent (the row list needs the 620px cap). */
 .modal-card.schedules-panel { max-width: 620px; width: min(620px, calc(100vw - var(--sp-8))); }
-.mcm-head { display: flex; align-items: center; gap: var(--sp-2); }
-.mcm-head h3 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mcm-close { flex: none; color: var(--text-3); }
-.mcm-close:hover:not(:disabled) { color: var(--text-1); border-color: var(--hair-2); }
-/* The dual-channel add row: name (with the dropdown + refresh controls) /
-   ctx 8rem / 添加 — the same track widths as the modal's row list below,
-   so a picked model lands in an aligned column. */
-.mcm-add {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 8rem max-content;
-  align-items: center;
-  column-gap: var(--sp-2);
-}
-.mcm-add-name { position: relative; display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
-.mcm-add-name input.mcm-name { flex: 1; min-width: 0; }
-/* 0.3.28 ④: the dropdown toggle is a LABELED button (选择 ▾ / 收起 ▴), not
-   the old 1.9rem bare "▾" glyph — an icon that size read as decoration, and
-   with a failed auto-pull it was also DISABLED (dead button, "dropdown
-   broken"). It is now always actionable (a null pool re-pulls on click).
-   The ⟳ refresh keeps the icon-button shape. */
-.mcm-drop-toggle { flex: none; padding-inline: var(--sp-1); white-space: nowrap; color: var(--text-2); }
-.mcm-refresh { flex: none; width: 1.9rem; padding-inline: 0; text-align: center; color: var(--text-2); }
-.mcm-drop-toggle:disabled, .mcm-refresh:disabled { color: var(--text-3); }
-.mcm-drop-toggle:not(:disabled):hover, .mcm-refresh:not(:disabled):hover { color: var(--text-1); border-color: var(--hair-2); } /* 116 弧 A：hover 去品牌色 */
-/* The /models dropdown — capped and scrollable (OpenRouter-sized catalogs
-   must not blow the modal open), absolute inside the add row's name cell. */
-.mcm-drop {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  z-index: var(--z-float);
-  max-height: 12rem;
-  overflow-y: auto;
-  /* P2 §2.12 层内玻璃：glass-fill + 双前缀 blur（WKWebView macOS 12 走
-     -webkit-）；elev-2 描边入影保留。 */
-  background: var(--glass-fill);
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  backdrop-filter: blur(var(--glass-blur));
-  /* 116 弧 A：浮层下拉 elevation 中档（描边入影），边框退役。
-     119：浮层圆角归 lg 12 档。 */
-  border: 0;
-  border-radius: var(--radius-lg);
-  box-shadow: var(--elev-2);
-}
-.mcm-opt {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  padding: var(--sp-1) var(--sp-2);
-  text-align: left;
-  background: none;
-  border: none;
-  border-radius: 0;
-  cursor: pointer;
-  color: var(--text-1);
-}
-.mcm-opt:not(:disabled):hover { background: var(--surface-2); }
-.mcm-opt:disabled { color: var(--text-3); cursor: default; }
-.mcm-opt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
-.mcm-opt-ctx { color: var(--text-2); font-variant-numeric: tabular-nums; font-size: var(--fs-caption); }
-.mcm-opt-tag { color: var(--text-3); font-size: var(--fs-caption); white-space: nowrap; }
-.mcm-drop-empty { padding: var(--sp-2); color: var(--text-3); font-size: var(--fs-ui); }
-.mcm-pulling { font-size: var(--fs-caption); }
-.mcm-pull-error { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-ui); }
-.mcm-list-head { font-size: var(--fs-caption); color: var(--text-3); letter-spacing: .04em; padding-bottom: var(--sp-1); border-bottom: 1px solid var(--hair-1); }
-/* The editable row list — the modal's scroll body (the shell caps the
-   height; long lists scroll HERE, add row and footer stay pinned). */
-.mcm-rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-1) 0; }
-.mcm-row { display: grid; grid-template-columns: minmax(0, 1fr) 8rem 1.9rem; align-items: center; column-gap: var(--sp-2); }
-.mcm-row input.mcm-name { width: 100%; min-width: 0; font-family: var(--mono); }
-.mcm-row input.mcm-ctx, .mcm-add input.mcm-ctx { width: 100%; min-width: 0; text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.mcm-del { width: 1.9rem; padding-inline: 0; text-align: center; color: var(--text-3); }
-.mcm-row .mcm-del:hover:not(:disabled) { color: var(--danger); border-color: var(--danger); }
-.mcm-empty { padding: var(--sp-3) 0; text-align: center; }
-.mcm-foot { justify-content: flex-end; }
 
 /* ω99-213: #3 — 回来摘要横幅卡：会话流顶部横幅（不弹窗不打断），随 .chat
    流排版。表面卡 + accent 左缘线（accent 语义=「有东西等你」）；三段各占

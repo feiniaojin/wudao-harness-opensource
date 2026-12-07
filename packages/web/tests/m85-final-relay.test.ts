@@ -9,20 +9,26 @@
 import { describe, expect, it, vi } from "vitest";
 import { mountPetRelay } from "../src/pet/relay.js";
 import {
+  WUDAO_PET_ASK_EVENT,
   WUDAO_PET_SESSIONS_REFRESH_EVENT,
   WUDAO_PET_STATE_EVENT,
+  WUDAO_PET_TOAST_EVENT,
   WUDAO_PET_TOOLBAR_EVENT,
 } from "../src/pet/pet-frame.js";
-import type { AgentRootSwitchResult, DriverStatus, SubmitOutcome, UiSnapshot } from "../src/protocol.js";
+import type { AgentRootSwitchResult, DriverStatus, ImageAttachmentRefWire, ImageBlockWire, SubmitOutcome, UiSnapshot } from "../src/protocol.js";
 
 // --- fake client（pet-relay/271 同范式；本文件要驱动 pet 车道 + recents 面） ----
 
 interface FakeClient {
   subscribe: (cb: () => void) => () => void;
   getSnapshot: () => UiSnapshot;
+  /** 2026-12-03 §3 — Pick 契约新增成员（说话帧转发）；假客户端从不推
+   *  pet-spoke，挂上仅为满足类型契约（行为面在 pet-spoke.test.ts）。 */
+  onPetSpoke: (cb: (text: string) => void) => () => void;
   submit: ReturnType<typeof vi.fn<(t: string) => Promise<SubmitOutcome>>>;
+  /** pet-file-command v1 — Pick 契约新增成员（ask 带图：主窗代铸 ref）。 */
   answerPermission: ReturnType<typeof vi.fn<(allow: boolean, reason?: string, scope?: "session" | "always") => Promise<boolean>>>;
-  petSubmit: ReturnType<typeof vi.fn<(t: string) => Promise<SubmitOutcome>>>;
+  petSubmit: ReturnType<typeof vi.fn<(t: string, imagePaths?: readonly string[]) => Promise<SubmitOutcome>>>;
   petAnswerPermission: ReturnType<typeof vi.fn<(allow: boolean, reason?: string, scope?: "session" | "always") => Promise<boolean>>>;
   petHistory: ReturnType<typeof vi.fn<() => Promise<readonly { q: string; a: string }[]>>>;
   petNewSession: ReturnType<typeof vi.fn<() => Promise<string | null>>>;
@@ -42,6 +48,7 @@ function fakeClient(recents?: () => Promise<{ workspaces: readonly { path: strin
   return {
     subscribe: (cb) => { listeners.add(cb); return () => { listeners.delete(cb); }; },
     getSnapshot: () => snap,
+    onPetSpoke: (_cb) => () => {}, // 2026-12-03 §3 — Pick 契约（说话帧转发）；假客户端从不推 pet-spoke
     submit: vi.fn(async () => "started" as SubmitOutcome),
     answerPermission: vi.fn(async () => true),
     petSubmit: vi.fn(async () => "started" as SubmitOutcome),
@@ -171,5 +178,83 @@ describe("M85-final I-3 工作区数据面（挂载取一次 recentWorkspaces �
     const emit = await mountThenSetPet(client, petStatus({ model: { label: "glm-5.3", choices: [] } }));
     const frame = emit.mock.calls[0]![1] as { modelChoices: unknown };
     expect(frame.modelChoices).toBeNull();
+  });
+});
+
+// --- pet-file-command v1.2 — ask 带图：路径直达 petSubmit.imagePaths ------------
+// 拖图给小精灵：图片在拖入时已复制进 inbox（chip 只持路径），Bubble 的 ask
+// 事件带 {path, mediaType}；relay 直接 petSubmit(text, paths)——客户端零
+// base64，字节由服务器从盘读铸图块。提交失败（准入拒/超限/WS 断）→ toast
+// 逐字回宠物窗。斜杠早拦仍作用于 ask.text（零 RTT：路径根本不出窗）。
+// 无 images/空数组/车道缺席 → ω99-237 既有行为逐字节。
+describe("pet-file-command v1.2 ask 带 images（relay：路径直达 petSubmit.imagePaths）", () => {
+  /** 装配范式（mountWithToolbar 同款）：捕获 ask handler；车道 live 由用例
+   *  自行 __setPet（事件时点判定）。 */
+  const mountWithAsk = (client: FakeClient, emit = vi.fn(async (): Promise<boolean> => true)) => {
+    let ask: ((p: unknown) => void) | undefined;
+    const listen = vi.fn(async (e: string, h: (p: unknown) => void) => { if (e === WUDAO_PET_ASK_EVENT) ask = h; return () => {}; });
+    const un = mountPetRelay(client, { emit, listen, now: () => 0, submit: client.submit });
+    return { fire: (p: unknown) => ask!(p), un, emit };
+  };
+
+  it("(i) 带 images：petSubmit(text, paths)；成功零 toast", async () => {
+    const client = fakeClient();
+    client.__setPet(petStatus()); // 车道 live（事件时点判定）
+    const { fire, emit } = mountWithAsk(client);
+    fire({ text: "看图", images: [{ path: ".wudao/attachments/inbox/1000-a.png", mediaType: "image/png" }] });
+    await flush();
+    expect(client.petSubmit).toHaveBeenCalledTimes(1);
+    expect(client.petSubmit).toHaveBeenCalledWith("看图", [".wudao/attachments/inbox/1000-a.png"]);
+    expect(emit).not.toHaveBeenCalledWith(WUDAO_PET_TOAST_EVENT, expect.anything());
+  });
+
+  it("(j) 提交失败（准入拒/WS 断）→ toast 逐字回宠物窗", async () => {
+    const client = fakeClient();
+    client.petSubmit.mockRejectedValueOnce(new Error("attachment limit"));
+    client.__setPet(petStatus());
+    const { fire, emit } = mountWithAsk(client);
+    fire({ text: "看图", images: [{ path: ".wudao/attachments/inbox/1000-a.png", mediaType: "image/png" }] });
+    await flush(); await flush();
+    expect(emit).toHaveBeenCalledWith(WUDAO_PET_TOAST_EVENT, { text: "图片没送出去（超限或断线）——重试一次" });
+  });
+
+  it("(k) images 空数组 → 原路 petSubmit(text)（行为逐字节）", async () => {
+    const client = fakeClient();
+    client.__setPet(petStatus());
+    const { fire } = mountWithAsk(client);
+    fire({ text: "看图", images: [] });
+    await flush();
+    expect(client.petSubmit).toHaveBeenCalledTimes(1);
+    expect(client.petSubmit).toHaveBeenCalledWith("看图");
+  });
+
+  it("(l) 车道缺席（旧服务端）+ images → 降级旧路 submit(text)（图无载体——已知限制）", async () => {
+    const client = fakeClient();
+    const { fire } = mountWithAsk(client); // 无 __setPet → petLaneLive false
+    fire({ text: "看图", images: [{ path: ".wudao/attachments/inbox/1000-a.png", mediaType: "image/png" }] });
+    await flush();
+    expect(client.petSubmit).not.toHaveBeenCalled();
+    expect(client.submit).toHaveBeenCalledTimes(1);
+    expect(client.submit).toHaveBeenCalledWith("看图");
+  });
+
+  it("(m) 斜杠带图 → 斜杠早拦仍作用于 ask.text（零 RTT：路径根本不出窗），toast 斜杠文案", async () => {
+    const client = fakeClient();
+    client.__setPet(petStatus());
+    const { fire, emit } = mountWithAsk(client);
+    fire({ text: "/model", images: [{ path: ".wudao/attachments/inbox/1000-a.png", mediaType: "image/png" }] });
+    await flush(); await flush();
+    expect(client.petSubmit).not.toHaveBeenCalled();
+    expect(emit).toHaveBeenCalledWith(WUDAO_PET_TOAST_EVENT, { text: "精灵窗口不支持斜杠命令——直接提问，或到主窗口输入命令" });
+  });
+
+  it("(n) 无 images 键 → 原路 petSubmit(trim 后 text)（ω99-237 逐字节回归）", async () => {
+    const client = fakeClient();
+    client.__setPet(petStatus());
+    const { fire } = mountWithAsk(client);
+    fire({ text: "  你好 悟道  " });
+    await flush();
+    expect(client.petSubmit).toHaveBeenCalledTimes(1);
+    expect(client.petSubmit).toHaveBeenCalledWith("你好 悟道");
   });
 });

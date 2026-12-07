@@ -46,13 +46,13 @@ export interface ShieldTier {
  *  classes (命令/网络/MCP) still asking. 0.3.14: plan joins as the
  *  read-only 探查 tail. */
 export const SHIELD_TIERS: readonly ShieldTier[] = [
-  { mode: "ask", label: "ask", hint: "每次询问:每个工具执行前都会确认,最安全", risky: false },
-  { mode: "workspace", label: "accept", hint: "默认·接受编辑:工作区内读写与只读命令(git status 等)放行;其余命令、网络、MCP 仍确认", risky: false },
-  { mode: "auto", label: "auto", hint: "全自动:全部放行,不再询问", risky: true },
-  { mode: "plan", label: "plan", hint: "只读探查:只允许读取与只读命令(git status 等);写文件/其余命令一律拒绝,完成方案后切回 accept/auto 执行", risky: false },
+  { mode: "ask", label: "ask", hint: "每次询问：每个工具执行前都会确认，最安全", risky: false },
+  { mode: "workspace", label: "accept", hint: "默认·接受编辑：工作区内读写与只读命令（git status 等）放行；其余命令、网络、MCP 仍确认", risky: false },
+  { mode: "auto", label: "auto", hint: "全自动：全部放行，不再询问", risky: true },
+  { mode: "plan", label: "plan", hint: "只读探查：只允许读取与只读命令（git status 等）；写文件/其余命令一律拒绝，完成方案后切回 accept/auto 执行", risky: false },
 ];
 
-export const RISK_CONFIRM_TEXT = "我了解风险:完全访问会不经确认执行写入和命令";
+export const RISK_CONFIRM_TEXT = "我了解风险：完全访问会不经确认执行写入和命令";
 
 /** The runtime mode → the selector's value (0.3.12: the mode set IS the
  *  tier set; anything unknown highlights the default workspace tier). */
@@ -137,7 +137,7 @@ export function ShieldSelector({
         disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
-        title="权限档(四档可选)"
+        title="权限档（四档可选）"
         onClick={() => {
           setConfirming(false); // every open starts un-armed
           setOpen(!open);

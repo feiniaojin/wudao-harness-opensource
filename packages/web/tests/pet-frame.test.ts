@@ -103,6 +103,15 @@ describe("ω99-99 derivePetFrame 全矩阵", () => {
     expect(derivePetFrame({ status: status({ live: { reasoning: "思考中", answer: "", busyTools: [] } }) })?.reasoningActive).toBe(true);
   });
 
+  it("Plan8.9 —— answerTail 剥行首 [脉搏] 协议标记；流式前缀期先不出字", () => {
+    expect(derivePetFrame({ status: status({ live: { reasoning: "", answer: "[脉搏] 早安，红灯的事不用再理", busyTools: [] } }) })?.answerTail).toBe("早安，红灯的事不用再理");
+    // 前缀期（刚出「[脉搏」「[脉」）：不出半截标记。
+    expect(derivePetFrame({ status: status({ live: { reasoning: "", answer: "[脉搏", busyTools: [] } }) })?.answerTail).toBe("");
+    expect(derivePetFrame({ status: status({ live: { reasoning: "", answer: "[", busyTools: [] } }) })?.answerTail).toBe("");
+    // 非行首标记不动。
+    expect(derivePetFrame({ status: status({ live: { reasoning: "", answer: "说到 [脉搏] 这个词", busyTools: [] } }) })?.answerTail).toBe("说到 [脉搏] 这个词");
+  });
+
   it("answerTail：短文原样；超长全文透传（ω99-272 无截断——尾窗常量已退役）", () => {
     const short = "答案尾巴";
     expect(derivePetFrame({ status: status({ live: { reasoning: "", answer: short, busyTools: [] } }) })?.answerTail).toBe(short);
@@ -445,5 +454,33 @@ describe("M85-final 帧字段（workspacePath 蒸馏 / modelChoices / recentWork
     expect(petFrameWire.petFramesEqual(base, { ...base, modelChoices: null })).toBe(false);
     expect(petFrameWire.petFramesEqual(base, { ...base, recentWorkspaces: ["/w/b"] })).toBe(false);
     expect(petFrameWire.petFramesEqual(base, { ...base, recentWorkspaces: null })).toBe(false);
+  });
+});
+
+// --- pet-file-command v1 — ask 载荷解析（readPetAskPayload） --------------------
+// 拖图给小精灵：Bubble 的 ask 事件可带 images（base64 只在本地事件里——跨
+// WS 前由主窗 relay 铸 ref，见 relay.ts）。跨总线载荷无类型——
+// readPetAnswer/readPetToast 同纪律：坏载荷整丢（null），绝不半信；
+// images 键缺席制（无图=无键，Bubble 发送侧同约定）。命名空间引用同
+// ω99-109：实现落地前红在断言，不在模块链接。
+describe("pet-file-command v1 readPetAskPayload（wire 解析）", () => {
+  it("text+images 直通；无 images 兼容（键缺席制）；空数组原样过（relay 按无图走原路）", () => {
+    expect(petFrameWire.readPetAskPayload({ text: "hi", images: [{ path: ".wudao/attachments/inbox/1000-a.png", mediaType: "image/png" }] }))
+      .toEqual({ text: "hi", images: [{ path: ".wudao/attachments/inbox/1000-a.png", mediaType: "image/png" }] });
+    expect(petFrameWire.readPetAskPayload({ text: "hi" })).toEqual({ text: "hi" });
+    expect(petFrameWire.readPetAskPayload({ text: "hi", images: [] })).toEqual({ text: "hi", images: [] });
+  });
+
+  it("坏载荷整丢（不半信：非对象/text 非字符串/trim 空/images 非数组/条目坏形状）", () => {
+    expect(petFrameWire.readPetAskPayload("nope")).toBeNull();
+    expect(petFrameWire.readPetAskPayload(null)).toBeNull();
+    expect(petFrameWire.readPetAskPayload({})).toBeNull(); // text 缺
+    expect(petFrameWire.readPetAskPayload({ text: 3 })).toBeNull();
+    expect(petFrameWire.readPetAskPayload({ text: "" })).toBeNull();
+    expect(petFrameWire.readPetAskPayload({ text: "   " })).toBeNull(); // trim 后空=没说
+    expect(petFrameWire.readPetAskPayload({ text: "hi", images: "nope" })).toBeNull();
+    expect(petFrameWire.readPetAskPayload({ text: "hi", images: [null] })).toBeNull();
+    expect(petFrameWire.readPetAskPayload({ text: "hi", images: [{ data: 1, mediaType: "x" }] })).toBeNull();
+    expect(petFrameWire.readPetAskPayload({ text: "hi", images: [{ data: "AAAA" }] })).toBeNull(); // mediaType 缺
   });
 });

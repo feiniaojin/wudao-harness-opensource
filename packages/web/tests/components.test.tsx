@@ -908,7 +908,7 @@ describe("model chip (the composer's ModelSelector dropdown)", () => {
     await act(async () => {
       (h.container.querySelector(".menu .mi[data-model=\"glm-5\"]") as HTMLButtonElement).click();
     });
-    expect(lastSubmit()).toBe("/provider glm");
+    expect(lastSubmit()).toBe("/provider glm glm-5"); // 2026-12-03：跨端点点位携带所点模型
 
     // Reopen; the footer persists the SESSION's current model as the boot
     // default (the R6 Ctrl+S lane, made visible).

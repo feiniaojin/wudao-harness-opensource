@@ -2,7 +2,7 @@
 // Session JSONL is untrusted on disk (partial writes, manual edits, older
 // formats) — load must never feed malformed messages into the loop/provider.
 import type { AgentMessage, ToolResultMessage } from "../types.js";
-import { isValidImageBlock, isValidFileBlock } from "../attachments.js";
+import { isValidImageBlock, isValidFileBlock } from "../attachments/attachments.js";
 import type { SessionEntry } from "./store.js";
 
 export const UNAVAILABLE_TOOL_RESULT = "[session resumed: previous tool result unavailable]";

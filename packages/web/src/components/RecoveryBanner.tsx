@@ -4,7 +4,7 @@
 // 结构化数据数出来的（cli 收据投影 + mission 台账），前端零编造。
 // ω99-213 RecapBanner 的挂载先例：chat-top、无 modal、null 载荷=零渲染。
 import { useEffect, useState } from "react";
-import type { WudaoClient, RecoveryStatusRowWire } from "../protocol.js";
+import type { UiClient, RecoveryStatusRowWire } from "../protocol.js";
 
 /** The reconciliation line for a session's recovery row (null = none). */
 export function recoveryLineOf(row: RecoveryStatusRowWire | undefined): string | null {
@@ -79,7 +79,7 @@ export function awaitingNotificationOf(
  *  banner derivations and the poll cadence are untouched — the new value is
  *  a third read of the same rows, nothing more. */
 export function useRecoveryBanner(
-  client: WudaoClient | null,
+  client: UiClient | null,
   sessionId: string | null | undefined,
   historyEpoch: number,
 ): { readonly line: string | null; readonly morning: string | null; readonly awaiting: readonly string[] } {

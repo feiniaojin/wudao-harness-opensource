@@ -23,43 +23,60 @@
 //
 // iter5 (trial feedback):「＋ 添加供应商」no longer pops an inline form — it
 // mints a BLANK draft card at the HEAD of the list (client-side only, zero
-// ops) and opens the pvd modal on NewProviderDetail, the completion form.
+// ops) and opens the pvd modal in CREATE mode (ProviderDetail card=null).
 // Adding a provider is the same interaction as editing one (0.3.38: a modal
-// — the create form rides the SAME dialog as the edit detail).
+// — 2026-12-01 §2: BOTH now ride ProviderDetail's single form).
+//
+// 2026-12-01 §1 (用户:卡片「非常陈旧和脆弱」): the card stack became a
+// fixed-height single-line ROW list — five grid columns (dot / name / kind
+// badge / endpoint / tail), no wrap. The old flex-wrap cards made heights
+// vary with content, stranded the 应用 button at the bottom-right, and broke
+// URLs mid-string; that whole surface is gone. The per-row 应用 switch moved
+// into the detail (§2.5 切换到该供应商), so the list is a pure picker — one
+// click on a row opens the detail modal. Draft + invalid rows stay on the
+// old card DOM (provider-row-special), the minority cases outside the grid.
 import { useEffect, useRef, useState } from "react";
-import type { DriverStatus, ProviderCard, SettingsStatus, TestConnectionResult, WudaoClient } from "../protocol.js";
-import { NewProviderDetail, ProviderDetail } from "./ProviderDetail.js";
+import type { DriverStatus, ProviderCard, SettingsStatus, UiClient } from "../protocol.js";
+import { ProviderDetail } from "./ProviderDetail.js";
 import { imeEnd, imeStart, imeSwallows, type ImeGuardState } from "./ime-guard.js";
 
 /** The card's models: the /model matrix rows for this provider + the
  *  profile default (the settingsStatus shape is provider-complete even when
  *  the driver status carries no choices yet). Exported for the M63 §C
- *  wizard's model step (learn-once: the same list both surfaces show). */
+ *  wizard's model step (learn-once: the same list both surfaces show).
+ *
+ *  2026-12-01 §2.5: blank names are filtered OUT. A preset-minted row (and
+ *  any custom saved without a registry defaultModel) carries `""` — folding
+ *  it in would make `length` read 1 on a provider with NO models, which
+ *  (a) enables the detail's 切换到该供应商 gate on exactly the row that
+ *  throws `needs-model`, and (b) makes the row tail claim "1 模型". The
+ *  wizard already filtered at its call site (Wizard.tsx:113); the rule
+ *  belongs here so no consumer can forget it. */
 export function cardModels(card: ProviderCard, status: DriverStatus | null): readonly string[] {
   const fromChoices = (status?.model?.choices ?? [])
     .filter((c) => c.provider === card.provider)
     .map((c) => c.model);
-  return fromChoices.includes(card.defaultModel) ? fromChoices : [...fromChoices, card.defaultModel];
+  const withDefault = fromChoices.includes(card.defaultModel) ? fromChoices : [...fromChoices, card.defaultModel];
+  return withDefault.filter((m) => m.trim() !== "");
 }
 
-// 用户 2026-11-22：「可用」名不副实。status 只由「Key 非空 + 端点非空」算出来
-// （settings-ops.ts:231），从不联网校验，所以一个 401 的 Key 也照样得到 ready
-// —— 用户看到的是「已配」+「可用」，实际一调就废。话术与判据对齐：ready 只说
-// 「已配置」，可用性交给 badge（保存/测试连接的探活结论）说。
+// 用户 2026-11-22（OSS PR#4 2416d709 措辞移植，2026-12-07）：「可用」名不
+// 副实——status 只由「Key 非空 + 端点非空」算出，从不联网校验，一个 401
+// 的 Key 也照样得到 ready。话术与判据对齐：ready 只说「已配置」，可用性
+// 交给「测试连接」/保存即验证的探活结论说。
 export const DOT_TEXT: Readonly<Record<ProviderCard["status"], string>> = {
   ready: "已配置",
   "missing-key": "缺 Key",
   "missing-endpoint": "缺端点",
 };
 
-/** The dot's hover text — 「已配置」under-claims nothing but explains nothing
- *  either; the title carries the full judgement so the distinction is
- *  discoverable without opening the detail. */
-export const DOT_TITLE: Readonly<Record<ProviderCard["status"], string>> = {
-  ready: "配置齐全(Key 与端点均已填写)—— 可用性未校验,点「测试连接」才会真的验证",
-  "missing-key": "缺 Key —— 填一个才能调用",
-  "missing-endpoint": "缺端点 —— 需要 baseUrl 或 WUDAO_BASE_URL",
-};
+/** §1.2 类型徽标 — the one word that tells a newcomer what this row IS.
+ *  keyless rows are local services (no key needed); the rest are cloud
+ *  endpoints whose readiness is the key's. */
+export function rowKind(c: ProviderCard): string {
+  if (c.keyless === true) return "本地·免Key";
+  return c.status === "ready" ? "云端·已配" : "云端·缺Key";
+}
 
 const KEY_SOURCE_TEXT: Readonly<Record<string, string>> = {
   env: "key: 环境变量",
@@ -75,22 +92,16 @@ const KEY_BADGE: Readonly<Record<string, { readonly cls: string; readonly text: 
   credentials: { cls: "on", text: "已配 · 凭据文件" },
   none: { cls: "off", text: "未配 Key" },
 };
-/** 用户 2026-11-22：探活结论必须骑到 badge 上。判据是「文件里有没有这一行」，
- *  所以「已配」本身没错 —— 错的是没有第二句话。verdict 一进来就把话说全：
- *  失败红、通过绿、没探过就只报来源。verdict 是会话内事实（本组件的 state），
- *  刷新即回到「已配 · 凭据文件」；宁可说未验证，也不冒充可用。 */
-const keyBadge = (
-  c: ProviderCard,
-  verdict?: TestConnectionResult | null,
-): { readonly cls: string; readonly text: string } => {
-  if (c.keySource == null) return KEY_BADGE.none!;
-  if (verdict?.ok === false) return { cls: "bad", text: "已配 · 验证失败" };
-  if (verdict?.ok === true) return { cls: "on", text: "已配 · 已验证" };
-  return KEY_BADGE[c.keySource] ?? KEY_BADGE.none!;
-};
+const keyBadge = (c: ProviderCard): { readonly cls: string; readonly text: string } =>
+  KEY_BADGE[c.keySource ?? "none"] ?? KEY_BADGE.none!;
 export { keyBadge, KEY_SOURCE_TEXT };
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** The create draft's client-side identity — a constant key (ProviderDetail's
+ *  create mode is stateless on the id; the id itself is TYPED into .add-id).
+ *  2026-12-01 §2: the create form folded into ProviderDetail. */
+const CREATE_DRAFT_ID = "new";
 
 export function ProviderTab({
   client,
@@ -100,7 +111,7 @@ export function ProviderTab({
   refresh,
   loadError,
 }: {
-  client: WudaoClient;
+  client: UiClient;
   settings: SettingsStatus | null;
   status: DriverStatus | null;
   notify: (text: string) => void;
@@ -113,19 +124,11 @@ export function ProviderTab({
   loadError?: string | null;
 }): React.JSX.Element {
   const [pending, setPending] = useState<string | null>(null);
-  // 用户 2026-11-22：探活结论的会话内账本（provider id → verdict）。它是
-  // 唯一让卡片说出「验证失败」的东西 —— settingsStatus 的 card 只有
-  // keySource/status（存在性），永远不知道 Key 是不是真的能用。放在 TAB 上
-  // 而不留在 detail 里，是因为 detail 按选中项重新挂载、关掉就丢；卡片矩阵
-  // 才是用户扫一眼的地方。
-  const [verifications, setVerifications] = useState<Readonly<Record<string, TestConnectionResult>>>({});
-  const recordVerdict = (provider: string, r: TestConnectionResult): void =>
-    setVerifications((prev) => ({ ...prev, [provider]: r }));
   // §6 T4: the search box, the selected card. iter5: the add flow's draft
   // flag — true while the blank lead card + the create form are up (the draft
-  // itself is client-side only; NewProviderDetail owns its fields). 0.3.38:
-  // detailOpen gates the pvd MODAL — selection alone no longer paints a
-  // detail column (there is none); a card click SELECTS and OPENS.
+  // itself is client-side only; ProviderDetail's create mode owns its fields).
+  // 0.3.38: detailOpen gates the pvd MODAL — selection alone no longer paints
+  // a detail column (there is none); a card click SELECTS and OPENS.
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draftNew, setDraftNew] = useState(false);
@@ -140,21 +143,17 @@ export function ProviderTab({
   useEffect(() => {
     if (detailOpen) dialogRef.current?.focus();
   }, [detailOpen]);
+  // 2026-12-03 §1 页面滚动锁 lives BELOW the `dialog` derivation — the lock
+  // keys on the DIALOG being up, not the boolean (fix-round-1 F2: the
+  // vanishing-card leg leaves detailOpen true with no modal on screen).
   // ω99-309: pvd 详情卡内输入的组合态（composition 冒泡到卡级一处吃全）——
   // 组合期 Esc 是取消候选词，不是关卡（关卡=丢掉打到一半的表单稿）。
   const imeRef = useRef<ImeGuardState>({ composing: false, endedAt: 0 });
 
   // The key lanes (settingsSaveKey / settingsTestConnection) moved to the
-  // DETAIL with iter3's strict master-detail — the cards no longer carry a
-  // keyrow. The 应用 button below is the cards' one actuator, riding the
-  // same submitCommand switch lane the model chips always used.
-
-  const submitCommand = (line: string, receipt: string): void => {
-    client
-      .submit(line)
-      .then(() => notify(receipt))
-      .catch((e: unknown) => notify(`⚠️ ${errText(e)}`));
-  };
+  // DETAIL with iter3's strict master-detail — the rows carry no keyrow. The
+  // 应用 switch lane moved to the detail too (§2.5 切换到该供应商): the list
+  // is a picker, not an actuator surface.
 
   /** §6: an invalid row deletes from the ROW itself (it never becomes
    *  selectable, so the detail's delete button is unreachable for it — but
@@ -173,6 +172,28 @@ export function ProviderTab({
       .finally(() => setPending(null));
   };
 
+  /** §3.3 — 预设建实例。设置页里「多个 Ollama」的唯一入口：每点一次建一条
+   *  独立的注册表记录（id 由服务端去重：ollama / ollama-2 / …），建完直接
+   *  打开它的详情弹窗——用户下一步通常是确认端口或拉模型。
+   *  2026-12-01 Task 10: the modal opens on the minted id via the same
+   *  plumbing a row click uses (selectedId + detailOpen); refresh() lands the
+   *  new row so the selection resolves to a real card. */
+  const createPreset = (preset: "ollama" | "vllm"): void => {
+    client
+      .settingsCreatePreset(preset)
+      .then((r) => {
+        if (!r.ok) {
+          notify(`⚠️ 创建失败：${r.error}`);
+          return;
+        }
+        setDraftNew(false);
+        setSelectedId(r.id);
+        setDetailOpen(true);
+        refresh();
+      })
+      .catch((e: unknown) => notify(`⚠️ 创建失败：${errText(e)}`));
+  };
+
   // Review L5: the LIVE driver identity wins — settingsStatus.current is
   // env-derived, so under `wudao ui --provider glm` it would badge deepseek
   // while the session actually runs glm. The env-derived values only stand
@@ -184,7 +205,7 @@ export function ProviderTab({
   const cards = settings?.providers ?? [];
   const validCards = cards.filter((c) => c.invalidReason === undefined);
   // Cross-field search — label/id/baseUrl/endpoint/model names; a model-name
-  // hit surfaces its provider (the a reference harness picker rule). Front-end filter
+  // hit surfaces its provider (the CodeWhale picker rule). Front-end filter
   // only; no virtualization at registry scale (spec §6's own call).
   const q = query.trim().toLowerCase();
   const visibleCards =
@@ -212,54 +233,77 @@ export function ProviderTab({
     setDraftNew(false);
   };
 
-  // 0.3.38: the pvd dialog's target, computed here so TS narrows `selected`
-  // through the ternary chain (the JSX-level `draftNew || selected !== null`
-  // guard alone can't carry it in). null = nothing to show.
+  // 0.3.38/2026-12-01: the pvd dialog's target — ONE branch now that the
+  // create form folded into ProviderDetail (card === null + draftId is the
+  // create mode). null = nothing to show (neither a draft nor a selected card).
   const dialog: { readonly aria: string; readonly head: string; readonly body: React.JSX.Element } | null =
     settings === null
       ? null
-      : draftNew
-    ? {
-        aria: "新增供应商",
-        head: "新增供应商",
-        body: (
-          <NewProviderDetail
-            client={client}
-            notify={notify}
-            refresh={refresh}
-            onCreated={(id) => {
-              // The ok reply's lane: the new id becomes the selection and the
-              // draft card drops; the modal STAYS OPEN on the created card's
-              // detail (the natural next step is saving its Key). The
-              // refreshed matrix then carries the real card, already selected.
-              setSelectedId(id);
-              setDraftNew(false);
-            }}
-            onCancel={closeDetail}
-          />
-        ),
-      }
-    : selected !== null
-      ? {
-          aria: `供应商 ${selected.label}`,
-          head: `供应商 · ${selected.provider === "wudao" ? "兼容端点(wudao)" : selected.label}`,
-          body: (
-            <ProviderDetail
-              key={selected.provider}
-              client={client}
-              card={selected}
-              models={cardModels(selected, status)}
-              currentProvider={currentProvider}
-              currentModel={currentModel}
-              defaultModel={settings.defaultModel}
-              verification={verifications[selected.provider] ?? null}
-              onVerified={recordVerdict}
-              notify={notify}
-              refresh={refresh}
-            />
-          ),
-        }
-      : null;
+      : draftNew || selected !== null
+        ? draftNew
+          ? {
+              aria: "新增供应商",
+              head: "新增供应商",
+              body: (
+                <ProviderDetail
+                  key={CREATE_DRAFT_ID}
+                  client={client}
+                  card={null}
+                  draftId={CREATE_DRAFT_ID}
+                  models={[]}
+                  currentProvider={currentProvider}
+                  currentModel={currentModel}
+                  defaultModel={settings.defaultModel}
+                  notify={notify}
+                  refresh={refresh}
+                  onCreated={(id) => {
+                    // The ok reply's lane: the new id becomes the selection and
+                    // the draft card drops; the modal STAYS OPEN on the created
+                    // card's detail once the refreshed matrix carries it.
+                    setSelectedId(id);
+                    setDraftNew(false);
+                  }}
+                  onClose={closeDetail}
+                />
+              ),
+            }
+          : {
+              aria: `供应商 ${selected!.label}`,
+              head: `供应商 · ${selected!.provider === "wudao" ? "兼容端点(wudao)" : selected!.label}`,
+              body: (
+                <ProviderDetail
+                  key={selected!.provider}
+                  client={client}
+                  card={selected}
+                  models={cardModels(selected!, status)}
+                  currentProvider={currentProvider}
+                  currentModel={currentModel}
+                  defaultModel={settings.defaultModel}
+                  notify={notify}
+                  refresh={refresh}
+                  onClose={closeDetail}
+                />
+              ),
+            }
+        : null;
+
+  // 2026-12-03 §1 页面滚动锁: the scrollbar the user sees "over dimmed
+  // content" is the PAGE-level scrollbar (.set-body) still live under the
+  // scrim — while the pvd dialog is up, body carries .pvd-open (CSS stops
+  // .set-body). fix-round-1 F2: the lock follows the DIALOG, not the
+  // detailOpen boolean — the vanishing-card leg (删除供应商 → refresh drops
+  // the id → dialog renders null) unmounts the modal WITHOUT flipping
+  // detailOpen, so a boolean-keyed effect never re-runs and the lock leaks
+  // (.set-body stays overflow:hidden under no modal). dialogUp is the render
+  // guard's own leg, so the lock releases exactly when the scrim disappears.
+  const dialogUp = detailOpen && dialog !== null;
+  useEffect(() => {
+    if (!dialogUp) return;
+    document.body.classList.add("pvd-open");
+    return () => {
+      document.body.classList.remove("pvd-open");
+    };
+  }, [dialogUp]);
 
   return (
     <>
@@ -310,7 +354,7 @@ export function ProviderTab({
                   // to the cards-carry-no-editing-surface rule: the ✕ that
                   // drops the draft (a draft costs nothing — no confirmation).
                   <div
-                    className="provider-card provider-draft"
+                    className="provider-row provider-row-special provider-draft"
                     data-draft="true"
                     data-provider="__draft__"
                     aria-current="true"
@@ -333,7 +377,7 @@ export function ProviderTab({
                     // nothing to edit — the wire card is an id+reason stub);
                     // deletable from the row (invalid rows ARE custom rows).
                     return (
-                      <div key={c.provider} className="provider-card invalid-card" data-status={c.status} data-invalid="true" data-provider={c.provider}>
+                      <div key={c.provider} className="provider-row provider-row-special invalid-card" data-status={c.status} data-invalid="true" data-provider={c.provider}>
                         <div className="card-head">
                           <span className={`dot ${c.status}`} title="注册表条目无效" />
                           <button type="button" className="card-name" disabled>
@@ -357,8 +401,6 @@ export function ProviderTab({
                   }
                   const isDefault = currentProvider === c.provider;
                   const isSelected = selected?.provider === c.provider;
-                  const verdict = verifications[c.provider] ?? null;
-                  const badge = keyBadge(c, verdict);
                   // Selecting a REAL card drops the draft (iter5): the draft
                   // and the selection are one detail surface — picking
                   // something real abandons the blank card. 0.3.38: picking
@@ -371,87 +413,61 @@ export function ProviderTab({
                   return (
                     <div
                       key={c.provider}
-                      className="provider-card"
+                      className="provider-row"
                       data-status={c.status}
                       data-provider={c.provider}
+                      data-keyless={c.keyless === true ? "true" : undefined}
                       aria-current={isSelected ? "true" : undefined}
                       onClick={pick}
                     >
-                      {/* 0.3.13 task 216 redesign — the persona-row two-line
-                          hierarchy: identity row (dot + name + 默认, the key
-                          badge pushed right), then ONE quiet caption line
-                          (status · mono id · 自定义) instead of a bare status
-                          word, then the mono endpoint. Same classNames, same
-                          click lanes (the whole card still selects). */}
-                      <div className="card-head">
-                        <span className={`dot ${c.status}`} title={DOT_TITLE[c.status]} />
-                        <button type="button" className="card-name" title="选中查看详情" onClick={pick}>
-                          {c.provider === "wudao" ? "兼容端点(wudao)" : c.label}
-                        </button>
-                        {isDefault ? <span className="meta tag-default">{"默认"}</span> : null}
-                        <span
-                          className={`key-badge ${badge.cls}`}
-                          title={
-                            verdict !== null
-                              ? `${KEY_SOURCE_TEXT[c.keySource ?? "none"]} · ${verdict.message}`
-                              : KEY_SOURCE_TEXT[c.keySource ?? "none"]
-                          }
-                        >
-                          {badge.text}
-                        </span>
-                      </div>
-                      <div className="card-status">
-                        <span className="status-word">{DOT_TEXT[c.status]}</span>
-                        <span className="meta card-id">{c.provider}</span>
-                        {c.custom ? <span className="meta">{"自定义"}</span> : null}
-                      </div>
-                      <div className="card-endpoint" title={c.endpoint ?? undefined}>{c.endpoint ?? "(未设置端点 —— 需要 WUDAO_BASE_URL)"}</div>
-                      {/* round 5 F (用户:列表高度太小,没跟模型详情对齐): the
-                          card carries its model COUNT — one more quiet line of
-                          truth, and the master column's cards breathe at the
-                          detail column's rhythm (the grid now stretches). */}
-                      <div className="card-model-count">{`${cardModels(c, status).length} 个模型`}</div>
-                      <div className="card-actions">
-                        {/* The card's ONE actuator (iter3): the in-session
-                            endpoint switch — the same /provider lane the
-                            cross-provider model chips rode (ui-review-r5 I2),
-                            receipt and all. The CURRENT provider's card is a
-                            disabled no-op (it IS applied). stopPropagation:
-                            this click is an apply, not a selection. */}
-                        <button
-                          type="button"
-                          className="ctl card-apply"
-                          disabled={isDefault}
-                          title={
-                            isDefault
-                              ? "已是当前供应商"
-                              : `submit /provider ${c.provider} (switches the endpoint)`
-                          }
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            submitCommand(
-                              `/provider ${c.provider}`,
-                              `供应商 → ${c.provider} — 下一轮起切换端点,历史将全部重新处理(缓存全冷)`, // ω99-200: #1；ω99-310: 称谓随设置面统一
-                            );
-                          }}
-                        >
-                          应用
-                        </button>
-                      </div>
+                      {/* 2026-12-01 §1 — ONE fixed-height grid line, five
+                          columns: dot / name / kind badge / endpoint /
+                          tail. No wrap (the flex-wrap card stack was the
+                          「陈旧脆弱」 root: ragged heights, the stranded
+                          应用 button, URLs breaking mid-string). The kind
+                          badge folds the old status word + key badge into
+                          one word; 默认 and the model count live in the
+                          tail. The whole row still opens the detail modal. */}
+                      <span className={`dot ${c.status}`} title={DOT_TEXT[c.status]} />
+                      <span className="row-name">{c.provider === "wudao" ? "兼容端点(wudao)" : c.label}</span>
+                      <span className="row-kind">{rowKind(c)}</span>
+                      <span className="row-endpoint" title={c.endpoint ?? undefined}>
+                        {c.endpoint ?? "—"}
+                      </span>
+                      <span className="row-tail">
+                        {isDefault ? <span className="row-current">{"✓ 当前"}</span> : null}
+                        <span className="row-models">{`${cardModels(c, status).length} 模型`}</span>
+                      </span>
                     </div>
                   );
                 })}
                 {visibleCards.length === 0 ? <div className="provider-empty">{"无匹配供应商"}</div> : null}
               </div>
+              {/* §3.3 预设行 — 「多个 Ollama」的唯一入口：ALWAYS visible,
+                  whatever the registry holds (a second/third local instance
+                  is the whole point). It lives OUTSIDE .provider-cards on
+                  purpose: that box is the 30rem internal scroll container, so
+                  a strip inside it would scroll out of view once the list
+                  grows — defeating "the only entry point". Not a row itself
+                  (no .provider-row grid, no row-click inheritance). */}
+              <div className="provider-presets">
+                <button type="button" className="ctl preset-add" onClick={() => createPreset("ollama")}>
+                  {"＋ Ollama"}
+                </button>
+                <button type="button" className="ctl preset-add" onClick={() => createPreset("vllm")}>
+                  {"＋ vLLM"}
+                </button>
+              </div>
             </div>
             {/* 0.3.38 详情弹窗 (用户:点开就该看到,不要让内容躲在页面顶上): the
                 detail column is gone — a card click (or the draft's create
-                flow) opens the pvd dialog, .modal-card family mechanics
-                verbatim from ModelConfigModal: scrim click / ✕ / Esc close
-                (the page root's own Esc means 返回会话, so the key is swallowed
-                HERE before it bubbles). The render guard's vanishing-target
-                leg doubles as the delete flow's exit: the card disappears from
-                the refreshed matrix → the dialog follows it out. */}
+                flow) opens the pvd dialog on the .scrim > .modal-card family:
+                scrim click / ✕ / Esc close (the page root's own Esc means
+                返回会话, so the key is swallowed HERE before it bubbles). The
+                render guard's vanishing-target leg doubles as the delete
+                flow's exit: the card disappears from the refreshed matrix →
+                the dialog follows it out. 2026-12-01 §2: the dialog hosts ONE
+                form (ProviderDetail), create or edit. */}
             {detailOpen && dialog !== null ? (
               <div
                 className="scrim pvd-overlay"
@@ -490,7 +506,10 @@ export function ProviderTab({
                       {"✕"}
                     </button>
                   </div>
-                  <div className="pvd-body">{dialog.body}</div>
+                  {/* 2026-12-03 §1: the body/foot split moved INTO ProviderDetail
+                      (.provider-detail = .pvd-body 滚动区 + .pvd-foot 恒可见)——
+                      the dialog head here is the third segment's fixed top. */}
+                  {dialog.body}
                 </div>
               </div>
             ) : null}

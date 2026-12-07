@@ -1,0 +1,1079 @@
+# Review package — cc-plugins Task C2
+## Range: 1b7dc69..HEAD
+
+c88a010 feat(web): 设置页插件页签——市场/发现/安装/管理
+
+ packages/web/src/styles.css                       |  66 ++++
+ packages/web/tests/plugin-tab.test.tsx            | 428 ++++++++++++++++++++++
+ 7 files changed, 925 insertions(+)
+
+diff --git a/docs/superpowers/sdd/cc-plugins/progress.md b/docs/superpowers/sdd/cc-plugins/progress.md
+index 1054665..9b0279f 100644
+--- a/docs/superpowers/sdd/cc-plugins/progress.md
++++ b/docs/superpowers/sdd/cc-plugins/progress.md
+@@ -13,10 +13,13 @@ Task A2: minor (deferred→A3 piggyback): uninstall rootless-record cwd guess 
+ Task A3: complete (piggyback fix commit + feat commit, 见 task-A3-report.md)
+ Task A3 review fix round 1 ✅ (QUALITY 3 项)：TUI useAgent opts 改喂 LIVE 技能表（setOptions 每渲染回写不再把换入列表打回 boot——app.test.tsx 全渲染流测试钉死，回退验证过红）；REPL 权限层换 livePermissionRequestHook（按引用变化重建层，rescan 换 onPermissionRequest 立即生效）；缓存测试加 no-skills 基线对照 + 报告记录 loadHooksSettings 告警改走 boot warn（⚠️ 前缀，外观性）。
+ Task A3: complete (commits 3a3e48f..1e7d2a8, fix round 1 ALL ADDRESSED)
+ --- Batch A closed: merging to main ---
+ - B1 ✅ `commands/plugins-command.ts`（新，命令面模块：pluginMain 全子命令 list/install/uninstall/enable/disable + marketplace add|list|update|remove，--json 单对象，exit 0/1/2；runPluginSlashCommand 中文 notice + busy 守卫 + 装置后 rescan 回执）+ REPL parse/loop 接线 + driver case "plugin"（TUI 走 fall-through 无需改）+ slash-commands 注册 + plugins.ts BUILTIN_COMMAND_NAMES 增 "plugin"。pluginMain 移出 plugins.ts（marketplace/extension-state 都 import plugins.ts——就地长引擎子命令会闭 plugins⇄marketplace 环；图保持无环，Tarjan 0 SCC）。折入：A3 遗留文案（装 MCP 插件时 notice 注明服务器重启后生效，仅 detail.mcp>0 时）；busy 守卫=删目录的两 op（uninstall、marketplace remove 级联）「⚠️ 运行中无法 /plugin …（任务进行中）」，其余 busy 安全；安装类成功调 rescanExtensions（spy 断言；add/update 不调）。plugin-cli.test.ts 40 测试；cli 全量 136 文件/2112 绿；pnpm test 绿；dist/index.js 实机全子命令冒烟过。
+ Task B1: complete (见 task-B1-report.md)
+ Task B1: complete (commits 76815c0..61cca13, review clean)
+ Task B1: minor (deferred→D3): slash-face tokenizer lacks quote handling (quoted market source keeps literal quotes)
+ - C1 ✅ settings-ops.ts 九 op（pluginList/pluginMarketList/pluginMarketAdd/pluginMarketUpdate/pluginMarketRemove/pluginInstall/pluginUninstall/pluginEnable/pluginDisable——A1/A2 引擎薄封装，一引擎三脸；install 回携带 InstallDetail；pluginMarketList 行带 discover 条目 + 本地源 detail 计数，git 源 null）+ withSettingsOps 九委托 + live-driver busy 探针（删目录两 op「⚠️ 运行中无法卸载插件/移除市场（任务进行中）」refuse 于任何引擎调用前——web 随时可调 op，斜杠守卫不是唯一的门）+ rescan 回执（装置类五 op 调、add/update/list 不调，B1 律同款）+ 引擎 warn 汇进回包 warnings（per-call 收集器，防并发串台）+ server 路由九 case（shape 校验，缺 handler 降级，err 透传）+ PROTOCOL.md 九行一段 + web protocol 类型/方法镜像（页签是 C2）。cli settings-ops +12 测试（含真 driver 挂载端到端 busy refuse→idle 成功）；server settings-ops +6（鉴权/全路由/透传/scope 校验/降级）；cli 全量 136 文件/2124 绿；三包 tsc 过；cli src Tarjan 0 SCC 复验。
+ Task C1: complete (见 task-C1-report.md)
++Task C1: complete (commits 61cca13..1b7dc69, review clean; 2 NIT: sync-fs-in-op bounded by design; pluginList adhoc union doc-trim)
++- C2 ✅ PluginTab.tsx（插件页签三段:市场——源输入→pluginMarketAdd、已注册行 update/remove;发现——选中市场内嵌条目 名称/描述/版本/「将安装」明细计数(git 源 —)、user/project 作用域 chips→pluginInstall;已装——按作用域分组+启停/卸载)+ SettingsPage 页签注册(常规五分区零改动入 general 分支;回执区留页级)+ styles.css tokens-only 增量。懒加载(开页签才发 op);pending 单 key 全员禁用+处理中标记,变更 op 与刷新轮同 key 防读旧写竞态;busy 拒绝/引擎 warn 原样或补 ⚠️ 前缀(无双前缀,测试钉死);旧服务器(unknown op:/not supported)→「升级 wudao 后可用」降级,引擎错误走常规文案。plugin-tab.test.tsx +15;web 全量 37 文件/530 绿;tsc+vite build 过。
++Task C2: complete (见 task-C2-report.md)
+diff --git a/docs/superpowers/sdd/cc-plugins/task-C2-brief.md b/docs/superpowers/sdd/cc-plugins/task-C2-brief.md
+new file mode 100644
+index 0000000..1a3e234
+--- /dev/null
++++ b/docs/superpowers/sdd/cc-plugins/task-C2-brief.md
+@@ -0,0 +1,12 @@
++### Task C2: SettingsPage「插件」页签
++
++**Files:**
++- Create: `packages/web/src/components/PluginTab.tsx`
++- Modify: `packages/web/src/components/SettingsPage.tsx`（页签注册）+ `styles.css`（tokens-only）
++- Test: `packages/web/tests/plugin-tab.test.tsx`
++
++- [ ] Step 1 失败测试：页签切换；市场添加（源输入→op 上线→列表刷新）；Discover 列表（选中市场→名称/描述/版本/明细计数）；安装按钮（user/project 选择→op→成功 notice+已装刷新）；已装列表启停卸载（op 断言）；旧服务器 op 缺失→降级文案。
++- [ ] Step 2-5 → 提交 `feat(web): 设置页插件页签——市场/发现/安装/管理`
++
++---
++
+diff --git a/docs/superpowers/sdd/cc-plugins/task-C2-report.md b/docs/superpowers/sdd/cc-plugins/task-C2-report.md
+new file mode 100644
+index 0000000..81cb707
+--- /dev/null
++++ b/docs/superpowers/sdd/cc-plugins/task-C2-report.md
+@@ -0,0 +1,47 @@
++# Task C2 Report — SettingsPage「插件」页签（市场/发现/安装/管理）
++
++Status: **complete** (no review round yet). Commit: `feat(web): 设置页插件页签——市场/发现/安装/管理`. Tests: `packages/web/tests/plugin-tab.test.tsx` **+15**；web 全量 **37 文件 / 530 绿**（原 515 + 15）；`tsc --noEmit` 过；`vite build` 过（CSS 42.45 kB）。
++
++## What was built
++
++### 1. `packages/web/src/components/PluginTab.tsx`（新）— 插件页签本体
++
++三段（spec §C）：
++
++- **市场** — 源输入（owner/repo · git URL(#ref) · 本地目录 · marketplace.json 路径）→ `pluginMarketAdd(source)`，成功回执 + 输入清空 + 列表刷新；已注册市场行 = 名（点击即选中进 Discover）+ 条目数 + source（mono，anywhere 换行）+ `更新`（pluginMarketUpdate）/`移除`（pluginMarketRemove，回执带连带卸载名单与热重扫）。
++- **发现** — 选中市场的内嵌条目（C1 把 discover 条目直接嵌进 `pluginMarketList` 行）：名称/描述/版本/「将安装：技能 N · 命令 N · Agents N · 钩子 N · MCP N」；git 定位源 `detail:null` 渲「—」。作用域 chips（用户/项目，默认 user）→ `pluginInstall(name, market, scope)`；成功回执 `已安装 <name>@<market> → <dir>(明细)(;热重扫:…)`，回包 `warnings` 逐条进回执区。web 侧确认即明细展示（spec：「安装确认在 web 侧，op 即执行」）。
++- **已装插件** — `pluginList` 行按作用域分组（用户 user / 项目 project / 本会话挂载 adhoc，仅现有组渲染；adhoc 行无按钮——随启动参数、恒启用），每行 `已启用/已停用` 徽标 + `停用/启用`（pluginEnable/pluginDisable）+ `卸载`（pluginUninstall）。
++
++关键设计：
++
++- **懒加载** — PluginTab 仅在页签选中时挂载，插件 op 在用户打开「插件」前不占线（settingsStatus 照旧独享开页首问）。
++- **pending 全覆盖** — 单一 `pending` key（add / update:<m> / remove:<m> / install:<id> / toggle:<id> / uninstall:<id> / load）；任何 op 在飞即全员禁用 + 「处理中…」标记；变更 op 的**刷新轮与 op 同 key**（无按钮中途解冻的窗口——刷新未回前不放过下一个变更，测试钉死）。失败一律进回执区，无静默失败。
++- **busy 拒绝原样渲染** — `warnText`：消息已带「⚠️」前缀（busy 家族「⚠️ 运行中无法 …（任务进行中）」）则原样，否则补 ⚠️ 前缀（引擎错误）。测试断言不出现「⚠️ ⚠️」双前缀。
++- **旧服务器降级** — 首拉失败且消息含 `unknown op: plugin`（op 未路由）或 `plugin ops not supported`（驱动缺 handler）→ 整页签降级为「此 wudao 服务器不支持插件管理——**升级 wudao 后可用**」，不渲染任何操作面；非降级错误（引擎失败）走常规「无法读取插件列表：<err>」而非升级提示（测试区分）。
++- **回执文案** — 移除带 `连带卸载:a、b` + `热重扫:技能 X · 插件 Y · 钩子 Z`（rescan 回执缺席则省略）；启停回执 `已启用/已停用 <id>`。
++
++### 2. `packages/web/src/components/SettingsPage.tsx` — 页签注册
++
++- 头部 receipts/envKey 提示下方加 `.settings-tabs`（role=tablist；`常规` / `插件`，aria-selected + data-settings-tab）。回执区**留在页级**——插件 op 的 notice 无论在哪个页签都可见。
++- 常规五分区（供应商/默认模型/权限档/外观/偏好）原样移入 `tab === "general"` 分支（零改动，既有 settings-page 测试全绿钉死）；`plugins` 分支挂 `<PluginTab client notify>`。
++
++### 3. `packages/web/src/styles.css` — tokens-only 增量
++
++`.settings-tabs`（下划线激活态走 `--accent`，悬浮 `--surface-2`）+ 页签内列表样式（market-row/plugin-entry/installed-row 卡片族，`--line` 边 `6px` 圆角）；source/名称/明细行 pin `var(--mono)`（M64-visual §4 的 mono 钉死律——id/路径/计数=数据）；启停徽标 `--ok`/`--warn`。无新色值，全部走 tokens。
++
++## Tests（`tests/plugin-tab.test.tsx`，fake-ws harness 同 settings-page 惯例）
++
++- **页签切换** — 默认常规（四分区在、插件面不在、零 plugin op 上线）；开「插件」→ pluginList+pluginMarketList 上线、常规分区隐藏；切回恢复。
++- **市场** — 添加（源输入→op 形状 `{source}`→回执→输入清空→刷新出新行）；坏源引擎错误 ⚠️ 前缀回执 + pending 期按钮禁用 + 「处理中」标记；更新/移除 op 形状；移除回执连带卸载名单 + 热重扫；移除 busy 拒绝原样渲染（无双 ⚠️）。
++- **发现/安装** — 选中市场条目的名称/描述/版本/明细计数；git 源条目「—」；换选中市场列表换批；默认 user、切 project 后 op 各自携带 scope；成功回执带明细+热重扫；回包 warnings 逐条呈现。
++- **已装** — user/project 分组与行归属；停用/启用/卸载三 op 形状（`{id}`）+ 回执；卸载 busy 拒绝原样渲染且列表不动；空列表空态文案。
++- **降级** — `unknown op: pluginList` 与 `plugin ops not supported by this driver` 两形态均 →「升级 wudao 后可用」且无操作面；引擎错误走常规错误文案（非升级提示）。
++
++## Decisions worth flagging
++
++- **任何 op 在飞即全员禁用**（而非仅自身按钮）：插件 op 互相改同一份登记/发现映射，变更 op 的刷新轮与 op 同 pending key，杜绝「刷新未回、下一变更叠上」的读旧写竞态。代价是串行化（页签操作本就低频，可接受）。
++- **busy/引擎错误共用回执区、以前缀区分**：busy 串自带 ⚠️ 家族前缀，`warnText` 只在缺前缀时补——一处规则，测试用「不出现 ⚠️ ⚠️」钉死。
++- **降级判定靠错误串标记**（`unknown op: plugin` / `plugin ops not supported`）而非版本协商：v1 协议无版本帧，这两串是 C1 落定的两条必经路径（未路由 / 无 handler），无第三来源误伤面（引擎错误词表是 invalid-source/not-found 等前缀族）。
++- **发现列表选中态放组件本地**（默认首个市场，移除后自动落回首个现存）：无服务端「当前市场」概念，不造协议状态。
++
++Not done (on purpose, per plan): D/E 批次；发现列表无搜索/分页（条目量级=市场清单原生规模）；`pluginMarketAdd` 的 name 覆盖参数 UI 未暴露（op 已支持，输入仅源串——spec §C 只钉源字符串输入框）。
+diff --git a/packages/web/src/components/PluginTab.tsx b/packages/web/src/components/PluginTab.tsx
+new file mode 100644
+index 0000000..5cc2351
+--- /dev/null
++++ b/packages/web/src/components/PluginTab.tsx
+@@ -0,0 +1,342 @@
++// PluginTab — cc-plugins C2: the settings page's 插件 tab (spec §C). Three
++// surfaces over the C1 op group (one marketplace engine, three faces — the
++// /plugin slash and `wudao plugin` CLI are the other two):
++//
++//   市场     the source input (owner/repo · git URL · 本地目录 ·
++//            marketplace.json 路径) → pluginMarketAdd; the registered list
++//            with per-market 更新 (pluginMarketUpdate) and 移除
++//            (pluginMarketRemove — cascade-uninstalls what it installed);
++//   发现     the SELECTED market's entries (embedded in pluginMarketList's
++//            rows — name/description/version/「将安装」明细计数; git-location
++//            sources carry detail:null → 「—」), plus the user/project scope
++//            pick → pluginInstall. The confirmation IS the shown detail
++//            (spec: web-side confirmation, the op just executes);
++//   已装     pluginList's registry rows grouped by scope, with 启用/停用
++//            (pluginEnable/pluginDisable) and 卸载 (pluginUninstall).
++//
++// Failure wording: engine failures get a ⚠️ prefix; the busy refusals
++// (「⚠️ 运行中无法 …(任务进行中)」) already carry theirs — warnText renders
++// the server's string VERBATIM so the family never double-prefixes. An old
++// server (op unrouted, or a driver without the handlers) degrades the whole
++// tab to 「升级 wudao 后可用」 — nothing else fires.
++import { useCallback, useEffect, useState } from "react";
++import type {
++  InstalledPluginRowWire,
++  InstallDetailWire,
++  MarketplaceRowWire,
++  RescanReceiptWire,
++  WudaoClient,
++} from "../protocol.js";
++
++const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
++
++/** A failure line for the receipts area: the busy-refusal family already
++ *  carries 「⚠️ …」 — render verbatim; everything else gets the prefix. */
++const warnText = (msg: string): string => (msg.startsWith("⚠️") ? msg : `⚠️ ${msg}`);
++
++/** The old-server markers: a server that never routed the op group vs one
++ *  whose driver lacks the handlers — both mean 升级 wudao 后可用. */
++const isUnsupported = (e: unknown): boolean => {
++  const msg = errText(e);
++  return msg.includes("unknown op: plugin") || msg.includes("plugin ops not supported");
++};
++
++/** The「将安装」明细计数 line (the loader dry-run's category counts shared
++ *  by an install reply and a discover entry); git-location sources can only
++ *  be inspected after cloning — 「—」. */
++const detailText = (d: InstallDetailWire | null): string =>
++  d === null ? "—" : `技能 ${d.skills} · 命令 ${d.commands} · Agents ${d.agents} · 钩子 ${d.hooks} · MCP ${d.mcp}`;
++
++const rescanText = (r: RescanReceiptWire | undefined): string =>
++  r === undefined ? "" : `;热重扫:技能 ${r.skills} · 插件 ${r.plugins} · 钩子 ${r.hooks}`;
++
++/** The installed list's scope groups, in display order. adhoc rows are the
++ *  session's --plugin mounts (always enabled, nothing to toggle). */
++const SCOPE_GROUPS: readonly { readonly scope: InstalledPluginRowWire["scope"]; readonly title: string }[] = [
++  { scope: "user", title: "用户(user)——本机所有会话" },
++  { scope: "project", title: "项目(project)——当前工作区" },
++  { scope: "adhoc", title: "本会话挂载(adhoc)——随启动参数" },
++];
++
++export function PluginTab({
++  client,
++  notify,
++}: {
++  client: WudaoClient;
++  /** The settings page's receipts area (success and failure lines both ride
++   *  it — no async op fails silently). */
++  notify: (text: string) => void;
++}): React.JSX.Element {
++  const [unsupported, setUnsupported] = useState(false);
++  const [loadError, setLoadError] = useState<string | null>(null);
++  const [markets, setMarkets] = useState<readonly MarketplaceRowWire[] | null>(null);
++  const [installed, setInstalled] = useState<readonly InstalledPluginRowWire[] | null>(null);
++  const [selected, setSelected] = useState<string | null>(null);
++  const [sourceDraft, setSourceDraft] = useState("");
++  const [scope, setScope] = useState<"user" | "project">("user");
++  /** The one in-flight op's key (add / update:<m> / remove:<m> / install:<id>
++   *  / toggle:<id> / uninstall:<id> / load / refresh) — buttons disable and
++   *  the 处理中 marker shows while set. Plugin ops mutate shared state, so
++   *  ANY in-flight op freezes the actions (racing installs against a refresh
++   *  reads worse than waiting). */
++  const [pending, setPending] = useState<string | null>(null);
++  const busy = pending !== null;
++
++  const fetchBoth = useCallback(async (): Promise<void> => {
++    const [list, marketList] = await Promise.all([client.pluginList(), client.pluginMarketList()]);
++    setInstalled(list.installed);
++    setMarkets(marketList.marketplaces);
++    // Keep the discover selection on a market that still exists; an empty
++    // registry selects null (the empty-state hint owns the section).
++    setSelected((prev) => {
++      const names = marketList.marketplaces.map((m) => m.name);
++      if (prev !== null && names.includes(prev)) return prev;
++      return names[0] ?? null;
++    });
++    setLoadError(null);
++  }, [client]);
++
++  // Lazy by design: the tab only mounts when selected, so plugin ops never
++  // hit the wire until the user opens 插件 (the pre-open wire stays clean).
++  useEffect(() => {
++    let cancelled = false;
++    setPending("load");
++    fetchBoth()
++      .catch((e: unknown) => {
++        if (cancelled) return;
++        if (isUnsupported(e)) setUnsupported(true);
++        else setLoadError(errText(e));
++      })
++      .finally(() => {
++        if (!cancelled) setPending(null);
++      });
++    return () => {
++      cancelled = true;
++    };
++  }, [fetchBoth]);
++
++  /** One mutation's shape: pending key on, the op, its receipt lines, then
++   *  the refresh round under the SAME key (no gap where buttons re-enable
++   *  mid-refresh). Failures land in the receipts area — never silent. */
++  const run = (key: string, body: () => Promise<void>): void => {
++    setPending(key);
++    body()
++      .catch((e: unknown) => notify(warnText(errText(e))))
++      .finally(() => setPending(null));
++  };
++
++  const addMarket = (): void => {
++    const source = sourceDraft.trim();
++    if (source === "") return;
++    run("add", async () => {
++      const info = await client.pluginMarketAdd(source);
++      setSourceDraft(""); // the source never lingers after a successful add
++      notify(`已添加市场 ${info.name}(${info.source})`);
++      await fetchBoth();
++    });
++  };
++
++  const updateMarket = (name: string): void => {
++    run(`update:${name}`, async () => {
++      const info = await client.pluginMarketUpdate(name);
++      notify(`市场 ${info.name} 已更新(${info.source})`);
++      await fetchBoth();
++    });
++  };
++
++  const removeMarket = (name: string): void => {
++    run(`remove:${name}`, async () => {
++      const r = await client.pluginMarketRemove(name);
++      notify(`已移除市场 ${name}${r.removedPlugins.length > 0 ? `——连带卸载:${r.removedPlugins.join("、")}` : ""}${rescanText(r.rescan)}`);
++      for (const w of r.warnings) notify(warnText(w));
++      await fetchBoth();
++    });
++  };
++
++  const install = (name: string, market: string): void => {
++    run(`install:${name}@${market}`, async () => {
++      const r = await client.pluginInstall(name, market, scope);
++      notify(`已安装 ${name}@${market} → ${r.dir}(${detailText(r.detail)})${rescanText(r.rescan)}`);
++      for (const w of r.warnings) notify(warnText(w));
++      await fetchBoth();
++    });
++  };
++
++  const toggle = (row: InstalledPluginRowWire): void => {
++    const id = row.id;
++    run(`toggle:${id}`, async () => {
++      const r = row.enabled ? await client.pluginDisable(id) : await client.pluginEnable(id);
++      notify(`${r.enabled ? "已启用" : "已停用"} ${r.id}${rescanText(r.rescan)}`);
++      await fetchBoth();
++    });
++  };
++
++  const uninstall = (id: string): void => {
++    run(`uninstall:${id}`, async () => {
++      const r = await client.pluginUninstall(id);
++      notify(`已卸载 ${r.id}${rescanText(r.rescan)}`);
++      for (const w of r.warnings) notify(warnText(w));
++      await fetchBoth();
++    });
++  };
++
++  if (unsupported) {
++    return (
++      <div className="settings-section" data-plugin-unsupported>
++        <div className="section-title">插件</div>
++        <div className="hint">此 wudao 服务器不支持插件管理——升级 wudao 后可用</div>
++      </div>
++    );
++  }
++
++  const marketRows = markets ?? [];
++  const discover = marketRows.find((m) => m.name === selected) ?? null;
++
++  return (
++    <div className="plugin-tab" data-plugin-tab>
++      <div className="settings-section">
++        <div className="section-title">市场</div>
++        <div className="hint">
++          {"添加 CC 生态市场源:owner/repo · git URL(#ref)· 本地目录 · marketplace.json 路径——添加即克隆/复制到本机,不执行任何代码"}
++        </div>
++        <div className="keyrow">
++          <input
++            type="text"
++            className="wudao-input market-source-input"
++            placeholder="市场源(owner/repo、git URL、本地目录或 marketplace.json 路径)"
++            aria-label="市场源"
++            value={sourceDraft}
++            onChange={(e) => setSourceDraft(e.target.value)}
++          />
++          <button type="button" className="wudao" disabled={sourceDraft.trim() === "" || busy} onClick={addMarket}>
++            添加市场
++          </button>
++        </div>
++        {pending !== null ? <div className="plugin-pending">处理中…</div> : null}
++        {markets === null && loadError === null ? <div className="muted">读取中…</div> : null}
++        {loadError !== null ? <div className="entry-error">{`无法读取插件列表:${loadError}`}</div> : null}
++        {markets !== null && marketRows.length === 0 ? (
++          <div className="hint">尚未添加市场——在上方粘贴源添加(如 superpowers-market 或本地目录)</div>
++        ) : null}
++        <div className="market-list">
++          {marketRows.map((m) => (
++            <div key={m.name} className="market-row" data-market={m.name}>
++              <button
++                type="button"
++                className="wudao market-name"
++                data-market-select={m.name}
++                aria-pressed={selected === m.name}
++                disabled={busy}
++                title="在下方发现列表查看该市场的插件"
++                onClick={() => setSelected(m.name)}
++              >
++                {m.name}
++                {selected === m.name ? " ←" : ""}
++              </button>
++              <span className="meta">{`${m.plugins.length} 个插件`}</span>
++              {m.description !== undefined ? <span className="meta">{m.description}</span> : null}
++              <span className="market-source">{m.source}</span>
++              <button type="button" className="wudao" disabled={busy} onClick={() => updateMarket(m.name)}>
++                更新
++              </button>
++              <button type="button" className="wudao danger" disabled={busy} onClick={() => removeMarket(m.name)}>
++                移除
++              </button>
++            </div>
++          ))}
++        </div>
++      </div>
++
++      <div className="settings-section">
++        <div className="section-title">{`发现${discover !== null ? ` —— ${discover.name}` : ""}`}</div>
++        <div className="prefrow">
++          <span className="pref-label">安装作用域:</span>
++          <button
++            type="button"
++            data-scope="user"
++            className={`wudao${scope === "user" ? " primary" : ""}`}
++            disabled={busy}
++            onClick={() => setScope("user")}
++          >
++            用户(本机)
++          </button>
++          <button
++            type="button"
++            data-scope="project"
++            className={`wudao${scope === "project" ? " primary" : ""}`}
++            disabled={busy}
++            onClick={() => setScope("project")}
++          >
++            项目(本工作区)
++          </button>
++        </div>
++        <div className="hint">{"user = ~/.wudao/plugins(所有会话可用)· project = <工作区>/.wudao/plugins(仅本项目)"}</div>
++        {discover === null ? (
++          <div className="hint">选择一个市场后,这里列出它的插件(名称/描述/版本/「将安装」明细)</div>
++        ) : discover.plugins.length === 0 ? (
++          <div className="hint">{"该市场没有可列出的插件——若目录被手动改动,试一次「更新」"}</div>
++        ) : (
++          <div className="plugin-list">
++            {discover.plugins.map((p) => (
++              <div key={p.name} className="plugin-entry" data-plugin={p.name}>
++                <div className="plugin-head">
++                  <span className="plugin-name">{p.name}</span>
++                  {p.version !== undefined ? <span className="meta">{p.version}</span> : null}
++                </div>
++                {p.description !== undefined ? <div className="plugin-desc">{p.description}</div> : null}
++                <div className="plugin-detail">{`将安装:${detailText(p.detail)}`}</div>
++                <div className="plugin-actions">
++                  <button
++                    type="button"
++                    className="wudao"
++                    data-install={`${p.name}@${discover.name}`}
++                    disabled={busy}
++                    onClick={() => install(p.name, discover.name)}
++                  >
++                    安装
++                  </button>
++                </div>
++              </div>
++            ))}
++          </div>
++        )}
++      </div>
++
++      <div className="settings-section">
++        <div className="section-title">已装插件</div>
++        {installed === null ? (
++          <div className="muted">读取中…</div>
++        ) : installed.length === 0 ? (
++          <div className="hint">尚未安装插件——在上方发现列表选择插件安装</div>
++        ) : (
++          SCOPE_GROUPS.filter((g) => installed.some((row) => row.scope === g.scope)).map((g) => (
++            <div key={g.scope} className="installed-group" data-scope={g.scope}>
++              <div className="group-title">{g.title}</div>
++              {installed
++                .filter((row) => row.scope === g.scope)
++                .map((row) => (
++                  <div key={row.id} className="installed-row" data-plugin-id={row.id}>
++                    <span className="plugin-name">{row.name}</span>
++                    <span className="meta">{row.market}</span>
++                    {row.version !== undefined ? <span className="meta">{row.version}</span> : null}
++                    <span className={`meta state ${row.enabled ? "on" : "off"}`}>{row.enabled ? "已启用" : "已停用"}</span>
++                    {row.scope === "adhoc" ? null : (
++                      <>
++                        <button type="button" className="wudao" disabled={busy} onClick={() => toggle(row)}>
++                          {row.enabled ? "停用" : "启用"}
++                        </button>
++                        <button type="button" className="wudao danger" disabled={busy} onClick={() => uninstall(row.id)}>
++                          卸载
++                        </button>
++                      </>
++                    )}
++                  </div>
++                ))}
++            </div>
++          ))
++        )}
++        <div className="hint">{"安装/启停/卸载后热重扫立即生效;停用保留安装记录(随时再启用),卸载删除目录"}</div>
++      </div>
++    </div>
++  );
++}
+diff --git a/packages/web/src/components/SettingsPage.tsx b/packages/web/src/components/SettingsPage.tsx
+index 54ad5f0..3e68c81 100644
+--- a/packages/web/src/components/SettingsPage.tsx
++++ b/packages/web/src/components/SettingsPage.tsx
+@@ -19,20 +19,24 @@
+ import { useCallback, useEffect, useRef, useState } from "react";
+ import type { DriverStatus, ProviderCard, SettingsStatus, TestConnectionResult, WudaoClient } from "../protocol.js";
+ // ui-review-r5 I2: the model chips ride the SAME lane the StatusBar picker
+ // does — modelPickCommand picks /model vs /provider per row.
+ import { isSwitchableModel, modelPickCommand } from "../protocol.js";
+ // M64-visual §4: the 外观 pickers — apply LIVE (theme/accent are visual
+ // state, unlike the next-session preferences) and persist via ui.theme /
+ // ui.accent (the same settingsSet channel the ◐ topbar toggle rides).
+ import { applyAccent, applyTheme, readAccent, readTheme, type AccentName, type ThemeName } from "../theme.js";
+ import { useFocusReturn } from "../use-focus-return.js";
++// cc-plugins C2: the 插件 tab — the C1 op group's surface (markets /
++// discover / install / installed management). Mounted ONLY when its tab is
++// selected, so plugin ops stay off the wire until the user opens it.
++import { PluginTab } from "./PluginTab.js";
+ import { ShieldSelector, shieldValueOf } from "./ShieldSelector.js";
+ import type { ShieldMode } from "./ShieldSelector.js";
+ 
+ /** The card's models: the /model matrix rows for this provider + the
+  *  profile default (the settingsStatus shape is provider-complete even when
+  *  the driver status carries no choices yet). Exported for the M63 §C
+  *  wizard's model step (learn-once: the same list both surfaces show). */
+ export function cardModels(card: ProviderCard, status: DriverStatus | null): readonly string[] {
+   const fromChoices = (status?.model?.choices ?? [])
+     .filter((c) => c.provider === card.provider)
+@@ -78,20 +82,25 @@ export function SettingsPage({
+    *  must not stomp the pick (themeTouched's twin; the reply stays the
+    *  source of truth until the user clicks first). */
+   onAccentPicked?: () => void;
+ }): React.JSX.Element {
+   const [settings, setSettings] = useState<SettingsStatus | null>(null);
+   const [loadError, setLoadError] = useState<string | null>(null);
+   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
+   const [testResults, setTestResults] = useState<Record<string, TestConnectionResult>>({});
+   const [pending, setPending] = useState<string | null>(null);
+   const [receipts, setReceipts] = useState<readonly string[]>([]);
++  // cc-plugins C2: the page's tab bar — 常规 keeps every existing section
++  // untouched; 插件 mounts the PluginTab (which lazy-loads its lists). The
++  // receipts area stays page-level: a plugin op's notice shows wherever the
++  // user is.
++  const [tab, setTab] = useState<"general" | "plugins">("general");
+   // ui-review-r3 P7: the page OWNS focus while open (keyboard users land
+   // somewhere inside, not stranded on the body) and Esc closes — the r1
+   // useFocusReturn idiom returns focus to the ⚙ trigger (or the Cmd+,
+   // focused element before that) on close.
+   const pageRef = useRef<HTMLDivElement>(null);
+   useFocusReturn();
+   useEffect(() => {
+     pageRef.current?.focus();
+   }, []);
+   // M64-visual §5: the 外观 pickers' selection — DERIVED AT RENDER from the
+@@ -256,20 +265,36 @@ export function SettingsPage({
+           {receipts.map((r, i) => (
+             <div key={`${i}-${r.slice(0, 12)}`}>{r}</div>
+           ))}
+         </div>
+       ) : null}
+       {loadError !== null ? <div className="entry-error">{`无法读取设置:${loadError}`}</div> : null}
+       {settings?.envKey === true ? (
+         <div className="hint">{"检测到环境变量 Key(WUDAO_API_KEY)——环境变量优先于凭据文件;保存到文件的 Key 只在没有环境变量时生效"}</div>
+       ) : null}
+ 
++      {/* cc-plugins C2: the tab bar — 常规 (everything below, unchanged) and
++          插件 (the PluginTab). role=tablist/aria-selected keep the pair
++          keyboard- and AT-legible. */}
++      <div className="settings-tabs" role="tablist" aria-label="设置分区">
++        <button type="button" role="tab" aria-selected={tab === "general"} data-settings-tab="general" className={tab === "general" ? "active" : ""} onClick={() => setTab("general")}>
++          常规
++        </button>
++        <button type="button" role="tab" aria-selected={tab === "plugins"} data-settings-tab="plugins" className={tab === "plugins" ? "active" : ""} onClick={() => setTab("plugins")}>
++          插件
++        </button>
++      </div>
++
++      {tab === "plugins" ? (
++        <PluginTab client={client} notify={notify} />
++      ) : (
++      <>
+       <div className="settings-section">
+         <div className="section-title">供应商</div>
+         {settings === null && loadError === null ? <div className="muted">读取中…</div> : null}
+         <div className="provider-cards">
+           {(settings?.providers ?? []).map((card) => {
+             const models = cardModels(card, status);
+             const isDefault = currentProvider === card.provider;
+             const result = testResults[card.provider];
+             return (
+               <div key={card.provider} className="provider-card" data-status={card.status}>
+@@ -462,13 +487,15 @@ export function SettingsPage({
+               className={`wudao${(settings?.settings.uiDefaultMode ?? "advanced") === mode ? " primary" : ""}`}
+               disabled={pending === "set:ui.defaultMode"}
+               onClick={() => setPref("ui.defaultMode", mode, `默认界面 → ${MODE_LABELS[mode]} —— 已切换,重载后完全生效`)}
+             >
+               {MODE_LABELS[mode]}
+             </button>
+           ))}
+         </div>
+         <div className="hint">写入全局设置(~/.wudao/settings.json);界面立即切换,重载后完全生效</div>
+       </div>
++      </>
++      )}
+     </div>
+   );
+ }
+diff --git a/packages/web/src/styles.css b/packages/web/src/styles.css
+index 2e8c585..7884100 100644
+--- a/packages/web/src/styles.css
++++ b/packages/web/src/styles.css
+@@ -951,20 +951,86 @@ input.wudao-input.key-input:focus { border-color: var(--accent); }
+ /* M63 §B's three-shield selector styles were removed in M64-visual §2 — the
+    selector now renders the shared .chip + .pop .menu styles above. */
+ 
+ .hint .short { display: none; }
+ @media (max-width: 640px) {
+   .hint .long { display: none; }
+   .hint .short { display: inline; }
+   /* M64-visual §4: the statusline is already mono 11.5px + nowrap-hidden. */
+ }
+ 
++/* --- cc-plugins C2: the settings page's tab bar + the 插件 tab --- */
++.settings-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
++.settings-tabs button {
++  font: inherit;
++  font-size: 13px;
++  color: var(--text-2);
++  background: transparent;
++  border: 0;
++  border-radius: 6px 6px 0 0;
++  border-bottom: 2px solid transparent;
++  margin-bottom: -1px; /* sit the active underline over the bar's own border */
++  padding: 4px 12px;
++  cursor: pointer;
++}
++.settings-tabs button:hover { color: var(--text-1); background: var(--surface-2); }
++.settings-tabs button[aria-selected="true"] { color: var(--text-1); border-bottom-color: var(--accent); }
++
++.plugin-tab { display: flex; flex-direction: column; gap: .8rem; }
++.plugin-tab .market-source-input { flex: 1; min-width: 14rem; font-size: 12px; padding: 4px 8px; }
++.plugin-pending { color: var(--text-3); font-size: 12px; }
++.market-list, .plugin-list { display: flex; flex-direction: column; gap: .4rem; }
++.market-row {
++  border: 1px solid var(--line);
++  border-radius: 6px;
++  padding: 6px 8px;
++  display: flex;
++  align-items: center;
++  gap: 4px 8px;
++  flex-wrap: wrap;
++}
++.market-name { font-weight: 700; }
++.market-source {
++  flex: 1;
++  min-width: 12rem;
++  color: var(--text-2);
++  font-size: 12px;
++  font-family: var(--mono); /* M64-visual §4: paths/URLs = data */
++  overflow-wrap: anywhere;
++}
++.plugin-entry {
++  border: 1px solid var(--line);
++  border-radius: 6px;
++  padding: 6px 8px;
++  display: flex;
++  flex-direction: column;
++  gap: 4px;
++}
++.plugin-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
++.plugin-name { font-weight: 700; font-family: var(--mono); /* ids = code */ }
++.plugin-desc { color: var(--text-2); font-size: 12px; }
++.plugin-detail { color: var(--text-2); font-size: 12px; font-family: var(--mono); }
++.plugin-actions { display: flex; gap: 4px; }
++.installed-group { display: flex; flex-direction: column; gap: 4px; }
++.installed-group .group-title { color: var(--text-2); font-size: 12px; font-weight: 700; }
++.installed-row {
++  border: 1px solid var(--line);
++  border-radius: 6px;
++  padding: 6px 8px;
++  display: flex;
++  align-items: center;
++  gap: 4px 8px;
++  flex-wrap: wrap;
++}
++.installed-row .state.on { color: var(--ok); }
++.installed-row .state.off { color: var(--warn); }
++
+ /* --- M63 §C: first-run wizard + the browse-only banner --- */
+ .no-key-banner {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   gap: 8px;
+   padding: .25rem 1rem;
+   color: var(--warn);
+   background: color-mix(in srgb, var(--warn) 10%, var(--bg));
+   border-bottom: 1px solid var(--line);
+diff --git a/packages/web/tests/plugin-tab.test.tsx b/packages/web/tests/plugin-tab.test.tsx
+new file mode 100644
+index 0000000..a8579d1
+--- /dev/null
++++ b/packages/web/tests/plugin-tab.test.tsx
+@@ -0,0 +1,428 @@
++// @vitest-environment jsdom
++// cc-plugins C2 — the settings page's 插件 tab: tab switching (plugin ops
++// only fire when the tab opens), market add (source input → op on the wire →
++// list refresh), the Discover list (selected market's entries: name /
++// description / version / 将安装 detail counts; git sources render —),
++// install with the user/project scope pick, the installed list's
++// enable/disable/uninstall op shapes, the busy-refusal error string rendered
++// VERBATIM (the 「⚠️ 运行中无法 …」 family already carries its own prefix),
++// and the old-server degradation (op missing → 升级 wudao 后可用).
++import { afterEach, describe, expect, it } from "vitest";
++import { act } from "react";
++import { createRoot, type Root } from "react-dom/client";
++import { WudaoClient } from "../src/protocol.js";
++import type { SettingsStatus } from "../src/protocol.js";
++import { SettingsPage } from "../src/components/SettingsPage.js";
++import { authOk, fakeServer } from "./mock-ws.js";
++import type { FakeServer } from "./mock-ws.js";
++
++(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++
++let root: Root | null = null;
++const mount = (el: React.ReactElement): HTMLElement => {
++  const container = document.createElement("div");
++  document.body.appendChild(container);
++  root = createRoot(container);
++  act(() => {
++    root?.render(el);
++  });
++  return container;
++};
++
++function type(el: HTMLInputElement, text: string): void {
++  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
++  setter?.call(el, text);
++  el.dispatchEvent(new Event("input", { bubbles: true }));
++}
++
++afterEach(() => {
++  act(() => {
++    root?.unmount();
++  });
++  root = null;
++  document.body.innerHTML = "";
++});
++
++// The settingsStatus fixture the page asks for on open (provider cards etc.
++// live on the 常规 tab — the tab bar must keep them there untouched).
++const STATUS: SettingsStatus = {
++  providers: [
++    { provider: "deepseek", label: "deepseek", status: "ready", keySource: "env", endpoint: "https://api.deepseek.com", defaultModel: "deepseek-v4-flash" },
++  ],
++  credentials: { path: "/home/u/.wudao/.credentials.yaml", keyCount: 1 },
++  settings: { memoryEnabled: true, uiDefaultMode: "advanced", wizardCompletedVersion: 1, uiTheme: null, uiAccent: null },
++  current: { provider: "deepseek", model: "deepseek-v4-flash", effort: "high" },
++  envKey: false,
++  readiness: true,
++  efforts: ["low", "medium", "high", "max", "none"],
++};
++
++const MARKETS = {
++  marketplaces: [
++    {
++      name: "cc-market",
++      source: "/tmp/fx/cc-market",
++      addedAt: "2026-08-21T00:00:00.000Z",
++      description: "fixture market",
++      plugins: [
++        { name: "alpha", description: "全类目夹具插件", version: "1.2.0", detail: { skills: 1, commands: 1, agents: 0, hooks: 1, mcp: 1 } },
++        { name: "beta", description: "裸 manifest 插件", detail: null },
++      ],
++    },
++    {
++      name: "git-market",
++      source: "https://github.com/o/r",
++      addedAt: "2026-08-21T00:00:00.000Z",
++      plugins: [{ name: "gamma", version: "0.1.0", detail: null }],
++    },
++  ],
++};
++
++const INSTALLED = {
++  installed: [
++    { id: "alpha@cc-market", name: "alpha", market: "cc-market", scope: "user", enabled: true, version: "1.2.0" },
++    { id: "toolkit@cc-market", name: "toolkit", market: "cc-market", scope: "project", enabled: false },
++  ],
++};
++
++interface Harness {
++  container: HTMLElement;
++  client: WudaoClient;
++  server: FakeServer;
++}
++
++function connectedClient(server: FakeServer): WudaoClient {
++  const client = new WudaoClient({ url: "ws://127.0.0.1:1", token: "t", wsFactory: () => server.spawn(), reconnect: false });
++  act(() => {
++    client.connect();
++    server.socket.serverOpen();
++  });
++  act(() => {
++    authOk(server.socket);
++  });
++  return client;
++}
++
++function opsOf(server: FakeServer): { id: number; op: Record<string, unknown> }[] {
++  return server.clientFrames().filter((f): f is { id: number; op: Record<string, unknown> } =>
++    typeof f === "object" && f !== null && "op" in (f as Record<string, unknown>),
++  ) as { id: number; op: Record<string, unknown> }[];
++}
++
++/** Answer the LATEST op of a name (replies to an already-answered id are
++ *  dropped by the client, so refresh rounds answer their own new op). */
++const replyTo = async (server: FakeServer, opName: string, ok: unknown): Promise<void> => {
++  await act(async () => {
++    const op = [...opsOf(server)].reverse().find((o) => o.op.op === opName);
++    server.socket.serverSend({ t: "result", id: op?.id, ok });
++  });
++};
++
++const replyErr = async (server: FakeServer, opName: string, err: string): Promise<void> => {
++  await act(async () => {
++    const op = [...opsOf(server)].reverse().find((o) => o.op.op === opName);
++    server.socket.serverSend({ t: "result", id: op?.id, err });
++  });
++};
++
++/** Answer a mutation's refresh round (the newest pluginList + pluginMarketList). */
++const replyBoth = async (server: FakeServer, markets: unknown = MARKETS, installed: unknown = INSTALLED): Promise<void> => {
++  await replyTo(server, "pluginList", installed);
++  await replyTo(server, "pluginMarketList", markets);
++};
++
++async function mountedPage(): Promise<Harness> {
++  const server = fakeServer();
++  const client = connectedClient(server);
++  const container = mount(<SettingsPage client={client} status={null} onClose={() => {}} />);
++  await act(async () => {
++    const statusOp = opsOf(server).find((o) => o.op.op === "settingsStatus");
++    server.socket.serverSend({ t: "result", id: statusOp?.id, ok: STATUS });
++  });
++  return { container, client, server };
++}
++
++const tabBtn = (c: HTMLElement, name: string): HTMLButtonElement => {
++  const b = c.querySelector(`button[data-settings-tab='${name}']`) as HTMLButtonElement | null;
++  if (b === null) throw new Error(`tab ${name} missing`);
++  return b;
++};
++
++/** Open the 插件 tab and answer its initial pluginList + pluginMarketList. */
++async function pluginTab(markets: unknown = MARKETS, installed: unknown = INSTALLED): Promise<Harness> {
++  const h = await mountedPage();
++  await act(async () => {
++    tabBtn(h.container, "plugins").click();
++  });
++  await replyBoth(h.server, markets, installed);
++  return h;
++}
++
++const btnByText = (scope: HTMLElement, text: string): HTMLButtonElement => {
++  const b = [...scope.querySelectorAll("button")].find((x) => x.textContent === text);
++  if (b === undefined) throw new Error(`button "${text}" missing`);
++  return b as HTMLButtonElement;
++};
++
++describe("tab switching", () => {
++  it("默认常规页签:现有分区原样;插件 ops 不上线(懒加载——开页签才发)", async () => {
++    const h = await mountedPage();
++    expect(h.container.querySelector(".settings-tabs")).not.toBeNull();
++    expect(tabBtn(h.container, "general").getAttribute("aria-selected")).toBe("true");
++    expect(h.container.textContent).toContain("供应商");
++    expect(h.container.textContent).toContain("偏好");
++    expect(h.container.querySelector("[data-plugin-tab]")).toBeNull();
++    expect(opsOf(h.server).some((o) => String(o.op.op).startsWith("plugin"))).toBe(false);
++  });
++
++  it("插件页签挂载即拉两端列表;常规分区隐藏;切回恢复", async () => {
++    const h = await pluginTab();
++    expect(tabBtn(h.container, "plugins").getAttribute("aria-selected")).toBe("true");
++    expect(opsOf(h.server).find((o) => o.op.op === "pluginList")).toBeDefined();
++    expect(opsOf(h.server).find((o) => o.op.op === "pluginMarketList")).toBeDefined();
++    expect(h.container.querySelector("[data-plugin-tab]")).not.toBeNull();
++    expect(h.container.textContent).not.toContain("供应商"); // 常规 sections hidden
++    expect(h.container.textContent).toContain("cc-market"); // the data landed
++    await act(async () => {
++      tabBtn(h.container, "general").click();
++    });
++    expect(h.container.textContent).toContain("供应商");
++    expect(h.container.querySelector("[data-plugin-tab]")).toBeNull();
++  });
++});
++
++describe("marketplace management", () => {
++  it("添加:源输入 → pluginMarketAdd(source) → 成功回执 + 列表刷新出新市场行", async () => {
++    const h = await pluginTab();
++    const input = h.container.querySelector("input.market-source-input") as HTMLInputElement;
++    await act(async () => {
++      type(input, "/tmp/fx/new-market");
++    });
++    await act(async () => {
++      btnByText(h.container, "添加市场").click();
++    });
++    const op = opsOf(h.server).find((o) => o.op.op === "pluginMarketAdd");
++    expect(op?.op).toMatchObject({ source: "/tmp/fx/new-market" });
++    await replyTo(h.server, "pluginMarketAdd", { name: "new-market", source: "/tmp/fx/new-market", addedAt: "2026-08-21T01:00:00.000Z" });
++    expect(h.container.textContent).toContain("已添加市场 new-market");
++    expect((h.container.querySelector("input.market-source-input") as HTMLInputElement).value).toBe(""); // cleared
++    const WITH_NEW = {
++      marketplaces: [
++        ...MARKETS.marketplaces,
++        { name: "new-market", source: "/tmp/fx/new-market", addedAt: "2026-08-21T01:00:00.000Z", plugins: [] },
++      ],
++    };
++    await replyBoth(h.server, WITH_NEW);
++    expect(h.container.querySelector(".market-row[data-market='new-market']")).not.toBeNull();
++  });
++
++  it("坏源引擎错误 → ⚠️ 前缀 notice;pending 期间按钮禁用 + 处理中标记", async () => {
++    const h = await pluginTab();
++    const input = h.container.querySelector("input.market-source-input") as HTMLInputElement;
++    await act(async () => {
++      type(input, "/no/such/dir");
++    });
++    await act(async () => {
++      btnByText(h.container, "添加市场").click();
++    });
++    // Pending state: the op is unanswered — the button is disabled and the
++    // busy marker shows (no silent in-flight).
++    expect(btnByText(h.container, "添加市场").disabled).toBe(true);
++    expect(h.container.querySelector("[data-plugin-tab]")?.textContent).toContain("处理中");
++    await replyErr(h.server, "pluginMarketAdd", "invalid-source: 无法解析市场源: /no/such/dir");
++    expect(h.container.textContent).toContain("⚠️ invalid-source: 无法解析市场源");
++    expect(h.container.querySelector(".market-row[data-market='new-market']")).toBeNull(); // nothing landed
++  });
++
++  it("更新/移除 op 形状;移除回执带连带卸载名单 + 热重扫", async () => {
++    const h = await pluginTab();
++    const row = h.container.querySelector(".market-row[data-market='cc-market']") as HTMLElement;
++    await act(async () => {
++      btnByText(row, "更新").click();
++    });
++    expect(opsOf(h.server).find((o) => o.op.op === "pluginMarketUpdate")?.op).toMatchObject({ name: "cc-market" });
++    await replyTo(h.server, "pluginMarketUpdate", { name: "cc-market", source: "/tmp/fx/cc-market", addedAt: "2026-08-21T02:00:00.000Z" });
++    expect(h.container.textContent).toContain("cc-market 已更新");
++    await replyBoth(h.server); // the update's refresh round (buttons stay frozen until it lands)
++    await act(async () => {
++      btnByText(row, "移除").click();
++    });
++    expect(opsOf(h.server).find((o) => o.op.op === "pluginMarketRemove")?.op).toMatchObject({ name: "cc-market" });
++    await replyTo(h.server, "pluginMarketRemove", {
++      removedPlugins: ["alpha@cc-market"],
++      warnings: [],
++      rescan: { skills: 2, plugins: 0, hooks: 1 },
++    });
++    expect(h.container.textContent).toContain("已移除市场 cc-market");
++    expect(h.container.textContent).toContain("连带卸载");
++    expect(h.container.textContent).toContain("alpha@cc-market");
++  });
++
++  it("移除的 busy 拒绝:服务器 err 串原样渲染(不叠 ⚠️ 前缀)", async () => {
++    const h = await pluginTab();
++    const row = h.container.querySelector(".market-row[data-market='cc-market']") as HTMLElement;
++    await act(async () => {
++      btnByText(row, "移除").click();
++    });
++    await replyErr(h.server, "pluginMarketRemove", "⚠️ 运行中无法移除市场(任务进行中)");
++    expect(h.container.textContent).toContain("⚠️ 运行中无法移除市场(任务进行中)");
++    expect(h.container.textContent).not.toContain("⚠️ ⚠️");
++  });
++});
++
++describe("discover + install", () => {
++  it("选中市场的条目:名称/描述/版本/将安装明细计数;git 源 detail=null 渲「—」", async () => {
++    const h = await pluginTab();
++    // First market selected by default.
++    expect(h.container.querySelectorAll(".plugin-entry").length).toBe(2);
++    const alpha = h.container.querySelector(".plugin-entry[data-plugin='alpha']") as HTMLElement;
++    expect(alpha.textContent).toContain("全类目夹具插件");
++    expect(alpha.textContent).toContain("1.2.0");
++    expect(alpha.textContent).toContain("技能 1");
++    expect(alpha.textContent).toContain("命令 1");
++    expect(alpha.textContent).toContain("钩子 1");
++    expect(alpha.textContent).toContain("MCP 1");
++    const beta = h.container.querySelector(".plugin-entry[data-plugin='beta']") as HTMLElement;
++    expect(beta.textContent).toContain("—");
++    // Selecting the other market swaps the list.
++    await act(async () => {
++      (h.container.querySelector("button[data-market-select='git-market']") as HTMLButtonElement).click();
++    });
++    expect(h.container.querySelector(".plugin-entry[data-plugin='gamma']")).not.toBeNull();
++    expect(h.container.querySelector(".plugin-entry[data-plugin='alpha']")).toBeNull();
++  });
++
++  it("安装:默认 user 作用域;切 project 后 op 携带;成功回执带明细+热重扫;已装列表刷新", async () => {
++    const h = await pluginTab();
++    await act(async () => {
++      (h.container.querySelector("button[data-install='alpha@cc-market']") as HTMLButtonElement).click();
++    });
++    expect(opsOf(h.server).find((o) => o.op.op === "pluginInstall")?.op).toMatchObject({
++      name: "alpha",
++      market: "cc-market",
++      scope: "user",
++    });
++    const DETAIL = { skills: 1, commands: 1, agents: 0, hooks: 1, mcp: 1 };
++    await replyTo(h.server, "pluginInstall", {
++      dir: "/home/u/.wudao/plugins/alpha",
++      detail: DETAIL,
++      warnings: [],
++      rescan: { skills: 3, plugins: 1, hooks: 2 },
++    });
++    expect(h.container.textContent).toContain("已安装 alpha@cc-market");
++    expect(h.container.textContent).toContain("技能 3 · 插件 1 · 钩子 2"); // the rescan receipt
++    await replyBoth(h.server, MARKETS, { installed: INSTALLED.installed }); // the refresh round
++    // Now the project pick rides the op.
++    await act(async () => {
++      (h.container.querySelector("button[data-scope='project']") as HTMLButtonElement).click();
++    });
++    await act(async () => {
++      (h.container.querySelector("button[data-install='beta@cc-market']") as HTMLButtonElement).click();
++    });
++    const ops = opsOf(h.server).filter((o) => o.op.op === "pluginInstall");
++    expect(ops[ops.length - 1]?.op).toMatchObject({ name: "beta", market: "cc-market", scope: "project" });
++  });
++
++  it("安装回包的 warnings 逐条呈现(不吞)", async () => {
++    const h = await pluginTab();
++    await act(async () => {
++      (h.container.querySelector("button[data-install='alpha@cc-market']") as HTMLButtonElement).click();
++    });
++    await replyTo(h.server, "pluginInstall", {
++      dir: "/home/u/.wudao/plugins/alpha",
++      detail: { skills: 0, commands: 0, agents: 0, hooks: 0, mcp: 1 },
++      warnings: ["⚠️ hooks 载入失败:脚本不可执行"],
++      rescan: undefined,
++    });
++    expect(h.container.textContent).toContain("⚠️ hooks 载入失败:脚本不可执行");
++  });
++});
++
++describe("installed list", () => {
++  it("按作用域分组;启停/卸载 op 形状;回执带热重扫", async () => {
++    const h = await pluginTab();
++    const userGroup = h.container.querySelector(".installed-group[data-scope='user']") as HTMLElement;
++    const projGroup = h.container.querySelector(".installed-group[data-scope='project']") as HTMLElement;
++    expect(userGroup.textContent).toContain("用户");
++    expect(userGroup.querySelector(".installed-row[data-plugin-id='alpha@cc-market']")).not.toBeNull();
++    expect(projGroup.querySelector(".installed-row[data-plugin-id='toolkit@cc-market']")).not.toBeNull();
++    // Enabled badge per row.
++    const alphaRow = userGroup.querySelector(".installed-row[data-plugin-id='alpha@cc-market']") as HTMLElement;
++    expect(alphaRow.textContent).toContain("已启用");
++    expect(projGroup.textContent).toContain("已停用");
++    // 停用 (enabled row → disable op).
++    await act(async () => {
++      btnByText(alphaRow, "停用").click();
++    });
++    expect(opsOf(h.server).find((o) => o.op.op === "pluginDisable")?.op).toMatchObject({ id: "alpha@cc-market" });
++    await replyTo(h.server, "pluginDisable", { id: "alpha@cc-market", enabled: false, rescan: { skills: 2, plugins: 1, hooks: 0 } });
++    expect(h.container.textContent).toContain("已停用 alpha@cc-market");
++    await replyBoth(h.server); // the disable's refresh round
++    // 启用 (disabled row → enable op).
++    const toolkitRow = projGroup.querySelector(".installed-row[data-plugin-id='toolkit@cc-market']") as HTMLElement;
++    await act(async () => {
++      btnByText(toolkitRow, "启用").click();
++    });
++    expect(opsOf(h.server).find((o) => o.op.op === "pluginEnable")?.op).toMatchObject({ id: "toolkit@cc-market" });
++    await replyTo(h.server, "pluginEnable", { id: "toolkit@cc-market", enabled: true, rescan: { skills: 3, plugins: 1, hooks: 0 } });
++    expect(h.container.textContent).toContain("已启用 toolkit@cc-market");
++    await replyBoth(h.server); // the enable's refresh round
++    // 卸载.
++    await act(async () => {
++      btnByText(toolkitRow, "卸载").click();
++    });
++    expect(opsOf(h.server).find((o) => o.op.op === "pluginUninstall")?.op).toMatchObject({ id: "toolkit@cc-market" });
++    await replyTo(h.server, "pluginUninstall", { id: "toolkit@cc-market", warnings: [], rescan: { skills: 2, plugins: 0, hooks: 0 } });
++    expect(h.container.textContent).toContain("已卸载 toolkit@cc-market");
++  });
++
++  it("卸载的 busy 拒绝:服务器 err 串原样渲染", async () => {
++    const h = await pluginTab();
++    const row = h.container.querySelector(".installed-row[data-plugin-id='alpha@cc-market']") as HTMLElement;
++    await act(async () => {
++      btnByText(row, "卸载").click();
++    });
++    await replyErr(h.server, "pluginUninstall", "⚠️ 运行中无法卸载插件(任务进行中)");
++    expect(h.container.textContent).toContain("⚠️ 运行中无法卸载插件(任务进行中)");
++    expect(h.container.querySelector(".installed-row[data-plugin-id='alpha@cc-market']")).not.toBeNull(); // list unchanged
++  });
++
++  it("空已装列表有空态文案", async () => {
++    const h = await pluginTab(MARKETS, { installed: [] });
++    expect(h.container.querySelector("[data-plugin-tab]")?.textContent).toContain("尚未安装插件");
++  });
++});
++
++describe("old-server degradation", () => {
++  it("op 未路由(unknown op)→ 升级 wudao 后可用 降级文案,无操作面", async () => {
++    const h = await mountedPage();
++    await act(async () => {
++      tabBtn(h.container, "plugins").click();
++    });
++    await replyErr(h.server, "pluginList", "unknown op: pluginList");
++    await replyErr(h.server, "pluginMarketList", "unknown op: pluginMarketList");
++    expect(h.container.textContent).toContain("升级 wudao 后可用");
++    expect(h.container.querySelector("input.market-source-input")).toBeNull();
++    expect(h.container.querySelector(".market-row")).toBeNull();
++    expect(h.container.querySelector(".installed-group")).toBeNull();
++  });
++
++  it("驱动缺 handler(plugin ops not supported)同样降级", async () => {
++    const h = await mountedPage();
++    await act(async () => {
++      tabBtn(h.container, "plugins").click();
++    });
++    await replyErr(h.server, "pluginList", "plugin ops not supported by this driver");
++    expect(h.container.textContent).toContain("升级 wudao 后可用");
++  });
++
++  it("非降级错误(引擎失败)→ 常规错误文案,不是升级提示", async () => {
++    const h = await mountedPage();
++    await act(async () => {
++      tabBtn(h.container, "plugins").click();
++    });
++    await replyErr(h.server, "pluginList", "registry: 市场登记文件不可读");
++    expect(h.container.textContent).toContain("无法读取插件列表");
++    expect(h.container.textContent).not.toContain("升级 wudao 后可用");
++  });
++});

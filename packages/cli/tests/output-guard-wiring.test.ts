@@ -14,9 +14,9 @@ import { fileURLToPath } from "node:url";
 
 const indexSrc = (): string =>
   readFileSync(fileURLToPath(new URL("../src/index.ts", import.meta.url)), "utf8")
-    + "\n" + readFileSync(fileURLToPath(new URL("../src/commands/perms.ts", import.meta.url)), "utf8"); // v7 弧α：perms 命令面拆出，守卫泳道钉随迁双读
+    + "\n" + readFileSync(fileURLToPath(new URL("../../engine/src/commands/perms.ts", import.meta.url)), "utf8"); // v7 弧α：perms 命令面拆出，守卫泳道钉随迁双读
 const engineSrc = (): string =>
-  readFileSync(fileURLToPath(new URL("../src/driver/session-engine.ts", import.meta.url)), "utf8");
+  readFileSync(fileURLToPath(new URL("../../engine/src/driver/session.ts", import.meta.url)), "utf8");
 
 describe("夜移 034 stage-2 — bounded commands ride the guard lane", () => {
   it("every bounded write in the dispatch region went through the lane", () => {
@@ -63,7 +63,7 @@ describe("夜移 034 stage-2 — bounded commands ride the guard lane", () => {
 
   it("session-engine's warn/notify fallbacks ride the lane (not bare process.stdout)", () => {
     const src = engineSrc();
-    expect(src).toContain('from "../output-guard.js"');
+    expect(src).toContain('from "../services/output-guard.js"'); // P4 迁包：output-guard 落 services/
     // every props.startupNotice fallback lambda swaps to the guard lane
     expect(src).not.toContain("?? ((l) => process.stdout.write");
     expect(src).not.toContain("?? ((l: string) => process.stdout.write");

@@ -21,7 +21,7 @@ import {
   type FileBlock,
   type AgentMessage,
 } from "../src/index.js";
-import { fileHandleText, fileLeafName, fileObjectRelPath } from "../src/attachments.js";
+import { fileHandleText, fileLeafName, fileObjectRelPath } from "../src/attachments/attachments.js";
 
 const execFile = promisify(cbExecFile);
 

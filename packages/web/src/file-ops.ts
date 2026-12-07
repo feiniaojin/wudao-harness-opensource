@@ -1,8 +1,8 @@
 // M74-ide §5/§6 — the data-panel ops' client port. Task 1 lands the server
-// side and with it the WudaoClient methods + the protocol.ts mirror of these
+// side and with it the UiClient methods + the protocol.ts mirror of these
 // shapes; until that merge the IDE panels depend on this STRUCTURAL slice
 // instead (any object with the two methods satisfies it — the tests' mocks
-// included), and a post-merge WudaoClient satisfies it by structural typing
+// included), and a post-merge UiClient satisfies it by structural typing
 // with zero adapter code. The result shapes below hand-mirror spec §5.
 //
 // Path convention (spec §5): every path is RELATIVE to the workspace root,
@@ -54,7 +54,7 @@ export type FileWriteResult =
   | { readonly written: true }
   | { readonly conflict: true; readonly current: string };
 
-/** The structural slice of WudaoClient both IDE panels consume. */
+/** The structural slice of UiClient both IDE panels consume. */
 export interface FileOpsClient {
   fileTree(path: string): Promise<FileTreeResult>;
   fileRead(path: string): Promise<FileReadResult>;

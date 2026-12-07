@@ -105,7 +105,7 @@ export async function resolveBackgroundClose(deps: BackgroundCloseDeps): Promise
 }
 
 /** 决策位的最小读车道（settingsStatus.settings.desktopBackgroundOnClose；
- * 结构化最小面——WudaoClient 结构满足，测试替身零依赖）。 */
+ * 结构化最小面——UiClient 结构满足，测试替身零依赖）。 */
 export interface BackgroundCloseClient {
   settingsStatus(): Promise<{ settings?: { desktopBackgroundOnClose?: boolean } | undefined } | unknown>;
 }

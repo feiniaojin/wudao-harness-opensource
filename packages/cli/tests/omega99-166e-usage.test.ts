@@ -12,24 +12,24 @@ const src = (rel: string): string =>
 
 describe("ω99-166e-ii — 帮助块族中文化 5 面", () => {
   it("workflow/cli.ts：USAGE 全块换 `用法：wudao workflow` 头，旧 usage 头绝迹", () => {
-    const s = src("../src/workflow/cli.ts");
+    const s = src("../../engine/src/workflow/cli.ts");
     expect(s).toContain("用法：wudao workflow");
     expect(s).not.toContain("usage: wudao workflow");
   });
 
   it("workflow/cli.ts：块尾 journal 行中文化（块体整体替换的哨兵钉）", () => {
-    const s = src("../src/workflow/cli.ts");
+    const s = src("../../engine/src/workflow/cli.ts");
     expect(s).toContain("journal：.wudao/workflows/");
   });
 
   it("commands/worktree.ts：错误回执 + WORKTREE_USAGE 换 `用法：/worktree` 头，旧头绝迹", () => {
-    const s = src("../src/commands/worktree.ts");
+    const s = src("../../engine/src/commands/worktree.ts");
     expect(s).toContain("用法：/worktree —— 主会话的隔离 worktree");
     expect(s).not.toContain("usage: /worktree");
   });
 
   it("commands/plugins-command.ts：CLI 与 slash 两用法头同换", () => {
-    const s = src("../src/commands/plugins-command.ts");
+    const s = src("../../engine/src/commands/plugins-command.ts");
     expect(s).toContain("用法：wudao plugin");
     expect(s).toContain("用法：/plugin");
     expect(s).not.toContain("usage: wudao plugin");

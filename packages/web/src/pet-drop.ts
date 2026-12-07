@@ -1,20 +1,17 @@
-// ω99-104 — the main-window side of drop-to-delegate (P1 首弧). 把文件拖到
-// 宠物身上 = 把任务交给 agent：Rust 收到宠物窗的原生 DragDrop，把路径放
-// 进 30s TTL 白名单并广播 pet-file-drop；本模块是接收半边——解析载荷、按
-// 文件通道的限额预检，然后串行地 read_dropped_file。
-// ω99-119 — 终点换 staging seam：drop 不再「立即 fileSave + 自动 submit 一句
-// 固定文案」——读回的字节铸成 ComposerFileDraft 草稿（真 File 持有），经
-// onStaged 回调交给 App（默认路由给 setPetDropStageSink 注册的 sink →
-// fileSeed → 输入框文件卡 + 意图 chips）；fileSave/submit 移交 composer
-// 自有附件轨，submit 时才存盘（隐私对齐图片轨 M79b 构造性语义）。
-// 任一步失败：console.warn 后静默放弃（chips 行本身就是回执；宠物会在
-// agent 转忙时自然亮 busy 帧）。PURE TS — no React, no CSS import: the
-// main-shell entry pulls this into its index chunk, so it must stay light
-// (type-only imports of protocol).
+// pet-file-command v1 — pet-file-drop 的接收面（Task 7 后的单一消费者是
+// 宠物窗，用户裁决①；主窗消费面已退役）。拖文件给小精灵 = 把任务交给
+// agent：Rust 收到宠物窗的原生 DragDrop，把路径放进 30s TTL 白名单并广播
+// pet-file-drop。本模块提供接收侧的纯层原语——载荷形状守卫（parseDropPayload）
+// 与投递预检（droppedRejectionKind，镜像 attachments.ts 文件轨道的限额语义）
+// ——以及挂上宠物窗的消费半边 mountPetFileIngest（分类 → 图片
+// read_dropped_file 读回 base64 / 文档 import_dropped_file 复制进 inbox →
+// chips 批回调）。任一步失败：静默跳过/拒绝随行（回执口径归 PetApp 说话泡）。
+// PURE TS — no React, no CSS import: 宠物窗入口（pet/main.tsx 经 PetApp）把
+// 本模块拉进 chunk，保持轻（type-only imports of pet-files）。
 import { tauriInvokeCommand, tauriListenEvent } from "./tauri-invoke.js";
-import { MAX_COMPOSER_FILES, MAX_FILE_BUDGET_BYTES, base64LengthOf, createFileDraft } from "./attachments.js";
-import type { ComposerFileDraft } from "./attachments.js";
-import type { WudaoClient } from "./protocol.js";
+import { MAX_FILE_BUDGET_BYTES, base64LengthOf } from "./attachments.js";
+import { classifyDroppedFile } from "./pet/pet-files.js";
+import type { PetFileChip, PetImageChip } from "./pet/pet-files.js";
 
 /** 与 Rust 端 PET_FILE_DROP_EVENT 同名（有测试钉住）。 */
 export const WUDAO_PET_DROP_EVENT = "pet-file-drop";
@@ -48,161 +45,96 @@ export function parseDropPayload(p: unknown): readonly DroppedFileWire[] | null 
   return out.length > 0 ? out : null;
 }
 
-/** 投递准入的拒绝种类：单文件超限 / 数量超限 / 批量 base64 预算超限。 */
+/** 投递准入的拒绝种类：图片超限 / 数量超限 / 批量 base64 预算超限。 */
 export type DroppedRejectionKind = "oversize" | "count" | "budget";
 
-/** 客户端预检（镜像 attachments.ts 文件通道的语义，单文件门另加）。返回
+/** 客户端预检（v1.2 分轨）：文档轨**零门**（复制+路径锚不进上下文——用户令
+ *  11-30「不应该有大小和格式限制」）；图片轨保留 oversize/budget 估计（要
+ *  直接看图就必须把字节送进模型，20MiB 单张/批量 base64 预算是服务器
+ *  AttachmentStore 的同一口径——预检只是省一次注定失败的提交，服务器才是
+ *  权威）。数量门不在预检（appendChips 部分接纳是唯一数量权威）。返回
  *  null = 可入列；纯函数，通知面归调用方。 */
 export function droppedRejectionKind(
-  file: { readonly bytes: number },
-  current: readonly { readonly byteLength: number }[],
+  cls: { kind: "image"; bytes: number } | { kind: "document" },
+  imageBytesSoFar: number,
 ): DroppedRejectionKind | null {
-  if (file.bytes > MAX_DROP_FILE_BYTES) return "oversize";
-  if (current.length >= MAX_COMPOSER_FILES) return "count";
-  const budget = current.reduce((sum, d) => sum + base64LengthOf(d.byteLength), 0) + base64LengthOf(file.bytes);
-  if (budget > MAX_FILE_BUDGET_BYTES) return "budget";
+  if (cls.kind === "document") return null;
+  if (cls.bytes > MAX_DROP_FILE_BYTES) return "oversize";
+  if (base64LengthOf(imageBytesSoFar) + base64LengthOf(cls.bytes) > MAX_FILE_BUDGET_BYTES) return "budget";
   return null;
 }
 
-/** 批量准入——逐个对着 GROWING 轨道预检（同 admitFileBatch：先收的计入
- *  后来者的限额）。返回可入列的文件 + 列出每一种拒绝的 notice（无拒绝则
- *  null）。 */
-export function admitDroppedFiles(
-  files: readonly DroppedFileWire[],
-  current: readonly { readonly byteLength: number }[],
-): { readonly accepted: readonly DroppedFileWire[]; readonly notice: string | null } {
-  const accepted: DroppedFileWire[] = [];
-  const rail: { byteLength: number }[] = [...current];
-  const counts = new Map<DroppedRejectionKind, number>();
-  for (const f of files) {
-    const kind = droppedRejectionKind(f, rail);
-    if (kind === null) {
-      accepted.push(f);
-      rail.push({ byteLength: f.bytes });
-    } else {
-      counts.set(kind, (counts.get(kind) ?? 0) + 1);
-    }
-  }
-  if (counts.size === 0) return { accepted, notice: null };
-  const parts: string[] = [];
-  for (const kind of ["oversize", "count", "budget"] as const) {
-    const n = counts.get(kind);
-    if (n === undefined) continue;
-    if (kind === "oversize") parts.push(`${n} 个超出单文件 20MiB 上限`);
-    else if (kind === "count") parts.push(`${n} 个超出数量上限(最多同时附加 ${MAX_COMPOSER_FILES} 个)`);
-    else parts.push(`${n} 个超出批量 50MiB 上限`);
-  }
-  return { accepted, notice: `⚠️ ${parts.join(" · ")}` };
+// --- pet-file-command v1 —— 宠物窗自消费半边（Task 5） ------------------------
+// 拖文件给小精灵：drop 事件直达宠物窗自己——分类（扩展名推 mediaType，纯层
+// pet-files.ts）→ 全部 import_dropped_file 复制进 inbox（v1.2：图片也走复
+// 制+路径——零 base64 过 IPC/WS，字节由服务器从盘读）→ chips 批回调
+// （PetApp 接 inputOpen + chip 行）。拒绝随行四分：oversize/budget（图片
+// 预检估计——文档轨零门）+ failed（导入落空——TTL 过期、桥降级回 null）。
+// 主窗消费面已由 Task 7 退役（裁决①），本函数是 pet-file-drop 的唯一消费
+// 线。接缝纪律（omega99-291 钉①：PetApp 对本文件上游 ../tauri-invoke.js
+// 零 import）——invoke/listen 的生产默认值封在这里，PetApp 只传 onBatch。
+
+/** mount 依赖：invoke/listen 可注入（测试假件），缺省走 tauri-invoke。 */
+export interface PetFileIngestDeps {
+  readonly invoke?: (cmd: string, args: Record<string, unknown>) => Promise<unknown>;
+  readonly listen?: (event: string, handler: (payload: unknown) => void) => Promise<(() => void) | null> | null;
+  /** 一批处理落定后的回调：幸存 chips + 拒绝清单（PetApp 弹输入框 + 说话泡）。 */
+  readonly onBatch: (
+    chips: readonly (PetImageChip | PetFileChip)[],
+    rejected: readonly { kind: DroppedRejectionKind | "failed"; name: string }[],
+  ) => void;
 }
 
-/** 默认指令文案随 ω99-119 终点改造移除：drop 不再自动发模糊默认句，
- *  明确意图由 A 层 drop-intent.ts 的建议 chips 承担（点击=填文本+发送）。 */
-
-/** base64 → bytes（atob——jsdom/浏览器皆有；screenshot-ask.ts 同款本地镜像，
- *  不为它动 attachments.ts 的私有面）。 */
-function decodeBase64(data: string): Uint8Array {
-  const bin = atob(data);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-}
-
-/** 管线依赖——全部可注入，测试用假件跑通全链。 */
-export interface DropPipelineDeps {
-  readonly readDroppedFile: (path: string) => Promise<string>;
-  /** 终点 seam（ω99-119）：staged 草稿一批回调。生产默认路由给
-   *  setPetDropStageSink 注册的 App sink；测试注入假件断言形状。 */
-  readonly onStaged: (drafts: readonly ComposerFileDraft[]) => void;
-  readonly warn: (...args: unknown[]) => void;
-}
-
-/** 串行逐文件：读（一个落定下一个才开始）→ base64 铸真 File →
- *  ComposerFileDraft 草稿 → 幸存者一次批量 onStaged。单文件读失败 warn
- *  后跳过（其余继续）；全灭 / onStaged 抛 → warn 后静默放弃，永不抛。 */
-export async function delegateDroppedFiles(deps: DropPipelineDeps, files: readonly DroppedFileWire[]): Promise<void> {
-  const drafts: ComposerFileDraft[] = [];
-  for (const f of files) {
-    try {
-      const data = await deps.readDroppedFile(f.path);
-      drafts.push(createFileDraft(new File([decodeBase64(data)], f.name)));
-    } catch (e) {
-      deps.warn(`pet drop: skipping ${f.name} (${e instanceof Error ? e.message : String(e)})`);
-    }
-  }
-  if (drafts.length === 0) return;
-  try {
-    deps.onStaged(drafts);
-  } catch (e) {
-    deps.warn(`pet drop: onStaged failed (${e instanceof Error ? e.message : String(e)})`);
-  }
-}
-
-/** 默认 readDroppedFile：走 tauri-invoke 的 command 缝。null（无桥/拒绝）
- *  或非字符串 → 抛（管线按单文件失败跳过——白名单过期/超限都走这里）。 */
-async function readViaCommand(path: string): Promise<string> {
-  const r = await tauriInvokeCommand("read_dropped_file", { path });
-  if (typeof r !== "string") throw new Error(`read_dropped_file refused ${path}`);
-  return r;
-}
-
-/** mount 依赖（管线依赖 + listen）。 */
-export interface DropMountDeps extends DropPipelineDeps {
-  readonly listen: (e: string, h: (p: unknown) => void) => Promise<(() => void) | null> | null;
-}
-
-/** ω99-119 App 桥：mount 在 React 外（main.tsx），App 在 effect 里注册
- *  sink（staged 草稿 → parkedFilesRef 合并 + setFileSeed），unmount 注销。
- *  后注册者胜；未注册（App 未挂/已卸）→ 默认 onStaged 走 warn 静默放弃。 */
-export type PetDropStageSink = (drafts: readonly ComposerFileDraft[]) => void;
-let stageSink: PetDropStageSink | null = null;
-export function setPetDropStageSink(sink: PetDropStageSink | null): void {
-  stageSink = sink;
-}
-
-/** 挂上主窗：listen pet-file-drop → 解析 → 预检（notice 走 warn，幸存者
- *  继续）→ 入队执行管线（终点 onStaged → App sink → fileSeed → 输入框
- *  文件卡 + 意图 chips）。跨事件同样串行（一个 drop 的管线落定前，下一
- *  个的 read 不开始——连击拖放不并发轰 IPC）。浏览器（listen → null）静
- *  默无跨窗。返回 unmount（unlisten；晚到的 listen 落定也被收回）。
- *  `client` 参数保留（ω99-104 调用面不变——main.tsx 原样传递）；管线终
- *  点改 staging 后它不再被默认路径使用。 */
-export function mountPetDropFiles(client: Pick<WudaoClient, "fileSave" | "submit">, deps?: Partial<DropMountDeps>): () => void {
-  const warn = deps?.warn ?? ((...args: unknown[]) => console.warn(...args));
-  const d: DropMountDeps = {
-    readDroppedFile: deps?.readDroppedFile ?? readViaCommand,
-    onStaged:
-      deps?.onStaged ??
-      ((drafts) => {
-        if (stageSink === null) {
-          warn("pet drop: no stage sink (App not mounted)");
-          return;
-        }
-        stageSink(drafts);
-      }),
-    warn,
-    listen: deps?.listen ?? ((e, h) => tauriListenEvent(e, h)),
-  };
-  let unlisten: (() => void) | null = null;
+/** 挂上宠物窗：listen pet-file-drop → 解析 → 逐文件分类+分轨预检（v1.2：
+ *  文档零门；图片对**已收图片**的累计字节估预算——文档不再计入图片预算，
+ *  大文档不再误拒后续图片）→ 全部 import_dropped_file 复制进 inbox（图片
+ *  也不再读字节回窗——零 base64 过 IPC）→ onBatch 一批。回值非字符串
+ *  （桥降级 null/拒绝）按 failed 拒。浏览器（listen → null）静默无跨窗。
+ *  返回 unmount（unlisten；晚到的 listen 落定也被收回）。 */
+export function mountPetFileIngest(deps: PetFileIngestDeps): () => void {
+  const invoke =
+    deps.invoke ??
+    ((cmd: string, args: Record<string, unknown>) => tauriInvokeCommand(cmd, args));
+  const listen = deps.listen ?? ((e: string, h: (payload: unknown) => void) => tauriListenEvent(e, h));
+  let stop: (() => void) | null = null;
   let dead = false;
-  let queue: Promise<void> = Promise.resolve(); // 跨事件串行锁
   void Promise.resolve(
-    d.listen(WUDAO_PET_DROP_EVENT, (p) => {
-      const files = parseDropPayload(p);
+    listen(WUDAO_PET_DROP_EVENT, (payload) => {
+      const files = parseDropPayload(payload);
       if (files === null) return;
-      const { accepted, notice } = admitDroppedFiles(files, []);
-      if (notice !== null) d.warn(`pet drop: ${notice}`);
-      if (accepted.length === 0) return;
-      const batch = accepted; // 闭包快照——后续事件不会再动这份
-      queue = queue
-        .then(() => delegateDroppedFiles(d, batch))
-        .catch(() => {}); // 管线内部已吞一切；这里兜底防御
+      void (async () => {
+        const chips: (PetImageChip | PetFileChip)[] = [];
+        const rejected: { kind: DroppedRejectionKind | "failed"; name: string }[] = [];
+        let seq = 0;
+        for (const fw of files) {
+          const cls = classifyDroppedFile(fw.name);
+          const imageBytesSoFar = chips.reduce((sum, c) => sum + ("mediaType" in c ? c.bytes : 0), 0);
+          const kind = droppedRejectionKind(cls.kind === "image" ? { kind: "image", bytes: fw.bytes } : { kind: "document" }, imageBytesSoFar);
+          if (kind !== null) {
+            rejected.push({ kind, name: fw.name });
+            continue;
+          }
+          try {
+            const relPath = await invoke("import_dropped_file", { path: fw.path });
+            if (typeof relPath !== "string") throw new Error(`import_dropped_file refused ${fw.path}`);
+            chips.push(cls.kind === "image"
+              ? { id: `drop-${Date.now()}-${seq++}`, name: fw.name, bytes: fw.bytes, mediaType: cls.mediaType, relPath }
+              : { id: `drop-${Date.now()}-${seq++}`, name: fw.name, bytes: fw.bytes, relPath });
+          } catch {
+            rejected.push({ kind: "failed", name: fw.name });
+          }
+        }
+        deps.onBatch(chips, rejected);
+      })();
     }),
-  ).then((off) => {
-    if (dead) off?.();
-    else unlisten = off;
-  });
+  )
+    .then((off) => {
+      if (dead) off?.();
+      else stop = off ?? null;
+    })
+    .catch(() => {});
   return () => {
     dead = true;
-    unlisten?.();
+    stop?.();
   };
 }

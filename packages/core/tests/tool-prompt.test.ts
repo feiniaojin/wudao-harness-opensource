@@ -4,9 +4,9 @@
 //   3. 空集零字节（"" 而不是 "# Tool usage" 空节）；
 //   4. 渲染是纯的（同输入同字节——前缀缓存的前提）。
 import { describe, expect, it } from "vitest";
-import { buildTool } from "../src/tool.js";
-import { collectToolPromptEntries, renderToolGuideSection, TOOL_GUIDE_HEADING } from "../src/tool-prompt.js";
-import type { Tool } from "../src/tool.js";
+import { buildTool } from "../src/tools/tool.js";
+import { collectToolPromptEntries, renderToolGuideSection, TOOL_GUIDE_HEADING } from "../src/tools/tool-prompt.js";
+import type { Tool } from "../src/tools/tool.js";
 
 const mk = (name: string, snippet?: string, guidelines: readonly string[] = []): Tool =>
   buildTool({

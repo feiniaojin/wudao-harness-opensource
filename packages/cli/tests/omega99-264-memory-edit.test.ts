@@ -169,8 +169,14 @@ describe("ω99-264 R1 — memoryEdit()（改写 = 新 id 重存 + 旧 id tombsto
 // （store.update 是 ω99-3a 的既有单源——冻结回滚线；改写缝不再消费它，但
 // 模块零改动是本弧的回滚承诺）。
 describe("ω99-264 R5 — 源钉（store / TUI 命令面零改动）", () => {
-  const srcOf = (rel: string): string =>
-    readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+  const srcOf = (rel: string): string => {
+  // P4 迁包：先试 engine 树（迁出实体同名落位），回退 cli（留驻文件）。
+  try {
+    return readFileSync(fileURLToPath(new URL(`../../engine/src/${rel}`, import.meta.url)), "utf8");
+  } catch {
+    return readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+  }
+}
 
   it("store.update 本体原样在场（version+1 转 pending 的 ω99-3a 语义零改动——冻结回滚线）", () => {
     const store = srcOf("memory/store.ts");

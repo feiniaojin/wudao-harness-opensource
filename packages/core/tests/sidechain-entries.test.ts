@@ -11,7 +11,7 @@ import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJsonlSessionStore } from "../src/session/store.js";
-import { canonicalJson, callFingerprint } from "../src/loop-safety.js";
+import { canonicalJson, callFingerprint } from "../src/loop/loop-safety.js";
 
 let root: string;
 beforeEach(async () => {

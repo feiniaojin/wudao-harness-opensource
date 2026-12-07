@@ -155,3 +155,18 @@ describe("responses adapter", () => {
     await expect(modelBody.stream!(INPUT as any).next()).rejects.toMatchObject({ name: "ContextLengthError", status: 400 });
   });
 });
+
+// 2026-12-01 provider-page rebuild §4.4 — a NON-keyless config whose live pool
+// went empty (key deleted on disk) refuses BEFORE the wire instead of shipping
+// a keyless body to a cloud endpoint (raw 401).
+describe("deleted key: responses non-keyless config + empty pool refuses before the wire", () => {
+  it("apiKey 定义 + empty allowEmpty 池 → generate rejects, fetch never called", async () => {
+    const captured: { url: string; init: RequestInit }[] = [];
+    const model = createResponsesProvider(
+      { ...cfg, provider: "openai" },
+      { fetch: jsonFetch({ output: [] }, captured), keyPool: createKeyPool([], { allowEmpty: true }) },
+    );
+    await expect(model.generate(INPUT as any)).rejects.toThrow(/当前没有可用的 Key/);
+    expect(captured.length).toBe(0); // never reached the wire
+  });
+});

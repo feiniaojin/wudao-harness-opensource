@@ -3,7 +3,7 @@
 // span-probe.mjs 亲验边界——不是读代码猜的）。
 import { describe, expect, it } from "vitest";
 import { SUMMARY_MARKER } from "../src/index.js";
-import { compactableSpan } from "../src/compaction-tier2-static.js";
+import { compactableSpan } from "../src/compaction/compaction-tier2-static.js";
 import type { AgentMessage } from "../src/index.js";
 
 const u = (content: string): AgentMessage => ({ role: "user", content });

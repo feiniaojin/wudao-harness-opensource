@@ -18,7 +18,7 @@
 // nothing left to sequentialize or tolerate.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createSleepTool, SLEEP_DEFAULT_MAX_SECONDS } from "../src/tools/sleep.js";
-import { normalizeToolArguments, validateToolArguments } from "../src/tool.js";
+import { normalizeToolArguments, validateToolArguments } from "../src/tools/tool.js";
 
 describe("sleep tool (夜移 026)", () => {
   beforeEach(() => {

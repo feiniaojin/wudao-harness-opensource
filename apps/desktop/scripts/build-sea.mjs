@@ -18,6 +18,7 @@
 import { spawnSync } from "node:child_process";
 import { cp, copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile, chmod } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { build } from "esbuild";
@@ -117,14 +118,43 @@ async function seaHealthy() {
 }
 
 async function buildPackages() {
-  log("[sea] building workspace packages (core → providers → browser → server → cli → web)");
+  log("[sea] building workspace packages (core → providers → browser → server → companion → cli → web)");
   // @wudao-org/browser (ω99-117): the cli package imports it, so its dist must
   // exist before the cli's tsc runs. The root `pnpm build` order already had
   // browser before cli; this list had silently relied on a stale browser/dist
   // (fresh checkouts failed TS2307 until this entry — same order as root).
-  for (const pkg of ["@wudao-org/core", "@wudao-org/providers", "@wudao-org/browser", "@wudao-org/server", "wudao-harness", "@wudao-org/web"]) {
+  // @wudao-org/companion（0.5.54）：同 ω99-117 的 browser 缺陷复发——cli 从
+  // 悟道脑弧起 import companion，本清单没跟上。主树因 dist 早已存在而掩盖，
+  // **全新 checkout 的 desktop:build 必然 TS2307**（0.5.54 隔离 worktree 构建
+  // 逮住：全新树 + 无 dist → `Cannot find module '@wudao-org/companion'`）。
+  // 开源断连弧（2026-12-07）：companion 族已移 optionalDependencies + cli 零静态
+  // import（companion-bridge 动态装载）——冷克隆（无 ../wudao-brain）里这两个
+  // 包不是 workspace 成员，缺席即跳过（log 一行），在场照旧构建。
+  for (const pkg of ["@wudao-org/core", "@wudao-org/engine", "@wudao-org/providers", "@wudao-org/browser", "@wudao-org/server", "@wudao-org/companion", "@wudao-org/companion-wiring", "wudao-harness", "@wudao-org/web"]) {
+    if (!workspaceMemberPresent(pkg)) {
+      log(`[sea] skip ${pkg} — workspace member absent (open-source form, companion degrades)`);
+      continue;
+    }
     run("pnpm", ["--filter", pkg, "run", "build"], { cwd: REPO_ROOT });
   }
+}
+
+/** pnpm 工作区成员名册（一次查询缓存；失败即炸——清单装配不该有静默形态）。 */
+const workspaceRoster = (() => {
+  let names = null;
+  return (pkg) => {
+    if (names === null) {
+      const res = runSync("pnpm", ["ls", "-r", "--depth", "-1", "--json"], { cwd: REPO_ROOT, stdio: "pipe", encoding: "utf8" });
+      if (res.status !== 0) throw new Error(`pnpm ls -r failed (${res.status}) — cannot enumerate workspace members`);
+      const rows = JSON.parse(String(res.stdout));
+      names = new Set(Array.isArray(rows) ? rows.map((r) => r?.name).filter(Boolean) : []);
+    }
+    return names.has(pkg);
+  };
+})();
+
+function workspaceMemberPresent(pkg) {
+  return workspaceRoster(pkg);
 }
 
 // The server bundle never renders a TUI, but `wudao ui`'s entry (index.ts)
@@ -404,6 +434,92 @@ async function materializeRuntimeResources({ clean = false } = {}) {
     dereference: true,
     filter: (src) => basename(src) !== "node_modules",
   });
+  // M-Fly L2 —— 真实连接组数据（用户令：提取产物打进安装包）。与 playwright-core
+  // 同位的 node_modules 解析先例：companion 桩包（package.json + data/*.json），
+  // 运行时 require.resolve("@wudao-org/companion/package.json") 从
+  // wudao-server.cjs 向上走 node_modules 命中桩包 → data 目录可寻（dev 环境
+  // 则解析真包同一路径）。产物缺席（提取未跑）→ 目录不物化，加载层回落
+  // literature 表——打包与运行两侧都 fail-safe。
+  // 2026-12-03 大脑私有化：companion 已迁到仓外私有仓（经 workspace 接回）。
+  // 包根从**依赖它的那个包**（packages/cli）解析——仓根没有它的依赖边，
+  // 解析必失败。走 "./package.json" 子路径导出（CJS require 无 "require"
+  // 条件，resolve 主入口会 ERR_PACKAGE_PATH_NOT_EXPORTED）。
+  //
+  // 开源断连弧（2026-12-07）：大脑在场（开发树）→ **整包随行**——companion/
+  // companion-wiring 的 dist + package.json（exports 面必需）一并拷进
+  // node_modules/@wudao-org/，包内还有两个 @wudao-org/core 的纯函数级运行时
+  // 依赖（buildTool/truncateSafe——无模块态，双实例安全），core 的 dist 同拷。
+  // 这样 companion-bridge 的动态 import（变量 specifier，esbuild 不内联）在
+  // 打包应用里仍能命中真大脑——开发树 dmg 宠物功能照旧。大脑缺席（冷克隆/
+  // 开源形态）→ 整段跳过（log 一行），bridge 降级面接管；数据桩路径保留为
+  // 「大脑代码缺席但连接组数据在场」的兼容形态。
+  const requireForCompanion = createRequire(join(REPO_ROOT, "packages", "cli", "package.json"));
+  const brainPkgRoot = (name) => {
+    try {
+      return dirname(requireForCompanion.resolve(`${name}/package.json`));
+    } catch {
+      return null; // 大脑缺席（冷克隆形态）——整体跳过
+    }
+  };
+  const copyPackageBody = async (pkgRoot, target) => {
+    await mkdir(dirname(target), { recursive: true });
+    for (const entry of await readdir(pkgRoot, { withFileTypes: true })) {
+      if (entry.name !== "dist" && entry.name !== "data" && entry.name !== "package.json") continue;
+      await cp(join(pkgRoot, entry.name), join(target, entry.name), {
+        recursive: true,
+        dereference: true,
+        filter: (src) => basename(src) !== "node_modules",
+      });
+    }
+  };
+  const nmAtWudao = join(dir, "node_modules", "@wudao-org");
+  const wiringRoot = brainPkgRoot("@wudao-org/companion-wiring");
+  if (wiringRoot !== null) {
+    const companionRoot2 = brainPkgRoot("@wudao-org/companion");
+    const coreRoot = brainPkgRoot("@wudao-org/core");
+    if (companionRoot2 !== null && coreRoot !== null) {
+      await copyPackageBody(companionRoot2, join(nmAtWudao, "companion"));
+      await copyPackageBody(wiringRoot, join(nmAtWudao, "companion-wiring"));
+      await copyPackageBody(coreRoot, join(nmAtWudao, "core"));
+      const dataCopied = (await readdir(join(companionRoot2, "data")).catch(() => [])).filter((f) => f.endsWith(".json"));
+      log(`[sea] companion brain rides along (dist+data: ${dataCopied.length} json) — pet lane live in the packaged app`);
+    } else {
+      log("[sea] companion brain incomplete (companion/core unresolvable) — degraded, data stub path below");
+    }
+  } else {
+    log("[sea] companion brain absent (open-source form) — pet lane degrades, code not shipped");
+  }
+  let companionRoot = join(REPO_ROOT, "packages", "companion"); // 兜底（旧树）
+  try {
+    companionRoot = dirname(requireForCompanion.resolve("@wudao-org/companion/package.json"));
+  } catch { /* 解析失败走兜底；数据缺席时下方 fail-safe 已覆盖 */ }
+  const companionDataDir = join(companionRoot, "data");
+  const stubDir = join(dir, "node_modules", "@wudao-org", "companion");
+  const brainShipped = wiringRoot !== null;
+  if (!brainShipped) await rm(stubDir, { recursive: true, force: true });
+  const dataFiles = (await readdir(companionDataDir).catch(() => [])).filter((f) => f.endsWith(".json"));
+  if (!brainShipped && dataFiles.length > 0) {
+    await mkdir(join(stubDir, "data"), { recursive: true });
+    const companionPkg = JSON.parse(await readFile(join(companionRoot, "package.json"), "utf8"));
+    await writeFile(join(stubDir, "package.json"), JSON.stringify({
+      name: "@wudao-org/companion",
+      version: companionPkg.version,
+      private: true,
+    }));
+    for (const f of dataFiles) {
+      await copyFile(join(companionDataDir, f), join(stubDir, "data", f));
+    }
+    log(`[sea] connectome data: ${dataFiles.join(" · ")}`);
+  }
+  // tauri.conf.json 的资源 glob（sidecar-resources/node_modules/@wudao-org/**/*）
+  // 零匹配即炸 build（冷形态首跑实测）——大脑随行/数据桩都不在场时用占位
+  // README 兜住 glob（开发树两形态之外的三态：纯冷克隆）。
+  if ((await readdir(nmAtWudao).catch(() => [])).length === 0) {
+    await mkdir(nmAtWudao, { recursive: true });
+    await writeFile(join(nmAtWudao, "README.md"),
+      "# @wudao-org (placeholder)\n\nOpen-source form: the private companion brain is absent, so this\ndirectory carries only this placeholder — tauri's resource glob\n(node_modules/@wudao-org/**/*) must match at least one file.\nWith the brain present (dev tree) the real packages ride along here.\n");
+    log("[sea] @wudao-org placeholder written (open-source form — tauri resource glob needs a match)");
+  }
   log(`[sea] sidecar resources: ${runtimeResourceManifest({ webFiles, playwright: plan }).join(" · ")}`);
 }
 

@@ -1,0 +1,2531 @@
+# Review package — cc-plugins Task A2
+## Range: 436e799..HEAD
+
+3a3e48f feat(cli): 插件安装引擎——复制式 install/uninstall/enable/disable，user/project 作用域 + enabledPlugins
+
+ packages/cli/tests/marketplace.test.ts            | 426 +++++++++++++++++-
+ packages/cli/tests/plugins.test.ts                | 268 +++++++++--
+ 8 files changed, 1367 insertions(+), 110 deletions(-)
+
+diff --git a/docs/superpowers/sdd/cc-plugins/progress.md b/docs/superpowers/sdd/cc-plugins/progress.md
+index cad2eb0..44b6ba0 100644
+--- a/docs/superpowers/sdd/cc-plugins/progress.md
++++ b/docs/superpowers/sdd/cc-plugins/progress.md
+@@ -1,6 +1,8 @@
+ # SDD ledger — plan: docs/superpowers/plans/2026-08-21-cc-plugins-compat.md
+ Base: aa8e876
+ 
+ - A1 ✅ `packages/cli/src/marketplace.ts` + `tests/marketplace.test.ts`（22 测试，全绿；本地 git 夹具走 file:// 真 clone，零网络）。市场名默认取 manifest `name`（CC 规则）→ git/localDir 源先落 `.staging-*` 再改名；installed.json 记录形状已钉（A2 pluginInstall 落笔，remove 拥有连带卸载；project 作用域记录留给 A2）。
+ - A1 复审修复轮 1 ✅（QUALITY 4 项）：暂存泄漏断言移入清理域；localDir 更新改 stage+swap；rename 竞态映射 `already-exists`；坏 installed.json 走 `deps.warn`（默认 stderr）。+5 测试共 27，零 `.staging-*` 残留逐路径钉死。
+ 
++Task A1: complete (commits aa8e876..436e799, fix round 1 ALL ADDRESSED, review clean)
++- A2 ✅ `marketplace.ts` 安装引擎（pluginInstall 复制/克隆+installed.json 登记+InstallDetail 预览、pluginUninstall/pluginEnable(enabledPlugins)/pluginListInstalled）+ `plugins.ts` 用户级发现根与 enabledPlugins 过滤 + 级联清理（双作用域+root 记录+启停键清理）；107 测试绿（含 settings-layer）；唯一全量失败为并发任务在 src/index.ts 的未完成 hookTranscriptRoot 改动（非本任务文件，HEAD 复核对通过）。
+diff --git a/docs/superpowers/sdd/cc-plugins/task-A2-brief.md b/docs/superpowers/sdd/cc-plugins/task-A2-brief.md
+new file mode 100644
+index 0000000..1cfcb48
+--- /dev/null
++++ b/docs/superpowers/sdd/cc-plugins/task-A2-brief.md
+@@ -0,0 +1,22 @@
++### Task A2: 安装引擎（install/uninstall/enable/disable + 作用域发现）
++
++**Files:**
++- Modify: `packages/cli/src/marketplace.ts`（安装操作并入）
++- Modify: `packages/cli/src/plugins.ts`（loadPlugins 发现根加 `<globalHome>/plugins/`（user 级，在 `.wudao/plugins` 之后）；读 `enabledPlugins` 过滤）
++- Test: `packages/cli/tests/marketplace.test.ts` 扩展 + `packages/cli/tests/plugins.test.ts` 补钉
++
++**Interfaces:**
++- Produces:
++  ```ts
++  export interface InstallDetail { readonly skills: number; readonly commands: number; readonly agents: number; readonly hooks: number; readonly mcp: number } // 「将安装」明细（加载器 dry-run 计数，复用 loadPluginDir 解析）
++  export async function pluginInstall(name: string, market: string, scope: "user" | "project", deps?): Promise<{ dir: string; detail: InstallDetail }>;
++  export async function pluginUninstall(id: string, deps?): Promise<void>;   // id = "<name>@<market>" 或裸名唯一命中
++  export async function pluginEnable(id: string, on: boolean, deps?): Promise<void>; // 全局设置 enabledPlugins[id]
++  export async function pluginListInstalled(deps?): Promise<readonly { id: string; name: string; market: string; scope: "user" | "project" | "adhoc"; enabled: boolean; version?: string }[]>;
++  ```
++- 安装=**复制**市场内插件目录→`<globalHome>/plugins/<name>/`（user）或 `<workspace>/.wudao/plugins/<name>/`（project）+ 登记 `installed.json`（name/market/scope/version/commit）；卸载=删目录+注销。
++- enabledPlugins 缺省=installed 即启用；disable 后 loadPlugins 跳过（清单体映射自然消失）。
++
++- [ ] Step 1 失败测试：install(user)→目录落位+pluginListInstalled 一行+loadPlugins 发现其技能；install(project) 双根各自命中；disable→发现消失/enable→回来；uninstall→清空；marketplaceRemove 连带卸载；安装前 InstallDetail 计数正确（夹具插件含 skills+commands+hooks 各 N）。
++- [ ] Step 2-5 实现→绿→提交 `feat(cli): 插件安装引擎——复制式 install/uninstall/enable/disable，user/project 作用域 + enabledPlugins`
++
+diff --git a/docs/superpowers/sdd/cc-plugins/task-A2-report.md b/docs/superpowers/sdd/cc-plugins/task-A2-report.md
+new file mode 100644
+index 0000000..f17e690
+--- /dev/null
++++ b/docs/superpowers/sdd/cc-plugins/task-A2-report.md
+@@ -0,0 +1,50 @@
++# Task A2 Report — 安装引擎（install/uninstall/enable/disable + 作用域发现）
++
++Status: **complete**. Commit: see `git log` (feat(cli): 插件安装引擎…). Tests: `packages/cli/tests/marketplace.test.ts` + `packages/cli/tests/plugins.test.ts` — 87/87 in the two A2 files, 107/107 with settings-layer, full cli suite 1989/1990 (the 1 failure is a CONCURRENT task's in-flight `src/index.ts` edit — `hookTranscriptRoot` used but undeclared; proven not ours: with `index.ts` restored to HEAD the test passes and `tsc` reports zero errors outside `index.ts`).
++
++## What was built
++
++### 1. `packages/cli/src/marketplace.ts` — the install engine (brief-pinned signatures)
++
++- `InstallDetail {skills, commands, agents, hooks, mcp}` — the 「将安装」 preview counts, produced by dry-running the REAL loader (`inspectPluginDir`, see below). No code execution; the loader only reads files.
++- `pluginInstall(name, market, scope: "user"|"project", deps) → {dir, detail}`:
++  - Order is the contract: everything that can fail without side effects (market registered → entry exists → `isSafeName(name)` → not already installed → dest not an orphan dir → source classification) runs BEFORE any write; the loader dry-run precedes the copy; a mid-install failure `rm`s the partial dest; the registry is appended only after the tree is fully in place.
++  - Copy into `<globalHome>/plugins/<name>/` (user) or `<workspace>/.wudao/plugins/<name>/` (project) via **A1's copier** (`copyTree` — symlink-skipping, byte-identical).
++  - Entry sources: git locations (`owner/repo`, URL with `#ref`) **clone** exactly like a market add (`cloneRepo`, refactored out of `gitClone` so plugin clones don't create the marketplaces dir); every other form is a path resolved against the MARKET ROOT — relative sources must stay inside it (`../` escapes → typed `invalid-source`), absolute paths honored. Same-shaped precedence rule as A1's review INFO: `foo/bar` stays a GitHub shorthand; local needs `./` or absolute.
++  - Registry record: `{name, market, scope}` + `version` (entry's declared version, else the plugin manifest's own) + `commit` (the installed tree's HEAD when it is a git clone, else the market's HEAD; plain copies carry none) + `root` (the ABSOLUTE workspace path, project-scope records only).
++  - New typed codes: `invalid-plugin` (source dir not a loadable plugin), `ambiguous` (bare name matches several markets); existing `not-found`/`already-exists`/`invalid-name`/`invalid-source`/`registry` reused. One install per `(name, market)` — a second scope for the same id is `already-exists` (a `greet@m1` user + `greet@m2` project pair is legal; the ids differ).
++- `pluginUninstall(id)`: `name@market` exact, or a bare name that must hit exactly one record (`ambiguous` lists the candidates otherwise). Removes the scope dir (project records locate their workspace through `record.root`, falling back to `deps.workspaceRoot` — never a blind cwd guess), drops the record, and **clears the id's enabledPlugins key**.
++- `pluginEnable(id, on)`: writes `enabledPlugins["<name>@<market>"] = false` into GLOBAL settings (via `readGlobalSettings`/`saveGlobalSettings`); re-enabling DELETES the key (absent = default = installed-is-enabled), so the settings file stays minimal. Non-boolean junk values in the (machine-managed) map are replaced, not trusted.
++- `pluginListInstalled(deps)`: registry rows + enable state; `deps.adhocPaths` (the session's `--plugin` mounts) surface as `{scope: "adhoc", market: "adhoc", enabled: true}` rows.
++- Registry hygiene: `readInstalledRegistry` is STRICT (machine-written file — corrupt → typed `registry` error, writes never guess), `writeInstalledRegistry` is tmp+rename atomic. The one deliberate asymmetry stays: `marketplaceRemove`'s cascade reads tolerantly (corrupt → warn, remove nothing — deleting plugins is exactly the guess it refuses).
++- **A1's leftovers, done**: the remove cascade now uninstalls BOTH scopes (project records via their `root`; a project record without one is warned + kept), dedupes names (one name in two scopes = one plugin to the user), and clears every removed id's enabledPlugins key.
++
++### 2. `packages/cli/src/plugins.ts` — discovery + filter
++
++- `loadPlugins(ws, extraPaths, warn, deps?)` — `deps.env` isolates the global home in tests. Discovery order: `.wudao/plugins/*` (project) → **`<globalHome>/plugins/*` (user, new — AFTER the project root, so project shadows user)** → `--plugin` mounts. `installed.json` (a file in the user root) is never treated as a plugin.
++- enabledPlugins filter: settings keys are ids (`name@market`), discovery knows dir-name+root — the install registry bridges them. A project record counts only for the workspace in its `root` (one workspace's disable never leaks into another). Hand-placed dirs without a record are never filtered; `--plugin` mounts are never filtered (explicit). Disabled plugins vanish silently — the disable IS the intent.
++- Read-path tolerance mirror: a corrupt `installed.json` in DISCOVERY warns once and filters nothing (vs. the engine's strict typed error) — writes guess nothing, reads break nothing.
++- `inspectPluginDir(dir, ws)` exported: dry-run the loader over a dir → `{name, detail, version?, warnings}` (this is the brief's "loadPluginDir 解析" reuse — the loader's own parse, counts only).
++- `countHookCommands` now iterates `CANONICAL_HOOK_EVENTS` (the shared constant) instead of the fixed 4-event list, so E1's 21-event widening needs no fix here.
++- `pluginMain` deps gained `env` (tests isolated; production default unchanged).
++
++### 3. `packages/cli/src/settings-layer.ts` — one new export
++
++- `readGlobalSettingsSync(env)` — the sync mirror of `readGlobalSettings` for sync discovery; `readGlobalSettings` now delegates to it (ONE implementation of the tolerant global-tier read; `saveGlobalSettings` untouched). File touched beyond the brief's list because the anchor named these functions and the load path is synchronous — a private sync read inside plugins.ts would have duplicated the tier's parse semantics in the wrong module.
++
++## Tests (deterministic; tmpdirs; no network — git fixtures ride file://)
++
++`marketplace.test.ts` (+~380 lines): install(user) full cycle (copy bytes, record shape, detail counts 2/1/1/2/1, one list row, loadPlugins discovers the user root, market source untouched); version fallback entry→manifest; symlink skip; git-sourced entry clones + pins the plugin repo's HEAD; typed failures (unknown market/plugin, unsafe name, escape/missing source, not-a-plugin, re-install/orphan dest, corrupt registry on install/uninstall/enable/list); project scope (dest + `root` record + project-root discovery); disable→gone / enable→back (settings key lifecycle); uninstall clears dir+record+key; bare-name ambiguity + `@market` disambiguation; adhoc rows; cascade removes both scopes + settings keys; project-record-without-root warned+kept.
++
++`plugins.test.ts` (+~120 lines; all legacy calls pinned to an isolated `WUDAO_GLOBAL_HOME` via a `load()` wrapper since discovery now reads the real global home): user root after project root, duplicate name project-wins+warn; `installed.json` file skipped; user/project disable filtering incl. cross-workspace isolation; adhoc mounts never filtered; hand-placed dirs never filtered; corrupt registry warns once + no filtering; malformed settings non-fatal.
++
++A1-review INFO folded in: `parseMarketSource("foo/bar")` stays `github` even when `./foo/bar` exists under cwd (chdir'd fixture, macOS realpath handled); `./foo/bar` and absolute paths are the local forms.
++
++## Decisions worth flagging
++
++- **`root` on project records** — the brief pinned `{name, market, scope}`; A1 left project-scope cascade to A2. Without the workspace path recorded, uninstall/cascade either guess from cwd (wrong-workspace deletion risk) or can't act. Recorded at install, read at uninstall/cascade.
++- **Git-location plugin sources clone** (not just market-relative copies) — the design's live acceptance (`superpowers@superpowers-marketplace`) needs it: that market's entries point at git repos. Cloned installs keep `.git` (consistent with markets) and pin their own HEAD as `commit`.
++- **`installed.json` strict for writes/list, tolerant-in-discovery, warn-and-skip in cascade** — three postures, each the safe one for its operation.
++- **Concurrent-worktree note**: a `hookTranscriptRoot` edit in `src/index.ts` (not this task's file) appeared mid-session and breaks `pnpm build`/one e2e test until its owner lands the declaration. Nothing in A2 touches `index.ts`; verification used HEAD `index.ts` (see Status).
++
++Not done (on purpose, per plan): CLI/slash subcommands (B1), web ops (C1), rescan seam (A3), README.
+diff --git a/packages/cli/src/marketplace.ts b/packages/cli/src/marketplace.ts
+index 0bdfdee..ed8efd8 100644
+--- a/packages/cli/src/marketplace.ts
++++ b/packages/cli/src/marketplace.ts
+@@ -1,35 +1,47 @@
+-// cc-plugins A1 — the marketplace module: CC-compatible plugin markets.
+-// A market = a directory with `.claude-plugin/marketplace.json`
+-// ({name, description?, plugins:[{name, source, description?, version?}]} —
+-// CC's format verbatim; unknown fields ignored). Sources come in four
+-// forms: `owner/repo` (GitHub shorthand), a git URL with optional `#<ref>`
+-// (branch/tag), an existing local directory, or a bare marketplace.json
+-// path. add materializes the market under `<globalHome>/marketplaces/<name>/`
+-// (git → `git clone --depth 1 [--branch ref]`; local → recursive copy) and
+-// appends one line to the `<globalHome>/marketplaces.json` registry;
+-// update re-pulls / re-copies; remove deletes + unregisters and CASCADES
+-// to the plugins the market installed (the install registry A2's
+-// pluginInstall writes — shape pinned here: {name, market, scope, …}).
++// cc-plugins A1+A2 — the marketplace + install engine: CC-compatible plugin
++// markets and copy-based installs from them. A market = a directory with
++// `.claude-plugin/marketplace.json` ({name, description?, plugins:[{name,
++// source, description?, version?}]} — CC's format verbatim; unknown fields
++// ignored). Sources come in four forms: `owner/repo` (GitHub shorthand), a
++// git URL with optional `#<ref>` (branch/tag), an existing local directory,
++// or a bare marketplace.json path. add materializes the market under
++// `<globalHome>/marketplaces/<name>/` (git → `git clone --depth 1
++// [--branch ref]`; local → recursive copy) and appends one line to the
++// `<globalHome>/marketplaces.json` registry; update re-pulls / re-copies;
++// remove deletes + unregisters and CASCADES to the plugins the market
++// installed.
+ //
+-// Same law as plugins.ts: a market is a CONFIG package — nothing here ever
+-// executes market code (no postinstall, no hooks); materialization is
+-// clone-or-copy, full stop. The registry is machine-written, so its reader
+-// is STRICT: a malformed marketplaces.json is a typed error, not a silent
+-// [] — update/remove must never guess against a registry they half-read.
++// A2 — the install engine on top: pluginInstall copies a market's plugin
++// directory into a scope root (user → `<globalHome>/plugins/<name>/`,
++// project → `<workspace>/.wudao/plugins/<name>/`; git-location entry sources
++// clone like a market) and registers it in `<globalHome>/plugins/
++// installed.json`; uninstall/enable/list ride the same registry; enable
++// state lives in the GLOBAL settings' `enabledPlugins` (`<name>@<market>`
++// keys, default installed = enabled) which discovery (plugins.ts) filters by.
++//
++// Same law as plugins.ts: a market/plugin is a CONFIG package — nothing here
++// ever executes its code (no postinstall, no hooks); materialization is
++// clone-or-copy, full stop. Both registries are machine-written, so their
++// writers' readers are STRICT: a malformed file is a typed error, not a
++// silent half-read — install/uninstall/enable must never guess against a
++// registry they cannot fully parse. (The one deliberate exception:
++// marketplaceRemove's CASCADE warns and removes NOTHING on a corrupt
++// install registry — deleting plugins is exactly the guess it refuses.)
+ import { execFile } from "node:child_process";
+ import { existsSync, readFileSync, statSync } from "node:fs";
+ import { mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from "node:fs/promises";
+ import { homedir } from "node:os";
+-import { dirname, join, resolve } from "node:path";
++import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+ import { promisify } from "node:util";
+-import { resolveGlobalHome } from "./settings-layer.js";
++import { readGlobalSettings, resolveGlobalHome, saveGlobalSettings } from "./settings-layer.js";
++import { inspectPluginDir } from "./plugins.js";
+ 
+ const execFileAsync = promisify(execFile);
+ 
+ /** One git child-process budget (clone/pull of a real market repo). */
+ const GIT_TIMEOUT_MS = 300_000;
+ 
+ // ---------------------------------------------------------------------------
+ // Types + typed errors
+ // ---------------------------------------------------------------------------
+ 
+@@ -51,27 +63,29 @@ export interface MarketplaceInfo {
+ }
+ 
+ export type MarketSource =
+   | { kind: "github"; repo: string }
+   | { kind: "git"; url: string; ref?: string }
+   | { kind: "localDir"; path: string }
+   | { kind: "localJson"; path: string };
+ 
+ /** Stable failure codes (asserted by tests; surfaced by the B/C entries). */
+ export type MarketplaceErrorCode =
+-  | "invalid-source" // parseMarketSource could not classify the input
++  | "invalid-source" // parseMarketSource could not classify the input / a plugin source won't resolve
+   | "invalid-name" // explicit/derived name is not a safe directory segment
+   | "invalid-marketplace" // .claude-plugin/marketplace.json missing/malformed
+-  | "already-exists" // add: the name (or an orphan dir) is taken
+-  | "not-found" // update/remove: no such registered market
++  | "already-exists" // add/install: the name (or an orphan dir) is taken
++  | "not-found" // update/remove/install: no such registered market / plugin / id
++  | "invalid-plugin" // install: the entry's source is not a loadable plugin dir
++  | "ambiguous" // uninstall/enable: a bare name matches several markets
+   | "git" // a git child process failed
+-  | "registry"; // marketplaces.json is corrupt — fix or remove by hand
++  | "registry"; // marketplaces.json / installed.json is corrupt — fix or remove by hand
+ 
+ export class MarketplaceError extends Error {
+   readonly code: MarketplaceErrorCode;
+ 
+   constructor(code: MarketplaceErrorCode, message: string) {
+     super(message);
+     this.name = "MarketplaceError";
+     this.code = code;
+   }
+ }
+@@ -81,20 +95,28 @@ export class MarketplaceError extends Error {
+  *  local-git fixtures over file:// are preferred over stubbing `run`.
+  *  `warn` sinks non-fatal diagnostics (default: stderr). */
+ export interface MarketplaceDeps {
+   readonly env?: NodeJS.ProcessEnv;
+   readonly run?: RunGit;
+   readonly warn?: (msg: string) => void;
+ }
+ 
+ export type RunGit = (args: readonly string[], opts: { cwd?: string }) => Promise<{ stdout: string; stderr: string }>;
+ 
++/** A2 — the install engine's deps: marketplace's seams plus the workspace a
++ *  `project`-scope install/uninstall acts on (default process.cwd()) and the
++ *  `--plugin` mounts pluginListInstalled should surface as adhoc rows. */
++export interface PluginEngineDeps extends MarketplaceDeps {
++  readonly workspaceRoot?: string;
++  readonly adhocPaths?: readonly string[];
++}
++
+ // ---------------------------------------------------------------------------
+ // Paths
+ // ---------------------------------------------------------------------------
+ 
+ export function marketplacesDir(env: NodeJS.ProcessEnv = process.env): string {
+   return join(resolveGlobalHome(env), "marketplaces");
+ }
+ 
+ export function marketplaceRegistryPath(env: NodeJS.ProcessEnv = process.env): string {
+   return join(resolveGlobalHome(env), "marketplaces.json");
+@@ -323,30 +345,43 @@ async function copyTree(src: string, dest: string): Promise<void> {
+  *  add strands nothing. */
+ async function removeMaterialization(dir: string, env: NodeJS.ProcessEnv): Promise<void> {
+   await rm(dir, { recursive: true, force: true });
+   try {
+     await rmdir(marketplacesDir(env));
+   } catch {
+     /* other markets exist — keep the parent */
+   }
+ }
+ 
+-async function gitClone(url: string, ref: string | undefined, dest: string, env: NodeJS.ProcessEnv, run: RunGit): Promise<void> {
+-  await mkdir(marketplacesDir(env), { recursive: true });
++/** `git clone --depth 1` into dest; a failed clone cleans its partial dir
++ *  and surfaces a typed git error. No directory assumptions — callers place
++ *  the destination (markets AND plugin installs share this one path). */
++async function cloneRepo(url: string, ref: string | undefined, dest: string, run: RunGit): Promise<void> {
+   try {
+     await run(["clone", "--depth", "1", ...(ref !== undefined ? ["--branch", ref] : []), url, dest], {});
+   } catch (err) {
+-    await removeMaterialization(dest, env); // a failed clone can leave a partial dir
++    await rm(dest, { recursive: true, force: true }); // a failed clone can leave a partial dir
+     throw new MarketplaceError("git", `git clone failed for ${url}: ${oneLine(gitErrorText(err))}`);
+   }
+ }
+ 
++/** Clone a MARKET materialization into the marketplaces dir. */
++async function gitClone(url: string, ref: string | undefined, dest: string, env: NodeJS.ProcessEnv, run: RunGit): Promise<void> {
++  await mkdir(marketplacesDir(env), { recursive: true });
++  try {
++    await cloneRepo(url, ref, dest, run);
++  } catch (err) {
++    await removeMaterialization(dest, env); // also drops the parent when this was the only market
++    throw err;
++  }
++}
++
+ function gitUrlOf(parsed: MarketSource): { url: string; ref?: string } {
+   return parsed.kind === "github"
+     ? { url: `https://github.com/${parsed.repo}.git` }
+     : parsed.kind === "git"
+       ? { url: parsed.url, ...(parsed.ref !== undefined ? { ref: parsed.ref } : {}) }
+       : { url: "" };
+ }
+ 
+ /** The registry stores the ORIGINAL input, except local paths which are
+  *  stored RESOLVED — a relative source must still re-find its tree when
+@@ -573,72 +608,463 @@ export async function marketplaceRemove(name: string, deps: MarketplaceDeps = {}
+   if (idx === -1) throw new MarketplaceError("not-found", `marketplace "${name}" is not registered`);
+   // Cascade FIRST (so a failing uninstall surfaces before the market is
+   // gone and the plugins become orphaned).
+   const removedPlugins = await uninstallPluginsOfMarket(name, env, deps.warn ?? defaultWarn);
+   await removeMaterialization(join(marketplacesDir(env), name), env);
+   registry.splice(idx, 1);
+   await writeRegistry(registry, env);
+   return { removedPlugins };
+ }
+ 
+-/** Uninstall every plugin this market installed (user scope). Reads the
+- *  install registry A2's pluginInstall writes; project-scope records are
+- *  A2's to remove (their dir lives under a workspace invisible here). A
+- *  malformed registry uninstalls NOTHING and SAYS SO on `warn` — guessing
++/** Uninstall every plugin this market installed — BOTH scopes (A2: project
++ *  records carry their workspace root; one without a root cannot be located
++ *  without guessing → warned + kept). Reads the install registry TOLERANTLY:
++ *  a malformed registry uninstalls NOTHING and SAYS SO on `warn` — guessing
+  *  deletions from a file we cannot parse would be worse than leaving dirs
+- *  behind, but skipping silently would look like a clean remove. */
++ *  behind, but skipping silently would look like a clean remove. Every
++ *  removed id also loses its enabledPlugins key (no stale disables). */
+ async function uninstallPluginsOfMarket(market: string, env: NodeJS.ProcessEnv, warn: (msg: string) => void): Promise<readonly string[]> {
+   const path = installedPluginsPath(env);
+   let text: string;
+   try {
+     text = await readFile(path, "utf8");
+   } catch {
+     return [];
+   }
+   let parsed: unknown;
+   try {
+     parsed = JSON.parse(text);
+   } catch {
+     warn(`${path} is not valid JSON — no installed plugins removed for marketplace "${market}" (fix or remove it by hand)`);
+     return [];
+   }
+   if (!Array.isArray(parsed)) {
+     warn(`${path} must be a JSON array — no installed plugins removed for marketplace "${market}" (fix or remove it by hand)`);
+     return [];
+   }
+   const kept: unknown[] = [];
+-  const removed = new Set<string>();
+-  const pluginsRoot = join(resolveGlobalHome(env), "plugins");
+-  for (const record of parsed) {
+-    if (
+-      isRecord(record) &&
+-      record["market"] === market &&
+-      typeof record["name"] === "string" &&
+-      isSafeName(record["name"]) &&
+-      record["scope"] !== "project"
+-    ) {
+-      // isSafeName guarantees a single clean segment — join stays inside
+-      // the plugins root.
+-      await rm(join(pluginsRoot, record["name"]), { recursive: true, force: true });
+-      removed.add(record["name"]);
++  const removedIds: string[] = [];
++  const removed = new Set<string>(); // one name in two scopes is one plugin to the user
++  const userPluginsRoot = join(resolveGlobalHome(env), "plugins");
++  for (const item of parsed) {
++    if (!isRecord(item)) {
++      kept.push(item); // not shaped enough to touch — untouched
++      continue;
++    }
++    const name = item["name"];
++    if (typeof name !== "string" || !isSafeName(name) || item["market"] !== market) {
++      kept.push(item); // not ours — untouched
+       continue;
+     }
+-    kept.push(record);
++    if (item["scope"] === "project") {
++      const root = item["root"];
++      if (typeof root !== "string" || root === "") {
++        warn(`${path}: project-scope plugin "${name}" has no "root" — its directory is left in place (fix the record or remove the directory by hand)`);
++        kept.push(item);
++        continue;
++      }
++      await rm(join(root, ".wudao", "plugins", name), { recursive: true, force: true });
++    } else {
++      // isSafeName guarantees a single clean segment — join stays inside
++      // the plugins root; a non-"project" scope is user-side (A1 stance).
++      await rm(join(userPluginsRoot, name), { recursive: true, force: true });
++    }
++    removed.add(name);
++    removedIds.push(`${name}@${market}`);
+   }
+   if (removed.size > 0) {
+     const tmp = `${path}.tmp-${process.pid}`;
+     await writeFile(tmp, `${JSON.stringify(kept, null, 2)}\n`, "utf8");
+     await rename(tmp, path);
+   }
++  await clearEnabledPluginKeys(removedIds, env, warn);
+   return [...removed];
+ }
+ 
++// ---------------------------------------------------------------------------
++// A2 — the install engine: install / uninstall / enable / list
++// ---------------------------------------------------------------------------
++
++/** The 「将安装」 preview counts — what the loader's dry-run would map for the
++ *  plugin (skills/commands/agents/hook-commands/MCP servers). */
++export interface InstallDetail {
++  readonly skills: number;
++  readonly commands: number;
++  readonly agents: number;
++  readonly hooks: number;
++  readonly mcp: number;
++}
++
++/** One installed.json record. The A1-pinned core {name, market, scope} plus
++ *  provenance (version = the entry's declared version, else the plugin
++ *  manifest's own; commit = the installed tree's HEAD when it is a git
++ *  clone, else the market's HEAD — plain copies carry none) and, for project
++ *  scope, the ABSOLUTE workspace root the install lives under (uninstall and
++ *  the remove-cascade locate the dir through it — never a cwd guess). */
++interface InstalledRecord {
++  readonly name: string;
++  readonly market: string;
++  readonly scope: "user" | "project";
++  readonly version?: string;
++  readonly commit?: string;
++  readonly root?: string;
++}
++
++/** One pluginListInstalled row. `adhoc` rows are the session's `--plugin`
++ *  mounts (always enabled — explicit user choice, never filtered). */
++export interface InstalledPluginRow {
++  readonly id: string;
++  readonly name: string;
++  readonly market: string;
++  readonly scope: "user" | "project" | "adhoc";
++  readonly enabled: boolean;
++  readonly version?: string;
++}
++
++/** Strict read of the install registry (machine-written file): absent → [];
++ *  malformed → typed registry error naming the path. Writes must never guess
++ *  against a registry they cannot fully parse. */
++async function readInstalledRegistry(env: NodeJS.ProcessEnv): Promise<InstalledRecord[]> {
++  const path = installedPluginsPath(env);
++  let text: string;
++  try {
++    text = await readFile(path, "utf8");
++  } catch {
++    return [];
++  }
++  let parsed: unknown;
++  try {
++    parsed = JSON.parse(text);
++  } catch {
++    throw new MarketplaceError("registry", `${path} is not valid JSON — fix or remove it by hand`);
++  }
++  if (!Array.isArray(parsed)) {
++    throw new MarketplaceError("registry", `${path} must be a JSON array — fix or remove it by hand`);
++  }
++  const out: InstalledRecord[] = [];
++  for (const item of parsed) {
++    if (!isRecord(item)) {
++      throw new MarketplaceError("registry", `${path} has a malformed entry (expected {name, market, scope: "user"|"project"}) — fix or remove it by hand`);
++    }
++    const name = item["name"];
++    const market = item["market"];
++    const scope = item["scope"];
++    if (typeof name !== "string" || !isSafeName(name) || typeof market !== "string" || !isSafeName(market) || (scope !== "user" && scope !== "project")) {
++      throw new MarketplaceError("registry", `${path} has a malformed entry (expected {name, market, scope: "user"|"project"}) — fix or remove it by hand`);
++    }
++    const root = item["root"];
++    out.push({
++      name,
++      market,
++      scope,
++      ...(typeof item["version"] === "string" && item["version"] !== "" ? { version: item["version"] } : {}),
++      ...(typeof item["commit"] === "string" && item["commit"] !== "" ? { commit: item["commit"] } : {}),
++      ...(typeof root === "string" && root !== "" ? { root } : {}),
++    });
++  }
++  return out;
++}
++
++async function writeInstalledRegistry(records: readonly InstalledRecord[], env: NodeJS.ProcessEnv): Promise<void> {
++  const path = installedPluginsPath(env);
++  await mkdir(dirname(path), { recursive: true });
++  const tmp = `${path}.tmp-${process.pid}`;
++  await writeFile(tmp, `${JSON.stringify(records, null, 2)}\n`, "utf8");
++  await rename(tmp, path);
++}
++
++/** Where a scope's installs live: user → `<globalHome>/plugins/<name>/`,
++ *  project → `<workspace>/.wudao/plugins/<name>/`. */
++function pluginInstallDir(name: string, scope: "user" | "project", env: NodeJS.ProcessEnv, ws: string): string {
++  return scope === "user" ? join(resolveGlobalHome(env), "plugins", name) : join(ws, ".wudao", "plugins", name);
++}
++
++function assertSafePluginName(name: string): void {
++  if (!isSafeName(name)) {
++    throw new MarketplaceError("invalid-name", `plugin name "${name}" is not a safe directory name (letter/digit first, then [A-Za-z0-9._-], ≤64 chars, no trailing . _ -)`);
++  }
++}
++
++/** Classify a plugin entry's source for install. Same grammar as a MARKET
++ *  source for the git locations (`owner/repo` shorthand, URL with optional
++ *  `#<ref>`); every other form is a PATH resolved against the MARKET ROOT
++ *  (not the cwd — `./plugins/x` is the common spelling; a same-shaped bare
++ *  `foo/bar` stays a GitHub shorthand, local needs `./` or an absolute
++ *  path). A relative source must stay INSIDE the market (fail-closed:
++ *  `../` escapes are refused); an absolute path is honored (the user vouched
++ *  for the market when adding it). */
++function classifyPluginSource(entry: MarketplaceEntry, marketDir: string): { kind: "git"; url: string; ref?: string } | { kind: "dir"; path: string } {
++  const parsed = parseMarketSource(entry.source); // classification only — paths re-resolve below
++  if (parsed?.kind === "github") return { kind: "git", url: `https://github.com/${parsed.repo}.git` };
++  if (parsed?.kind === "git") {
++    return { kind: "git", url: parsed.url, ...(parsed.ref !== undefined ? { ref: parsed.ref } : {}) };
++  }
++  const expanded = entry.source.startsWith("~") ? join(homedir(), entry.source.slice(1)) : entry.source;
++  const abs = isAbsolute(expanded) ? expanded : resolve(marketDir, expanded);
++  if (!isAbsolute(expanded)) {
++    const rel = relative(marketDir, abs);
++    if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) {
++      throw new MarketplaceError("invalid-source", `plugin "${entry.name}" source "${entry.source}" escapes the marketplace directory — refused`);
++    }
++  }
++  let info;
++  try {
++    info = statSync(abs);
++  } catch {
++    throw new MarketplaceError("invalid-source", `plugin "${entry.name}" source "${entry.source}" resolves to ${abs}, which does not exist`);
++  }
++  if (!info.isDirectory()) {
++    throw new MarketplaceError("invalid-source", `plugin "${entry.name}" source "${entry.source}" resolves to ${abs}, which is not a directory`);
++  }
++  return { kind: "dir", path: abs };
++}
++
++/** HEAD of a materialization when it is a git repo (local-dir markets and
++ *  plain copies have no commit — the pin is simply omitted). A HEAD we
++ *  cannot read never fails the install. */
++async function gitHead(dir: string, run: RunGit): Promise<string | undefined> {
++  if (!existsSync(join(dir, ".git"))) return undefined;
++  try {
++    const { stdout } = await run(["-C", dir, "rev-parse", "HEAD"], { cwd: dir });
++    const sha = stdout.trim();
++    return /^[0-9a-f]{7,40}$/.test(sha) ? sha : undefined;
++  } catch {
++    return undefined;
++  }
++}
++
++/** Install a plugin from a registered market into a scope root. The order is
++ *  the contract: everything that can fail WITHOUT side effects (market and
++ *  entry lookup, name safety, duplicate/orphan checks, source resolution,
++ *  the loader dry-run) runs before anything is written; a mid-install
++ *  failure removes the partial destination — the registry is only appended
++ *  after the tree is fully in place. Never executes plugin code; a
++ *  git-location entry clones exactly like a market add. */
++export async function pluginInstall(
++  name: string,
++  market: string,
++  scope: "user" | "project",
++  deps: PluginEngineDeps = {},
++): Promise<{ dir: string; detail: InstallDetail }> {
++  const env = deps.env ?? process.env;
++  const ws = deps.workspaceRoot ?? process.cwd();
++  const run = deps.run ?? runGitDefault;
++
++  if (!(await readRegistry(env)).some((e) => e.name === market)) {
++    throw new MarketplaceError("not-found", `marketplace "${market}" is not registered`);
++  }
++  assertSafePluginName(name);
++  const marketDir = join(marketplacesDir(env), market);
++  const entry = readMarketplaceFile(marketDir).plugins.find((p) => p.name === name);
++  if (entry === undefined) {
++    throw new MarketplaceError("not-found", `marketplace "${market}" has no plugin "${name}"`);
++  }
++
++  // Fail-closed against overwrites: one install per (name, market) — and an
++  // orphan dir (a crash between copy and register) is reported, never clobbered.
++  const installed = await readInstalledRegistry(env);
++  const prior = installed.find((r) => r.name === name && r.market === market);
++  const dest = pluginInstallDir(name, scope, env, ws);
++  if (prior !== undefined) {
++    throw new MarketplaceError("already-exists", `plugin "${name}" from marketplace "${market}" is already installed (${prior.scope} scope) — uninstall it first`);
++  }
++  if (existsSync(dest)) {
++    throw new MarketplaceError("already-exists", `${dest} exists but is not a registered install — remove the directory by hand and retry`);
++  }
++
++  const src = classifyPluginSource(entry, marketDir);
++  let version: string | undefined;
++  let detail: InstallDetail;
++  try {
++    // The dry-run rides the SAME loader discovery uses — counts only, no
++    // execution. Git sources must clone before anything can be inspected.
++    const inspect =
++      src.kind === "git"
++        ? await (async () => {
++            await mkdir(dirname(dest), { recursive: true });
++            await cloneRepo(src.url, src.ref, dest, run);
++            return inspectPluginDir(dest, ws);
++          })()
++        : inspectPluginDir(src.path, ws);
++    if (inspect === undefined) {
++      throw new MarketplaceError("invalid-plugin", `plugin "${name}" source "${entry.source}" is not a loadable plugin (missing or invalid .claude-plugin/plugin.json) — nothing was installed`);
++    }
++    if (src.kind === "dir") await copyTree(src.path, dest); // the A1 copier — symlinks never ride
++    version = entry.version ?? inspect.version;
++    detail = inspect.detail;
++  } catch (err) {
++    await rm(dest, { recursive: true, force: true }); // never leave a half install behind
++    throw err instanceof MarketplaceError ? err : new MarketplaceError("invalid-source", `cannot install plugin "${name}" from ${entry.source}: ${errorMessage(err)}`);
++  }
++
++  const commit = (await gitHead(dest, run)) ?? (await gitHead(marketDir, run));
++  const record: InstalledRecord = {
++    name,
++    market,
++    scope,
++    ...(version !== undefined ? { version } : {}),
++    ...(commit !== undefined ? { commit } : {}),
++    ...(scope === "project" ? { root: ws } : {}),
++  };
++  await writeInstalledRegistry([...installed, record], env);
++  return { dir: dest, detail };
++}
++
++/** Resolve an install id — `"<name>@<market>"` exact, or a bare `<name>` that
++ *  must hit exactly one record. Zero hits → not-found; a bare name with
++ *  several hits → ambiguous (the message names every candidate). */
++function resolveInstalledId(id: string, installed: readonly InstalledRecord[], env: NodeJS.ProcessEnv): InstalledRecord {
++  const at = id.indexOf("@"); // neither names nor markets can contain "@" (isSafeName)
++  const matches =
++    at === -1
++      ? installed.filter((r) => r.name === id)
++      : installed.filter((r) => r.name === id.slice(0, at) && r.market === id.slice(at + 1));
++  if (matches.length === 0) {
++    throw new MarketplaceError("not-found", `no installed plugin matches "${id}"`);
++  }
++  if (matches.length > 1) {
++    throw new MarketplaceError(
++      "ambiguous",
++      at === -1
++        ? `"${id}" is installed from several marketplaces (${matches.map((r) => `${r.name}@${r.market}`).join(", ")}) — use "<name>@<market>"`
++        : `"${id}" is installed more than once (${matches.map((r) => r.scope).join(", ")}) — fix ${installedPluginsPath(env)} by hand`,
++    );
++  }
++  return matches[0]!;
++}
++
++/** Uninstall: remove the scope dir, drop the record, and clear the id's
++ *  enabledPlugins key (a stale disable must not hit a future install of the
++ *  same name). A project record without its root falls back to the caller's
++ *  workspace — the CLI passes its cwd, the web op the session workspace. */
++export async function pluginUninstall(id: string, deps: PluginEngineDeps = {}): Promise<void> {
++  const env = deps.env ?? process.env;
++  const installed = await readInstalledRegistry(env);
++  const match = resolveInstalledId(id, installed, env);
++  const ws = match.scope === "project" ? match.root ?? deps.workspaceRoot ?? process.cwd() : process.cwd();
++  await rm(pluginInstallDir(match.name, match.scope, env, ws), { recursive: true, force: true });
++  await writeInstalledRegistry(
++    installed.filter((r) => r !== match),
++    env,
++  );
++  await clearEnabledPluginKeys([`${match.name}@${match.market}`], env, deps.warn ?? defaultWarn);
++}
++
++/** Enable/disable a plugin via the GLOBAL settings' enabledPlugins map
++ *  (`<name>@<market>` → false). Default = installed = enabled: disabling
++ *  writes the key, re-enabling DELETES it (an absent key is the default —
++ *  the settings file stays minimal). Discovery (plugins.ts) filters on it. */
++export async function pluginEnable(id: string, on: boolean, deps: PluginEngineDeps = {}): Promise<void> {
++  const env = deps.env ?? process.env;
++  const match = resolveInstalledId(id, await readInstalledRegistry(env), env);
++  const key = `${match.name}@${match.market}`;
++  await mutateEnabledPlugins(env, (map) => {
++    if (on) {
++      if (!(key in map)) return false; // already default-enabled
++      delete map[key];
++      return true;
++    }
++    if (map[key] === false) return false; // already disabled
++    map[key] = false;
++    return true;
++  });
++}
++
++/** List the installed plugins (registry + enable state), plus the session's
++ *  `--plugin` mounts as adhoc rows when deps carry them. */
++export async function pluginListInstalled(deps: PluginEngineDeps = {}): Promise<readonly InstalledPluginRow[]> {
++  const env = deps.env ?? process.env;
++  const ws = deps.workspaceRoot ?? process.cwd();
++  const disabled = await disabledPluginIds(env);
++  const rows: InstalledPluginRow[] = (await readInstalledRegistry(env)).map((r) => {
++    const id = `${r.name}@${r.market}`;
++    return {
++      id,
++      name: r.name,
++      market: r.market,
++      scope: r.scope,
++      enabled: !disabled.has(id),
++      ...(r.version !== undefined ? { version: r.version } : {}),
++    };
++  });
++  for (const p of deps.adhocPaths ?? []) {
++    const inspect = inspectPluginDir(resolve(ws, p), ws);
++    if (inspect === undefined) continue;
++    rows.push({
++      id: inspect.name,
++      name: inspect.name,
++      market: "adhoc",
++      scope: "adhoc",
++      enabled: true,
++      ...(inspect.version !== undefined ? { version: inspect.version } : {}),
++    });
++  }
++  return rows;
++}
++
++async function disabledPluginIds(env: NodeJS.ProcessEnv): Promise<ReadonlySet<string>> {
++  const raw = (await readGlobalSettings(env))["enabledPlugins"];
++  const out = new Set<string>();
++  if (typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
++    for (const [key, value] of Object.entries(raw)) if (value === false) out.add(key);
++  }
++  return out;
++}
++
++/** Apply `mutate` to the enabledPlugins map and save the global settings when
++ *  it changed. The map is machine-managed (only this engine writes it): a
++ *  malformed value is REPLACED, not trusted; an emptied map drops the key
++ *  entirely (absent = default). `warn` given → a save failure warns (the
++ *  caller's dir/registry writes already happened); absent → it throws (a
++ *  failed enable/disable must not look like it succeeded). */
++async function mutateEnabledPlugins(
++  env: NodeJS.ProcessEnv,
++  mutate: (map: Record<string, boolean>) => boolean,
++  warn?: (msg: string) => void,
++): Promise<void> {
++  const settings = await readGlobalSettings(env);
++  const raw = settings["enabledPlugins"];
++  const map: Record<string, boolean> =
++    typeof raw === "object" && raw !== null && !Array.isArray(raw)
++      ? Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean"))
++      : {};
++  if (!mutate(map)) return;
++  if (Object.keys(map).length === 0) delete settings["enabledPlugins"];
++  else settings["enabledPlugins"] = map;
++  try {
++    await saveGlobalSettings(settings, env);
++  } catch (err) {
++    if (warn !== undefined) warn(`could not update enabledPlugins: ${errorMessage(err)}`);
++    else throw err;
++  }
++}
++
++/** Remove ids from enabledPlugins (uninstall + the remove-cascade) so a stale
++ *  disable cannot linger over a future install of the same name. */
++async function clearEnabledPluginKeys(ids: readonly string[], env: NodeJS.ProcessEnv, warn: (msg: string) => void): Promise<void> {
++  if (ids.length === 0) return;
++  await mutateEnabledPlugins(
++    env,
++    (map) => {
++      let changed = false;
++      for (const id of ids) {
++        if (id in map) {
++          delete map[id];
++          changed = true;
++        }
++      }
++      return changed;
++    },
++    warn,
++  );
++}
++
+ // ---------------------------------------------------------------------------
+ // Small helpers
+ // ---------------------------------------------------------------------------
+ 
+ /** Scratch path for stage-then-rename materializations. Hidden `.` prefix —
+  *  registry names can never collide with it (NAME_RE starts alnum), and the
+  *  residue tests key on it. */
+ function newStagingPath(env: NodeJS.ProcessEnv): string {
+   return join(marketplacesDir(env), `.staging-${process.pid}-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`);
+ }
+diff --git a/packages/cli/src/plugins.ts b/packages/cli/src/plugins.ts
+index 2c5ba38..2cab79c 100644
+--- a/packages/cli/src/plugins.ts
++++ b/packages/cli/src/plugins.ts
+@@ -1,37 +1,42 @@
+ // M36: Claude Code plugin compatibility. A plugin = a directory with
+-// `.claude-plugin/plugin.json` ({name, version?, description?}). Discovery:
+-// `.wudao/plugins/<dir>/` (installed) + `--plugin <path>` (one-shot mount).
++// `.claude-plugin/plugin.json` ({name, version?, description?}). Discovery
++// (A2): `.wudao/plugins/<dir>/` (project scope) + `<globalHome>/plugins/<dir>/`
++// (user scope, after the project root) + `--plugin <path>` (one-shot mount);
++// the global `enabledPlugins` filter (key `<name>@<market>`, resolved through
++// the install registry) hides disabled installs from every mapping below.
+ //
+ // Plugins are CONFIG packages, not programs: their assets are mapped READ-ONLY
+ // onto mechanisms wudao already has —
+ //   skills/*/SKILL.md     → the skills system (same LoadedSkill list, tagged)
+ //   commands/*.md         → slash commands sharing the /skill: submission path
+ //   .mcp.json | mcp.json  → merged into MCP startup (user mcp.json wins)
+ //   hooks/hooks.json      → merged into the hooks config (event-name mapping)
+ //   agents/*.md           → translated AgentRoleProfiles in the roster's
+ //                           plugin layer (builtin < plugin < workspace, M40)
+-// Nothing is copied, nothing is executed: `*.ts/js` payloads and `themes/`
+-// are warned about and skipped. The only code a plugin can cause to run is
+-// hook/MCP commands the USER's config could equally declare — the same
+-// trust decision as hand-writing .wudao/settings.json.
++// Nothing is executed here: `*.ts/js` payloads and `themes/` are warned about
++// and skipped. The only code a plugin can cause to run is hook/MCP commands
++// the USER's config could equally declare — the same trust decision as
++// hand-writing .wudao/settings.json. (The INSTALL engine — marketplace.ts —
++// copies plugin dirs into the two roots; this file only ever reads them.)
+ import { readdirSync, readFileSync, statSync } from "node:fs";
+ import type { Dirent } from "node:fs";
+ import { join, resolve } from "node:path";
+ import { isProviderName } from "@wudao-org/providers";
+ import { loadSkillsUnderDir, parseSkillFrontmatter } from "./skills.js";
+ import type { LoadedSkill } from "./skills.js";
+ import { normalizeServer } from "./mcp/config.js";
+ import type { McpConfig, McpServerConfig } from "./mcp/config.js";
+ import type { HookCommandConfig, HooksSettings, CanonicalHookEvent } from "./hooks-config.js";
+ import { CANONICAL_HOOK_EVENTS } from "./hooks-config.js";
+ import type { AgentRoleProfile, RosterPluginAgent } from "@wudao-org/core";
++import { readGlobalSettingsSync, resolveGlobalHome } from "./settings-layer.js";
+ 
+ export type PluginWarn = (msg: string) => void;
+ 
+ function defaultWarn(msg: string): void {
+   process.stderr.write(`⚠️ ${msg}\n`);
+ }
+ 
+ export interface PluginManifest {
+   readonly name: string;
+   readonly version?: string;
+@@ -94,58 +99,153 @@ function isBuiltinCommandName(name: string): boolean {
+  *  route it — builtins always win). */
+ export { isBuiltinCommandName };
+ 
+ /** Executable extensions we refuse to run (config packages only). */
+ const EXECUTABLE_EXTS = new Set([".ts", ".js", ".mjs", ".cjs"]);
+ 
+ // ---------------------------------------------------------------------------
+ // Loader
+ // ---------------------------------------------------------------------------
+ 
+-/** Load every plugin: `.wudao/plugins/*` (sorted by dir name) then the
+- *  `--plugin <path>` mounts in argv order (relative paths resolve against the
+- *  workspace root). Duplicate plugin names: first wins, later ones warn.
+- *  Never throws — a broken plugin warns and is skipped whole. */
++/** Injection seam for discovery (settings-layer pattern): `env` points the
++ *  global home — and therefore the user plugins root + the enabledPlugins
++ *  filter — at a test tmpdir. */
++export interface PluginLoadDeps {
++  readonly env?: NodeJS.ProcessEnv;
++}
++
++/** Load every plugin: `.wudao/plugins/*` (project scope, sorted by dir name),
++ *  then `<globalHome>/plugins/*` (user scope, sorted — A2's install root), then
++ *  the `--plugin <path>` mounts in argv order (relative paths resolve against
++ *  the workspace root). Duplicate plugin names: first wins (project over user,
++ *  any root over a flag mount), later ones warn. A plugin disabled through the
++ *  global `enabledPlugins` map is skipped silently — the disable IS the intent;
++ *  `--plugin` mounts are never filtered (explicit user choice). Never throws
++ *  — a broken plugin warns and is skipped whole. */
+ export function loadPlugins(
+   workspaceRoot: string,
+   extraPaths: readonly string[] = [],
+   warn: PluginWarn = defaultWarn,
++  deps: PluginLoadDeps = {},
+ ): readonly LoadedPlugin[] {
+   const byName = new Map<string, LoadedPlugin>();
++  const env = deps.env ?? process.env;
++  const disabled = disabledPluginKeys(env, workspaceRoot, warn);
+ 
+   const loadDir = (dir: string, source: "plugins-dir" | "flag"): void => {
+     const plugin = loadOnePlugin(dir, workspaceRoot, source, warn);
+     if (plugin === undefined) return;
+     const existing = byName.get(plugin.name);
+     if (existing) {
+       warn(`plugin name "${plugin.name}" already loaded from ${existing.dir}; skipping ${plugin.dir}`);
+       return;
+     }
+     for (const w of plugin.warnings) warn(w);
+     byName.set(plugin.name, plugin);
+   };
+ 
+-  let entries: readonly Dirent[];
+-  try {
+-    entries = [...readdirSync(join(workspaceRoot, ".wudao", "plugins"), { withFileTypes: true })].sort((a, b) => (a.name < b.name ? -1 : 1));
+-  } catch {
+-    entries = []; // no plugins dir → plugins simply off, no noise
+-  }
+-  for (const entry of entries) {
+-    if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+-    loadDir(join(workspaceRoot, ".wudao", "plugins", entry.name), "plugins-dir");
++  // Project root first (it shadows the user root), user root second.
++  const roots: readonly { dir: string; tag: "project" | "user" }[] = [
++    { dir: join(workspaceRoot, ".wudao", "plugins"), tag: "project" },
++    { dir: join(resolveGlobalHome(env), "plugins"), tag: "user" },
++  ];
++  for (const root of roots) {
++    let entries: readonly Dirent[];
++    try {
++      entries = [...readdirSync(root.dir, { withFileTypes: true })].sort((a, b) => (a.name < b.name ? -1 : 1));
++    } catch {
++      continue; // no plugins dir → that scope is simply off, no noise
++    }
++    for (const entry of entries) {
++      if (!entry.isDirectory() && !entry.isSymbolicLink()) continue; // files (installed.json) are not plugins
++      if (disabled.has(`${root.tag}:${entry.name}`)) continue;
++      loadDir(join(root.dir, entry.name), "plugins-dir");
++    }
+   }
+   for (const p of extraPaths) loadDir(resolve(workspaceRoot, p), "flag");
+ 
+   return [...byName.values()];
+ }
+ 
++/** One install-registry record as discovery needs it (the strict shape lives
++ *  in marketplace.ts — this tolerant mirror only maps dirs to ids). */
++interface InstalledRecordRef {
++  readonly name: string;
++  readonly market: string;
++  readonly scope: "user" | "project";
++  readonly root?: string;
++}
++
++/** The enabledPlugins filter, reduced to the set of `<tag>:<dirName>` keys
++ *  discovery must skip. The settings map names ids (`<name>@<market>`);
++ *  discovery only knows a dir name + which root it came from, so the install
++ *  registry bridges the two. A project record counts ONLY for the workspace
++ *  in its `root` — one workspace's disable never leaks into another. */
++function disabledPluginKeys(env: NodeJS.ProcessEnv, workspaceRoot: string, warn: PluginWarn): ReadonlySet<string> {
++  const settings = readGlobalSettingsSync(env);
++  const raw = settings["enabledPlugins"];
++  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return new Set();
++  const disabledIds = new Set<string>();
++  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
++    if (value === false) disabledIds.add(key);
++  }
++  if (disabledIds.size === 0) return new Set();
++
++  const skip = new Set<string>();
++  for (const record of readInstalledRecordsTolerant(env, warn)) {
++    if (!disabledIds.has(`${record.name}@${record.market}`)) continue;
++    if (record.scope === "user") skip.add(`user:${record.name}`);
++    else if (record.scope === "project" && record.root === workspaceRoot) skip.add(`project:${record.name}`);
++  }
++  return skip;
++}
++
++/** `<globalHome>/plugins/installed.json` (== marketplace.installedPluginsPath
++ *  — deliberately re-derived here so plugins.ts never imports its own importer)
++ *  read TOLERANTLY: discovery must never die on a corrupt registry — warn
++ *  once, filter nothing. (The install engine's reader is strict; that
++ *  asymmetry is the point: writes guess nothing, reads break nothing.) */
++function readInstalledRecordsTolerant(env: NodeJS.ProcessEnv, warn: PluginWarn): readonly InstalledRecordRef[] {
++  const path = join(resolveGlobalHome(env), "plugins", "installed.json");
++  let text: string;
++  try {
++    text = readFileSync(path, "utf8");
++  } catch {
++    return [];
++  }
++  let parsed: unknown;
++  try {
++    parsed = JSON.parse(text);
++  } catch {
++    warn(`${path} is not valid JSON — plugin enable/disable states ignored (fix or remove it by hand)`);
++    return [];
++  }
++  if (!Array.isArray(parsed)) {
++    warn(`${path} must be a JSON array — plugin enable/disable states ignored`);
++    return [];
++  }
++  const out: InstalledRecordRef[] = [];
++  for (const item of parsed) {
++    if (item === null || typeof item !== "object" || Array.isArray(item)) continue;
++    const rec = item as Record<string, unknown>;
++    if (typeof rec["name"] !== "string" || typeof rec["market"] !== "string") continue;
++    if (rec["scope"] !== "user" && rec["scope"] !== "project") continue;
++    out.push({
++      name: rec["name"],
++      market: rec["market"],
++      scope: rec["scope"],
++      ...(typeof rec["root"] === "string" && rec["root"] !== "" ? { root: rec["root"] } : {}),
++    });
++  }
++  return out;
++}
++
+ /** Load + validate one plugin dir. undefined (with a warning) when it is not a
+  *  usable plugin. */
+ function loadOnePlugin(
+   dir: string,
+   workspaceRoot: string,
+   source: "plugins-dir" | "flag",
+   warn: PluginWarn,
+ ): LoadedPlugin | undefined {
+   const manifestPath = join(dir, ".claude-plugin", "plugin.json");
+   let text: string | undefined;
+@@ -189,20 +289,49 @@ function loadOnePlugin(
+     source,
+     skills,
+     commands,
+     agents,
+     mcpServers,
+     hooks,
+     warnings,
+   };
+ }
+ 
++/** Dry-run result for one plugin dir: the same asset counts discovery would
++ *  map (the install engine's 「将安装」 preview) + the manifest identity. */
++export interface PluginInspect {
++  readonly name: string;
++  readonly detail: Readonly<{ skills: number; commands: number; agents: number; hooks: number; mcp: number }>;
++  readonly version?: string;
++  readonly warnings: readonly string[];
++}
++
++/** Run the loader over a plugin dir WITHOUT wiring it anywhere — the install
++ *  preview's counting path (no execution; the loader only ever reads files).
++ *  undefined when the dir is not a loadable plugin. */
++export function inspectPluginDir(dir: string, workspaceRoot: string): PluginInspect | undefined {
++  const plugin = loadOnePlugin(dir, workspaceRoot, "plugins-dir", () => {});
++  if (plugin === undefined) return undefined;
++  return {
++    name: plugin.name,
++    detail: {
++      skills: plugin.skills.length,
++      commands: plugin.commands.length,
++      agents: plugin.agents.length,
++      hooks: countHookCommands(plugin.hooks),
++      mcp: Object.keys(plugin.mcpServers).length,
++    },
++    ...(plugin.version !== undefined ? { version: plugin.version } : {}),
++    warnings: plugin.warnings,
++  };
++}
++
+ /** `skills/<name>/SKILL.md` → the same LoadedSkill list the workspace roots
+  *  feed, tagged with the plugin name. Duplicate names within a plugin: first
+  *  wins. */
+ function loadPluginSkills(dir: string, workspaceRoot: string, plugin: string, warnings: string[]): readonly LoadedSkill[] {
+   const loaded = loadSkillsUnderDir(join(dir, "skills"), workspaceRoot, (m) => warnings.push(m), plugin);
+   const byName = new Map<string, LoadedSkill>();
+   for (const s of loaded) {
+     const existing = byName.get(s.name);
+     if (existing) {
+       warnings.push(`skill name "${s.name}" already loaded from ${existing.filePath}; skipping ${s.filePath}`);
+@@ -766,21 +895,26 @@ export function formatPluginCommandError(name: string, commands: readonly Plugin
+   if (commands.length === 0) return `⚠️ no plugin command "/${name}" (no plugins loaded)`;
+   const list = commands.map((c) => `  - /${c.name}${c.description ? ` — ${c.description}` : ""} (plugin: ${c.plugin})`).join("\n");
+   return `⚠️ no plugin command "/${name}". Available plugin commands:\n${list}`;
+ }
+ 
+ // ---------------------------------------------------------------------------
+ // `wudao plugin list`
+ // ---------------------------------------------------------------------------
+ 
+ function countHookCommands(hooks: HooksSettings): number {
+-  return (hooks.onPromptSubmit?.length ?? 0) + (hooks.onRunStop?.length ?? 0) + (hooks.onPreToolUse?.length ?? 0) + (hooks.onPostToolUse?.length ?? 0);
++  // THE shared event enumeration (hooks-config.CANONICAL_HOOK_EVENTS) — a
++  // fixed 4-event list here would silently stop counting when E1 widens the
++  // plugin hook map to the full canonical set.
++  let count = 0;
++  for (const event of CANONICAL_HOOK_EVENTS) count += hooks[event]?.length ?? 0;
++  return count;
+ }
+ 
+ /** One row per plugin (name, version, asset counts, warning count) plus the
+  *  warning lines beneath. Read-only: listing never touches the plugin dirs. */
+ export function formatPluginList(plugins: readonly LoadedPlugin[]): string {
+   if (plugins.length === 0) {
+     return "no plugins installed — add .wudao/plugins/<name>/.claude-plugin/plugin.json, or mount one with --plugin <path>\n";
+   }
+   const header = `${"plugin".padEnd(24)} ${"version".padEnd(9)} ${"skills".padStart(6)} ${"cmds".padStart(4)} ${"agents".padStart(6)} ${"mcp".padStart(3)} ${"hooks".padStart(5)} ${"warn".padStart(4)}  description`;
+   const lines = [header];
+@@ -796,31 +930,34 @@ export function formatPluginList(plugins: readonly LoadedPlugin[]): string {
+ const PLUGIN_USAGE = `usage: wudao plugin <command>
+ 
+   list   list installed plugins (.wudao/plugins/*) — name, version, asset
+          counts, warnings
+ plugins are CONFIG packages: skills, slash commands, MCP servers and hooks are
+ mapped read-only onto wudao mechanisms; plugin code is never executed`;
+ 
+ export interface PluginCliDeps {
+   readonly cwd?: string;
+   readonly out?: (s: string) => void;
++  /** Points discovery's global home (user plugins root + enabledPlugins) at a
++   *  test tmpdir; default = the real environment. */
++  readonly env?: NodeJS.ProcessEnv;
+ }
+ 
+ /** `wudao plugin list` — mirrors the workflow subcommand dispatch. Exit codes:
+  *  0 ok, 2 usage. */
+ export function pluginMain(argv: readonly string[], deps: PluginCliDeps = {}): number {
+   const out = deps.out ?? ((s: string) => {
+     process.stdout.write(s);
+   });
+   const cwd = deps.cwd ?? process.cwd();
+   const [cmd, ...rest] = argv;
+   if (cmd === "list") {
+     if (rest.length > 0) {
+       out(`unexpected argument "${rest[0] ?? ""}"\n${PLUGIN_USAGE}\n`);
+       return 2;
+     }
+-    out(formatPluginList(loadPlugins(cwd, [], defaultWarn)));
++    out(formatPluginList(loadPlugins(cwd, [], defaultWarn, { env: deps.env })));
+     return 0;
+   }
+   out(`${cmd === undefined ? "" : `unknown subcommand "${cmd}"\n`}${PLUGIN_USAGE}\n`);
+   return 2;
+ }
+diff --git a/packages/cli/src/settings-layer.ts b/packages/cli/src/settings-layer.ts
+index 2057772..801ac75 100644
+--- a/packages/cli/src/settings-layer.ts
++++ b/packages/cli/src/settings-layer.ts
+@@ -20,20 +20,21 @@
+ // protected-path relaxations, env injection into every spawned process, and
+ // a project-tier `sidecar.enabled:false` = disarming the auto-mode safety
+ // classifier) are DROPPED from the project tier with a warning. Reading the
+ // same keys from the GLOBAL tier is fine — the user wrote those.
+ // M62 §3 ruling: the LOCAL tier is PHYSICALLY in the project directory, so a
+ // clone can carry it — LOCAL FOLLOWS PROJECT-TRUST and the same gate drops
+ // the same keys there (stricter than CC; README documents the choice).
+ //
+ // Credentials never live in settings — they live in `~/.wudao/.credentials.yaml`
+ // (0600, M63 §B; see credentials.ts). Settings keep non-secret preferences.
++import { readFileSync } from "node:fs";
+ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+ import { homedir } from "node:os";
+ import { dirname, join } from "node:path";
+ 
+ /** Where the global tier lives. `WUDAO_GLOBAL_HOME` overrides `~/.wudao`
+  *  (tests/CI isolation — never read this into a persisted path). */
+ export function resolveGlobalHome(env: NodeJS.ProcessEnv = process.env): string {
+   const raw = (env["WUDAO_GLOBAL_HOME"] ?? "").trim();
+   return raw !== "" ? raw : join(homedir(), ".wudao");
+ }
+@@ -375,24 +376,31 @@ export async function saveLocalSettings(
+ 
+ // ---------------------------------------------------------------------------
+ // M63 §B — writing the GLOBAL tier. The settings page persists personal
+ // preferences (the 7 writable keys — see settingsSet in driver/settings-ops.ts)
+ // to `~/.wudao/settings.json`:
+ // user-authored, never clone-carried, so no trust gate applies — but the
+ // writer still refuses the escalation keys (fail-closed symmetry: nothing
+ // should be able to WRITE what the loader would only ever refuse to read).
+ // ---------------------------------------------------------------------------
+ 
+-/** Read the global tier's record ({} when absent/malformed). */
++/** Read the global tier's record ({} when absent/malformed). The sync
++ *  counterpart below is the same read for sync loaders (plugin discovery). */
+ export async function readGlobalSettings(env: NodeJS.ProcessEnv = process.env): Promise<Record<string, unknown>> {
++  return readGlobalSettingsSync(env);
++}
++
++/** The sync mirror of readGlobalSettings — ONE implementation of the global
++ *  tier's tolerant read semantics (absent/malformed → {}), no duplication. */
++export function readGlobalSettingsSync(env: NodeJS.ProcessEnv = process.env): Record<string, unknown> {
+   try {
+-    const parsed = JSON.parse(await readFile(globalSettingsPath(env), "utf8")) as unknown;
++    const parsed = JSON.parse(readFileSync(globalSettingsPath(env), "utf8")) as unknown;
+     if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+       return { ...(parsed as Record<string, unknown>) };
+     }
+   } catch {
+     /* absent or malformed — a fresh record starts the file over */
+   }
+   return {};
+ }
+ 
+ /** Atomically write the global tier's record. Returns the written path.
+diff --git a/packages/cli/tests/marketplace.test.ts b/packages/cli/tests/marketplace.test.ts
+index 59d7e81..794bb57 100644
+--- a/packages/cli/tests/marketplace.test.ts
++++ b/packages/cli/tests/marketplace.test.ts
+@@ -1,34 +1,40 @@
+ // cc-plugins A1 — the marketplace module: CC-compatible source parsing
+ // (owner/repo | git url#ref | local dir | local marketplace.json), the
+ // marketplace.json reader (unknown fields ignored, bad plugin entries
+ // dropped + counted, missing plugins array = typed error), and the
+ // add/list/update/remove lifecycle over `<globalHome>/marketplaces/` + the
+ // `marketplaces.json` registry. All git paths run against LOCAL fixture
+ // repos (`git init` in a tmpdir, cloned over file://) — the suite never
+ // touches the network.
+ import { describe, it, expect } from "vitest";
+ import { execFileSync } from "node:child_process";
+-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { dirname, join } from "node:path";
+ import { pathToFileURL } from "node:url";
+ import {
+   parseMarketSource,
+   readMarketplaceFile,
+   marketplaceAdd,
+   marketplaceList,
+   marketplaceUpdate,
+   marketplaceRemove,
++  pluginInstall,
++  pluginUninstall,
++  pluginEnable,
++  pluginListInstalled,
+   MarketplaceError,
+   type MarketplaceDeps,
++  type PluginEngineDeps,
+ } from "../src/marketplace.js";
++import { loadPlugins } from "../src/plugins.js";
+ 
+ function tmpDir(prefix: string): { dir: string; cleanup: () => void } {
+   const dir = mkdtempSync(join(tmpdir(), prefix));
+   return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+ }
+ 
+ /** Isolated global home per test — every op runs through deps.env, never the
+  *  developer's real ~/.wudao. */
+ function tmpHomeDeps(): { home: string; deps: MarketplaceDeps; cleanup: () => void } {
+   const { dir, cleanup } = tmpDir("wudao-market-home-");
+@@ -643,10 +649,428 @@ describe("review fix round 1: staging hygiene + race typing + warn", () => {
+       expect(warns.length).toBe(1);
+       expect(warns[0]).toContain(installedPath);
+       expect(existsSync(join(home, "marketplaces", "local-market"))).toBe(false);
+       expect(await marketplaceList(deps)).toEqual([]);
+     } finally {
+       src.cleanup();
+       cleanup();
+     }
+   });
+ });
++
++// ---------------------------------------------------------------------------
++// A2 — the install engine. pluginInstall copies a market's plugin dir into a
++// scope root (user: <globalHome>/plugins/, project: <ws>/.wudao/plugins/),
++// registers it in installed.json, and dry-runs the loader for the preview
++// counts; uninstall/enable/list ride the same registry.
++// ---------------------------------------------------------------------------
++
++const RICH_SKILL = (name: string) => `---\nname: ${name}\ndescription: The ${name} skill\n---\n\n# ${name}\n\nBody.\n`;
++
++/** A full-featured plugin fixture: 2 skills, 1 command, 1 agent, 2 hook
++ *  commands, 1 MCP server (plugin.json version 2.1.0 — distinct from the
++ *  market entry's 1.0.0 so the precedence is pinnable). */
++function makeRichPlugin(dir: string, pluginName = "rich"): string {
++  mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
++  writeFileSync(join(dir, ".claude-plugin", "plugin.json"), JSON.stringify({ name: pluginName, version: "2.1.0" }), "utf8");
++  mkdirSync(join(dir, "skills", "alpha"), { recursive: true });
++  mkdirSync(join(dir, "skills", "beta"), { recursive: true });
++  writeFileSync(join(dir, "skills", "alpha", "SKILL.md"), RICH_SKILL("alpha"), "utf8");
++  writeFileSync(join(dir, "skills", "beta", "SKILL.md"), RICH_SKILL("beta"), "utf8");
++  mkdirSync(join(dir, "commands"), { recursive: true });
++  writeFileSync(join(dir, "commands", "hello.md"), "---\ndescription: Say hi\n---\n\nHi $ARGUMENTS\n", "utf8");
++  mkdirSync(join(dir, "agents"), { recursive: true });
++  writeFileSync(join(dir, "agents", "helper.md"), "---\nname: helper\ndescription: Helps\n---\n\nYou help.\n", "utf8");
++  mkdirSync(join(dir, "hooks"), { recursive: true });
++  writeFileSync(
++    join(dir, "hooks", "hooks.json"),
++    JSON.stringify({ hooks: { UserPromptSubmit: [{ type: "command", command: "echo one" }, { type: "command", command: "echo two" }] } }),
++    "utf8",
++  );
++  writeFileSync(join(dir, ".mcp.json"), JSON.stringify({ mcpServers: { tools: { command: "echo" } } }), "utf8");
++  return dir;
++}
++
++/** A local market fixture whose single plugin is `rich` under plugins/. */
++function makeRichMarket(dir: string, marketName: string): string {
++  mkdirSync(dir, { recursive: true });
++  writeMarketJson(dir, {
++    name: marketName,
++    plugins: [{ name: "rich", source: "./plugins/rich", version: "1.0.0" }],
++  });
++  makeRichPlugin(join(dir, "plugins", "rich"));
++  return dir;
++}
++
++/** A fixture plugin GIT repo (for git-sourced entries), committed at HEAD. */
++function makeGitPluginRepo(dir: string): string {
++  mkdirSync(dir, { recursive: true });
++  makeRichPlugin(dir);
++  git(dir, ["init"]);
++  git(dir, ["symbolic-ref", "HEAD", "refs/heads/main"]);
++  git(dir, ["config", "user.name", "wudao-test"]);
++  git(dir, ["config", "user.email", "wudao-test@example.com"]);
++  git(dir, ["add", "."]);
++  git(dir, ["commit", "-m", "plugin v1"]);
++  return dir;
++}
++
++describe("A2: pluginInstall (user scope)", () => {
++  it("copies the plugin into <globalHome>/plugins/, registers it, dry-run counts the assets, and loadPlugins discovers it", async () => {
++    const src = tmpDir("wudao-install-src-");
++    const ws = tmpDir("wudao-install-ws-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeRichMarket(src.dir, "fixture-market");
++      await marketplaceAdd(src.dir, undefined, deps);
++
++      const { dir, detail } = await pluginInstall("rich", "fixture-market", "user", deps);
++      expect(dir).toBe(join(home, "plugins", "rich"));
++      // the copy landed (assets + dotdirs), byte-identical
++      expect(existsSync(join(dir, ".claude-plugin", "plugin.json"))).toBe(true);
++      expect(readFileSync(join(dir, "skills", "alpha", "SKILL.md"), "utf8")).toBe(RICH_SKILL("alpha"));
++      expect(readFileSync(join(dir, ".mcp.json"), "utf8")).toBe(JSON.stringify({ mcpServers: { tools: { command: "echo" } } }));
++      // the dry-run preview counts (loader parsing, no execution)
++      expect(detail).toEqual({ skills: 2, commands: 1, agents: 1, hooks: 2, mcp: 1 });
++
++      // one registry record; entry version (1.0.0) beats the plugin.json version
++      const records = JSON.parse(readFileSync(join(home, "plugins", "installed.json"), "utf8")) as { name: string; market: string; scope: string; version?: string }[];
++      expect(records).toEqual([{ name: "rich", market: "fixture-market", scope: "user", version: "1.0.0" }]);
++
++      // one list row, enabled by default (installed = enabled)
++      expect(await pluginListInstalled(deps)).toEqual([
++        { id: "rich@fixture-market", name: "rich", market: "fixture-market", scope: "user", enabled: true, version: "1.0.0" },
++      ]);
++
++      // discovery: the user root feeds loadPlugins after .wudao/plugins
++      const plugins = loadPlugins(ws.dir, [], () => {}, { env: deps.env });
++      expect(plugins.map((p) => p.name)).toEqual(["rich"]);
++      expect(plugins[0]?.skills.map((s) => s.name).sort()).toEqual(["alpha", "beta"]);
++      expect(existsSync(join(home, "marketplaces", "fixture-market", "plugins", "rich", ".claude-plugin", "plugin.json"))).toBe(true); // the market source is untouched
++    } finally {
++      src.cleanup();
++      ws.cleanup();
++      cleanup();
++    }
++  });
++
++  it("falls back to the plugin.json version when the entry declares none; skips symlinks like the market copier", async () => {
++    const src = tmpDir("wudao-install-src-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      mkdirSync(src.dir, { recursive: true });
++      writeMarketJson(src.dir, { name: "plain-market", plugins: [{ name: "rich", source: "./plugins/rich" }] });
++      makeRichPlugin(join(src.dir, "plugins", "rich"));
++      writeFileSync(join(src.dir, "plugins", "rich", "note.txt"), "target of the link\n", "utf8");
++      symlinkSync(join(src.dir, "plugins", "rich", "note.txt"), join(src.dir, "plugins", "rich", "linked.txt"));
++      await marketplaceAdd(src.dir, undefined, deps);
++
++      const { detail } = await pluginInstall("rich", "plain-market", "user", deps);
++      expect(detail).toEqual({ skills: 2, commands: 1, agents: 1, hooks: 2, mcp: 1 });
++      expect(existsSync(join(home, "plugins", "rich", "linked.txt"))).toBe(false); // symlinks never ride the copy
++      const records = JSON.parse(readFileSync(join(home, "plugins", "installed.json"), "utf8")) as { version?: string }[];
++      expect(records[0]?.version).toBe("2.1.0"); // the plugin.json version
++    } finally {
++      src.cleanup();
++      cleanup();
++    }
++  });
++
++  it("an entry whose source is a git location clones (local fixture over file://) and pins the plugin's own commit", async () => {
++    const src = tmpDir("wudao-install-git-");
++    const repo = tmpDir("wudao-plugin-repo-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeGitPluginRepo(repo.dir);
++      mkdirSync(src.dir, { recursive: true });
++      writeMarketJson(src.dir, {
++        name: "git-entries",
++        plugins: [{ name: "rich", source: pathToFileURL(repo.dir).href }],
++      });
++      await marketplaceAdd(src.dir, undefined, deps);
++
++      const { dir } = await pluginInstall("rich", "git-entries", "user", deps);
++      expect(existsSync(join(dir, ".claude-plugin", "plugin.json"))).toBe(true);
++      expect(existsSync(join(dir, ".git"))).toBe(true); // a real clone
++      const records = JSON.parse(readFileSync(join(home, "plugins", "installed.json"), "utf8")) as { commit?: string }[];
++      expect(records[0]?.commit).toMatch(/^[0-9a-f]{40}$/); // the plugin repo's HEAD
++    } finally {
++      src.cleanup();
++      repo.cleanup();
++      cleanup();
++    }
++  });
++
++  it("typed failures: unknown market / unknown plugin / unsafe entry name / escaping or missing source / not-a-plugin source", async () => {
++    const src = tmpDir("wudao-install-bad-");
++    const { deps, cleanup } = tmpHomeDeps();
++    try {
++      mkdirSync(src.dir, { recursive: true });
++      writeMarketJson(src.dir, {
++        name: "bad-market",
++        plugins: [
++          { name: "../evil", source: "./plugins/rich" },
++          { name: "escaper", source: "../../outside" },
++          { name: "missing", source: "./plugins/nope" },
++          { name: "notaplugin", source: "./plugins/empty" },
++        ],
++      });
++      mkdirSync(join(src.dir, "plugins", "empty"), { recursive: true }); // exists, but no plugin.json
++      await marketplaceAdd(src.dir, undefined, deps);
++
++      await expect(pluginInstall("rich", "ghost-market", "user", deps)).rejects.toMatchObject({ code: "not-found" });
++      await expect(pluginInstall("ghost", "bad-market", "user", deps)).rejects.toMatchObject({ code: "not-found" });
++      await expect(pluginInstall("../evil", "bad-market", "user", deps)).rejects.toMatchObject({ code: "invalid-name" });
++      await expect(pluginInstall("escaper", "bad-market", "user", deps)).rejects.toMatchObject({ code: "invalid-source" });
++      await expect(pluginInstall("missing", "bad-market", "user", deps)).rejects.toMatchObject({ code: "invalid-source" });
++      await expect(pluginInstall("notaplugin", "bad-market", "user", deps)).rejects.toMatchObject({ code: "invalid-plugin" });
++      expect(existsSync(join(deps.env!["WUDAO_GLOBAL_HOME"]!, "plugins"))).toBe(false); // nothing was written
++    } finally {
++      src.cleanup();
++      cleanup();
++    }
++  });
++
++  it("already-exists: a re-install of the same (name, market) and an orphan dest dir are both refused", async () => {
++    const src = tmpDir("wudao-install-dup-");
++    const ws = tmpDir("wudao-install-ws-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeRichMarket(src.dir, "fixture-market");
++      await marketplaceAdd(src.dir, undefined, deps);
++      await pluginInstall("rich", "fixture-market", "user", deps);
++      // same name+market in the OTHER scope is still a duplicate id
++      await expect(pluginInstall("rich", "fixture-market", "project", { ...deps, workspaceRoot: ws.dir })).rejects.toMatchObject({ code: "already-exists" });
++      await pluginUninstall("rich@fixture-market", deps);
++
++      // an orphan dir (a crash between copy and register) blocks, naming the cleanup
++      mkdirSync(join(home, "plugins", "rich"), { recursive: true });
++      const err = await pluginInstall("rich", "fixture-market", "user", deps).catch((e: unknown) => e);
++      expect(err).toBeInstanceOf(MarketplaceError);
++      expect((err as MarketplaceError).code).toBe("already-exists");
++      expect((err as MarketplaceError).message).toContain("remove");
++    } finally {
++      src.cleanup();
++      ws.cleanup();
++      cleanup();
++    }
++  });
++});
++
++describe("A2: project scope + uninstall + enable", () => {
++  it("install(project) lands under <ws>/.wudao/plugins/ with the root recorded; uninstall clears dir + record + the disable key", async () => {
++    const src = tmpDir("wudao-proj-src-");
++    const ws = tmpDir("wudao-proj-ws-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeRichMarket(src.dir, "fixture-market");
++      await marketplaceAdd(src.dir, undefined, deps);
++
++      const { dir } = await pluginInstall("rich", "fixture-market", "project", { ...deps, workspaceRoot: ws.dir });
++      expect(dir).toBe(join(ws.dir, ".wudao", "plugins", "rich"));
++      const records = JSON.parse(readFileSync(join(home, "plugins", "installed.json"), "utf8")) as { name: string; scope: string; root?: string }[];
++      expect(records).toEqual([{ name: "rich", market: "fixture-market", scope: "project", version: "1.0.0", root: ws.dir }]);
++      expect((await pluginListInstalled(deps))[0]?.scope).toBe("project");
++      // discovery hits the PROJECT root for this workspace
++      expect(loadPlugins(ws.dir, [], () => {}, { env: deps.env }).map((p) => p.name)).toEqual(["rich"]);
++
++      // disable (bare name — unique), then uninstall: dir, record AND settings key all gone
++      await pluginEnable("rich", false, deps);
++      const settings = JSON.parse(readFileSync(join(home, "settings.json"), "utf8")) as { enabledPlugins?: Record<string, boolean> };
++      expect(settings.enabledPlugins).toEqual({ "rich@fixture-market": false });
++      await pluginUninstall("rich@fixture-market", deps);
++      expect(existsSync(dir)).toBe(false);
++      expect(await pluginListInstalled(deps)).toEqual([]);
++      const after = JSON.parse(readFileSync(join(home, "settings.json"), "utf8")) as { enabledPlugins?: Record<string, boolean> };
++      expect(after.enabledPlugins).toBeUndefined(); // stale disable cleaned
++    } finally {
++      src.cleanup();
++      ws.cleanup();
++      cleanup();
++    }
++  });
++
++  it("disable hides the plugin from discovery and the list; enable brings it back and drops the settings key", async () => {
++    const src = tmpDir("wudao-enable-src-");
++    const ws = tmpDir("wudao-enable-ws-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeRichMarket(src.dir, "fixture-market");
++      await marketplaceAdd(src.dir, undefined, deps);
++      await pluginInstall("rich", "fixture-market", "user", deps);
++      const isolated: PluginEngineDeps = { ...deps, workspaceRoot: ws.dir };
++
++      await pluginEnable("rich@fixture-market", false, deps);
++      expect(loadPlugins(ws.dir, [], () => {}, { env: deps.env })).toEqual([]);
++      expect((await pluginListInstalled(deps))[0]?.enabled).toBe(false);
++
++      await pluginEnable("rich@fixture-market", true, deps);
++      expect(loadPlugins(ws.dir, [], () => {}, { env: deps.env }).map((p) => p.name)).toEqual(["rich"]);
++      expect((await pluginListInstalled(deps))[0]?.enabled).toBe(true);
++      const settings = JSON.parse(readFileSync(join(home, "settings.json"), "utf8")) as Record<string, unknown>;
++      expect(settings["enabledPlugins"]).toBeUndefined(); // back to the default (installed = enabled)
++      expect(existsSync(join(home, "plugins", "rich"))).toBe(true); // enable never touches the dir
++      expect(isolated.workspaceRoot).toBeDefined();
++    } finally {
++      src.cleanup();
++      ws.cleanup();
++      cleanup();
++    }
++  });
++
++  it("a bare name that hits several markets is a typed ambiguous error; <name>@<market> disambiguates", async () => {
++    const a = tmpDir("wudao-amb-a-");
++    const b = tmpDir("wudao-amb-b-");
++    const ws = tmpDir("wudao-amb-ws-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeRichMarket(a.dir, "market-one");
++      makeRichMarket(b.dir, "market-two");
++      await marketplaceAdd(a.dir, undefined, deps);
++      await marketplaceAdd(b.dir, undefined, deps);
++      await pluginInstall("rich", "market-one", "user", deps);
++      await pluginInstall("rich", "market-two", "project", { ...deps, workspaceRoot: ws.dir }); // same name, other market + scope
++
++      const err = await pluginEnable("rich", false, deps).catch((e: unknown) => e);
++      expect(err).toBeInstanceOf(MarketplaceError);
++      expect((err as MarketplaceError).code).toBe("ambiguous");
++      expect((err as MarketplaceError).message).toContain("rich@market-one");
++      expect((err as MarketplaceError).message).toContain("rich@market-two");
++
++      await pluginUninstall("rich@market-two", deps); // the project one only
++      expect(existsSync(join(ws.dir, ".wudao", "plugins", "rich"))).toBe(false);
++      expect(existsSync(join(home, "plugins", "rich"))).toBe(true);
++      expect(await pluginListInstalled(deps)).toEqual([
++        { id: "rich@market-one", name: "rich", market: "market-one", scope: "user", enabled: true, version: "1.0.0" },
++      ]);
++    } finally {
++      a.cleanup();
++      b.cleanup();
++      ws.cleanup();
++      cleanup();
++    }
++  });
++
++  it("not-found for enable/uninstall of an unknown id; adhocPaths surface as scope \"adhoc\" rows", async () => {
++    const src = tmpDir("wudao-adhoc-");
++    const { deps, cleanup } = tmpHomeDeps();
++    try {
++      makeRichMarket(src.dir, "fixture-market");
++      await marketplaceAdd(src.dir, undefined, deps);
++      await expect(pluginEnable("ghost@nowhere", true, deps)).rejects.toMatchObject({ code: "not-found" });
++      await expect(pluginUninstall("ghost", deps)).rejects.toMatchObject({ code: "not-found" });
++
++      const rows = await pluginListInstalled({ ...deps, adhocPaths: [join(src.dir, "plugins", "rich")] });
++      expect(rows).toEqual([{ id: "rich", name: "rich", market: "adhoc", scope: "adhoc", enabled: true, version: "2.1.0" }]);
++    } finally {
++      src.cleanup();
++      cleanup();
++    }
++  });
++
++  it("a corrupt installed.json is a typed registry error for install/uninstall/list (never guessed past)", async () => {
++    const src = tmpDir("wudao-corrupt-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeRichMarket(src.dir, "fixture-market");
++      await marketplaceAdd(src.dir, undefined, deps);
++      mkdirSync(join(home, "plugins"), { recursive: true });
++      writeFileSync(join(home, "plugins", "installed.json"), "{ broken", "utf8");
++
++      await expect(pluginInstall("rich", "fixture-market", "user", deps)).rejects.toMatchObject({ code: "registry" });
++      await expect(pluginUninstall("rich@fixture-market", deps)).rejects.toMatchObject({ code: "registry" });
++      await expect(pluginEnable("rich@fixture-market", false, deps)).rejects.toMatchObject({ code: "registry" });
++      await expect(pluginListInstalled(deps)).rejects.toMatchObject({ code: "registry" });
++    } finally {
++      src.cleanup();
++      cleanup();
++    }
++  });
++});
++
++describe("A2: marketplaceRemove cascade (both scopes + enabledPlugins cleanup)", () => {
++  it("removes user- and project-scope dirs + records and clears their disable keys", async () => {
++    const src = tmpDir("wudao-cascade-src-");
++    const ws = tmpDir("wudao-cascade-ws-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      mkdirSync(src.dir, { recursive: true });
++      writeMarketJson(src.dir, {
++        name: "fixture-market",
++        plugins: [
++          { name: "rich", source: "./plugins/rich", version: "1.0.0" },
++          { name: "extra", source: "./plugins/extra", version: "1.0.0" },
++        ],
++      });
++      makeRichPlugin(join(src.dir, "plugins", "rich"), "rich");
++      makeRichPlugin(join(src.dir, "plugins", "extra"), "extra");
++      await marketplaceAdd(src.dir, undefined, deps);
++      await pluginInstall("rich", "fixture-market", "user", deps);
++      await pluginInstall("extra", "fixture-market", "project", { ...deps, workspaceRoot: ws.dir });
++      await pluginEnable("rich@fixture-market", false, deps);
++
++      const removed = await marketplaceRemove("fixture-market", deps);
++      expect([...removed.removedPlugins].sort()).toEqual(["extra", "rich"]);
++      expect(existsSync(join(home, "plugins", "rich"))).toBe(false);
++      expect(existsSync(join(ws.dir, ".wudao", "plugins", "extra"))).toBe(false);
++      expect(await pluginListInstalled(deps)).toEqual([]);
++      const settings = JSON.parse(readFileSync(join(home, "settings.json"), "utf8")) as Record<string, unknown>;
++      expect(settings["enabledPlugins"]).toBeUndefined();
++    } finally {
++      src.cleanup();
++      ws.cleanup();
++      cleanup();
++    }
++  });
++
++  it("a project record without its root workspace is warned about and kept (no guessed deletions)", async () => {
++    const src = tmpDir("wudao-cascade-noroot-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeRichMarket(src.dir, "fixture-market");
++      await marketplaceAdd(src.dir, undefined, deps);
++      const pluginsRoot = join(home, "plugins");
++      mkdirSync(join(pluginsRoot, "rich", ".claude-plugin"), { recursive: true });
++      writeFileSync(join(pluginsRoot, "rich", ".claude-plugin", "plugin.json"), JSON.stringify({ name: "rich" }), "utf8");
++      writeFileSync(
++        join(pluginsRoot, "installed.json"),
++        JSON.stringify([{ name: "rich", market: "fixture-market", scope: "project" }]), // hand-written: no root
++        "utf8",
++      );
++
++      const warns: string[] = [];
++      const removed = await marketplaceRemove("fixture-market", { ...deps, warn: (m) => warns.push(m) });
++      expect(removed.removedPlugins).toEqual([]);
++      expect(warns.length).toBe(1);
++      expect(warns[0]).toContain("rich");
++      expect(warns[0]).toContain("root");
++      // the record survives (still listed) — we refused to guess where its dir lives
++      expect((await pluginListInstalled(deps)).map((r) => r.id)).toEqual(["rich@fixture-market"]);
++    } finally {
++      src.cleanup();
++      cleanup();
++    }
++  });
++});
++
++// ---------------------------------------------------------------------------
++// A1 review INFO — `foo/bar` vs a same-shaped existing relative dir: the
++// GitHub shorthand wins; a local source must spell `./` or an absolute path.
++// ---------------------------------------------------------------------------
++
++describe("parseMarketSource: shorthand precedence over same-shaped local dirs", () => {
++  it("`foo/bar` stays github even when ./foo/bar exists relative to cwd; `./foo/bar` is the local escape hatch", () => {
++    const holder = tmpDir("wudao-parse-cwd-");
++    const before = process.cwd();
++    try {
++      mkdirSync(join(holder.dir, "foo", "bar"), { recursive: true });
++      process.chdir(holder.dir);
++      const cwd = process.cwd(); // may be the realpath (macOS /var -> /private/var)
++      expect(parseMarketSource("foo/bar")).toEqual({ kind: "github", repo: "foo/bar" }); // shorthand wins
++      expect(parseMarketSource("./foo/bar")).toEqual({ kind: "localDir", path: join(cwd, "foo", "bar") }); // explicit local
++      expect(parseMarketSource(join(holder.dir, "foo", "bar"))).toEqual({ kind: "localDir", path: join(holder.dir, "foo", "bar") }); // absolute local
++    } finally {
++      process.chdir(before);
++      holder.cleanup();
++    }
++  });
++});
+diff --git a/packages/cli/tests/plugins.test.ts b/packages/cli/tests/plugins.test.ts
+index 44ce66d..e63ec1b 100644
+--- a/packages/cli/tests/plugins.test.ts
++++ b/packages/cli/tests/plugins.test.ts
+@@ -1,40 +1,56 @@
+ // M36: Claude Code plugin compatibility — discovery (`.wudao/plugins/*/` +
+-// `--plugin <path>`), read-only asset mapping (skills / commands / mcp /
+-// hooks), warn+skip for unsupported assets, and the config merges the CLI
+-// feeds into its existing seams. Plugins are CONFIG packages: nothing here
+-// ever executes plugin code.
+-import { describe, it, expect } from "vitest";
+-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
++// `<globalHome>/plugins/*/` (A2 user scope) + `--plugin <path>`), read-only
++// asset mapping (skills / commands / mcp / hooks), warn+skip for unsupported
++// assets, and the config merges the CLI feeds into its existing seams.
++// Plugins are CONFIG packages: nothing here ever executes plugin code.
++import { describe, it, expect, afterAll } from "vitest";
++import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync, readFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import {
+   loadPlugins,
+   appendPluginSkills,
+   collectPluginCommands,
+   collectPluginAgents,
+   parseAgentFrontmatter,
+   mergeMcpConfigs,
+   mergeHooksSettings,
+   expandCommandTemplate,
+   buildPluginCommandMessage,
+   formatPluginList,
+   pluginMain,
++  type PluginLoadDeps,
+ } from "../src/plugins.js";
+ import { loadSkills } from "../src/skills.js";
+ import { loadMcpConfig } from "../src/mcp/config.js";
+ 
+ function tmpWs(): { ws: string; cleanup: () => void } {
+   const ws = mkdtempSync(join(tmpdir(), "plugins-"));
+   return { ws, cleanup: () => rmSync(ws, { recursive: true, force: true }) };
+ }
+ 
++// A2: discovery now also reads the USER root `<globalHome>/plugins/` and the
++// global enabledPlugins filter — every legacy call below is pinned to an
++// ISOLATED home so the developer's real ~/.wudao can never leak into a test.
++const isolatedHome = mkdtempSync(join(tmpdir(), "plugins-home-"));
++const ISOLATED_ENV: NodeJS.ProcessEnv = { ...process.env, WUDAO_GLOBAL_HOME: isolatedHome };
++const ISOLATED: PluginLoadDeps = { env: ISOLATED_ENV };
++afterAll(() => {
++  rmSync(isolatedHome, { recursive: true, force: true });
++});
++
++/** loadPlugins against the isolated home (the pre-A2 call shape). */
++function load(ws: string, extra: readonly string[] = [], warn: (m: string) => void = () => {}): ReturnType<typeof loadPlugins> {
++  return loadPlugins(ws, extra, warn, ISOLATED);
++}
++
+ /** Writes `<ws>/.wudao/plugins/<dir>/.claude-plugin/plugin.json`. Returns the
+  *  plugin dir. */
+ function writePlugin(ws: string, dir: string, manifest: Record<string, unknown>): string {
+   const pluginDir = join(ws, ".wudao", "plugins", dir);
+   mkdirSync(join(pluginDir, ".claude-plugin"), { recursive: true });
+   writeFileSync(join(pluginDir, ".claude-plugin", "plugin.json"), JSON.stringify(manifest), "utf8");
+   return pluginDir;
+ }
+ 
+ function writeAsset(pluginDir: string, rel: string, text: string): string {
+@@ -50,36 +66,36 @@ const COMMAND_MD = "---\ndescription: Say hello to someone\n---\n\nSay hello to
+ 
+ // ---------------------------------------------------------------------------
+ // Discovery
+ // ---------------------------------------------------------------------------
+ 
+ describe("loadPlugins: discovery", () => {
+   it("no .wudao/plugins dir → zero plugins, zero warnings (no-plugin baseline pin)", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+-      expect(loadPlugins(ws, [], (m) => warnings.push(m))).toEqual([]);
++      expect(load(ws, [], (m) => warnings.push(m))).toEqual([]);
+       expect(warnings).toEqual([]);
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("discovers an installed plugin and maps its manifest + assets", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       const dir = writePlugin(ws, "fixture", { name: "fixture", version: "1.2.3", description: "a fixture" });
+       writeAsset(dir, "skills/greet/SKILL.md", SKILL_MD);
+       writeAsset(dir, "commands/hello.md", COMMAND_MD);
+       writeAsset(dir, ".mcp.json", JSON.stringify({ mcpServers: { srv: { command: "echo" } } }));
+-      const plugins = loadPlugins(ws, [], (m) => warnings.push(m));
++      const plugins = load(ws, [], (m) => warnings.push(m));
+       expect(warnings).toEqual([]);
+       expect(plugins.length).toBe(1);
+       const p = plugins[0];
+       expect(p?.name).toBe("fixture");
+       expect(p?.version).toBe("1.2.3");
+       expect(p?.description).toBe("a fixture");
+       expect(p?.dir).toBe(dir);
+       expect(p?.source).toBe("plugins-dir");
+       expect(p?.skills.map((s) => s.name)).toEqual(["greet"]);
+       expect(p?.commands.map((c) => c.name)).toEqual(["hello"]);
+@@ -87,38 +103,38 @@ describe("loadPlugins: discovery", () => {
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("a plugins/ entry without .claude-plugin/plugin.json is warned + skipped", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       mkdirSync(join(ws, ".wudao", "plugins", "not-a-plugin"), { recursive: true });
+-      const plugins = loadPlugins(ws, [], (m) => warnings.push(m));
++      const plugins = load(ws, [], (m) => warnings.push(m));
+       expect(plugins).toEqual([]);
+       expect(warnings.length).toBe(1);
+       expect(warnings[0]).toContain("not-a-plugin");
+       expect(warnings[0]).toContain("plugin.json");
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("malformed plugin.json / missing name → warned + skipped (never throws)", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       const dir = writePlugin(ws, "bad-json", {});
+       writeFileSync(join(dir, ".claude-plugin", "plugin.json"), "{ nope", "utf8");
+       writePlugin(ws, "nameless", { version: "1.0.0" });
+-      expect(loadPlugins(ws, [], (m) => warnings.push(m))).toEqual([]);
++      expect(load(ws, [], (m) => warnings.push(m))).toEqual([]);
+       expect(warnings.length).toBe(2);
+       expect(warnings[0]).toContain("bad-json");
+       expect(warnings[1]).toContain("nameless");
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("--plugin <path> mounts a one-shot plugin (flag source); missing path warns + skips", () => {
+     const { ws, cleanup } = tmpWs();
+@@ -127,21 +143,21 @@ describe("loadPlugins: discovery", () => {
+       const outside = mkdtempSync(join(tmpdir(), "plugin-outside-"));
+       try {
+         mkdirSync(join(outside, ".claude-plugin"), { recursive: true });
+         writeFileSync(join(outside, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "flagged" }), "utf8");
+         writeAsset(outside, "commands/flag.md", COMMAND_MD);
+         // relative path resolves against the workspace root
+         mkdirSync(join(ws, "vendor"), { recursive: true });
+         const vendor = join(ws, "vendor", "vendored");
+         mkdirSync(join(vendor, ".claude-plugin"), { recursive: true });
+         writeFileSync(join(vendor, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "vendored" }), "utf8");
+-        const plugins = loadPlugins(ws, [outside, "vendor/vendored", "/no/such/dir"], (m) => warnings.push(m));
++        const plugins = load(ws, [outside, "vendor/vendored", "/no/such/dir"], (m) => warnings.push(m));
+         // flag mounts load in argv order, after any installed plugins
+         expect(plugins.map((p) => p.name)).toEqual(["flagged", "vendored"]);
+         expect(plugins.every((p) => p.source === "flag")).toBe(true);
+         expect(warnings.length).toBe(1);
+         expect(warnings[0]).toContain("/no/such/dir");
+       } finally {
+         rmSync(outside, { recursive: true, force: true });
+       }
+     } finally {
+       cleanup();
+@@ -150,21 +166,21 @@ describe("loadPlugins: discovery", () => {
+ 
+   it("duplicate name (installed + flag) → first (plugins-dir) wins with a warning", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       const installed = writePlugin(ws, "twin", { name: "twin" });
+       const other = mkdtempSync(join(tmpdir(), "plugin-twin-"));
+       try {
+         mkdirSync(join(other, ".claude-plugin"), { recursive: true });
+         writeFileSync(join(other, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "twin" }), "utf8");
+-        const plugins = loadPlugins(ws, [other], (m) => warnings.push(m));
++        const plugins = load(ws, [other], (m) => warnings.push(m));
+         expect(plugins.length).toBe(1);
+         expect(plugins[0]?.dir).toBe(installed);
+         expect(warnings.length).toBe(1);
+         expect(warnings[0]).toContain("twin");
+       } finally {
+         rmSync(other, { recursive: true, force: true });
+       }
+     } finally {
+       cleanup();
+     }
+@@ -173,21 +189,21 @@ describe("loadPlugins: discovery", () => {
+   it("unsupported assets (themes/, *.ts/js) are warned + skipped, never executed; agents/ translates (M40)", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       const dir = writePlugin(ws, "kitchen-sink", { name: "kitchen-sink" });
+       writeAsset(dir, "agents/reviewer.md", AGENT_MD("name: reviewer\ndescription: plugin reviewer"));
+       writeAsset(dir, "themes/dark.json", "{}");
+       writeAsset(dir, "helper.js", "console.log('never run')");
+       writeAsset(dir, "extension.ts", "export {}; ");
+       writeAsset(dir, ".claude-plugin/plugin.ts", "export {}; ");
+-      const plugins = loadPlugins(ws, [], (m) => warnings.push(m));
++      const plugins = load(ws, [], (m) => warnings.push(m));
+       expect(plugins.length).toBe(1);
+       // agents/ is SUPPORTED now (M40): one translated agent, no agents warning.
+       expect(plugins[0]!.agents.map((a) => a.profile.id)).toEqual(["reviewer"]);
+       expect(warnings.some((w) => w.includes("agents/") && w.includes("not supported"))).toBe(false);
+       expect(warnings.some((w) => w.includes("themes/"))).toBe(true);
+       expect(warnings.some((w) => w.includes("helper.js"))).toBe(true);
+       expect(warnings.some((w) => w.includes("extension.ts"))).toBe(true);
+       expect(warnings.some((w) => w.includes("plugin.ts"))).toBe(true);
+       // The warnings ride on the plugin itself too (plugin list shows them).
+       expect((plugins[0]?.warnings.length ?? 0)).toBeGreaterThanOrEqual(4);
+@@ -200,21 +216,21 @@ describe("loadPlugins: discovery", () => {
+ // ---------------------------------------------------------------------------
+ // Skills mapping (fourth source feeding the same LoadedSkill list)
+ // ---------------------------------------------------------------------------
+ 
+ describe("plugin skills", () => {
+   it("plugin skills are LoadedSkills tagged with the plugin name", () => {
+     const { ws, cleanup } = tmpWs();
+     try {
+       const dir = writePlugin(ws, "p", { name: "p" });
+       writeAsset(dir, "skills/greet/SKILL.md", SKILL_MD);
+-      const [p] = loadPlugins(ws);
++      const [p] = load(ws);
+       const skill = p?.skills[0];
+       expect(skill?.name).toBe("greet");
+       expect(skill?.description).toBe("Greet a user warmly");
+       expect(skill?.plugin).toBe("p");
+       expect(skill?.content).toBe(SKILL_MD);
+       expect(skill?.filePath).toBe(join(dir, "skills", "greet", "SKILL.md"));
+       expect(skill?.relPath).toBe(".wudao/plugins/p/skills/greet/SKILL.md");
+     } finally {
+       cleanup();
+     }
+@@ -223,21 +239,21 @@ describe("plugin skills", () => {
+   it("appendPluginSkills: workspace skills win on name conflicts; plugin dups warn + skip", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       mkdirSync(join(ws, ".wudao", "skills", "greet"), { recursive: true });
+       writeFileSync(join(ws, ".wudao", "skills", "greet", "SKILL.md"), "---\nname: greet\ndescription: workspace copy\n---\nbody", "utf8");
+       const dir = writePlugin(ws, "p", { name: "p" });
+       writeAsset(dir, "skills/greet/SKILL.md", SKILL_MD);
+       writeAsset(dir, "skills/extra/SKILL.md", "---\nname: extra\ndescription: plugin only\n---\nbody");
+       const base = loadSkills(ws);
+-      const merged = appendPluginSkills(base, loadPlugins(ws), (m) => warnings.push(m));
++      const merged = appendPluginSkills(base, load(ws), (m) => warnings.push(m));
+       expect(merged.map((s) => s.name)).toEqual(["greet", "extra"]);
+       expect(merged[0]?.description).toBe("workspace copy"); // workspace wins
+       expect(merged[1]?.plugin).toBe("p");
+       expect(warnings.length).toBe(1);
+       expect(warnings[0]).toContain("greet");
+     } finally {
+       cleanup();
+     }
+   });
+ 
+@@ -255,60 +271,60 @@ describe("plugin skills", () => {
+ // ---------------------------------------------------------------------------
+ // Slash commands
+ // ---------------------------------------------------------------------------
+ 
+ describe("plugin commands", () => {
+   it("commands/*.md parse: stem = name, frontmatter description, body = template", () => {
+     const { ws, cleanup } = tmpWs();
+     try {
+       const dir = writePlugin(ws, "p", { name: "p" });
+       writeAsset(dir, "commands/hello.md", COMMAND_MD);
+-      const [p] = loadPlugins(ws);
++      const [p] = load(ws);
+       const cmd = p?.commands[0];
+       expect(cmd?.name).toBe("hello");
+       expect(cmd?.description).toBe("Say hello to someone");
+       expect(cmd?.plugin).toBe("p");
+       expect(cmd?.body).not.toContain("---");
+       expect(cmd?.body).toContain("Say hello to $ARGUMENTS");
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("a command whose name collides with a builtin is warned + skipped", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       const dir = writePlugin(ws, "p", { name: "p" });
+       for (const name of ["exit", "quit", "clear", "help", "resume", "skill", "skill:x"]) {
+         writeAsset(dir, `commands/${name}.md`, COMMAND_MD);
+       }
+       writeAsset(dir, "commands/ok.md", COMMAND_MD);
+-      const [p] = loadPlugins(ws, [], (m) => warnings.push(m));
++      const [p] = load(ws, [], (m) => warnings.push(m));
+       expect(p?.commands.map((c) => c.name)).toEqual(["ok"]);
+       expect(warnings.length).toBe(7);
+       for (const w of warnings) expect(w).toContain("builtin");
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("collectPluginCommands: cross-plugin dups warn + first plugin wins", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       const a = writePlugin(ws, "a", { name: "aa" });
+       const b = writePlugin(ws, "b", { name: "bb" });
+       writeAsset(a, "commands/shared.md", COMMAND_MD);
+       writeAsset(b, "commands/shared.md", COMMAND_MD);
+       writeAsset(b, "commands/only-b.md", COMMAND_MD);
+-      const cmds = collectPluginCommands(loadPlugins(ws), (m) => warnings.push(m));
++      const cmds = collectPluginCommands(load(ws), (m) => warnings.push(m));
+       expect(cmds.map((c) => c.name)).toEqual(["shared", "only-b"]);
+       expect(cmds[0]?.plugin).toBe("aa");
+       expect(warnings.length).toBe(1);
+       expect(warnings[0]).toContain("shared");
+     } finally {
+       cleanup();
+     }
+   });
+ });
+ 
+@@ -327,21 +343,21 @@ describe("expandCommandTemplate", () => {
+     expect(expandCommandTemplate("zero=$0 one=$1", "a")).toBe("zero=$0 one=a");
+   });
+ });
+ 
+ describe("buildPluginCommandMessage", () => {
+   it("wraps the EXPANDED template in a named envelope (same pipeline as /skill:)", () => {
+     const { ws, cleanup } = tmpWs();
+     try {
+       const dir = writePlugin(ws, "p", { name: "p" });
+       writeAsset(dir, "commands/hello.md", COMMAND_MD);
+-      const [p] = loadPlugins(ws);
++      const [p] = load(ws);
+       const cmd = p?.commands[0];
+       if (!cmd) throw new Error("command missing");
+       expect(buildPluginCommandMessage(cmd, "Ada Lovelace")).toBe(
+         `<plugin-command name="hello" args="Ada Lovelace">\nSay hello to Ada Lovelace (first token: Ada).\n</plugin-command>`,
+       );
+     } finally {
+       cleanup();
+     }
+   });
+ });
+@@ -351,53 +367,53 @@ describe("buildPluginCommandMessage", () => {
+ // ---------------------------------------------------------------------------
+ 
+ describe("plugin MCP config", () => {
+   it("accepts the CC mcpServers key and our servers key; .mcp.json wins over mcp.json", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       const dir = writePlugin(ws, "p", { name: "p" });
+       writeAsset(dir, ".mcp.json", JSON.stringify({ mcpServers: { cc: { command: "node", args: ["cc.mjs"] } } }));
+       writeAsset(dir, "mcp.json", JSON.stringify({ servers: { bare: { command: "echo" } } }));
+-      const [p] = loadPlugins(ws, [], (m) => warnings.push(m));
++      const [p] = load(ws, [], (m) => warnings.push(m));
+       expect(Object.keys(p?.mcpServers ?? {})).toEqual(["cc"]);
+       expect(p?.mcpServers["cc"]).toEqual({ command: "node", args: ["cc.mjs"] });
+       expect(warnings.length).toBe(1);
+       expect(warnings[0]).toContain("mcp.json");
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("entries without a string command are warned + skipped", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       const dir = writePlugin(ws, "p", { name: "p" });
+       writeAsset(dir, "mcp.json", JSON.stringify({ mcpServers: { bad: { args: ["x"] }, good: { command: "echo" } } }));
+-      const [p] = loadPlugins(ws, [], (m) => warnings.push(m));
++      const [p] = load(ws, [], (m) => warnings.push(m));
+       expect(Object.keys(p?.mcpServers ?? {})).toEqual(["good"]);
+       expect(warnings.some((w) => w.includes("bad"))).toBe(true);
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("mergeMcpConfigs adds plugin servers; user config wins on name conflicts", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       mkdirSync(join(ws, ".wudao"), { recursive: true });
+       writeFileSync(join(ws, ".wudao", "mcp.json"), JSON.stringify({ servers: { user: { command: "echo" }, shared: { command: "user-side" } } }), "utf8");
+       const dir = writePlugin(ws, "p", { name: "p" });
+       writeAsset(dir, "mcp.json", JSON.stringify({ mcpServers: { plug: { command: "echo" }, shared: { command: "plug-side" } } }));
+-      const merged = mergeMcpConfigs(loadMcpConfig(ws), loadPlugins(ws), (m) => warnings.push(m));
++      const merged = mergeMcpConfigs(loadMcpConfig(ws), load(ws), (m) => warnings.push(m));
+       expect(Object.keys(merged.servers).sort()).toEqual(["plug", "shared", "user"]);
+       expect(merged.servers["shared"]?.command).toBe("user-side");
+       expect(warnings.length).toBe(1);
+       expect(warnings[0]).toContain("shared");
+       expect(warnings[0]).toContain("user");
+     } finally {
+       cleanup();
+     }
+   });
+ });
+@@ -414,21 +430,21 @@ describe("plugin hooks", () => {
+       const dir = writePlugin(ws, "p", { name: "p" });
+       writeAsset(dir, "hooks/hooks.json", JSON.stringify({
+         hooks: {
+           UserPromptSubmit: [{ hooks: [{ type: "command", command: "tr a-z A-Z" }] }],
+           Stop: [{ hooks: [{ type: "command", command: "notify-stop" }] }],
+           PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "check-bash" }] }],
+           PostToolUse: [{ hooks: [{ type: "command", command: "log-tool" }] }],
+           Notification: [{ hooks: [{ type: "command", command: "ignored" }] }],
+         },
+       }));
+-      const [p] = loadPlugins(ws, [], (m) => warnings.push(m));
++      const [p] = load(ws, [], (m) => warnings.push(m));
+       expect(p?.hooks.onPromptSubmit).toEqual([{ command: "tr a-z A-Z" }]);
+       expect(p?.hooks.onRunStop).toEqual([{ command: "notify-stop" }]);
+       // matcher is accepted but not applied (our preToolUse hooks see every tool)
+       expect(p?.hooks.onPreToolUse).toEqual([{ command: "check-bash" }]);
+       expect(p?.hooks.onPostToolUse).toEqual([{ command: "log-tool" }]);
+       expect(warnings.length).toBe(1);
+       expect(warnings[0]).toContain("Notification");
+     } finally {
+       cleanup();
+     }
+@@ -438,126 +454,126 @@ describe("plugin hooks", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       const dir = writePlugin(ws, "p", { name: "p" });
+       writeAsset(dir, "hooks/hooks.json", JSON.stringify({
+         hooks: {
+           onPromptSubmit: [{ command: "native", timeoutMs: 2500 }],
+           onPreToolUse: [{ hooks: [{ type: "http", url: "http://x" }, { type: "command", command: "kept" }] }],
+         },
+       }));
+-      const [p] = loadPlugins(ws, [], (m) => warnings.push(m));
++      const [p] = load(ws, [], (m) => warnings.push(m));
+       expect(p?.hooks.onPromptSubmit).toEqual([{ command: "native", timeoutMs: 2500 }]);
+       expect(p?.hooks.onPreToolUse).toEqual([{ command: "kept" }]);
+       expect(warnings.some((w) => w.includes("http"))).toBe(true);
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("mergeHooksSettings appends plugin commands AFTER the user's per event", () => {
+     const { ws, cleanup } = tmpWs();
+     try {
+       const dir = writePlugin(ws, "p", { name: "p" });
+       writeAsset(dir, "hooks/hooks.json", JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", command: "plug-hook" }] }] } }));
+-      const merged = mergeHooksSettings({ onPromptSubmit: [{ command: "user-hook" }], onRunStop: [{ command: "user-stop" }] }, loadPlugins(ws));
++      const merged = mergeHooksSettings({ onPromptSubmit: [{ command: "user-hook" }], onRunStop: [{ command: "user-stop" }] }, load(ws));
+       expect(merged.onPromptSubmit?.map((h) => h.command)).toEqual(["user-hook", "plug-hook"]);
+       expect(merged.onRunStop?.map((h) => h.command)).toEqual(["user-stop"]);
+       expect(merged.onPreToolUse).toBeUndefined();
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("a malformed hooks.json warns + contributes nothing (never throws)", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       const dir = writePlugin(ws, "p", { name: "p" });
+       writeAsset(dir, "hooks/hooks.json", "{ nope");
+-      const [p] = loadPlugins(ws, [], (m) => warnings.push(m));
++      const [p] = load(ws, [], (m) => warnings.push(m));
+       expect(p?.hooks).toEqual({});
+       expect(warnings.some((w) => w.includes("hooks.json"))).toBe(true);
+     } finally {
+       cleanup();
+     }
+   });
+ });
+ 
+ // ---------------------------------------------------------------------------
+ // `wudao plugin list`
+ // ---------------------------------------------------------------------------
+ 
+ describe("formatPluginList / pluginMain", () => {
+   it("no plugins → friendly empty line, exit 0", () => {
+     const { ws, cleanup } = tmpWs();
+     const out: string[] = [];
+     try {
+-      expect(pluginMain(["list"], { cwd: ws, out: (s) => out.push(s) })).toBe(0);
++      expect(pluginMain(["list"], { cwd: ws, env: ISOLATED_ENV, out: (s) => out.push(s) })).toBe(0);
+       expect(out.join("")).toContain("no plugins");
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("lists name / version / asset counts / warnings", () => {
+     const { ws, cleanup } = tmpWs();
+     const out: string[] = [];
+     try {
+       const dir = writePlugin(ws, "fixture", { name: "fixture", version: "1.2.3", description: "d" });
+       writeAsset(dir, "skills/greet/SKILL.md", SKILL_MD);
+       writeAsset(dir, "commands/hello.md", COMMAND_MD);
+       writeAsset(dir, "mcp.json", JSON.stringify({ mcpServers: { srv: { command: "echo" } } }));
+       writeAsset(dir, "agents/reviewer.md", AGENT_MD("name: reviewer\ndescription: plugin reviewer"));
+-      expect(pluginMain(["list"], { cwd: ws, out: (s) => out.push(s) })).toBe(0);
++      expect(pluginMain(["list"], { cwd: ws, env: ISOLATED_ENV, out: (s) => out.push(s) })).toBe(0);
+       const text = out.join("");
+       expect(text).toContain("fixture");
+       expect(text).toContain("1.2.3");
+       expect(text).toContain("agents"); // M40: the agents asset column
+       // and the pure formatter agrees
+-      const plugins = loadPlugins(ws);
++      const plugins = load(ws);
+       expect(formatPluginList(plugins)).toContain("fixture");
+       expect(formatPluginList(plugins)).toContain("1.2.3");
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("unknown subcommand / missing subcommand → usage, exit 2", () => {
+     const { ws, cleanup } = tmpWs();
+     const out: string[] = [];
+     try {
+-      expect(pluginMain(["frobnicate"], { cwd: ws, out: (s) => out.push(s) })).toBe(2);
++      expect(pluginMain(["frobnicate"], { cwd: ws, env: ISOLATED_ENV, out: (s) => out.push(s) })).toBe(2);
+       expect(out.join("")).toContain("usage");
+       out.length = 0;
+-      expect(pluginMain([], { cwd: ws, out: (s) => out.push(s) })).toBe(2);
++      expect(pluginMain([], { cwd: ws, env: ISOLATED_ENV, out: (s) => out.push(s) })).toBe(2);
+       expect(out.join("")).toContain("usage");
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("list ignores extra arguments (usage error)", () => {
+     const { ws, cleanup } = tmpWs();
+     const out: string[] = [];
+     try {
+-      expect(pluginMain(["list", "extra"], { cwd: ws, out: (s) => out.push(s) })).toBe(2);
++      expect(pluginMain(["list", "extra"], { cwd: ws, env: ISOLATED_ENV, out: (s) => out.push(s) })).toBe(2);
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("the fixture leaves nothing behind: listing is read-only", () => {
+     const { ws, cleanup } = tmpWs();
+     try {
+       const dir = writePlugin(ws, "fixture", { name: "fixture" });
+-      pluginMain(["list"], { cwd: ws, out: () => {} });
++      pluginMain(["list"], { cwd: ws, env: ISOLATED_ENV, out: () => {} });
+       expect(existsSync(join(dir, ".claude-plugin", "plugin.json"))).toBe(true);
+     } finally {
+       cleanup();
+     }
+   });
+ });
+ 
+ // ---------------------------------------------------------------------------
+ // M40 §2 — CC plugin agents/*.md translation. Frontmatter name/description/
+ // tools?/model? + body → AgentRoleProfile; tools map through the CC alias
+@@ -595,21 +611,21 @@ describe("plugin agents translation", () => {
+     try {
+       const dir = writePlugin(ws, "demo", { name: "demo", version: "1.0.0" });
+       writeAsset(
+         dir,
+         "agents/code-reviewer.md",
+         AGENT_MD(
+           "name: code-reviewer\ndescription: Reviews code changes line by line\ntools: Read, Grep, read_file",
+           "You are a meticulous code reviewer.\nCite file paths.\n",
+         ),
+       );
+-      const plugins = loadPlugins(ws, [], (m) => warnings.push(m));
++      const plugins = load(ws, [], (m) => warnings.push(m));
+       expect(plugins.length).toBe(1);
+       const agents = plugins[0]!.agents;
+       expect(agents.length).toBe(1);
+       const a = agents[0]!;
+       expect(a.plugin).toBe("demo");
+       expect(a.filePath).toBe(join(dir, "agents", "code-reviewer.md"));
+       expect(a.profile.id).toBe("code-reviewer");
+       expect(a.profile.description).toBe("Reviews code changes line by line");
+       expect(a.profile.systemPrompt).toBe("You are a meticulous code reviewer.\nCite file paths.\n");
+       // CC aliases translate; native names pass through.
+@@ -623,38 +639,38 @@ describe("plugin agents translation", () => {
+   it("unknown tool names warn and are dropped", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       const dir = writePlugin(ws, "demo", { name: "demo" });
+       writeAsset(
+         dir,
+         "agents/odd.md",
+         AGENT_MD("name: odd\ndescription: odd tools\ntools: Bash, FusionReactor, grep"),
+       );
+-      const plugins = loadPlugins(ws, [], (m) => warnings.push(m));
++      const plugins = load(ws, [], (m) => warnings.push(m));
+       expect(plugins[0]!.agents[0]!.profile.toolNames).toEqual(["run_command", "grep"]);
+       expect(warnings.some((w) => w.includes("FusionReactor") && w.includes("is unknown"))).toBe(true);
+       expect(warnings.some((w) => w.includes("FusionReactor") && w.includes("agents/odd.md"))).toBe(true);
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("model pins only for known providers: exact name → provider pin; prefixed → provider+model; else warn+ignore", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       const dir = writePlugin(ws, "demo", { name: "demo" });
+       writeAsset(dir, "agents/pinned.md", AGENT_MD("name: pinned\ndescription: pinned model\ntools: grep\nmodel: glm-4.6"));
+       writeAsset(dir, "agents/bare.md", AGENT_MD("name: bare\ndescription: bare provider\nmodel: deepseek"));
+       writeAsset(dir, "agents/alien.md", AGENT_MD("name: alien\ndescription: unknown vendor\nmodel: sonnet"));
+-      const plugins = loadPlugins(ws, [], (m) => warnings.push(m));
++      const plugins = load(ws, [], (m) => warnings.push(m));
+       const by = (id: string) => plugins[0]!.agents.find((a) => a.profile.id === id)!.profile;
+       expect(by("pinned").provider).toBe("glm");
+       expect(by("pinned").model).toBe("glm-4.6");
+       expect(by("bare").provider).toBe("deepseek");
+       expect(by("bare").model).toBeUndefined();
+       expect(by("alien").provider).toBeUndefined();
+       expect(by("alien").model).toBeUndefined();
+       expect(warnings.some((w) => w.includes("sonnet") && w.includes("known provider"))).toBe(true);
+     } finally {
+       cleanup();
+@@ -664,58 +680,58 @@ describe("plugin agents translation", () => {
+   it("unsupported frontmatter fields are warned and listed", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       const dir = writePlugin(ws, "demo", { name: "demo" });
+       writeAsset(
+         dir,
+         "agents/chatty.md",
+         AGENT_MD("name: chatty\ndescription: extra fields\nwhenToUse: always\ncolor: purple"),
+       );
+-      const plugins = loadPlugins(ws, [], (m) => warnings.push(m));
++      const plugins = load(ws, [], (m) => warnings.push(m));
+       expect(plugins[0]!.agents.length).toBe(1);
+       const unsupported = warnings.filter((w) => w.includes("unsupported frontmatter"));
+       expect(unsupported.length).toBe(1);
+       expect(unsupported[0]).toContain("whenToUse");
+       expect(unsupported[0]).toContain("color");
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("missing name or description skips the agent with a warning; duplicate ids first-win", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       const dir = writePlugin(ws, "demo", { name: "demo" });
+       writeAsset(dir, "agents/no-name.md", AGENT_MD("description: anonymous"));
+       writeAsset(dir, "agents/no-desc.md", AGENT_MD("name: no-desc"));
+       writeAsset(dir, "agents/dup.md", AGENT_MD("name: dup\ndescription: first"));
+       writeAsset(dir, "agents/dup2.md", AGENT_MD("name: dup\ndescription: second"));
+-      const plugins = loadPlugins(ws, [], (m) => warnings.push(m));
++      const plugins = load(ws, [], (m) => warnings.push(m));
+       expect(plugins[0]!.agents.map((a) => a.profile.id)).toEqual(["dup"]);
+       expect(plugins[0]!.agents[0]!.profile.description).toBe("first");
+       expect(warnings.some((w) => w.includes("no-name") && w.includes("name"))).toBe(true);
+       expect(warnings.some((w) => w.includes("no-desc") && w.includes("description"))).toBe(true);
+       expect(warnings.some((w) => w.includes("dup") && w.includes("already"))).toBe(true);
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("agents/ is no longer an unsupported asset; plugin list counts agents", () => {
+     const { ws, cleanup } = tmpWs();
+     try {
+       const dir = writePlugin(ws, "demo", { name: "demo", version: "2.0.0" });
+       writeAsset(dir, "agents/one.md", AGENT_MD("name: one\ndescription: first"));
+       writeAsset(dir, "agents/two.md", AGENT_MD("name: two\ndescription: second"));
+-      const plugins = loadPlugins(ws, []);
++      const plugins = load(ws, []);
+       const listing = formatPluginList(plugins);
+       const lines = listing.split("\n");
+       const header = lines[0]!;
+       const row = lines.find((l) => l.startsWith("demo"))!;
+       // Column parse: the cell under the "agents" header is the count 2.
+       const agentsCol = header.split(/\s+/).indexOf("agents");
+       expect(agentsCol).toBeGreaterThan(0);
+       expect(row.split(/\s+/)[agentsCol]).toBe("2");
+       expect(plugins[0]!.agents.length).toBe(2);
+     } finally {
+@@ -727,25 +743,197 @@ describe("plugin agents translation", () => {
+ describe("collectPluginAgents (roster layer)", () => {
+   it("collects {profile, source} roster entries; cross-plugin id conflicts first-win with a warning", () => {
+     const { ws, cleanup } = tmpWs();
+     const warnings: string[] = [];
+     try {
+       const a = writePlugin(ws, "alpha", { name: "alpha" });
+       const b = writePlugin(ws, "beta", { name: "beta" });
+       writeAsset(a, "agents/reviewer.md", AGENT_MD("name: reviewer\ndescription: alpha reviewer"));
+       writeAsset(a, "agents/only-alpha.md", AGENT_MD("name: only-alpha\ndescription: alpha exclusive"));
+       writeAsset(b, "agents/reviewer.md", AGENT_MD("name: reviewer\ndescription: beta reviewer"));
+-      const plugins = loadPlugins(ws, [], (m) => warnings.push(m));
++      const plugins = load(ws, [], (m) => warnings.push(m));
+       const layer = collectPluginAgents(plugins, (m) => warnings.push(m));
+       expect(layer.map((e) => e.profile.id).sort()).toEqual(["only-alpha", "reviewer"]);
+       expect(layer.find((e) => e.profile.id === "reviewer")!.profile.description).toBe("alpha reviewer");
+       expect(layer.find((e) => e.profile.id === "reviewer")!.source).toContain("alpha");
+       expect(warnings.some((w) => w.includes("reviewer") && w.includes("beta"))).toBe(true);
+     } finally {
+       cleanup();
+     }
+   });
+ 
+   it("no agents → empty layer (zero roster change)", () => {
+     expect(collectPluginAgents([])).toEqual([]);
+   });
+ });
++
++// ---------------------------------------------------------------------------
++// A2 — user-scope root + the enabledPlugins filter. Fixtures hand-write the
++// install registry (`<globalHome>/plugins/installed.json`) and the global
++// settings' enabledPlugins map; the install engine itself is pinned in
++// marketplace.test.ts.
++// ---------------------------------------------------------------------------
++
++/** A per-test isolated home (a fresh one each time — several tests below
++ *  WRITE settings.json / installed.json into it). */
++function freshHome(): { home: string; env: NodeJS.ProcessEnv; deps: PluginLoadDeps; cleanup: () => void } {
++  const home = mkdtempSync(join(tmpdir(), "plugins-home-"));
++  const env: NodeJS.ProcessEnv = { ...process.env, WUDAO_GLOBAL_HOME: home };
++  return { home, env, deps: { env }, cleanup: () => rmSync(home, { recursive: true, force: true }) };
++}
++
++function writeUserPlugin(home: string, dir: string, manifest: Record<string, unknown>): string {
++  const pluginDir = join(home, "plugins", dir);
++  mkdirSync(join(pluginDir, ".claude-plugin"), { recursive: true });
++  writeFileSync(join(pluginDir, ".claude-plugin", "plugin.json"), JSON.stringify(manifest), "utf8");
++  return pluginDir;
++}
++
++function writeInstalledRegistry(home: string, records: readonly unknown[]): string {
++  const p = join(home, "plugins", "installed.json");
++  mkdirSync(join(p, ".."), { recursive: true });
++  writeFileSync(p, JSON.stringify(records, null, 2), "utf8");
++  return p;
++}
++
++describe("A2: user-scope root + enabledPlugins filter", () => {
++  it("discovers <globalHome>/plugins/* AFTER .wudao/plugins; duplicate name → project wins with a warning", () => {
++    const { ws, cleanup } = tmpWs();
++    const { home, deps, cleanup: cleanupHome } = freshHome();
++    const warnings: string[] = [];
++    try {
++      const projectDir = writePlugin(ws, "twin", { name: "twin", version: "9.9.9" });
++      writeUserPlugin(home, "twin", { name: "twin", version: "0.0.1" });
++      writeUserPlugin(home, "useronly", { name: "useronly" });
++      const plugins = loadPlugins(ws, [], (m) => warnings.push(m), deps);
++      // project root first, user root second — the project twin wins
++      expect(plugins.map((p) => p.name).sort()).toEqual(["twin", "useronly"]);
++      expect(plugins.find((p) => p.name === "twin")?.dir).toBe(projectDir);
++      expect(warnings.some((w) => w.includes("twin"))).toBe(true);
++      expect(warnings.some((w) => w.includes("useronly"))).toBe(false);
++    } finally {
++      cleanup();
++      cleanupHome();
++    }
++  });
++
++  it("installed.json (a plain file) in the user root is never treated as a plugin", () => {
++    const { ws, cleanup } = tmpWs();
++    const { home, deps, cleanup: cleanupHome } = freshHome();
++    const warnings: string[] = [];
++    try {
++      writeUserPlugin(home, "real", { name: "real" });
++      writeInstalledRegistry(home, [{ name: "real", market: "m", scope: "user" }]);
++      const plugins = loadPlugins(ws, [], (m) => warnings.push(m), deps);
++      expect(plugins.map((p) => p.name)).toEqual(["real"]);
++      expect(warnings).toEqual([]);
++    } finally {
++      cleanup();
++      cleanupHome();
++    }
++  });
++
++  it("enabledPlugins[<name>@<market>] === false skips the plugin (user root)", () => {
++    const { ws, cleanup } = tmpWs();
++    const { home, env, deps, cleanup: cleanupHome } = freshHome();
++    const warnings: string[] = [];
++    try {
++      writeUserPlugin(home, "off", { name: "off" });
++      writeUserPlugin(home, "on", { name: "on" });
++      writeInstalledRegistry(home, [
++        { name: "off", market: "m1", scope: "user" },
++        { name: "on", market: "m2", scope: "user" },
++      ]);
++      mkdirSync(home, { recursive: true });
++      writeFileSync(join(home, "settings.json"), JSON.stringify({ enabledPlugins: { "off@m1": false, "on@m2": true } }), "utf8");
++      expect(env["WUDAO_GLOBAL_HOME"]).toBeDefined();
++      const plugins = loadPlugins(ws, [], (m) => warnings.push(m), deps);
++      expect(plugins.map((p) => p.name)).toEqual(["on"]); // silently gone — the disable IS the intent
++      expect(warnings).toEqual([]);
++    } finally {
++      cleanup();
++      cleanupHome();
++    }
++  });
++
++  it("the filter matches project records by their root workspace — another workspace's disable never leaks", () => {
++    const { ws, cleanup } = tmpWs();
++    const { home, deps, cleanup: cleanupHome } = freshHome();
++    try {
++      writePlugin(ws, "shared", { name: "shared" });
++      writeInstalledRegistry(home, [
++        { name: "shared", market: "m", scope: "project", root: "/definitely/another/workspace" },
++      ]);
++      writeFileSync(join(home, "settings.json"), JSON.stringify({ enabledPlugins: { "shared@m": false } }), "utf8");
++      const plugins = loadPlugins(ws, [], () => {}, deps);
++      expect(plugins.map((p) => p.name)).toEqual(["shared"]); // record is for ANOTHER workspace — not filtered here
++    } finally {
++      cleanup();
++      cleanupHome();
++    }
++  });
++
++  it("a project record for THIS workspace disables the project-root plugin; --plugin mounts are never filtered", () => {
++    const { ws, cleanup } = tmpWs();
++    const { home, deps, cleanup: cleanupHome } = freshHome();
++    try {
++      writePlugin(ws, "proj", { name: "proj" });
++      const outside = mkdtempSync(join(tmpdir(), "plugin-adhoc-"));
++      try {
++        mkdirSync(join(outside, ".claude-plugin"), { recursive: true });
++        writeFileSync(join(outside, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "adhoc" }), "utf8");
++        writeInstalledRegistry(home, [{ name: "proj", market: "m", scope: "project", root: ws }]);
++        writeFileSync(join(home, "settings.json"), JSON.stringify({ enabledPlugins: { "proj@m": false } }), "utf8");
++        const plugins = loadPlugins(ws, [outside], () => {}, deps);
++        expect(plugins.map((p) => p.name)).toEqual(["adhoc"]); // disabled project plugin skipped; the flag mount rides through
++        expect(plugins[0]?.source).toBe("flag");
++      } finally {
++        rmSync(outside, { recursive: true, force: true });
++      }
++    } finally {
++      cleanup();
++      cleanupHome();
++    }
++  });
++
++  it("a hand-placed dir with no registry record is never filtered; a corrupt installed.json warns once and filters nothing", () => {
++    const { ws, cleanup } = tmpWs();
++    const { home, deps, cleanup: cleanupHome } = freshHome();
++    const warnings: string[] = [];
++    try {
++      writeUserPlugin(home, "handmade", { name: "handmade" });
++      writeFileSync(join(home, "settings.json"), JSON.stringify({ enabledPlugins: { "handmade@anywhere": false } }), "utf8");
++      expect(loadPlugins(ws, [], (m) => warnings.push(m), deps).map((p) => p.name)).toEqual(["handmade"]);
++      expect(warnings).toEqual([]);
++
++      writeInstalledRegistry(home, "corrupt" as unknown as readonly unknown[]);
++      writeFileSync(join(home, "plugins", "installed.json"), "{ broken", "utf8");
++      const registryPath = join(home, "plugins", "installed.json");
++      expect(readFileSync(registryPath, "utf8")).toBe("{ broken");
++      const again = loadPlugins(ws, [], (m) => warnings.push(m), deps);
++      expect(again.map((p) => p.name)).toEqual(["handmade"]); // discovery must not die on a corrupt registry
++      expect(warnings.length).toBe(1);
++      expect(warnings[0]).toContain("installed.json");
++    } finally {
++      cleanup();
++      cleanupHome();
++    }
++  });
++
++  it("a malformed settings.json or non-record enabledPlugins → no filtering, no crash", () => {
++    const { ws, cleanup } = tmpWs();
++    const { home, deps, cleanup: cleanupHome } = freshHome();
++    const warnings: string[] = [];
++    try {
++      writeUserPlugin(home, "stillhere", { name: "stillhere" });
++      writeInstalledRegistry(home, [{ name: "stillhere", market: "m", scope: "user" }]);
++      writeFileSync(join(home, "settings.json"), JSON.stringify({ enabledPlugins: ["not", "a", "map"] }), "utf8");
++      expect(loadPlugins(ws, [], (m) => warnings.push(m), deps).map((p) => p.name)).toEqual(["stillhere"]);
++      writeFileSync(join(home, "settings.json"), "{ broken", "utf8");
++      expect(loadPlugins(ws, [], (m) => warnings.push(m), deps).map((p) => p.name)).toEqual(["stillhere"]);
++      expect(warnings).toEqual([]);
++    } finally {
++      cleanup();
++      cleanupHome();
++    }
++  });
++});

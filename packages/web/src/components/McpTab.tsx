@@ -9,7 +9,7 @@
 // Degradation: an old server (op unrouted, or a driver without the op) →
 // the whole tab shows 「升级 wudao 后可用」 (the PluginTab family's rule).
 import { useCallback, useEffect, useState } from "react";
-import type { McpListResult, McpServerRowWire, WudaoClient } from "../protocol.js";
+import type { McpListResult, McpServerRowWire, UiClient } from "../protocol.js";
 import { Icon } from "./Icon.js";
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -44,7 +44,7 @@ function statusText(s: McpServerRowWire): string {
 export function McpTab({
   client,
 }: {
-  client: WudaoClient;
+  client: UiClient;
 }): React.JSX.Element {
   const [unsupported, setUnsupported] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);

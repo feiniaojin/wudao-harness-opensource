@@ -12,7 +12,7 @@
 // 纪律说明）。
 import { useEffect, useState } from "react";
 import { tauriEmitEvent, tauriInvokeCommand, tauriListenEvent } from "../tauri-invoke.js";
-import { WUDAO_PET_STATE_EVENT, WUDAO_PET_THEME_EVENT, WUDAO_PET_TOAST_EVENT, WUDAO_PET_HISTORY_EVENT, WUDAO_PET_HISTORY_REQ_EVENT, readPetHistory, readPetToast } from "./pet-frame.js";
+import { WUDAO_PET_STATE_EVENT, WUDAO_PET_THEME_EVENT, WUDAO_PET_TOAST_EVENT, WUDAO_PET_HISTORY_EVENT, WUDAO_PET_HISTORY_REQ_EVENT, WUDAO_PET_SPOKE_EVENT, readPetHistory, readPetSpoke, readPetToast } from "./pet-frame.js";
 import type { PetFrame, PetFrameAsk } from "./pet-frame.js";
 import { WUDAO_PET_DELIVERY_EVENT, readDelivery } from "./delivery.js";
 import type { PetDelivery } from "./delivery.js";
@@ -163,6 +163,39 @@ export function usePetDeliverySignal(): PetDeliveryHandle {
     };
   }, []);
   return { delivery, clearDelivery: () => setDelivery(null) };
+}
+
+/** 主窗广播的脑波（M-Fly L12——精灵脑光点；null=尚未收到）。 */
+export interface PetBrainWave {
+  readonly arousalTint: number;
+  readonly valenceTint: number;
+}
+
+/** M-Fly L12 — 脑波信号（主窗 60s 轮询 companionSnapshot → Tauri 事件总线）。
+ *  坏载荷整丢；浏览器（无桥）→ 恒 null（光点不亮——降级即缺席）。 */
+export function usePetBrainSignal(): { brain: PetBrainWave | null } {
+  const [brain, setBrain] = useState<PetBrainWave | null>(null);
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    let dead = false;
+    void tauriListenEvent("wudao-pet-brain", (payload) => {
+      const p = payload as Partial<{ arousalTint?: unknown; valenceTint?: unknown }> | null;
+      if (
+        typeof p?.arousalTint === "number" && Number.isFinite(p.arousalTint)
+        && typeof p?.valenceTint === "number" && Number.isFinite(p.valenceTint)
+      ) {
+        setBrain({ arousalTint: p.arousalTint, valenceTint: p.valenceTint });
+      }
+    }).then((off) => {
+      if (dead) off?.();
+      else unlisten = off;
+    });
+    return () => {
+      dead = true;
+      unlisten?.();
+    };
+  }, []);
+  return { brain };
 }
 
 export interface PetSelectionHandle {
@@ -354,6 +387,36 @@ export function usePetThemeSignal(): void {
       dead = true;
       unlisten?.();
     };
+  }, []);
+}
+
+/** 2026-12-03 §3 — 说话帧监听（推送制主路）：主窗 relay 把服务端
+ *  {t:"pet-spoke"} 帧转发的 WUDAO_PET_SPOKE_EVENT → onSpoke 回调直达
+ *  弹泡（PetApp 供 handler：setSpoken + 与旧拉制链共享判重 + 消费
+ *  armed——防双弹）。readPetSpoke 坏载荷整丢（不半信）。声明在 state 帧
+ *  效果之前（delivery/selection/skin/toast/history/theme 同纪律：pet-root
+ *  harness 取最末 transformCallback 注册为 state handler）。onSpoke 首渲染
+ *  捕获——其函数体只用稳定 setter 与 ref，陈闭包无害（usePetToastSignal 的
+ *  onRejectedTurn 同款回调缝）。 */
+export function usePetSpokeSignal(onSpoke: (text: string) => void): void {
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    let dead = false;
+    void tauriListenEvent(WUDAO_PET_SPOKE_EVENT, (payload) => {
+      const s = readPetSpoke(payload);
+      if (s === null) return; // 坏载荷整丢
+      onSpoke(s.text);
+    }).then((off) => {
+      if (dead) off?.();
+      else unlisten = off;
+    });
+    return () => {
+      dead = true;
+      unlisten?.();
+    };
+    // deps 刻意为 []（usePetToastSignal 同款）：监听只注册一次；onSpoke 首渲染
+    // 捕获——PetApp 的实现只用稳定 setter 与 ref。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 }
 

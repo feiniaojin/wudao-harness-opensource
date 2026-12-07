@@ -7,8 +7,9 @@ import { fileURLToPath } from "node:url";
 import { CacheStats, formatUsageLine } from "../src/cache.js";
 
 const srcDir = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+const engDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "engine", "src"); // P4 迁包：cache → engine/services
 const SRC = {
-  cache: readFileSync(join(srcDir, "cache.ts"), "utf8"),
+  cache: readFileSync(join(engDir, "services/cache.ts"), "utf8"),
   index: readFileSync(join(srcDir, "index.ts"), "utf8"),
   repl: readFileSync(join(srcDir, "repl.ts"), "utf8"),
 };

@@ -1,48 +1,5 @@
-// M39 ExtensionAPI v1 barrel. Loading = execution: only point this at
-// `.wudao/extensions/*.mjs` files you have read and chosen to trust.
-export { loadExtensions } from "./loader.js";
-export type { LoadExtensionsOptions } from "./loader.js";
-export {
-  DEFAULT_EXTENSION_TIMEOUT_MS,
-  EXTENSION_EVENT_NAMES,
-  EXTENSION_TIMEOUT_ENV,
-  EXTENSION_TOOL_PREFIX,
-  buildExtensionHooks,
-  createExtensionApi,
-  createExtensionState,
-  finalizeExtensionRuntime,
-  resolveExtensionTimeoutMs,
-} from "./api.js";
-export type {
-  EventHandlers,
-  ExtensionAPI,
-  ExtensionBinding,
-  ExtensionBlock,
-  ExtensionCommand,
-  ExtensionCommandContext,
-  ExtensionCommandHandler,
-  ExtensionEventName,
-  ExtensionMeta,
-  ExtensionOn,
-  ExtensionRuntime,
-  ExtensionSessionStore,
-  ExtensionToolInput,
-  ExtensionWarn,
-  PostCompactPayload,
-  PostToolUsePayload,
-  PreCompactPayload,
-  PreToolUsePayload,
-  PromptSubmitPayload,
-  PromptSubmitResult,
-  PostToolUseHandler,
-  PreCompactHandler,
-  PreToolUseHandler,
-  PromptSubmitHandler,
-  RunStartHandler,
-  RunStartPayload,
-  RunStopHandler,
-  RunStopPayload,
-  RunStopResult,
-  PostCompactHandler,
-  PreToolUseResult,
-} from "./api.js";
+// P4 engine 迁包 shim（kernel-architecture T4.1）：实体已迁
+// packages/engine/src/extensions/index.ts；本文件保旧路径与旧导出面（cli 内部与
+// tests 的既有 import 零改动），并在加载时确保端口装配（kernel-bindings）。
+import "../kernel-bindings.js";
+export * from "@wudao-org/engine/extensions/index";

@@ -5,8 +5,8 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-const BENCH = "~/xdev/github/wudao-harness-project/wudao-bench";
-const WUDAO = "~/xdev/github/wudao-harness-project/wudao-harness/packages/cli/dist/index.js";
+const BENCH = "/Users/qinyujie/xdev/github/wudao-harness-project/wudao-bench";
+const WUDAO = "/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/packages/cli/dist/index.js";
 const PROGRESS_DIR = join(BENCH, "gaia-minimax-progress");
 const OUT = join(BENCH, "gaia-minimax-results.json");
 const MODEL_ARGS = ["--provider", "minimax-code", "--model", "MiniMax-M3"];
@@ -63,7 +63,6 @@ for (const [id, ref] of tasks) {
   // Run wudao with MiniMax-M3
   const start = Date.now();
   let got = "";
-  let ok = false;
   let error = "";
   try {
     const proc = Bun.spawn([process.execPath, WUDAO, ...MODEL_ARGS, "--print", question], {
@@ -79,7 +78,7 @@ for (const [id, ref] of tasks) {
     error = String(e);
   }
   const wall_s = (Date.now() - start) / 1000;
-  ok = normalize(got) === normalize(want);
+  const ok = normalize(got) === normalize(want);
 
   results[id] = { id, ok, level, got, want, wall_s, ...(error ? { error } : {}) };
   writeFileSync(progressFile, JSON.stringify(results[id]));

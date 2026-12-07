@@ -312,9 +312,9 @@ describe("ui-parity B — shell chrome", () => {
     expect(theme).toHaveLength(1);
   });
 
-  it("the statusline stays the mockup strip: 28px mono caption, cache on --ok", () => {
+  it("the statusline stays the mockup strip: 28px caption (proportional — 墨玉 §C1), cache on --ok", () => {
     expect(decl(".statusline", "height")).toBe("28px");
-    expect(decl(".statusline", "font-family")).toBe("var(--mono)");
+    expect(decl(".statusline", "font-family")).toBe("var(--font)");
     expect(decl(".statusline", "font-size")).toBe("var(--fs-caption)");
     expect(decl(".statusline .cache", "color")).toBe("var(--ok)");
   });

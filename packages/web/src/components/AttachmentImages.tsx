@@ -5,14 +5,14 @@
 // never threads them as props — context changes pierce memo exactly when the
 // session id moves, which is the one input the generation guard cares about.
 import { createContext, useContext, useEffect, useState } from "react";
-import type { ImageBlockWire, FileBlockWire, WudaoClient } from "../protocol.js";
+import type { ImageBlockWire, FileBlockWire, UiClient } from "../protocol.js";
 import { attachmentImages } from "../attachments.js";
 import { Icon } from "./Icon.js";
 
 /** The resolve surface a thumb needs (the client's attachmentGet seam — a
  *  structural pick so tests double it without a socket). */
 export interface AttachmentSourceValue {
-  readonly client: Pick<WudaoClient, "attachmentGet">;
+  readonly client: Pick<UiClient, "attachmentGet">;
   readonly sessionId: string;
 }
 

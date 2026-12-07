@@ -167,9 +167,40 @@ export class PageFixture {
     return this.page.$$eval(selector, (els) => els.length);
   }
 
+  /** 2026-12-03 Task 11: 小视口用例（桌面主窗非最大化的形状）。 */
+  async setViewportSize(size: { width: number; height: number }): Promise<void> {
+    await this.page.setViewportSize(size);
+  }
+
+  /** 页内求值（几何/computed 风格的断言面——DOM 单测算不出的布局事实）。 */
+  async evaluate<R>(fn: () => R): Promise<R> {
+    return this.page.evaluate(fn as () => R) as Promise<R>;
+  }
+
+  /** 读元素属性（null = 属性不在）——disabled 等布尔态的断言面。
+   *  选择器必须先是 CSS（Playwright 的 :has-text 不在 querySelector 里）。 */
+  async attr(selector: string, name: string): Promise<string | null> {
+    const hit = await this.page.$$eval(
+      selector,
+      (els, args) => {
+        const el = els[0] as HTMLElement | undefined;
+        return el === undefined ? null : el.getAttribute((args as { name: string }).name);
+      },
+      { name },
+    );
+    return (hit as string | null) ?? null;
+  }
+
   /** 等到应用真正连上（连接盖板退场、输入框在场）。 */
   async expectAppReady(timeoutMs = 15_000): Promise<void> {
     await this.expectVisible("textarea.composer-ta", timeoutMs);
+  }
+
+  /** A0 H3：主窗装配的传输 stamp（main.tsx 落 window.__WUDAO_TRANSPORT__——
+   *  默认 http-sse / ?transport=ws 逃生阀，e2e 的装配断言面）。 */
+  async expectTransport(t: "http-sse" | "ws"): Promise<void> {
+    const v = await this.page.evaluate("window.__WUDAO_TRANSPORT__");
+    if (v !== t) throw new Error(`transport stamp：期望 ${t}，实得 ${String(v)}`);
   }
 
   /** 在输入框打一句话并回车发送（真实键盘路径）。 */
@@ -205,6 +236,8 @@ export interface E2EOptions {
   readonly seeds?: readonly FakeSeed[];
   /** 额外设置项（language.reply 等）。 */
   readonly settings?: Record<string, unknown>;
+  /** A0 H3 双传输装配：默认 http-sse；"ws" = ?transport=ws 逃生阀（冒烟面）。 */
+  readonly transport?: "http-sse" | "ws";
 }
 
 export interface E2EFixture {
@@ -251,11 +284,15 @@ export async function startE2E(opts: E2EOptions = {}): Promise<E2EFixture> {
   let server = await bootServer(0);
   const { browser, engine } = await acquireBrowser();
   const context: PwContext = await browser.newContext();
+  // A0 H3：默认 http-sse；ws 冒烟走 ?transport=ws（transportFromLocation
+  // 的装配开关——main.tsx stamp window.__WUDAO_TRANSPORT__ 供断言）。
+  const query = opts.transport === "ws" ? "?transport=ws" : "";
+  const pageUrl = `http://127.0.0.1:${server.port}/${query}#${token}`;
   let page: PageFixture;
   try {
     const rawPage: PwPage = await context.newPage();
     page = new PageFixture(rawPage);
-    await rawPage.goto(`http://127.0.0.1:${server.port}/#${token}`);
+    await rawPage.goto(pageUrl);
   } catch (err) {
     // 半途失败不泄漏 server/上下文（beforeEach 抛出时 afterEach 无 fx 可收）。
     await context.close().catch(() => {});
@@ -268,7 +305,7 @@ export async function startE2E(opts: E2EOptions = {}): Promise<E2EFixture> {
     get server(): UiServer {
       return server;
     },
-    url: `http://127.0.0.1:${server.port}/#${token}`,
+    url: pageUrl,
     page,
     restartServer: async (): Promise<void> => {
       const port = server.port;

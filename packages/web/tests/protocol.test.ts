@@ -480,13 +480,14 @@ describe("ω-3a reconnect replay (mutation idempotency)", () => {
       { op: "rewind", target: "last" },
       { op: "edit", n: 1 },
       { op: "settingsSaveKey", provider: "glm", key: "k" },
-      // 用户 2026-11-22：删除是保存的对面 —— 同为凭据写，同样必须 vault
-      // （幂等，但回执要随重放原样再送）。
-      { op: "settingsDeleteCredential", provider: "glm" },
       { op: "settingsSet", key: "ui.theme", value: "dark" },
       // Provider management §5: a provider write is a side effect that must
       // survive a mid-flap replay exactly once — vaulted like settingsSet.
       { op: "settingsSaveProvider", id: "my-gw", config: { baseUrl: "https://gw.example.com/v1" } },
+      // 2026-12-01 provider-page rebuild: minting a preset row is NOT
+      // convergent (each call lands a NEW id) — vaulted/replayed so a
+      // mid-flap replay joins the original mint, never a duplicate instance.
+      { op: "settingsCreatePreset", preset: "ollama" },
       { op: "switchWorkspace", path: "/w" },
       { op: "panelRootSet", path: "/w" },
       { op: "agentRootSwitch", path: "/w" },
@@ -558,6 +559,11 @@ describe("ω-3a reconnect replay (mutation idempotency)", () => {
       // Provider management §5: delete converges (an absent row is the goal
       // state — replaying it changes nothing) and the /models probe is a read.
       { op: "settingsDeleteProvider", id: "my-gw" },
+      // 2026-12-01 provider-page rebuild: deleting a credentials key converges
+      // (an absent id is the goal state — replaying deleted:false changes
+      // nothing, settingsDeleteProvider precedent), so it stays OUT of the
+      // mutation set — no vault, no replay.
+      { op: "settingsDeleteKey", provider: "deepseek" },
       { op: "settingsListModels", provider: "glm" },
       { op: "fileTree", path: "src" },
       { op: "fileRead", path: "src/a.ts" },
@@ -717,9 +723,10 @@ describe("ω-3a reconnect replay (mutation idempotency)", () => {
     // (mutations — the pet toolbar's four writes, vaulted so a mid-flap replay
     // archives exactly once and the config/root switches land exactly once)
     // joined the mutations above → 77 + 4.
-    // 用户 2026-11-22: settingsDeleteCredential (the credentials retire lane,
-    // key line + registry overlay row in ONE op) joined the mutations above → 81 + 1.
-    expect(actions.size).toBe(82); // M85-pet §2 四 op + settingsDeleteCredential（81→82，写）
+    // 2026-12-01 provider-page rebuild: settingsDeleteKey (read — the
+    // converging credentials delete, settingsDeleteProvider precedent)
+    // joined the reads above → 81 + 1.
+    expect(actions.size).toBe(83); // M85-pet §2 工具栏四 op 入表（77→81，写）；settingsDeleteKey 入读表（81→82）；settingsCreatePreset 入写表（82→83，重放不收敛=新 id）
 
     // Report-86 review M1 (report 89 item 1): the count pin above is
     // RUNTIME-only — a new ClientOp action that never enters the lists trips
@@ -737,7 +744,8 @@ describe("ω-3a reconnect replay (mutation idempotency)", () => {
       | (typeof reads)[number]["op"]
       | "switch"
       | "recentWorkspaces"
-      | "improvementFace";
+      | "improvementFace"
+      | "companionSnapshot";
     type Untested = Exclude<ClientOp["op"], ActionsTested>;
     type _ClientOpActionsAllTested = AssertNever<Untested>;
   });
@@ -792,9 +800,9 @@ describe("modelPickCommand (M63 §A)", () => {
     expect(modelPickCommand({ provider: "glm", model: "glm-5" }, "glm")).toBe("/model glm-5");
   });
 
-  it("cross-provider rows submit /provider <name>; an unknown current provider rides /model", () => {
-    expect(modelPickCommand({ provider: "glm", model: "glm-5" }, "deepseek")).toBe("/provider glm");
-    expect(modelPickCommand({ provider: "qwen", model: "qwen4-max" }, "deepseek")).toBe("/provider qwen");
+  it("cross-provider rows submit /provider <name> <model>（2026-12-03：点位携带所点模型，不再落目标家默认）; an unknown current provider rides /model", () => {
+    expect(modelPickCommand({ provider: "glm", model: "glm-5" }, "deepseek")).toBe("/provider glm glm-5");
+    expect(modelPickCommand({ provider: "qwen", model: "qwen4-max" }, "deepseek")).toBe("/provider qwen qwen4-max");
     expect(modelPickCommand({ provider: "glm", model: "glm-5" }, undefined)).toBe("/model glm-5");
   });
 });

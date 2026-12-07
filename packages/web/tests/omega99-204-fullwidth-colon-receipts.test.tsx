@@ -44,10 +44,15 @@ const distHalfCount = (needle: string): number => {
 
 describe("ω99-204 — A 正向：43 面全角在场（源钉法）", () => {
   it("① 8 文件 ≥10 独一词面全角在场（token/插值形同锁：errText 形与 r.error 形各有代表；ω99-234 后 默认语言保存失败 面持有人 App → PreferencesTab）", () => {
+    // P5 T5.3 续（F2）随源演进：会话管理族（命名/会话列表加载两面）外提
+    // use-session-panels.ts。
     const app = srcOf("components/App.tsx");
-    expect(app).toContain("`⚠️ 命名失败：${e instanceof Error");
-    expect(app).toContain("`⚠️ 会话列表加载失败：${e instanceof Error");
-    expect(app).toContain("`⚠️ 切换 agent 工作目录失败：${e instanceof Error");
+    const sessions = srcOf("use-session-panels.ts");
+    expect(sessions).toContain("`⚠️ 命名失败：${e instanceof Error");
+    expect(sessions).toContain("`⚠️ 会话列表加载失败：${e instanceof Error");
+    // P5 T5.3 随源演进：工作区双根族（含本面）外提 use-workspace-roots.ts。
+    const roots = srcOf("use-workspace-roots.ts");
+    expect(roots).toContain("`⚠️ 切换 agent 工作目录失败：${e instanceof Error");
     expect(app).toContain("`⚠️ 主题切换未保存：${e instanceof Error");
     // ω99-234 census 演进（同形）：语言 chip 迁设置页，该 catch 面随
     // setLanguageDefault 搬进 偏好 tab——词面与插值形原样，仅持有人文件换。
@@ -57,9 +62,10 @@ describe("ω99-204 — A 正向：43 面全角在场（源钉法）", () => {
     expect(wiz).toContain("`Key 保存失败：${errText(e)}`");
     expect(wiz).toContain("`向导标记写入失败：${errText(e)}`");
     const pd = srcOf("components/ProviderDetail.tsx");
-    // 拆分运动 C 钉随迁：CREATE 半面（添加失败两面）外提至 NewProviderDetail.tsx。
-    const npd = srcOf("components/NewProviderDetail.tsx");
-    expect(npd).toContain("`⚠️ 添加失败：${r.error}`");
+    // 2026-12-01 Task 11: the CREATE half folded back INTO ProviderDetail (the
+    // separate NewProviderDetail.tsx is deleted) — its 「添加失败」receipts now
+    // live in the same single-form file.
+    expect(pd).toContain("`⚠️ 添加失败：${r.error}`");
     expect(pd).toContain("`⚠️ 删除失败：${errText(e)}`");
     const persona = srcOf("components/PersonaPanel.tsx");
     expect(persona).toContain("`⚠️ 删除失败：仍被引用(");
@@ -81,17 +87,32 @@ describe("ω99-204 — A 正向：43 面全角在场（源钉法）", () => {
   // P2 巡检补齐（gate 随源演进惯例）：M-Memory 三弧合一（377dfa23）新增
   // 追问失败 / 打开会话列表失败 两全角面未随弧 bump 钉——24 → 26。
   it("② 逐文件计数钉：App=26（202 基 10+11 − ω99-234 迁出两面 + ω99-258 /edit 门并 armFromTurn 缝 −1+2 + ω99-279 删除/恢复 + batch3 面 − 0.4.1 断点续跑退役迁出两面 + 377dfa23 追问/会话列表两面）且未保存=1；PreferencesTab=2（ω99-234 迁入 + ω99-260 管理记忆决定回执）；Wizard=9；ProviderDetail=9；Persona=6；Modal=2；ProviderTab=2；未保存 Appearance=2；PermissionsTab=1", () => {
-    expect(countOf(srcOf("components/App.tsx"), "失败：")).toBe(27); // 137 工作区双根切换补两面，26→27 // 多driver+断点续跑退役随迁（fireContinue 两面清理）+ 377dfa23 两面
+    // P5 T5.3 随源演进：App 瘦身弧外提六面（岔开×2 → use-branch-face、
+    // 工作区×3 → use-workspace-roots、旁问×1 → use-side-lane），27→21；
+    // 外提缝的分钉随后（语义面不变，所在文件变）。
+    // P5 T5.3 续（F2）随源演进：会话管理族八面（命名/删除/恢复/会话列表加载/
+    // resume/追问/打开会话列表/新会话创建）外提 use-session-panels.ts，21→13。
+    // P5 T5.3 续（F2）随源演进：模型/持久化小族四面（pickModel 尾/
+    // 默认模型保存/保存失败×2）外提 use-model-defaults.ts，13→9；共享会话列
+    // 外提 ChatColumn.tsx 再带走 /effort 一面，9→8。
+    expect(countOf(srcOf("components/App.tsx"), "失败：")).toBe(8);
+    expect(countOf(srcOf("use-branch-face.ts"), "失败：")).toBe(2);
+    expect(countOf(srcOf("use-workspace-roots.ts"), "失败：")).toBe(3);
+    expect(countOf(srcOf("use-side-lane.ts"), "失败：")).toBe(1);
+    expect(countOf(srcOf("use-session-panels.ts"), "失败：")).toBe(8);
+    expect(countOf(srcOf("use-model-defaults.ts"), "失败：")).toBe(4);
+    expect(countOf(srcOf("components/ChatColumn.tsx"), "失败：")).toBe(1);
     expect(countOf(srcOf("components/App.tsx"), "未保存：")).toBe(1);
     expect(countOf(srcOf("components/PreferencesTab.tsx"), "失败：")).toBe(4); // wave2 改进提案小节 +2（同意失败/激活失败回执）
     expect(countOf(srcOf("components/Wizard.tsx"), "失败：")).toBe(9);
-    // 用户 2026-11-22：7→8 —— 凭据删除道加了一面「⚠️ 删除失败：…」；
-    // 8→9 —— 删除升级为凭证 WHOLE 后，回执逐半报告又添一面「⚠️ 端点配置删除失败：…」。
-    expect(countOf(srcOf("components/ProviderDetail.tsx"), "失败：")).toBe(9); // 拆分运动 C：添加失败两面随 CREATE 半面迁 NewProviderDetail
-    expect(countOf(srcOf("components/NewProviderDetail.tsx"), "失败：")).toBe(2);
+    // 2026-12-01 Task 11: the single form merged the old NewProviderDetail (2)
+    // + ModelConfigModal (2) + ProviderDetail (7) + the detail's own new
+    // delete-key / default-model receipts into ONE file → 10. ProviderTab=4
+    // (its two delete-invalid + two preset-create receipts; the old =2 pin was
+    // already stale before this task — Task 10 added the two 创建失败 faces).
+    expect(countOf(srcOf("components/ProviderDetail.tsx"), "失败：")).toBe(10);
     expect(countOf(srcOf("components/PersonaPanel.tsx"), "失败：")).toBe(6);
-    expect(countOf(srcOf("components/ModelConfigModal.tsx"), "失败：")).toBe(2);
-    expect(countOf(srcOf("components/ProviderTab.tsx"), "失败：")).toBe(2);
+    expect(countOf(srcOf("components/ProviderTab.tsx"), "失败：")).toBe(4);
     expect(countOf(srcOf("components/AppearanceTab.tsx"), "未保存：")).toBe(2);
     expect(countOf(srcOf("components/PermissionsTab.tsx"), "失败：")).toBe(1);
   });

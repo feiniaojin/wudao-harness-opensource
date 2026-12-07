@@ -110,7 +110,7 @@ const replyTo = async (server: FakeServer, opName: string, ok: unknown): Promise
 };
 
 const card = (c: HTMLElement, provider: string): HTMLElement => {
-  const el = [...c.querySelectorAll(".provider-card")].find((n) => n.querySelector(".card-name")?.textContent?.includes(provider) === true);
+  const el = [...c.querySelectorAll(".provider-row")].find((n) => n.querySelector(".row-name")?.textContent?.includes(provider) === true);
   if (el === undefined) throw new Error(`card ${provider} missing`);
   return el as HTMLElement;
 };
@@ -123,25 +123,25 @@ const detailPanel = (c: HTMLElement): HTMLElement => {
   return el;
 };
 
-/** Select a provider card (its head button) — the detail follows. */
+/** Select a provider row — the detail follows. */
 const selectProvider = async (c: HTMLElement, provider: string): Promise<void> => {
   await act(async () => {
-    (card(c, provider).querySelector(".card-name") as HTMLButtonElement).click();
+    card(c, provider).click();
   });
 };
 
-/** round 5 A (契约反转): the detail opens in READ mode — enter its edit
- *  form, the single door to the config surface the form tests exercise. */
-const enterEdit = async (c: HTMLElement): Promise<void> => {
-  await act(async () => {
-    btnByText(detailPanel(c), "编辑").click();
-  });
+/** 2026-12-01 §2 (single form): the detail opens AS the form — no 编辑 door.
+ *  Kept as a named no-op so the call sites read clearly. */
+const enterEdit = async (_c: HTMLElement): Promise<void> => {
+  /* the form is always on */
 };
 
-/** round 6: the round-5 expansion card is gone — 使用 / ☆ sit directly on
- *  the one-line read row. */
+/** 2026-12-01 §2: rows are editable inputs — match the name INPUT's value;
+ *  使用 / ☆ sit directly on the row. */
 const modelRow = (c: HTMLElement, name: string): HTMLElement => {
-  const row = [...c.querySelectorAll(".model-row")].find((n) => n.querySelector(".model-row-name")?.textContent === name);
+  const row = [...c.querySelectorAll(".model-row")].find(
+    (n) => (n.querySelector(".model-row-name") as HTMLInputElement | null)?.value === name,
+  );
   if (!(row instanceof HTMLElement)) throw new Error(`model row ${name} missing`);
   return row;
 };
@@ -161,32 +161,30 @@ const openTab = async (c: HTMLElement, id: "permissions" | "appearance" | "prefe
   });
 };
 
-describe("the provider-card matrix", () => {
-  it("renders all four cards with the correct status dots, key sources, and the default badge", async () => {
+describe("the provider-row matrix", () => {
+  it("renders all four rows with the correct status dots, kind badges, and the 当前 tail mark", async () => {
     const h = await mountedPage();
-    const cards = [...h.container.querySelectorAll(".provider-card")] as HTMLElement[];
+    const cards = [...h.container.querySelectorAll(".provider-row")] as HTMLElement[];
     expect(cards.length).toBe(4);
     expect(card(h.container, "deepseek").getAttribute("data-status")).toBe("ready");
     expect(card(h.container, "deepseek").querySelector(".dot")?.className).toContain("ready");
     expect(card(h.container, "glm").getAttribute("data-status")).toBe("missing-key");
     expect(card(h.container, "qwen").getAttribute("data-status")).toBe("ready");
     expect(card(h.container, "wudao").getAttribute("data-status")).toBe("missing-endpoint");
-    // The human status words + the custom-endpoint labeling.
-    expect(card(h.container, "glm").textContent).toContain("缺 Key");
-    expect(card(h.container, "wudao").textContent).toContain("兼容端点");
-    expect(card(h.container, "wudao").textContent).toContain("缺端点");
-    // Default badge + key badges (iter3: 已配/未配 off the wire keySource).
-    expect(card(h.container, "deepseek").textContent).toContain("默认");
-    expect(card(h.container, "deepseek").textContent).toContain("已配 · 环境变量");
-    expect(card(h.container, "qwen").textContent).toContain("已配 · 凭据文件");
-    expect(card(h.container, "glm").textContent).toContain("未配 Key");
+    // §1.2 kind badge + the wudao custom-endpoint label.
+    expect(card(h.container, "glm").querySelector(".row-kind")?.textContent).toContain("缺Key");
+    expect(card(h.container, "wudao").querySelector(".row-name")?.textContent).toContain("兼容端点");
+    // The current provider wears the 当前 tail mark (the old 默认 badge folded
+    // into the tail; the kind badge is readiness, not nativity).
+    expect(card(h.container, "deepseek").querySelector(".row-current")?.textContent).toContain("当前");
     // Model lists ride the SELECTED card's detail TABLE (round 4: the chips
     // row is gone; round 5: the read-mode rows carry the name as text, so
     // textContent is the assertion again). 0.3.38: the detail is the pvd
     // MODAL — nothing auto-selects on load, so deepseek is OPENED, then glm
     // after its selection.
+    // 2026-12-01 §2: the rows are editable — the name INPUT carries the value.
     const rowNames = (c: HTMLElement): string[] =>
-      [...detailPanel(c).querySelectorAll(".model-row .model-row-name")].map((n): string => n.textContent ?? "");
+      [...detailPanel(c).querySelectorAll(".model-row input.model-row-name")].map((n): string => (n as HTMLInputElement).value);
     await selectProvider(h.container, "deepseek");
     expect(rowNames(h.container)).toContain("deepseek-v4-flash");
     await selectProvider(h.container, "glm");
@@ -221,20 +219,21 @@ describe("key management", () => {
       type(input, "sk-paste-me");
     });
     await act(async () => {
-      btnByText(detailPanel(h.container), "保存修改").click();
+      btnByText(detailPanel(h.container), "保存").click();
     });
     const op = opsOf(h.server).find((o) => o.op.op === "settingsSaveKey");
     expect(op?.op).toMatchObject({ provider: "glm", key: "sk-paste-me" });
     await replyTo(h.server, "settingsSaveProvider", { ok: true, provider: "glm" });
     await replyTo(h.server, "settingsSaveKey", { provider: "glm", saved: true, keyCount: 3 });
-    // 用户 2026-11-22：保存即验证 —— 写盘成功紧接着一次探活,回执合并成一条。
+    // 用户 2026-11-22（OSS PR#4 移植）：保存即验证——写盘成功紧接着一次探
+    // 活，回执合并成一条。
     await replyTo(h.server, "settingsTestConnection", { ok: true, state: "ok", message: "连接成功" });
     expect(h.container.textContent).toContain("已保存 glm 的 Key");
     expect(h.container.textContent).toContain("凭据文件现有 3 个");
     expect(h.container.textContent).toContain("连接验证通过");
-    // round 5 A: save success EXITS edit (back to read) — the paste box is
-    // gone entirely, so nothing retains the key client-side.
-    expect(detailPanel(h.container).querySelector("input.key-input")).toBeNull();
+    // 2026-12-01 §2: the form stays open (no read mode to exit to), but the
+    // paste box is EMPTIED on success — nothing retains the key client-side.
+    expect((detailPanel(h.container).querySelector("input.key-input") as HTMLInputElement).value).toBe("");
     expect(h.container.textContent).not.toContain("sk-paste-me");
   });
 
@@ -437,8 +436,9 @@ describe("App wiring (M63 §B)", () => {
     });
     // 0.3.38: OPEN deepseek's detail modal first (nothing auto-selects).
     await selectProvider(container, "deepseek");
-    // round 6: 使用 sits ON the read row (the expansion card is gone).
-    expect(modelRow(container, "deepseek-r2").textContent).toContain("deepseek-r2");
+    // round 6 → 2026-12-01 §2: 使用 sits ON the editable row (the row's name
+    // is an INPUT; its value carries the model name).
+    expect((modelRow(container, "deepseek-r2").querySelector("input.model-row-name") as HTMLInputElement).value).toBe("deepseek-r2");
     const use = [...container.querySelectorAll("button.model-use")].find(
       (b) => b.getAttribute("aria-label") === "切换到 deepseek-r2",
     ) as HTMLButtonElement;
@@ -489,12 +489,12 @@ describe("App wiring (M63 §B)", () => {
     ) as HTMLButtonElement;
     expect(glmUse).toBeDefined();
     expect(glmUse.disabled).toBe(false); // clickable — the endpoint switch is in-session
-    expect(glmUse.title).toContain("/provider glm"); // the lane it rides, named
+    expect(glmUse.title).toContain("/provider glm"); // the lane it rides, named（行 title 的供应商段——模型段在后）
     await act(async () => {
       glmUse.click();
     });
     const submitOp = opsOf(server).find((o) => o.op.op === "submit");
-    expect(submitOp?.op).toMatchObject({ text: "/provider glm" });
+    expect(submitOp?.op).toMatchObject({ text: "/provider glm glm-4.6" }); // 2026-12-03：跨端点点位携带所点模型（本用例点的是 glm-4.6 行）
     // The receipt names the endpoint switch (and its fully cold cache).
     await replyTo(server, "submit", "started");
     expect(container.textContent).toContain("供应商 → glm"); // ω99-310: 称谓随设置面统一
@@ -526,8 +526,9 @@ describe("live identity wins over env-derived (review L5)", () => {
     });
     const glmCard = card(container, "glm");
     const dsCard = card(container, "deepseek");
-    expect(glmCard.textContent).toContain("默认");
-    expect(dsCard.textContent).not.toContain("默认");
+    // §1: the current provider wears the 当前 tail mark (was the 默认 badge).
+    expect(glmCard.querySelector(".row-current")?.textContent).toContain("当前");
+    expect(dsCard.querySelector(".row-current")).toBeNull();
     // 0.3.31 ②: the strip that once carried the current-identity line in
     // its title is GONE — the card-level 默认 tag above IS the current-
     // identity mark now.
@@ -598,7 +599,8 @@ describe("T12 墨线 — the settings page shell (left nav + .ctl)", () => {
     await openTab(h.container, "appearance");
     expect(titles()).toEqual(["外观"]);
     await openTab(h.container, "preferences");
-    expect(titles()).toEqual(["偏好"]);
+    // M-Fly L2 起「大脑数据来源」段随偏好页（CC-BY 署名义务——正当产品面）。
+    expect(titles()).toEqual(["偏好", "大脑数据来源"]);
   });
 
   it("form controls share the .ctl base; the 三选 pickers ride .chip.pick", async () => {
@@ -611,7 +613,7 @@ describe("T12 墨线 — the settings page shell (left nav + .ctl)", () => {
     await selectProvider(h.container, "deepseek");
     await enterEdit(h.container);
     expect(detailPanel(h.container).querySelector("input.key-input")?.className).toContain("ctl");
-    expect(btnByText(detailPanel(h.container), "保存修改").className).toContain("ctl");
+    expect(btnByText(detailPanel(h.container), "保存").className).toContain("ctl");
     expect(btnByText(detailPanel(h.container), "测试连接").className).toContain("ctl");
     await openTab(h.container, "appearance");
     // 120 弧「选择语言」：三选芯片 → .seg 分段选择（凹槽+浮起药丸）——
@@ -689,11 +691,12 @@ describe("settings notices as toasts (iter4)", () => {
       type(input, "sk-toast-me");
     });
     await act(async () => {
-      btnByText(detailPanel(h.container), "保存修改").click();
+      btnByText(detailPanel(h.container), "保存").click();
     });
     await replyTo(h.server, "settingsSaveProvider", { ok: true, provider: "glm" });
     await replyTo(h.server, "settingsSaveKey", { provider: "glm", saved: true, keyCount: 3 });
-    // 用户 2026-11-22：保存即验证 —— 探活回执与写盘回执同批落进 toast host。
+    // 用户 2026-11-22（OSS PR#4 移植）：探活回执与写盘回执合并后落进 toast
+    // host（同一条 key toast，不是第三条）。
     await replyTo(h.server, "settingsTestConnection", { ok: true, state: "ok", message: "连接成功" });
     // The host is a DIRECT CHILD of .settings-page (the containment seam),
     // and the entry carries the existing receipt copy verbatim. 0.3.12: the

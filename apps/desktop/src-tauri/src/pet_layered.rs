@@ -38,6 +38,7 @@
 /// The extended-style index (GWL_EXSTYLE) — the only slot we touch.
 #[cfg_attr(not(windows), allow(dead_code))]
 const GWL_EXSTYLE: i32 = -20;
+#[cfg_attr(not(windows), allow(dead_code))]
 /// WS_EX_LAYERED: route the window through DWM's layered redirection surface.
 const WS_EX_LAYERED: isize = 0x0008_0000;
 /// LWA_ALPHA: SetLayeredWindowAttributes' alpha mode (no color key).
@@ -51,11 +52,13 @@ const ALPHA_FULL: u8 = 255;
 /// Pure: the EXSTYLE the pet window should carry (the layered bit, added or
 /// already present). Cross-platform and unit-tested — the FFI half only moves
 /// styles between here and Win32.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn exstyle_with_layered(exstyle: isize) -> isize {
     exstyle | WS_EX_LAYERED
 }
 
 /// Pure: does this EXSTYLE already carry the layered bit?
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn exstyle_is_layered(exstyle: isize) -> bool {
     exstyle & WS_EX_LAYERED != 0
 }

@@ -37,18 +37,18 @@ import { readErrorBody } from "./error-body.js";
 import { restoreToolCallIds, restoreToolCallId } from "./tool-call-ids.js";
 // wire-r2 follow-up ①：显式 maxTokens 与 thinking budget 冲突的类型化错误
 // （定义在包内类型化错误的家 model-failure.ts —— 零包内依赖，无环）。
-import { MaxTokensThinkingBudgetConflictError } from "./model-failure.js";
+import { MaxTokensThinkingBudgetConflictError, MissingRuntimeKeyError } from "./model-failure.js";
 
 /** 0.3.26 coding-plan gateways (bearerAuth profile flag): dual-send
  *  `authorization: Bearer` alongside x-api-key — Kimi/MiniMax official docs
  *  auth via ANTHROPIC_AUTH_TOKEN, zhipu accepts x-api-key; both headers
  *  together are the widest compatibility face. Without the flag the header
  *  set is byte-identical to the historical one (real anthropic builtin). */
-function anthropicAuthHeaders(config: ProviderConfig, apiKey: string): Record<string, string> {
+function anthropicAuthHeaders(config: ProviderConfig, apiKey: string | null): Record<string, string> {
   return {
-    "x-api-key": apiKey,
+    ...(apiKey !== null ? { "x-api-key": apiKey } : {}),
     "anthropic-version": "2023-06-01",
-    ...(config.bearerAuth === true ? { authorization: `Bearer ${apiKey}` } : {}),
+    ...(config.bearerAuth === true && apiKey !== null ? { authorization: `Bearer ${apiKey}` } : {}),
   };
 }
 
@@ -234,6 +234,8 @@ async function generateAnthropicOnce(config: ProviderConfig, input: ModelInput, 
   const base = buildAnthropicRequestBody(config, input);
   const body = wire?.bodyOverlay !== undefined ? mergeBodyOverlay(base, wire.bodyOverlay) : base;
   const apiKey = keyPool.select();
+  // §4.4 — keyed config whose pool emptied means the key was deleted mid-session.
+  if (apiKey === null && config.apiKey !== undefined) throw new MissingRuntimeKeyError(config.provider);
   const startedAt = Date.now();
   const res = await doFetch(messagesUrl(config.baseURL), {
     method: "POST",
@@ -257,7 +259,7 @@ async function generateAnthropicOnce(config: ProviderConfig, input: ModelInput, 
     // 夜移 007: status-classed cooldowns — auth (401/403) cools LONG, rate
     // (429) keeps 60s, provider-side statuses never touch the key.
     const cooldownClass = cooldownClassForStatus(res.status);
-    if (cooldownClass !== null) keyPool.markCooldown(apiKey, cooldownClass);
+    if (cooldownClass !== null && apiKey !== null) keyPool.markCooldown(apiKey, cooldownClass);
     const text = await readErrorBody(res);  // 波次 8 #42: 有界错误体读取
     // M58 §A: classify context-length failures (413/prompt_too_long) into ContextLengthError
     // so loop's compact-once-retry can trigger via isContextLengthError (err.name === "ContextLengthError")
@@ -398,6 +400,8 @@ async function* streamAnthropicOnce(config: ProviderConfig, input: ModelInput, d
   const base = { ...buildAnthropicRequestBody(config, input), stream: true };
   const body = wire?.bodyOverlay !== undefined ? mergeBodyOverlay(base, wire.bodyOverlay) : base;
   const apiKey = keyPool.select();
+  // §4.4 — keyed config whose pool emptied means the key was deleted mid-session.
+  if (apiKey === null && config.apiKey !== undefined) throw new MissingRuntimeKeyError(config.provider);
   const startedAt = Date.now();
   const res = await doFetch(messagesUrl(config.baseURL), {
     method: "POST",
@@ -421,7 +425,7 @@ async function* streamAnthropicOnce(config: ProviderConfig, input: ModelInput, d
     // 夜移 007: status-classed cooldowns — auth (401/403) cools LONG, rate
     // (429) keeps 60s, provider-side statuses never touch the key.
     const cooldownClass = cooldownClassForStatus(res.status);
-    if (cooldownClass !== null) keyPool.markCooldown(apiKey, cooldownClass);
+    if (cooldownClass !== null && apiKey !== null) keyPool.markCooldown(apiKey, cooldownClass);
     const text = await readErrorBody(res);  // 波次 8 #42: 有界错误体读取
     // M58 §A: classify context-length failures (413/prompt_too_long) into ContextLengthError
     // so loop's compact-once-retry can trigger via isContextLengthError (err.name === "ContextLengthError")
@@ -559,8 +563,8 @@ async function* reclassifyAbortStream(gen: AsyncGenerator<ModelStreamEvent>, inp
 
 export function createAnthropicProvider(config: ProviderConfig, options: ProviderOptions = {}): ModelClient {
   const doFetch = options.fetch ?? fetch;
-  const keyPool = options.keyPool ?? createKeyPool(config.apiKeys ?? [config.apiKey]);
-  // 波次 7 #37 (a reference harness C1)：provider 级 429 暂停窗（同 openai-compatible 引擎）。
+  const keyPool = options.keyPool ?? createKeyPool(config.apiKeys ?? (config.apiKey !== undefined ? [config.apiKey] : []), { allowEmpty: config.apiKey === undefined });
+  // 波次 7 #37 (CodeWhale C1)：provider 级 429 暂停窗（同 openai-compatible 引擎）。
   const ratePause = options.ratePauseWindow ?? createRatePauseWindow();
   const persona = options.personaRuntime;
   // 加固移植（r8 §4.1）：梯子与看门狗选项此前被忽略 —— 现在与 openai 引擎同解析

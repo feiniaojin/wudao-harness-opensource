@@ -1,6 +1,9 @@
-// @wudao-org/server — the localhost WS protocol server for an AgentDriver (M43-A
+// @wudao-org/server — the localhost protocol server for an AgentDriver (M43-A
 // §2). node:http serves the static frontend (placeholder when absent) and
-// carries the WS endpoint; `ws` is the ONLY new runtime dependency. The server
+// carries three protocol faces on ONE server instance: the WS endpoint
+// (v1-A contract, 改形期逃生阀), POST /op (A0 传输改形 H1 — op 一问一答),
+// and GET /events (SSE 下行：state/history/event 扇出 + 分类补发); `ws` is
+// the ONLY new runtime dependency. The server
 // is transport-only: it relays the driver's two channels (append-only history,
 // small full-snapshot status) and ops, and owns none of the agent logic — the
 // driver is injected as the structural UiDriverPort below (the CLI's
@@ -11,6 +14,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
 import { WebSocket, WebSocketServer } from "ws";
+// 2026-12-03 §3 — pushPetSpoke 的截断帽（代理对安全；pet-turns.ts 的
+// spokeNaturally 同源依赖，core 早已是本包运行时依赖）。
+import { truncateSafe } from "@wudao-org/core";
 // ω99-242 — the crash-recovery coordinator's server-facing slice + the
 // status row type (the recoveryStatus op's reply shape). The coordinator
 // itself lives in recovery.ts; this file only mounts it like petDriver.
@@ -64,7 +70,7 @@ export type { ResumeOutcome, UiDriverPort, UiPetDriverPort, UiRecoveryPort, PetH
 // 多 driver 并发弧 B —— 车道表（lane table）：driver 具名槽泛化为
 // main + 副车道（key=sessionId）的可寻址集合；装配/订阅簿记在 lanes.ts。
 import { assertMountableLaneSid, createLaneTable, MAIN_LANE_SID, type LaneTable } from "./lanes.js";
-import { petTurnsFromHistory } from "./pet-turns.js";
+import { petTurnsFromHistory, petConversationEntries, petConversationBatch, isPetConversationId } from "./pet-turns.js";
 import { createPetWorkspaceCache } from "./pet-workspace-cache.js";
 export { PET_LANE_SESSION_ID } from "./ports.js";
 // 拆分运动（借鉴弧 δ 顺带件，file-size 棘轮）：petTurnsFromHistory 纯函数
@@ -145,6 +151,16 @@ export interface UiServerOptions {
   readonly authTimeoutMs?: number;
   /** Heartbeat interval for ws ping/pong (default 30000ms). */
   readonly pingIntervalMs?: number;
+  /** A0 传输改形 H1（spec 2026-12-06-transport-http-sse.md §2.1）—— SSE
+   *  下行车道（GET /events）参数。pingMs: `: ping` 注释行注活间隔（默认
+   *  15000ms——写失败/缓冲积压即断开清扫，是 WS pong 清扫职责的 SSE 对应
+   *  物）；ringCapacity: 分类补发环形容量（默认 2048 帧，≥ 重连退避上限 ×
+   *  帧率峰值的量级；溢出按类降级——history 降级 reset 全量重放、event 注
+   *  gap）。 */
+  readonly sse?: {
+    readonly pingMs?: number;
+    readonly ringCapacity?: number;
+  };
   /** Accepted setMode values (default: the harness's three modes). */
   readonly modes?: readonly string[];
   /** ω-3a: the mutation idempotency vault's knobs (TTL / entry cap / clock
@@ -181,7 +197,33 @@ export interface UiServer {
   /** 多 driver 弧 B —— 关：卸载一条副车道（退订 + 删表 + 推一帧状态）。
    *  返回是否确有关闭：未挂的 sid 与 "main" 恒 false（幂等）。 */
   closeLane(sid: string): boolean;
+  /** A0 传输改形 H1 —— SSE 下行车道的只读诊断面（放大缺陷的可观测锚：
+   *  补发环的条目数/字节数/reset 条目数 + 当前订阅者的存活与积压）。
+   *  resetEntries 恒为 0 是硬不变量——全量 reset 进环即放大源（真机
+   *  0.5.69：MB 级全量躺环 → 重连重放 + 再判降级 = 逐轮放大）。 */
+  sseDiagnostics(): SseDiagnostics;
+  /** 2026-12-03 §3 —— 说话帧推送面：宠物车道收口判定「说出口」时由
+   *  cli 侧调用（文本随帧走，弹泡不等重拉史）。截 500 代理对安全
+   *  （core truncateSafe）；空串不发（fail-closed：无话可说不弹泡）；
+   *  无已认证客户端时静默空操作（同 send 的既有语义）。 */
+  pushPetSpoke(text: string): void;
   close(): Promise<void>;
+}
+
+/** A0 传输改形 H1 —— SSE 车道的只读诊断（测试与运维观测面）。 */
+export interface SseDiagnostics {
+  /** The replay ring's current entry count (bounded by the ring capacity). */
+  readonly ringEntries: number;
+  /** Ring entries that hold a full-transcript reset — MUST be 0（reset 是
+   *  一次性局部投递，不进环）。 */
+  readonly resetEntries: number;
+  /** Bytes retained by the ring — the memory proxy（不随订阅次数线性涨）。 */
+  readonly ringBytes: number;
+  /** The live subscriber's state (null when nobody is subscribed). */
+  readonly subscriber: {
+    readonly alive: boolean;
+    readonly bufferedBytes: number;
+  } | null;
 }
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -265,13 +307,126 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
     }
   };
 
+  // ── A0 传输改形 H1：SSE 下行车道（GET /events）的广播底座 ─────────────
+  // 全局单调帧序（SSE `id:` 行）+ 分类补发环形 + 单订阅者槽。帧构造逻辑零
+  // 改动：relay 侧仍只调 send()，本块只是多一条搬运臂。环形只记可补发类：
+  // history（按车道 key：主车道 "history"、副车道 "history:<sid>"）与 event；
+  // state 是幂等全量快照——订阅时现推一帧新鲜的（比回放缓存更不陈旧），
+  // 不入环；probe 及未知类只走在场直播，永不补发。
+  const sseRingCapacity = opts.sse?.ringCapacity ?? 2048;
+  /** One ring slot: a replayable frame with its global sequence + replay key
+   *  ("history" | "history:<sid>" | "event"). */
+  interface SseRingEntry {
+    readonly seq: number;
+    readonly key: string;
+    readonly frame: unknown;
+    /** Serialized size of the frame (bytes) — the ring's retention proxy. */
+    readonly bytes: number;
+  }
+  const ring: SseRingEntry[] = [];
+  /** Per replay key: the highest seq evicted from the ring. A Last-Event-ID
+   *  below this for a key means part of that key's gap is unrecoverable —
+   *  history degrades to reset replay, events note a gap. */
+  const evictedThrough = new Map<string, number>();
+  /** Per lane key: the seq of the last LIVE reset broadcast (全量倾倒）。环
+   *  不收 reset 帧（进环即放大源——真机 0.5.69：宠物车道 6782 条消息的全量
+   *  reset 躺在环里，重连重放 + 再判降级 = 逐轮放大，CPU 99.8%/RSS 341MB），
+   *  但「断线窗口里发生过 reset」必须可裁决——客户端视图已陈旧，重连时给
+   *  该车道一帧全量（私有写，不入环）。 */
+  const resetSeq = new Map<string, number>();
+  /** Per lane key: the seq of the last private full-transcript delivery（引
+   *  导首订全量 或 降级全量）。bootstrap 是订阅者私有的（不进环）——但客户
+   *  端若在收到它之前断线（Last-Event-ID 落在它之前），它的转录视图是空的
+   *  或陈旧的：重连时该车道须再投一帧全量（私有写，仍不进环）。 */
+  const transcriptSeq = new Map<string, number>();
+  let sseSeq = 0;
+  /** The single SSE subscriber slot (顶掉语义：新订阅者终结旧者——全应用恒单
+   *  连接，宠物窗无 WudaoClient、经主窗 relay）。 */
+  let sseRes: ServerResponse | null = null;
+  /** EventSource 重连退避（ms）——SSE 流首行的 `retry:` 字段，防热重连循环。 */
+  const SSE_RETRY_MS = 2000;
+  /** 绝对积压上限（64MiB）——挂起端的兜底闸；软判据（注活 tick 的停滞拍数）
+   *  才是主清扫手段。 */
+  const SSE_MAX_BUFFERED_BYTES = 64 * 1024 * 1024;
+  /** 停滞拍数：连续 N 拍注活时上一拍仍排不空 = 挂起端（浏览器不读 → 服务
+   *  端缓冲只涨）→ 断开清扫（WS pong 清扫的 SSE 对应物）。 */
+  const SSE_STALL_TICKS = 2;
+  let sseStallTicks = 0;
+  const sseWrite = (res: ServerResponse, seq: number, frame: unknown): void => {
+    if (res.writableEnded || res.destroyed) return;
+    res.write(`id: ${seq}\ndata: ${JSON.stringify(frame)}\n\n`);
+    // 背压不即杀：一次大写（MB 级全量史）瞬时 backpressure 是正常的——杀
+    // 掉会造热重连循环（destroy → EventSource 立刻重连 → 再写再杀，真机
+    // 症状之一）。死订阅者由注活 tick 的停滞判据清扫。
+    if (res.writableLength > SSE_MAX_BUFFERED_BYTES) res.destroy();
+  };
+  const ringPush = (entry: Omit<SseRingEntry, "bytes">): void => {
+    const json = JSON.stringify(entry.frame) ?? "";
+    ring.push({ ...entry, bytes: Buffer.byteLength(json, "utf8") });
+    while (ring.length > sseRingCapacity) {
+      const evicted = ring.shift();
+      if (evicted === undefined) break;
+      evictedThrough.set(evicted.key, Math.max(evictedThrough.get(evicted.key) ?? 0, evicted.seq));
+    }
+  };
+  /** Is this frame a full-transcript reset (history + reset:true)? Such frames
+   *  are one-shot local deliveries — they MUST NOT sit in the replay ring. */
+  const isResetFrame = (frame: unknown): boolean => {
+    if (typeof frame !== "object" || frame === null) return false;
+    const f = frame as { t?: unknown; reset?: unknown };
+    return f.t === "history" && f.reset === true;
+  };
+  const sseBroadcast = (frame: unknown): void => {
+    const seq = ++sseSeq;
+    const f = frame as { t?: unknown } | null;
+    if (f !== null && typeof f === "object") {
+      if (f.t === "history") {
+        const sid = (f as { sid?: unknown }).sid;
+        const key = typeof sid === "string" ? `history:${sid}` : "history";
+        if ((f as { reset?: unknown }).reset === true) {
+          // 全量倾倒 = 一次性局部投递——不进环（环只装增量；进环即放大源）。
+          resetSeq.set(key, seq);
+        } else {
+          ringPush({ seq, key, frame });
+        }
+      } else if (f.t === "event") {
+        ringPush({ seq, key: "event", frame });
+      }
+      // state/probe/其他类不入环（补发语义见 sseBootstrap / 只走直播）。
+    }
+    if (sseRes !== null) sseWrite(sseRes, seq, frame);
+  };
+
   // The one authenticated client slot (v1-A: single connection; a second
   // client is rejected with a reason). Reconnects re-run the auth handshake
   // and get a full history replay.
   let client: WebSocket | null = null;
-  const send = (frame: unknown): void => {
+  // 改形期 WS 专用臂：字节路径与旧 send 完全一致。result 帧（连接绑定投递
+  // 语义 + spec「result 不上 SSE」）与 WS auth 期的连接内重放走这里。
+  const sendWs = (frame: unknown): void => {
     if (client !== null && client.readyState === WebSocket.OPEN) client.send(JSON.stringify(frame));
   };
+  // 改形期双写扇出：WS 在场发 WS（逃生阀 `WUDAO_TRANSPORT=ws` 语义零变化）；
+  // SSE 订阅者在场走 SSE 广播（seq + 补发簿记 + 写订阅者）。
+  const send = (frame: unknown): void => {
+    sendWs(frame);
+    sseBroadcast(frame);
+  };
+  // 2026-12-03 §2.2 —— 主车道当前会话 id：端口无 getSessionId 面，状态帧的
+  // sessionId 字段是唯一真值源（state 帧同源读取；DriverStatus 恒携带）。缺
+  // 字段/非串 → ""（判据窄：只有活 "pet" 与归档 pet-YYYYMMDD-HHMMSS 过投影，
+  // 其余会话一律原样字节过线）。getStatus 是缓存快照读——每史推送一调无碍。
+  const mainSessionId = (): string => {
+    const st = opts.driver.getStatus() as { sessionId?: unknown } | null | undefined;
+    return typeof st?.sessionId === "string" ? st.sessionId : "";
+  };
+  // 2026-12-03 §2.2 × A0 帧构造零分叉：主车道全量重放帧的**公共构造点**——
+  // WS auth 重放与 SSE sseBootstrap（首订 + 降级兜底）三缝同走这里，pet 会话
+  // 的主窗投影只此一个拼写（改判据/拍行契约改一处自动双达）。
+  const mainReplayEntries = (): readonly { kind: string; text?: string }[] =>
+    isPetConversationId(mainSessionId())
+      ? petConversationEntries(opts.driver.getHistory() as readonly { kind: string; text?: string }[])
+      : (opts.driver.getHistory() as readonly { kind: string; text?: string }[]);
   const probeRelay = createProbeRelay({ bus: opts.probeBus, send });
 
   // ω99-225 — orphan bookkeeping. authedConnections counts AUTHED
@@ -288,6 +443,26 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
     if (!ALLOWED_HOSTS.has(hostName(req.headers.host))) {
       res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
       res.end("forbidden: unrecognized Host");
+      return;
+    }
+    // A0 传输改形 H1 —— 同一 http 实例上并装三条面：HTTP op 面（POST /op）、
+    // SSE 下行（GET /events）、静态托管；WS 升级仍走本实例的 upgrade 事件
+    // （下方），单实例不变。
+    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (url.pathname === "/op") {
+      if (req.method !== "POST") {
+        res.writeHead(405).end();
+        return;
+      }
+      handleOpPost(req, res, url);
+      return;
+    }
+    if (url.pathname === "/events") {
+      if (req.method !== "GET") {
+        res.writeHead(405).end();
+        return;
+      }
+      handleEventsGet(req, res, url);
       return;
     }
     void handleStatic(req, res, opts.staticDir);
@@ -337,15 +512,23 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
           orphanArmedAt = null;
           // ω99-235: #5 — the post-auth initial state frame rides the same
           // dual-lane push (#4): a reconnecting client gets BOTH statuses.
-          pushState();
+          // A0 改形：连接内重放恒走 WS 专用臂（sendWs）——本序列是 WS 连接
+          // 的私产，不扇出到 SSE 订阅者（SSE 有自己的 sseBootstrap）。
+          pushState(sendWs);
           // 0.5.10 — pushState 已是纯同步发送（workspace 对走 TTL 缓存，见
           // 其定义处），auth 行序 state→history 由顺序语句天然保持，链退役。
-          send({ t: "history", entries: opts.driver.getHistory(), reset: true });
+          // 2026-12-03 §2.2 —— 归档/活 pet 会话在主窗打开：auth 全量重放过共
+          // 享投影（沉默拍、光杆标记不进主界面，[脉搏] 标记剥除——与宠物窗
+          // 拉取面 petHistory 同一拼写，两脸一致）；非 pet 会话 entries 原对象
+          // 原样过线（字节不变）。A0 改形：连接内重放恒走 WS 专用臂——本序列
+          // 是 WS 连接的私产，不扇出到 SSE（SSE 的 sseBootstrap 走同一
+          // mainReplayEntries 缝，两脸同判）。
+          sendWs({ t: "history", entries: mainReplayEntries(), reset: true });
           // 多 driver 弧 B —— 副车道的初始重放：带 sid + reset，紧跟主车道
           // 重放之后（lane-aware 客户端据此恢复每车道转录；主车道帧不带 sid
           // ——重连语义与今日字节不变）。无副车道时零帧（缺省零变化）。
           for (const r of laneTable.replay()) {
-            send({ t: "history", entries: r.entries, reset: true, sid: r.sid });
+            sendWs({ t: "history", entries: r.entries, reset: true, sid: r.sid });
           }
           return;
         }
@@ -373,27 +556,37 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
     ws.on("error", () => { /* close handling above owns the slot */ });
   });
 
-  // Op dispatch (after auth): each {t:"op", id, op} gets exactly one result.
-  // ω-3a: for vaulted mutations the reply is intercepted — the FIRST reply
-  // settles the vault entry (result cached, joiners flushed); the dispatch
-  // below is otherwise untouched, so per-connection execution order stays
-  // the synchronous arrival order it always was (no lock introduced). `ws`
-  // is the REQUESTING socket: delivery is connection-bound (nanobot's
-  // model) — when the requester is no longer the authenticated client, its
-  // own delivery is dropped (the vault cache serves the retry) instead of
-  // landing on the new client as a duplicate.
-  const handleFrame = (frame: unknown, ws: WebSocket): void => {
-    if (typeof frame !== "object" || frame === null || (frame as { t?: unknown }).t !== "op") return;
-    const { id, op } = frame as { id?: unknown; op?: unknown };
-    let reply = (ok: unknown, err?: string): void => {
-      send({ t: "result", id, ok, ...(err !== undefined ? { err } : {}) });
-    };
-    if (typeof op !== "object" || op === null) {
+  /** A0 传输改形 H1 —— 双入口（WS handleFrame / HTTP handleOpPost）共享的
+   *  op 派发上下文：reply 是入口绑定的原样回执槽（WS result 帧 / HTTP 响
+   *  应体）；isLive 是 vault 连接绑定投递的活性门（WS：请求 socket 仍是
+   *  已认证 client；HTTP：响应仍待写）——首次执行的回执只在请求连接仍活
+   *  时投递，重试由 vault 缓存兜底（ω-3a 连接绑定语义的双入口泛化）。 */
+  interface DispatchCtx {
+    readonly id: unknown;
+    readonly cid: unknown;
+    readonly reply: (ok: unknown, err?: string) => void;
+    readonly isLive: () => boolean;
+  }
+
+  // Op dispatch (post-auth for WS; post-token for HTTP): each op envelope
+  // gets exactly one result. ω-3a: for vaulted mutations the reply is
+  // intercepted — the FIRST reply settles the vault entry (result cached,
+  // joiners flushed); the dispatch below is otherwise untouched, so
+  // per-connection execution order stays the synchronous arrival order it
+  // always was (no lock introduced). `reply` is transport-bound: WS sends a
+  // result frame on the requesting socket, HTTP answers the response — when
+  // the requester's own delivery is dropped (connection gone), the vault
+  // cache serves the retry instead of landing a duplicate on a new client.
+  // A0 传输改形 H1：本体（vault + sid 路由 + op switch）抽成 dispatchOp，
+  // WS 与 HTTP 两入口共用（改形期；弧末 WS 入口退役）——两入口的幂等/
+  // 寻址语义恒同源，传输层只差搬运。
+  const dispatchOp = (o: Record<string, unknown>, ctx: DispatchCtx): void => {
+    const { id, cid } = ctx;
+    let reply = ctx.reply;
+    if (typeof o !== "object" || o === null) {
       reply(undefined, "malformed op");
       return;
     }
-    const o = op as Record<string, unknown>;
-    const cid = (frame as { cid?: unknown }).cid;
     if (typeof id === "number" && typeof cid === "string" && cid.length >= 1 && cid.length <= 128 && isVaultedMutation(o)) {
       const key = `${cid}:${id}`;
       // The digest covers the whole op object — action AND fields in one
@@ -430,16 +623,15 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
       };
       vault.set(key, entry);
       const inner = reply;
-      const requester = ws;
       reply = (ok: unknown, err?: string): void => {
         entry.done = true;
         entry.ok = ok;
         entry.err = err;
         entry.completedAt = idemNow();
-        // Connection-bound delivery: the original frame's result goes to its
-        // own socket — and to nobody else when that socket is gone (a retry
-        // joined, or the outcome waits in the cache for one).
-        if (requester === client) inner(ok, err);
+        // Connection-bound delivery: the original envelope's result goes to
+        // its own connection — and to nobody else when that connection is
+        // gone (a retry joined, or the outcome waits in the cache for one).
+        if (ctx.isLive()) inner(ok, err);
         for (const joiner of entry.joiners.splice(0)) joiner(ok, err);
         pruneVault();
       };
@@ -646,9 +838,49 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
             reply(undefined, "petSubmit rejects slash commands — the pet lane has a fixed session; use the main window for commands");
             return;
           }
-          // text-only v1: the pet composer's images/files/plan lanes are not
-          // opened here (Bubble is a pure send face — the honesty note).
-          reply(opts.petDriver.submit(o.text));
+          // pet-file-command v1.2：镜像 submit 的图片面，但以 imagePaths 进
+          // （拖入时已复制进 inbox 的工作区相对路径——零 base64 过客户端）。
+          // 服务器在此守两道：形状 + inbox 前缀（pet 拖入是此 op 路径的唯一
+          // 合法来源——任意工作区路径不得借道读凭据等敏感文件）。字节由
+          // driver 的 attachmentSavePaths 从盘读并过同一 AttachmentStore 准入
+          // （count/media/size fail-closed），铸得的 ref 走 pet driver 的
+          // images 面。files/plan 车道仍不开。
+          if (o.images !== undefined) {
+            reply(undefined, "petSubmit images was retired in v1.2 — send imagePaths (workspace-relative inbox paths)");
+            return;
+          }
+          let imagePaths: readonly string[] | undefined;
+          if (o.imagePaths !== undefined) {
+            if (!Array.isArray(o.imagePaths)) {
+              reply(undefined, "petSubmit imagePaths must be an array when present");
+              return;
+            }
+            for (const p of o.imagePaths) {
+              if (typeof p !== "string" || p === "") {
+                reply(undefined, "petSubmit imagePaths entries must be non-empty strings");
+                return;
+              }
+              const norm = p.replaceAll("\\", "/");
+              if (norm.startsWith("/") || norm.includes("..") || !norm.startsWith(".wudao/attachments/inbox/")) {
+                reply(undefined, "petSubmit imagePaths entries must be inbox-relative (.wudao/attachments/inbox/…)");
+                return;
+              }
+            }
+            imagePaths = o.imagePaths as readonly string[];
+          }
+          if (imagePaths === undefined) {
+            reply(opts.petDriver.submit(o.text));
+            return;
+          }
+          if (opts.driver.attachmentSavePaths === undefined) {
+            reply(undefined, "attachment ops not supported by this driver");
+            return;
+          }
+          const petText = o.text; // 闭包里保 string 收窄（o.text 的属性收窄不跨回调）
+          void opts.driver.attachmentSavePaths(imagePaths).then(
+            (blocks) => reply(opts.petDriver!.submit(petText, { images: blocks as readonly unknown[] })),
+            (err) => reply(undefined, errText(err)),
+          );
           return;
         case "petInterrupt":
           if (opts.petDriver === undefined) {
@@ -689,6 +921,18 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
         // tail window no longer truncates, but it still cannot outlive the page.
         // Routing NEVER touches the main driver (the lane-isolation pin in the
         // 271 test watches main getHistory's call count stay flat).
+        case "companionSnapshot": {
+          const snap = opts.petDriver?.companionSnapshot;
+          if (snap === undefined) {
+            reply(undefined, "pet ops not supported by this driver");
+            return;
+          }
+          void Promise.resolve(snap()).then(
+            (s) => reply(s),
+            (e) => reply(undefined, `companionSnapshot failed: ${(e as Error).message}`),
+          );
+          return;
+        }
         case "petHistory": {
           if (opts.petDriver === undefined) {
             reply(undefined, "pet ops not supported by this driver");
@@ -1196,20 +1440,17 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
           );
           return;
         }
-        case "settingsDeleteCredential": {
-          // 用户 2026-11-22：凭据的删除道（settingsSaveKey 的正对面）。没有
-          // 它，一个贴错的 Key 只能被另一个 Key 覆盖，永远退不掉。删的是
-          // 凭据 WHOLE：凭据文件的 Key 行 + providers.json 的覆盖行。
-          if (opts.driver.settingsDeleteCredential === undefined) {
+        case "settingsDeleteKey": {
+          if (opts.driver.settingsDeleteKey === undefined) {
             reply(undefined, "settings ops not supported by this driver");
             return;
           }
           if (typeof o.provider !== "string" || o.provider.trim() === "") {
-            reply(undefined, "settingsDeleteCredential needs a provider string");
+            reply(undefined, "settingsDeleteKey needs a provider string");
             return;
           }
-          void opts.driver.settingsDeleteCredential(o.provider).then(
-            (result) => reply(result),
+          void opts.driver.settingsDeleteKey(o.provider).then(
+            (result) => reply(stripSecrets(result)),
             (err) => reply(undefined, errText(err)),
           );
           return;
@@ -1309,6 +1550,24 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
           }
           const listOpts = typeof o.key === "string" ? { key: o.key } : {};
           void opts.driver.settingsListModels(o.provider, listOpts).then(
+            (result) => reply(stripSecrets(result)),
+            (err) => reply(undefined, errText(err)),
+          );
+          return;
+        }
+        // 2026-12-01 provider-page rebuild — mint one registry row from a
+        // local-service preset (the id is de-duplicated driver-side). The
+        // preset is shape-gated to the two known words before the handler.
+        case "settingsCreatePreset": {
+          if (opts.driver.settingsCreatePreset === undefined) {
+            reply(undefined, "settings ops not supported by this driver");
+            return;
+          }
+          if (o.preset !== "ollama" && o.preset !== "vllm") {
+            reply(undefined, 'settingsCreatePreset preset must be "ollama" | "vllm"');
+            return;
+          }
+          void opts.driver.settingsCreatePreset(o.preset).then(
             (result) => reply(stripSecrets(result)),
             (err) => reply(undefined, errText(err)),
           );
@@ -1884,6 +2143,203 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
     }
   };
 
+  // WS 入口（auth 后的 op 帧）：信封校验 + WS 连接绑定回执，本体全在
+  // dispatchOp。与抽取前字节等价（sendWs 即旧 send 的字节路径）。
+  const handleFrame = (frame: unknown, ws: WebSocket): void => {
+    if (typeof frame !== "object" || frame === null || (frame as { t?: unknown }).t !== "op") return;
+    const { id, op } = frame as { id?: unknown; op?: unknown };
+    dispatchOp(op as Record<string, unknown>, {
+      id,
+      cid: (frame as { cid?: unknown }).cid,
+      reply: (ok: unknown, err?: string): void => {
+        sendWs({ t: "result", id, ok, ...(err !== undefined ? { err } : {}) });
+      },
+      isLive: () => ws === client,
+    });
+  };
+
+  // ── A0 传输改形 H1：HTTP op 面（POST /op?t=<token>）────────────────────
+  // 信封 {id, op, cid}（body JSON）→ 响应即 result 帧 JSON：dispatchOp 的
+  // ok → 200；err → 400 带 err 字符串；token 不符 → 403。幂等 vault
+  // （cid+id+digest）与 WS 同源同表——HTTP 重试同享防重放（spec §2.1）。
+  const handleOpPost = (req: IncomingMessage, res: ServerResponse, url: URL): void => {
+    if (url.searchParams.get("t") !== token) {
+      res.writeHead(403, { "content-type": "text/plain; charset=utf-8" }).end("forbidden: bad token");
+      return;
+    }
+    // 客户端中途掐线：写不进去就丢（vault 缓存/重试兜底），绝不冒泡。
+    res.on("error", () => { res.destroy(); });
+    req.on("error", () => { res.destroy(); });
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => { chunks.push(c); });
+    req.on("end", () => {
+      let body: unknown;
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      } catch {
+        res.writeHead(400, { "content-type": "application/json; charset=utf-8" })
+          .end(JSON.stringify({ t: "result", err: "malformed JSON body" }));
+        return;
+      }
+      // 审查 C1：合法 JSON 但非对象（null/数字/字符串）——null 的属性访问
+      // 会同步抛 TypeError 打死宿主进程（uncaughtException），guard 在
+      // dispatchOp 之前（WS 侧无此形：帧先过 t==="op" 对象门）。
+      if (body === null || typeof body !== "object") {
+        res.writeHead(400, { "content-type": "application/json; charset=utf-8" })
+          .end(JSON.stringify({ t: "result", err: "malformed op envelope: body must be a JSON object" }));
+        return;
+      }
+      const env = body as { id?: unknown; op?: unknown; cid?: unknown };
+      dispatchOp(env.op as Record<string, unknown>, {
+        id: env.id,
+        cid: env.cid,
+        reply: (ok: unknown, err?: string): void => {
+          if (res.writableEnded || res.destroyed) return;
+          res.writeHead(err === undefined ? 200 : 400, { "content-type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify({ t: "result", id: env.id, ok, ...(err !== undefined ? { err } : {}) }));
+        },
+        isLive: () => !res.writableEnded && !res.destroyed,
+      });
+    });
+  };
+
+  // ── A0 传输改形 H1：SSE 下行（GET /events?t=<token>）───────────────────
+  // 订阅引导——**bootstrap 帧一律订阅者私有写**（sseWrite 直写该订阅者，
+  // 绝不 sseBroadcast）：既不广播给他人，也不进补发环。真机 0.5.69 的教训：
+  // 全量 reset（宠物车道 6782 条消息 = MB 级）若进环，重连从环里重放这坨、
+  // 再判降级又广播一次全量 → 逐轮放大（CPU 99.8% / RSS 341MB / 事件循环
+  // 饿死），写不动 destroy 后 EventSource 立刻重连 → 热重连循环。
+  // 环只装**增量**（history 且 reset !== true）；reset 是全量倾倒，一次性
+  // 局部投递（resetSeq 单独记账，供重连裁决「窗口内发生过 reset → 视图
+  // 陈旧 → 给该车道一帧全量」）。
+  // 阶段序：
+  // - 首订（无 Last-Event-ID）：state → history reset 全量（主 + 副车道）
+  //   ——WS auth 序列的 SSE 孪生，全部私有写、seq 取新号（末帧 seq 恒最高，
+  //   客户端 lastEventId 收在最高位）。
+  // - 重连（带 Last-Event-ID）：四阶段严格排序——
+  //   (1) 原 seq 补发：缺口帧按全局 seq 升序写（跨车道/事件交织，不分组）；
+  //   (2) 降级全量 reset（私有写，新 seq）；(3) event gap 注记（私有写，
+  //   新 seq）；(4) 现推一帧新鲜 state 压轴（新 seq 恒最高）。
+  //   排序不变量：任何时刻断连，客户端 lastEventId 收在其末收帧上，而一切
+  //   未收帧的 seq 必然更大（升序保证）——下次重连的 missed 过滤天然接续，
+  //   零滞留（审查 M1：分组写会让低 seq 的副车道帧滞留在高 seq 的主车道
+  //   帧之后，引导中段断连即永久丢帧；新 seq 帧先于原 seq 补发同理）。
+  //   分类语义（spec §2.1）：
+  //   - state：高频幂等快照，缺口内陈旧快照回放会让 UI 倒退——只补最新
+  //     （= 现推一帧新鲜的，比回放缓存更不陈旧）；订阅建立时无条件首发。
+  //   - history：append 日志，缺口补发；缺口不可完整恢复时（增量溢出环，
+  //     或窗口内发生过 reset）降级为该车道 reset:true 全量（客户端按
+  //     historyEpoch 语义裁决——reset 即换代重放）。
+  //   - event：监督者时序面，缺口补发；溢出丢弃被逐出段并注 gap 帧
+  //     {t:"gap",channel:"event",after,next}，窗口内存留段照补。
+  const sseBootstrap = (res: ServerResponse, lastEventId: number | null): void => {
+    // 私有写：只给这一个订阅者，不广播、不进环（seq 仍取新号保单调）。
+    const writePrivate = (frame: unknown): number => {
+      const seq = ++sseSeq;
+      sseWrite(res, seq, frame);
+      return seq;
+    };
+    if (lastEventId === null) {
+      pushState(writePrivate);
+      // 2026-12-03 §2.2 × A0：SSE 首订的全量重放走 mainReplayEntries——与
+      // WS auth 重放同一 pet 投影缝（两脸同判，改一处自动双达）。
+      transcriptSeq.set("history", writePrivate({ t: "history", entries: mainReplayEntries(), reset: true }));
+      for (const r of laneTable.replay()) {
+        transcriptSeq.set(`history:${r.sid}`, writePrivate({ t: "history", entries: r.entries, reset: true, sid: r.sid }));
+      }
+      return;
+    }
+    const missed = ring.filter((e) => e.seq > lastEventId);
+    // 降级裁决的车道全集 = 主车道 + 已挂副车道（副车道的增量可能整段落在
+    // 环外——但它的 reset/全量可能发生在断线窗口，只看 missed 会漏判）。
+    const allLaneKeys = new Set<string>([
+      "history",
+      ...[...laneTable.lanes.keys()].filter((sid) => sid !== MAIN_LANE_SID).map((sid) => `history:${sid}`),
+    ]);
+    const degraded = new Set<string>();
+    for (const key of allLaneKeys) {
+      const overflowed = (evictedThrough.get(key) ?? 0) > lastEventId; // 增量溢出环
+      const resetAfter = (resetSeq.get(key) ?? 0) > lastEventId; // 窗口内发生过 reset
+      const transcriptStale = (transcriptSeq.get(key) ?? 0) > lastEventId; // 客户端缺全量
+      if (overflowed || resetAfter || transcriptStale) degraded.add(key);
+    }
+    // (1) 原 seq 补发：未降级车道的增量帧（含事件）全局升序交织写。
+    for (const e of missed) {
+      if (!degraded.has(e.key)) sseWrite(res, e.seq, e.frame);
+    }
+    // (2) 降级全量：该车道的缺口不可完整恢复——全量重放兜底（私有写，不进环）。
+    for (const key of allLaneKeys) {
+      if (!degraded.has(key)) continue;
+      if (key === "history") {
+        // 2026-12-03 §2.2 × A0：降级兜底的全量重放同走 mainReplayEntries。
+        transcriptSeq.set(key, writePrivate({ t: "history", entries: mainReplayEntries(), reset: true }));
+      } else {
+        const lane = laneTable.lanes.get(key.slice("history:".length));
+        if (lane !== undefined) {
+          transcriptSeq.set(key, writePrivate({ t: "history", entries: lane.history(), reset: true, sid: lane.sid }));
+        }
+      }
+    }
+    // (3) event 溢出注 gap：丢弃段的右界 = 窗口内首个存留事件 seq。
+    if ((evictedThrough.get("event") ?? 0) > lastEventId) {
+      const oldestRetained = missed.find((e) => e.key === "event");
+      writePrivate({
+        t: "gap",
+        channel: "event",
+        after: lastEventId,
+        ...(oldestRetained !== undefined ? { next: oldestRetained.seq } : {}),
+      });
+    }
+    // (4) 新鲜 state 压轴（新 seq 恒最高）。
+    pushState(writePrivate);
+  };
+
+  const handleEventsGet = (req: IncomingMessage, res: ServerResponse, url: URL): void => {
+    // token 走 query（EventSource 不能设 header——spec §2.1 裁决 4：loopback
+    // 单用户，攻击面不变）。
+    if (url.searchParams.get("t") !== token) {
+      res.writeHead(403, { "content-type": "text/plain; charset=utf-8" }).end("forbidden: bad token");
+      return;
+    }
+    res.writeHead(200, {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-cache",
+      connection: "keep-alive",
+    });
+    res.flushHeaders();
+    // EventSource 退避（首行 retry 字段）：断线后浏览器按此间隔重连——防
+    // 热重连循环（写不动 → destroy → 立刻重连 → 再写再杀，真机症状之一）。
+    res.write(`retry: ${SSE_RETRY_MS}\n\n`);
+    // 单订阅者顶掉：新订阅者到场即终结旧连接（不是拒新——EventSource 的
+    // 重连语义要求新订阅必成；全应用恒单连接，spec §2.1 前提事实）。
+    if (sseRes !== null && sseRes !== res) {
+      const old = sseRes;
+      sseRes = null;
+      old.destroy();
+    }
+    sseRes = res;
+    sseStallTicks = 0; // 新订阅者：停滞计数归零
+    // 订阅者即活连接：orphan 清扫的零客户端臂与 WS 同构计数（ω99-225 语义
+    // 面——SSE-only 客户端在场的宿主不得被判孤儿）。
+    authedConnections += 1;
+    orphanArmedAt = null;
+    res.on("error", () => { res.destroy(); });
+    res.on("close", () => {
+      // 断连清理：清掉该订阅者的状态（槽位 + 停滞计数）——订阅者私有的
+      // 引导帧不留痕，补发环只装增量（与订阅者无关）。
+      if (sseRes === res) {
+        sseRes = null;
+        sseStallTicks = 0;
+      }
+      authedConnections -= 1;
+      if (authedConnections === 0) orphanArmedAt = Date.now();
+    });
+    // Last-Event-ID（EventSource 原生重连自动带）；缺失/非数字按首订处理。
+    const raw = req.headers["last-event-id"];
+    const lastEventId = typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : null;
+    sseBootstrap(res, lastEventId);
+  };
+
   const errText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
   /** M79 §4: the submit envelope's image-block shape check (transport-level;
@@ -1977,9 +2433,11 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
     // 后才创建，但 web 只有看到 lanes 字段才走并发路径发 sid）。
     ...((laneStatuses !== undefined || opts.laneFactory !== undefined) ? { lanes: laneStatuses ?? {} } : {}),
   });
-  const pushState = (): void => {
+  // deliver 缺省=双写 send（一切常态 emit）；WS auth 引导传 sendWs（连接
+  // 内重放），SSE 订阅引导传 sseBroadcast（订阅内首发）——帧构造零分叉。
+  const pushState = (deliver: (frame: unknown) => void = send): void => {
     if (opts.petDriver === undefined) {
-      send(buildStateFrame(laneTable.statuses(), undefined));
+      deliver(buildStateFrame(laneTable.statuses(), undefined));
       return;
     }
     const pet = opts.petDriver;
@@ -1996,7 +2454,7 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
           workspacePath: ws.path,
         };
       }
-      send(buildStateFrame(laneTable.statuses(), petField));
+      deliver(buildStateFrame(laneTable.statuses(), petField));
     } catch (e) {
       process.stderr.write(`wudao-server: state frame build failed (frame dropped, lane alive): ${errText(e)}\n`);
     }
@@ -2012,9 +2470,19 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
   });
   for (const [sid, driver] of opts.laneDrivers ?? []) laneTable.mountLane(sid, driver);
   opts.petDriver?.subscribe(pushState);
-  opts.driver.onHistory((entries, reset) =>
-    send(reset ? { t: "history", entries, reset: true } : { t: "history", entries }),
-  );
+  // 2026-12-03 §2.2 —— pet 会话的 delta 批按**全史邻接**过投影（批是
+  // getHistory() 的尾段——appendHistory 先记后发；批内邻接会把「user 行在
+  // 前一推送、答案在本批」误判成沉默拍静默丢弃）。非 pet 会话 entries 原引
+  // 用原样过线（字节不变）。
+  opts.driver.onHistory((entries, reset) => {
+    const out = isPetConversationId(mainSessionId())
+      ? petConversationBatch(
+          opts.driver.getHistory() as readonly { kind: string; text?: string }[],
+          entries as readonly { kind: string; text?: string }[],
+        )
+      : entries;
+    send(reset ? { t: "history", entries: out, reset: true } : { t: "history", entries: out });
+  });
   // 137（监督者三件）：事件帧带 at（epoch ms，转发时刻=发射同 tick）。裸
   // LoopEvent 自身无时间戳——消费者按序号即可，监督者做时序分析用本字段。
   opts.driver.onLoopEvent((event) => send({ t: "event", at: Date.now(), event }));
@@ -2056,6 +2524,30 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
   }, pingIntervalMs);
   pinger.unref?.();
 
+  // A0 传输改形 H1 —— SSE 注活与清扫：每 pingMs 一条 `: ping` 注释行
+  // （EventSource 零感知）；死订阅者（挂起端不读 → 服务端缓冲只涨）的
+  // 清扫靠**停滞判据**：连续两拍注活时上一拍仍排不空 = 判死 destroy
+  // （取代 WS pong 清扫的 SSE 对应物）。注意不因单次 backpressure 即杀
+  // （MB 级全量史的一次大写瞬时 false 是正常的——杀掉即热重连循环）。
+  // 断线期间的权限询问不丢（pendingPermission 是 state 帧字段，重连后的
+  // 最新 state 帧天然恢复——spec §2.1）。
+  const ssePingMs = opts.sse?.pingMs ?? 15_000;
+  const ssePinger = setInterval(() => {
+    const res = sseRes;
+    if (res === null || res.writableEnded || res.destroyed) return;
+    if (res.writableLength > 0) {
+      sseStallTicks += 1;
+      if (sseStallTicks >= SSE_STALL_TICKS || res.writableLength > SSE_MAX_BUFFERED_BYTES) {
+        res.destroy();
+        return;
+      }
+    } else {
+      sseStallTicks = 0;
+    }
+    res.write(": ping\n\n");
+  }, ssePingMs);
+  ssePinger.unref?.();
+
   await new Promise<void>((resolve, reject) => {
     http.once("error", reject);
     http.listen(opts.port ?? 0, host, () => resolve());
@@ -2068,8 +2560,36 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
     url: `http://127.0.0.1:${port}/#${token}`,
     mountLane: laneTable.mountLane,
     closeLane: laneTable.closeLane,
+    // A0 传输改形 H1 —— SSE 只读诊断面（放大缺陷的可观测锚）：环的条目数/
+    // 字节数/reset 条目数（硬不变量：0）+ 当前订阅者存活与积压。
+    sseDiagnostics: (): SseDiagnostics => ({
+      ringEntries: ring.length,
+      resetEntries: ring.filter((e) => isResetFrame(e.frame)).length,
+      ringBytes: ring.reduce((sum, e) => sum + e.bytes, 0),
+      subscriber: sseRes === null
+        ? null
+        : { alive: !sseRes.writableEnded && !sseRes.destroyed, bufferedBytes: sseRes.writableLength },
+    }),
+    // 2026-12-03 §3 — 说话帧推送面：宠物车道收口判定「说出口」时由
+    // cli 侧调用（文本随帧走，弹泡不等重拉史）。截 500 代理对安全
+    // （core truncateSafe——ASCII/BMP 与 slice 字节同形）；空串不发
+    // （fail-closed）。typeof 守卫：类型门之外的运行时防线（调用方
+    // 是 cli 的收口闭包，坏形状静默不推，不炸车道）。A0 双路径：走
+    // send（WS + SSE 双写扇出）——说话帧两条传输同达。
+    pushPetSpoke(text: string): void {
+      const t = typeof text === "string" ? truncateSafe(text, 500) : "";
+      if (t !== "") send({ t: "pet-spoke", text: t });
+    },
     close: async () => {
       clearInterval(pinger);
+      clearInterval(ssePinger);
+      // SSE 订阅者与 WS 客户端同待遇：终结而非优雅告别（重连/补发归客户
+      // 端 EventSource 与 Last-Event-ID 机制）。
+      if (sseRes !== null) {
+        const res = sseRes;
+        sseRes = null;
+        res.destroy();
+      }
       probeRelay.close();
       // Shutdown must not WAIT on peers: a graceful ws.close() handshake
       // leaves the process alive until the client ACKs — a dead tab never

@@ -184,7 +184,7 @@ describe("ω99-265 R3 — 双击/右键变体零信息行", () => {
 // R4 — 零回归钉（ref/drag 两调用点零改动源级钉；行为直证=261/262 件 solo 全绿）
 // ---------------------------------------------------------------------------
 describe("ω99-265 R4 — 共享缝扩展零回归（源级钉）", () => {
-  const toolsSrc = () => readFileUtf8("../src/computer/tools.ts");
+  const toolsSrc = () => readFileUtf8("../../engine/src/computer/tools.ts");
 
   it("withLandingHit 两调用点零改动：ref 路径与 drag 终点仍位置参数原形（expect 可选化不影响既有消费）", async () => {
     const src = await toolsSrc();
@@ -205,7 +205,7 @@ describe("ω99-265 R4 — 共享缝扩展零回归（源级钉）", () => {
 // 进记档进弧报告 §二）
 // ---------------------------------------------------------------------------
 describe("ω99-265 R5 — 邻接零演进（源级直证）", () => {
-  const toolsSrc = () => readFileUtf8("../src/computer/tools.ts");
+  const toolsSrc = () => readFileUtf8("../../engine/src/computer/tools.ts");
 
   it("241/212/244 坐标回执模板零演进：`已在 (${x}, ${y}) ${how}点击。` 一字不动（信息行=纯追加）", async () => {
     const src = await toolsSrc();

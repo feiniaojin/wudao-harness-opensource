@@ -1,0 +1,3056 @@
++ source /opt/miniconda3/bin/activate
+++ _CONDA_ROOT=/opt/miniconda3
+++ . /opt/miniconda3/etc/profile.d/conda.sh
++++ export CONDA_EXE=/opt/miniconda3/bin/conda
++++ CONDA_EXE=/opt/miniconda3/bin/conda
++++ export _CE_M=
++++ _CE_M=
++++ export _CE_CONDA=
++++ _CE_CONDA=
++++ export CONDA_PYTHON_EXE=/opt/miniconda3/bin/python
++++ CONDA_PYTHON_EXE=/opt/miniconda3/bin/python
++++ '[' -z '' ']'
++++ export CONDA_SHLVL=0
++++ CONDA_SHLVL=0
++++ '[' -n '' ']'
++++++ dirname /opt/miniconda3/bin/conda
+++++ dirname /opt/miniconda3/bin
++++ PATH=/opt/miniconda3/condabin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
++++ export PATH
++++ '[' -z '' ']'
++++ PS1=
+++ conda activate
+++ local cmd=activate
+++ case "$cmd" in
+++ __conda_activate activate
+++ '[' -n '' ']'
+++ local ask_conda
++++ PS1=
++++ __conda_exe shell.posix activate
++++ /opt/miniconda3/bin/conda shell.posix activate
+++ ask_conda='PS1='\''(base) '\''
+export PATH='\''/opt/miniconda3/bin:/opt/miniconda3/condabin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'\''
+export CONDA_PREFIX='\''/opt/miniconda3'\''
+export CONDA_SHLVL='\''1'\''
+export CONDA_DEFAULT_ENV='\''base'\''
+export CONDA_PROMPT_MODIFIER='\''(base) '\''
+export CONDA_EXE='\''/opt/miniconda3/bin/conda'\''
+export _CE_M='\'''\''
+export _CE_CONDA='\'''\''
+export CONDA_PYTHON_EXE='\''/opt/miniconda3/bin/python'\'''
+++ eval 'PS1='\''(base) '\''
+export PATH='\''/opt/miniconda3/bin:/opt/miniconda3/condabin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'\''
+export CONDA_PREFIX='\''/opt/miniconda3'\''
+export CONDA_SHLVL='\''1'\''
+export CONDA_DEFAULT_ENV='\''base'\''
+export CONDA_PROMPT_MODIFIER='\''(base) '\''
+export CONDA_EXE='\''/opt/miniconda3/bin/conda'\''
+export _CE_M='\'''\''
+export _CE_CONDA='\'''\''
+export CONDA_PYTHON_EXE='\''/opt/miniconda3/bin/python'\'''
++++ PS1='(base) '
++++ export PATH=/opt/miniconda3/bin:/opt/miniconda3/condabin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
++++ PATH=/opt/miniconda3/bin:/opt/miniconda3/condabin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
++++ export CONDA_PREFIX=/opt/miniconda3
++++ CONDA_PREFIX=/opt/miniconda3
++++ export CONDA_SHLVL=1
++++ CONDA_SHLVL=1
++++ export CONDA_DEFAULT_ENV=base
++++ CONDA_DEFAULT_ENV=base
++++ export 'CONDA_PROMPT_MODIFIER=(base) '
++++ CONDA_PROMPT_MODIFIER='(base) '
++++ export CONDA_EXE=/opt/miniconda3/bin/conda
++++ CONDA_EXE=/opt/miniconda3/bin/conda
++++ export _CE_M=
++++ _CE_M=
++++ export _CE_CONDA=
++++ _CE_CONDA=
++++ export CONDA_PYTHON_EXE=/opt/miniconda3/bin/python
++++ CONDA_PYTHON_EXE=/opt/miniconda3/bin/python
+++ __conda_hashr
+++ '[' -n '' ']'
+++ '[' -n '' ']'
+++ hash -r
++ conda activate testbed
++ local cmd=activate
++ case "$cmd" in
++ __conda_activate activate testbed
++ '[' -n '' ']'
++ local ask_conda
+++ PS1='(base) '
+++ __conda_exe shell.posix activate testbed
+++ /opt/miniconda3/bin/conda shell.posix activate testbed
++ ask_conda='PS1='\''(testbed) '\''
+export PATH='\''/opt/miniconda3/envs/testbed/bin:/opt/miniconda3/condabin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'\''
+export CONDA_PREFIX='\''/opt/miniconda3/envs/testbed'\''
+export CONDA_SHLVL='\''2'\''
+export CONDA_DEFAULT_ENV='\''testbed'\''
+export CONDA_PROMPT_MODIFIER='\''(testbed) '\''
+export CONDA_PREFIX_1='\''/opt/miniconda3'\''
+export CONDA_EXE='\''/opt/miniconda3/bin/conda'\''
+export _CE_M='\'''\''
+export _CE_CONDA='\'''\''
+export CONDA_PYTHON_EXE='\''/opt/miniconda3/bin/python'\'''
++ eval 'PS1='\''(testbed) '\''
+export PATH='\''/opt/miniconda3/envs/testbed/bin:/opt/miniconda3/condabin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'\''
+export CONDA_PREFIX='\''/opt/miniconda3/envs/testbed'\''
+export CONDA_SHLVL='\''2'\''
+export CONDA_DEFAULT_ENV='\''testbed'\''
+export CONDA_PROMPT_MODIFIER='\''(testbed) '\''
+export CONDA_PREFIX_1='\''/opt/miniconda3'\''
+export CONDA_EXE='\''/opt/miniconda3/bin/conda'\''
+export _CE_M='\'''\''
+export _CE_CONDA='\'''\''
+export CONDA_PYTHON_EXE='\''/opt/miniconda3/bin/python'\'''
+++ PS1='(testbed) '
+++ export PATH=/opt/miniconda3/envs/testbed/bin:/opt/miniconda3/condabin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+++ PATH=/opt/miniconda3/envs/testbed/bin:/opt/miniconda3/condabin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+++ export CONDA_PREFIX=/opt/miniconda3/envs/testbed
+++ CONDA_PREFIX=/opt/miniconda3/envs/testbed
+++ export CONDA_SHLVL=2
+++ CONDA_SHLVL=2
+++ export CONDA_DEFAULT_ENV=testbed
+++ CONDA_DEFAULT_ENV=testbed
+++ export 'CONDA_PROMPT_MODIFIER=(testbed) '
+++ CONDA_PROMPT_MODIFIER='(testbed) '
+++ export CONDA_PREFIX_1=/opt/miniconda3
+++ CONDA_PREFIX_1=/opt/miniconda3
+++ export CONDA_EXE=/opt/miniconda3/bin/conda
+++ CONDA_EXE=/opt/miniconda3/bin/conda
+++ export _CE_M=
+++ _CE_M=
+++ export _CE_CONDA=
+++ _CE_CONDA=
+++ export CONDA_PYTHON_EXE=/opt/miniconda3/bin/python
+++ CONDA_PYTHON_EXE=/opt/miniconda3/bin/python
++ __conda_hashr
++ '[' -n '' ']'
++ '[' -n '' ']'
++ hash -r
++ cd /testbed
++ git config --global --add safe.directory /testbed
++ cd /testbed
++ git status
+On branch master
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   seaborn/_oldcore.py
+
+no changes added to commit (use "git add" and/or "git commit -a")
++ git show
+commit a110ef5b2bca99904daf60a6e10e7e5bda8d98d6
+Author: SWE-bench <setup@swebench.com>
+Date:   Sat Aug 15 07:11:03 2026 +0000
+
+    SWE-bench
+
+diff --git a/.coveragerc b/.coveragerc
+old mode 100644
+new mode 100755
+diff --git a/.github/CONTRIBUTING.md b/.github/CONTRIBUTING.md
+old mode 100644
+new mode 100755
+diff --git a/.github/workflows/ci.yaml b/.github/workflows/ci.yaml
+old mode 100644
+new mode 100755
+diff --git a/.gitignore b/.gitignore
+old mode 100644
+new mode 100755
+diff --git a/CITATION.cff b/CITATION.cff
+old mode 100644
+new mode 100755
+diff --git a/LICENSE b/LICENSE
+old mode 100644
+new mode 100755
+diff --git a/MANIFEST.in b/MANIFEST.in
+old mode 100644
+new mode 100755
+diff --git a/Makefile b/Makefile
+old mode 100644
+new mode 100755
+diff --git a/README.md b/README.md
+old mode 100644
+new mode 100755
+diff --git a/ci/cache_test_datasets.py b/ci/cache_test_datasets.py
+old mode 100644
+new mode 100755
+diff --git a/ci/check_gallery.py b/ci/check_gallery.py
+old mode 100644
+new mode 100755
+diff --git a/ci/deps_pinned.txt b/ci/deps_pinned.txt
+old mode 100644
+new mode 100755
+diff --git a/ci/getmsfonts.sh b/ci/getmsfonts.sh
+old mode 100644
+new mode 100755
+diff --git a/ci/utils.txt b/ci/utils.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/.gitignore b/doc/.gitignore
+old mode 100644
+new mode 100755
+diff --git a/doc/Makefile b/doc/Makefile
+old mode 100644
+new mode 100755
+diff --git a/doc/README.md b/doc/README.md
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/copybutton.js b/doc/_static/copybutton.js
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/favicon_old.ico b/doc/_static/favicon_old.ico
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-mark-darkbg.png b/doc/_static/logo-mark-darkbg.png
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-mark-darkbg.svg b/doc/_static/logo-mark-darkbg.svg
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-mark-lightbg.png b/doc/_static/logo-mark-lightbg.png
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-mark-lightbg.svg b/doc/_static/logo-mark-lightbg.svg
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-mark-whitebg.png b/doc/_static/logo-mark-whitebg.png
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-tall-darkbg.png b/doc/_static/logo-tall-darkbg.png
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-tall-darkbg.svg b/doc/_static/logo-tall-darkbg.svg
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-tall-lightbg.png b/doc/_static/logo-tall-lightbg.png
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-tall-lightbg.svg b/doc/_static/logo-tall-lightbg.svg
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-tall-whitebg.png b/doc/_static/logo-tall-whitebg.png
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-wide-darkbg.png b/doc/_static/logo-wide-darkbg.png
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-wide-darkbg.svg b/doc/_static/logo-wide-darkbg.svg
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-wide-lightbg.png b/doc/_static/logo-wide-lightbg.png
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-wide-lightbg.svg b/doc/_static/logo-wide-lightbg.svg
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-wide-whitebg.png b/doc/_static/logo-wide-whitebg.png
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/style.css b/doc/_static/style.css
+old mode 100644
+new mode 100755
+diff --git a/doc/_templates/autosummary/base.rst b/doc/_templates/autosummary/base.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/_templates/autosummary/class.rst b/doc/_templates/autosummary/class.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/_templates/layout.html b/doc/_templates/layout.html
+old mode 100644
+new mode 100755
+diff --git a/doc/api.rst b/doc/api.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/archive.rst b/doc/archive.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/citing.rst b/doc/citing.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/conf.py b/doc/conf.py
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/FacetGrid.ipynb b/doc/docstrings/FacetGrid.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/JointGrid.ipynb b/doc/docstrings/JointGrid.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/Makefile b/doc/docstrings/Makefile
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/PairGrid.ipynb b/doc/docstrings/PairGrid.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/axes_style.ipynb b/doc/docstrings/axes_style.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/color_palette.ipynb b/doc/docstrings/color_palette.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/displot.ipynb b/doc/docstrings/displot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/ecdfplot.ipynb b/doc/docstrings/ecdfplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/histplot.ipynb b/doc/docstrings/histplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/jointplot.ipynb b/doc/docstrings/jointplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/kdeplot.ipynb b/doc/docstrings/kdeplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/lineplot.ipynb b/doc/docstrings/lineplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/move_legend.ipynb b/doc/docstrings/move_legend.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/pairplot.ipynb b/doc/docstrings/pairplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/plotting_context.ipynb b/doc/docstrings/plotting_context.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/relplot.ipynb b/doc/docstrings/relplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/rugplot.ipynb b/doc/docstrings/rugplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/scatterplot.ipynb b/doc/docstrings/scatterplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/set_context.ipynb b/doc/docstrings/set_context.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/set_style.ipynb b/doc/docstrings/set_style.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/set_theme.ipynb b/doc/docstrings/set_theme.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/stripplot.ipynb b/doc/docstrings/stripplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/swarmplot.ipynb b/doc/docstrings/swarmplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/example_thumbs/.gitkeep b/doc/example_thumbs/.gitkeep
+old mode 100644
+new mode 100755
+diff --git a/doc/index.rst b/doc/index.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/installing.rst b/doc/installing.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/introduction.ipynb b/doc/introduction.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/matplotlibrc b/doc/matplotlibrc
+old mode 100644
+new mode 100755
+diff --git a/doc/nextgen/.gitignore b/doc/nextgen/.gitignore
+old mode 100644
+new mode 100755
+diff --git a/doc/nextgen/Makefile b/doc/nextgen/Makefile
+old mode 100644
+new mode 100755
+diff --git a/doc/nextgen/api.rst b/doc/nextgen/api.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/nextgen/conf.py b/doc/nextgen/conf.py
+old mode 100644
+new mode 100755
+diff --git a/doc/nextgen/demo.ipynb b/doc/nextgen/demo.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/nextgen/index.ipynb b/doc/nextgen/index.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/nextgen/index.rst b/doc/nextgen/index.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.10.0.txt b/doc/releases/v0.10.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.10.1.txt b/doc/releases/v0.10.1.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.11.0.txt b/doc/releases/v0.11.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.11.1.txt b/doc/releases/v0.11.1.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.11.2.txt b/doc/releases/v0.11.2.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.12.0.txt b/doc/releases/v0.12.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.2.0.txt b/doc/releases/v0.2.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.2.1.txt b/doc/releases/v0.2.1.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.3.0.txt b/doc/releases/v0.3.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.3.1.txt b/doc/releases/v0.3.1.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.4.0.txt b/doc/releases/v0.4.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.5.0.txt b/doc/releases/v0.5.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.5.1.txt b/doc/releases/v0.5.1.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.6.0.txt b/doc/releases/v0.6.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.7.0.txt b/doc/releases/v0.7.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.7.1.txt b/doc/releases/v0.7.1.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.8.0.txt b/doc/releases/v0.8.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.8.1.txt b/doc/releases/v0.8.1.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.9.0.txt b/doc/releases/v0.9.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.9.1.txt b/doc/releases/v0.9.1.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/requirements.txt b/doc/requirements.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/sphinxext/gallery_generator.py b/doc/sphinxext/gallery_generator.py
+old mode 100644
+new mode 100755
+diff --git a/doc/tools/extract_examples.py b/doc/tools/extract_examples.py
+old mode 100644
+new mode 100755
+diff --git a/doc/tools/generate_logos.py b/doc/tools/generate_logos.py
+old mode 100644
+new mode 100755
+diff --git a/doc/tools/set_nb_kernels.py b/doc/tools/set_nb_kernels.py
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial.rst b/doc/tutorial.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/Makefile b/doc/tutorial/Makefile
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/aesthetics.ipynb b/doc/tutorial/aesthetics.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/axis_grids.ipynb b/doc/tutorial/axis_grids.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/categorical.ipynb b/doc/tutorial/categorical.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/color_palettes.ipynb b/doc/tutorial/color_palettes.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/data_structure.ipynb b/doc/tutorial/data_structure.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/distributions.ipynb b/doc/tutorial/distributions.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/error_bars.ipynb b/doc/tutorial/error_bars.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/function_overview.ipynb b/doc/tutorial/function_overview.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/regression.ipynb b/doc/tutorial/regression.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/relational.ipynb b/doc/tutorial/relational.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/whatsnew.rst b/doc/whatsnew.rst
+old mode 100644
+new mode 100755
+diff --git a/examples/.gitignore b/examples/.gitignore
+old mode 100644
+new mode 100755
+diff --git a/examples/anscombes_quartet.py b/examples/anscombes_quartet.py
+old mode 100644
+new mode 100755
+diff --git a/examples/different_scatter_variables.py b/examples/different_scatter_variables.py
+old mode 100644
+new mode 100755
+diff --git a/examples/errorband_lineplots.py b/examples/errorband_lineplots.py
+old mode 100644
+new mode 100755
+diff --git a/examples/faceted_histogram.py b/examples/faceted_histogram.py
+old mode 100644
+new mode 100755
+diff --git a/examples/faceted_lineplot.py b/examples/faceted_lineplot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/grouped_barplot.py b/examples/grouped_barplot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/grouped_boxplot.py b/examples/grouped_boxplot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/grouped_violinplots.py b/examples/grouped_violinplots.py
+old mode 100644
+new mode 100755
+diff --git a/examples/heat_scatter.py b/examples/heat_scatter.py
+old mode 100644
+new mode 100755
+diff --git a/examples/hexbin_marginals.py b/examples/hexbin_marginals.py
+old mode 100644
+new mode 100755
+diff --git a/examples/histogram_stacked.py b/examples/histogram_stacked.py
+old mode 100644
+new mode 100755
+diff --git a/examples/horizontal_boxplot.py b/examples/horizontal_boxplot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/jitter_stripplot.py b/examples/jitter_stripplot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/joint_histogram.py b/examples/joint_histogram.py
+old mode 100644
+new mode 100755
+diff --git a/examples/joint_kde.py b/examples/joint_kde.py
+old mode 100644
+new mode 100755
+diff --git a/examples/kde_ridgeplot.py b/examples/kde_ridgeplot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/large_distributions.py b/examples/large_distributions.py
+old mode 100644
+new mode 100755
+diff --git a/examples/layered_bivariate_plot.py b/examples/layered_bivariate_plot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/logistic_regression.py b/examples/logistic_regression.py
+old mode 100644
+new mode 100755
+diff --git a/examples/many_facets.py b/examples/many_facets.py
+old mode 100644
+new mode 100755
+diff --git a/examples/many_pairwise_correlations.py b/examples/many_pairwise_correlations.py
+old mode 100644
+new mode 100755
+diff --git a/examples/marginal_ticks.py b/examples/marginal_ticks.py
+old mode 100644
+new mode 100755
+diff --git a/examples/multiple_bivariate_kde.py b/examples/multiple_bivariate_kde.py
+old mode 100644
+new mode 100755
+diff --git a/examples/multiple_conditional_kde.py b/examples/multiple_conditional_kde.py
+old mode 100644
+new mode 100755
+diff --git a/examples/multiple_ecdf.py b/examples/multiple_ecdf.py
+old mode 100644
+new mode 100755
+diff --git a/examples/multiple_regression.py b/examples/multiple_regression.py
+old mode 100644
+new mode 100755
+diff --git a/examples/pair_grid_with_kde.py b/examples/pair_grid_with_kde.py
+old mode 100644
+new mode 100755
+diff --git a/examples/paired_pointplots.py b/examples/paired_pointplots.py
+old mode 100644
+new mode 100755
+diff --git a/examples/pairgrid_dotplot.py b/examples/pairgrid_dotplot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/palette_choices.py b/examples/palette_choices.py
+old mode 100644
+new mode 100755
+diff --git a/examples/palette_generation.py b/examples/palette_generation.py
+old mode 100644
+new mode 100755
+diff --git a/examples/part_whole_bars.py b/examples/part_whole_bars.py
+old mode 100644
+new mode 100755
+diff --git a/examples/pointplot_anova.py b/examples/pointplot_anova.py
+old mode 100644
+new mode 100755
+diff --git a/examples/radial_facets.py b/examples/radial_facets.py
+old mode 100644
+new mode 100755
+diff --git a/examples/regression_marginals.py b/examples/regression_marginals.py
+old mode 100644
+new mode 100755
+diff --git a/examples/residplot.py b/examples/residplot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/scatter_bubbles.py b/examples/scatter_bubbles.py
+old mode 100644
+new mode 100755
+diff --git a/examples/scatterplot_categorical.py b/examples/scatterplot_categorical.py
+old mode 100644
+new mode 100755
+diff --git a/examples/scatterplot_matrix.py b/examples/scatterplot_matrix.py
+old mode 100644
+new mode 100755
+diff --git a/examples/scatterplot_sizes.py b/examples/scatterplot_sizes.py
+old mode 100644
+new mode 100755
+diff --git a/examples/simple_violinplots.py b/examples/simple_violinplots.py
+old mode 100644
+new mode 100755
+diff --git a/examples/smooth_bivariate_kde.py b/examples/smooth_bivariate_kde.py
+old mode 100644
+new mode 100755
+diff --git a/examples/spreadsheet_heatmap.py b/examples/spreadsheet_heatmap.py
+old mode 100644
+new mode 100755
+diff --git a/examples/structured_heatmap.py b/examples/structured_heatmap.py
+old mode 100644
+new mode 100755
+diff --git a/examples/three_variable_histogram.py b/examples/three_variable_histogram.py
+old mode 100644
+new mode 100755
+diff --git a/examples/timeseries_facets.py b/examples/timeseries_facets.py
+old mode 100644
+new mode 100755
+diff --git a/examples/wide_data_lineplot.py b/examples/wide_data_lineplot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/wide_form_violinplot.py b/examples/wide_form_violinplot.py
+old mode 100644
+new mode 100755
+diff --git a/licences/APPDIRS_LICENSE b/licences/APPDIRS_LICENSE
+old mode 100644
+new mode 100755
+diff --git a/licences/HUSL_LICENSE b/licences/HUSL_LICENSE
+old mode 100644
+new mode 100755
+diff --git a/licences/PACKAGING_LICENSE b/licences/PACKAGING_LICENSE
+old mode 100644
+new mode 100755
+diff --git a/pytest.ini b/pytest.ini
+old mode 100644
+new mode 100755
+diff --git a/seaborn/__init__.py b/seaborn/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_compat.py b/seaborn/_compat.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/__init__.py b/seaborn/_core/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/data.py b/seaborn/_core/data.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/groupby.py b/seaborn/_core/groupby.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/moves.py b/seaborn/_core/moves.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/plot.py b/seaborn/_core/plot.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/properties.py b/seaborn/_core/properties.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/rules.py b/seaborn/_core/rules.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/scales.py b/seaborn/_core/scales.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/subplots.py b/seaborn/_core/subplots.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/typing.py b/seaborn/_core/typing.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_decorators.py b/seaborn/_decorators.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_docstrings.py b/seaborn/_docstrings.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_marks/__init__.py b/seaborn/_marks/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_marks/area.py b/seaborn/_marks/area.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_marks/bars.py b/seaborn/_marks/bars.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_marks/base.py b/seaborn/_marks/base.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_marks/lines.py b/seaborn/_marks/lines.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_marks/scatter.py b/seaborn/_marks/scatter.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_oldcore.py b/seaborn/_oldcore.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_statistics.py b/seaborn/_statistics.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_stats/__init__.py b/seaborn/_stats/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_stats/aggregation.py b/seaborn/_stats/aggregation.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_stats/base.py b/seaborn/_stats/base.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_stats/histograms.py b/seaborn/_stats/histograms.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_stats/regression.py b/seaborn/_stats/regression.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_testing.py b/seaborn/_testing.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/algorithms.py b/seaborn/algorithms.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/axisgrid.py b/seaborn/axisgrid.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/categorical.py b/seaborn/categorical.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/cm.py b/seaborn/cm.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/colors/__init__.py b/seaborn/colors/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/colors/crayons.py b/seaborn/colors/crayons.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/colors/xkcd_rgb.py b/seaborn/colors/xkcd_rgb.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/distributions.py b/seaborn/distributions.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/external/__init__.py b/seaborn/external/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/external/appdirs.py b/seaborn/external/appdirs.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/external/docscrape.py b/seaborn/external/docscrape.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/external/husl.py b/seaborn/external/husl.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/external/kde.py b/seaborn/external/kde.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/external/version.py b/seaborn/external/version.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/matrix.py b/seaborn/matrix.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/miscplot.py b/seaborn/miscplot.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/objects.py b/seaborn/objects.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/palettes.py b/seaborn/palettes.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/rcmod.py b/seaborn/rcmod.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/regression.py b/seaborn/regression.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/relational.py b/seaborn/relational.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/utils.py b/seaborn/utils.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/widgets.py b/seaborn/widgets.py
+old mode 100644
+new mode 100755
+diff --git a/setup.cfg b/setup.cfg
+old mode 100644
+new mode 100755
+diff --git a/setup.py b/setup.py
+old mode 100644
+new mode 100755
+diff --git a/tests/__init__.py b/tests/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_core/__init__.py b/tests/_core/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_core/test_data.py b/tests/_core/test_data.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_core/test_groupby.py b/tests/_core/test_groupby.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_core/test_moves.py b/tests/_core/test_moves.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_core/test_plot.py b/tests/_core/test_plot.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_core/test_properties.py b/tests/_core/test_properties.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_core/test_rules.py b/tests/_core/test_rules.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_core/test_scales.py b/tests/_core/test_scales.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_core/test_subplots.py b/tests/_core/test_subplots.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_marks/__init__.py b/tests/_marks/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_marks/test_area.py b/tests/_marks/test_area.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_marks/test_bars.py b/tests/_marks/test_bars.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_marks/test_base.py b/tests/_marks/test_base.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_marks/test_lines.py b/tests/_marks/test_lines.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_marks/test_scatter.py b/tests/_marks/test_scatter.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_stats/__init__.py b/tests/_stats/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_stats/test_aggregation.py b/tests/_stats/test_aggregation.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_stats/test_histograms.py b/tests/_stats/test_histograms.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_stats/test_regression.py b/tests/_stats/test_regression.py
+old mode 100644
+new mode 100755
+diff --git a/tests/conftest.py b/tests/conftest.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_algorithms.py b/tests/test_algorithms.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_axisgrid.py b/tests/test_axisgrid.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_categorical.py b/tests/test_categorical.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_core.py b/tests/test_core.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_decorators.py b/tests/test_decorators.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_distributions.py b/tests/test_distributions.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_docstrings.py b/tests/test_docstrings.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_matrix.py b/tests/test_matrix.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_miscplot.py b/tests/test_miscplot.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_palettes.py b/tests/test_palettes.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_rcmod.py b/tests/test_rcmod.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_regression.py b/tests/test_regression.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_relational.py b/tests/test_relational.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_statistics.py b/tests/test_statistics.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_utils.py b/tests/test_utils.py
+old mode 100644
+new mode 100755
++ git -c core.fileMode=false diff 94621cef29f80282436d73e8d2c0aa76dab81273
+diff --git a/.coveragerc b/.coveragerc
+old mode 100644
+new mode 100755
+diff --git a/.github/CONTRIBUTING.md b/.github/CONTRIBUTING.md
+old mode 100644
+new mode 100755
+diff --git a/.github/workflows/ci.yaml b/.github/workflows/ci.yaml
+old mode 100644
+new mode 100755
+diff --git a/.gitignore b/.gitignore
+old mode 100644
+new mode 100755
+diff --git a/CITATION.cff b/CITATION.cff
+old mode 100644
+new mode 100755
+diff --git a/LICENSE b/LICENSE
+old mode 100644
+new mode 100755
+diff --git a/MANIFEST.in b/MANIFEST.in
+old mode 100644
+new mode 100755
+diff --git a/Makefile b/Makefile
+old mode 100644
+new mode 100755
+diff --git a/README.md b/README.md
+old mode 100644
+new mode 100755
+diff --git a/ci/cache_test_datasets.py b/ci/cache_test_datasets.py
+old mode 100644
+new mode 100755
+diff --git a/ci/check_gallery.py b/ci/check_gallery.py
+old mode 100644
+new mode 100755
+diff --git a/ci/deps_pinned.txt b/ci/deps_pinned.txt
+old mode 100644
+new mode 100755
+diff --git a/ci/getmsfonts.sh b/ci/getmsfonts.sh
+old mode 100644
+new mode 100755
+diff --git a/ci/utils.txt b/ci/utils.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/.gitignore b/doc/.gitignore
+old mode 100644
+new mode 100755
+diff --git a/doc/Makefile b/doc/Makefile
+old mode 100644
+new mode 100755
+diff --git a/doc/README.md b/doc/README.md
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/copybutton.js b/doc/_static/copybutton.js
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/favicon_old.ico b/doc/_static/favicon_old.ico
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-mark-darkbg.png b/doc/_static/logo-mark-darkbg.png
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-mark-darkbg.svg b/doc/_static/logo-mark-darkbg.svg
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-mark-lightbg.png b/doc/_static/logo-mark-lightbg.png
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-mark-lightbg.svg b/doc/_static/logo-mark-lightbg.svg
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-mark-whitebg.png b/doc/_static/logo-mark-whitebg.png
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-tall-darkbg.png b/doc/_static/logo-tall-darkbg.png
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-tall-darkbg.svg b/doc/_static/logo-tall-darkbg.svg
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-tall-lightbg.png b/doc/_static/logo-tall-lightbg.png
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-tall-lightbg.svg b/doc/_static/logo-tall-lightbg.svg
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-tall-whitebg.png b/doc/_static/logo-tall-whitebg.png
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-wide-darkbg.png b/doc/_static/logo-wide-darkbg.png
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-wide-darkbg.svg b/doc/_static/logo-wide-darkbg.svg
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-wide-lightbg.png b/doc/_static/logo-wide-lightbg.png
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-wide-lightbg.svg b/doc/_static/logo-wide-lightbg.svg
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/logo-wide-whitebg.png b/doc/_static/logo-wide-whitebg.png
+old mode 100644
+new mode 100755
+diff --git a/doc/_static/style.css b/doc/_static/style.css
+old mode 100644
+new mode 100755
+diff --git a/doc/_templates/autosummary/base.rst b/doc/_templates/autosummary/base.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/_templates/autosummary/class.rst b/doc/_templates/autosummary/class.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/_templates/layout.html b/doc/_templates/layout.html
+old mode 100644
+new mode 100755
+diff --git a/doc/api.rst b/doc/api.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/archive.rst b/doc/archive.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/citing.rst b/doc/citing.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/conf.py b/doc/conf.py
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/FacetGrid.ipynb b/doc/docstrings/FacetGrid.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/JointGrid.ipynb b/doc/docstrings/JointGrid.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/Makefile b/doc/docstrings/Makefile
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/PairGrid.ipynb b/doc/docstrings/PairGrid.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/axes_style.ipynb b/doc/docstrings/axes_style.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/color_palette.ipynb b/doc/docstrings/color_palette.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/displot.ipynb b/doc/docstrings/displot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/ecdfplot.ipynb b/doc/docstrings/ecdfplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/histplot.ipynb b/doc/docstrings/histplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/jointplot.ipynb b/doc/docstrings/jointplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/kdeplot.ipynb b/doc/docstrings/kdeplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/lineplot.ipynb b/doc/docstrings/lineplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/move_legend.ipynb b/doc/docstrings/move_legend.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/pairplot.ipynb b/doc/docstrings/pairplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/plotting_context.ipynb b/doc/docstrings/plotting_context.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/relplot.ipynb b/doc/docstrings/relplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/rugplot.ipynb b/doc/docstrings/rugplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/scatterplot.ipynb b/doc/docstrings/scatterplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/set_context.ipynb b/doc/docstrings/set_context.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/set_style.ipynb b/doc/docstrings/set_style.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/set_theme.ipynb b/doc/docstrings/set_theme.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/stripplot.ipynb b/doc/docstrings/stripplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/docstrings/swarmplot.ipynb b/doc/docstrings/swarmplot.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/example_thumbs/.gitkeep b/doc/example_thumbs/.gitkeep
+old mode 100644
+new mode 100755
+diff --git a/doc/index.rst b/doc/index.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/installing.rst b/doc/installing.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/introduction.ipynb b/doc/introduction.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/matplotlibrc b/doc/matplotlibrc
+old mode 100644
+new mode 100755
+diff --git a/doc/nextgen/.gitignore b/doc/nextgen/.gitignore
+old mode 100644
+new mode 100755
+diff --git a/doc/nextgen/Makefile b/doc/nextgen/Makefile
+old mode 100644
+new mode 100755
+diff --git a/doc/nextgen/api.rst b/doc/nextgen/api.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/nextgen/conf.py b/doc/nextgen/conf.py
+old mode 100644
+new mode 100755
+diff --git a/doc/nextgen/demo.ipynb b/doc/nextgen/demo.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/nextgen/index.ipynb b/doc/nextgen/index.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/nextgen/index.rst b/doc/nextgen/index.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.10.0.txt b/doc/releases/v0.10.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.10.1.txt b/doc/releases/v0.10.1.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.11.0.txt b/doc/releases/v0.11.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.11.1.txt b/doc/releases/v0.11.1.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.11.2.txt b/doc/releases/v0.11.2.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.12.0.txt b/doc/releases/v0.12.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.2.0.txt b/doc/releases/v0.2.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.2.1.txt b/doc/releases/v0.2.1.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.3.0.txt b/doc/releases/v0.3.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.3.1.txt b/doc/releases/v0.3.1.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.4.0.txt b/doc/releases/v0.4.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.5.0.txt b/doc/releases/v0.5.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.5.1.txt b/doc/releases/v0.5.1.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.6.0.txt b/doc/releases/v0.6.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.7.0.txt b/doc/releases/v0.7.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.7.1.txt b/doc/releases/v0.7.1.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.8.0.txt b/doc/releases/v0.8.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.8.1.txt b/doc/releases/v0.8.1.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.9.0.txt b/doc/releases/v0.9.0.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/releases/v0.9.1.txt b/doc/releases/v0.9.1.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/requirements.txt b/doc/requirements.txt
+old mode 100644
+new mode 100755
+diff --git a/doc/sphinxext/gallery_generator.py b/doc/sphinxext/gallery_generator.py
+old mode 100644
+new mode 100755
+diff --git a/doc/tools/extract_examples.py b/doc/tools/extract_examples.py
+old mode 100644
+new mode 100755
+diff --git a/doc/tools/generate_logos.py b/doc/tools/generate_logos.py
+old mode 100644
+new mode 100755
+diff --git a/doc/tools/set_nb_kernels.py b/doc/tools/set_nb_kernels.py
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial.rst b/doc/tutorial.rst
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/Makefile b/doc/tutorial/Makefile
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/aesthetics.ipynb b/doc/tutorial/aesthetics.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/axis_grids.ipynb b/doc/tutorial/axis_grids.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/categorical.ipynb b/doc/tutorial/categorical.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/color_palettes.ipynb b/doc/tutorial/color_palettes.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/data_structure.ipynb b/doc/tutorial/data_structure.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/distributions.ipynb b/doc/tutorial/distributions.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/error_bars.ipynb b/doc/tutorial/error_bars.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/function_overview.ipynb b/doc/tutorial/function_overview.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/regression.ipynb b/doc/tutorial/regression.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/tutorial/relational.ipynb b/doc/tutorial/relational.ipynb
+old mode 100644
+new mode 100755
+diff --git a/doc/whatsnew.rst b/doc/whatsnew.rst
+old mode 100644
+new mode 100755
+diff --git a/examples/.gitignore b/examples/.gitignore
+old mode 100644
+new mode 100755
+diff --git a/examples/anscombes_quartet.py b/examples/anscombes_quartet.py
+old mode 100644
+new mode 100755
+diff --git a/examples/different_scatter_variables.py b/examples/different_scatter_variables.py
+old mode 100644
+new mode 100755
+diff --git a/examples/errorband_lineplots.py b/examples/errorband_lineplots.py
+old mode 100644
+new mode 100755
+diff --git a/examples/faceted_histogram.py b/examples/faceted_histogram.py
+old mode 100644
+new mode 100755
+diff --git a/examples/faceted_lineplot.py b/examples/faceted_lineplot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/grouped_barplot.py b/examples/grouped_barplot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/grouped_boxplot.py b/examples/grouped_boxplot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/grouped_violinplots.py b/examples/grouped_violinplots.py
+old mode 100644
+new mode 100755
+diff --git a/examples/heat_scatter.py b/examples/heat_scatter.py
+old mode 100644
+new mode 100755
+diff --git a/examples/hexbin_marginals.py b/examples/hexbin_marginals.py
+old mode 100644
+new mode 100755
+diff --git a/examples/histogram_stacked.py b/examples/histogram_stacked.py
+old mode 100644
+new mode 100755
+diff --git a/examples/horizontal_boxplot.py b/examples/horizontal_boxplot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/jitter_stripplot.py b/examples/jitter_stripplot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/joint_histogram.py b/examples/joint_histogram.py
+old mode 100644
+new mode 100755
+diff --git a/examples/joint_kde.py b/examples/joint_kde.py
+old mode 100644
+new mode 100755
+diff --git a/examples/kde_ridgeplot.py b/examples/kde_ridgeplot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/large_distributions.py b/examples/large_distributions.py
+old mode 100644
+new mode 100755
+diff --git a/examples/layered_bivariate_plot.py b/examples/layered_bivariate_plot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/logistic_regression.py b/examples/logistic_regression.py
+old mode 100644
+new mode 100755
+diff --git a/examples/many_facets.py b/examples/many_facets.py
+old mode 100644
+new mode 100755
+diff --git a/examples/many_pairwise_correlations.py b/examples/many_pairwise_correlations.py
+old mode 100644
+new mode 100755
+diff --git a/examples/marginal_ticks.py b/examples/marginal_ticks.py
+old mode 100644
+new mode 100755
+diff --git a/examples/multiple_bivariate_kde.py b/examples/multiple_bivariate_kde.py
+old mode 100644
+new mode 100755
+diff --git a/examples/multiple_conditional_kde.py b/examples/multiple_conditional_kde.py
+old mode 100644
+new mode 100755
+diff --git a/examples/multiple_ecdf.py b/examples/multiple_ecdf.py
+old mode 100644
+new mode 100755
+diff --git a/examples/multiple_regression.py b/examples/multiple_regression.py
+old mode 100644
+new mode 100755
+diff --git a/examples/pair_grid_with_kde.py b/examples/pair_grid_with_kde.py
+old mode 100644
+new mode 100755
+diff --git a/examples/paired_pointplots.py b/examples/paired_pointplots.py
+old mode 100644
+new mode 100755
+diff --git a/examples/pairgrid_dotplot.py b/examples/pairgrid_dotplot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/palette_choices.py b/examples/palette_choices.py
+old mode 100644
+new mode 100755
+diff --git a/examples/palette_generation.py b/examples/palette_generation.py
+old mode 100644
+new mode 100755
+diff --git a/examples/part_whole_bars.py b/examples/part_whole_bars.py
+old mode 100644
+new mode 100755
+diff --git a/examples/pointplot_anova.py b/examples/pointplot_anova.py
+old mode 100644
+new mode 100755
+diff --git a/examples/radial_facets.py b/examples/radial_facets.py
+old mode 100644
+new mode 100755
+diff --git a/examples/regression_marginals.py b/examples/regression_marginals.py
+old mode 100644
+new mode 100755
+diff --git a/examples/residplot.py b/examples/residplot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/scatter_bubbles.py b/examples/scatter_bubbles.py
+old mode 100644
+new mode 100755
+diff --git a/examples/scatterplot_categorical.py b/examples/scatterplot_categorical.py
+old mode 100644
+new mode 100755
+diff --git a/examples/scatterplot_matrix.py b/examples/scatterplot_matrix.py
+old mode 100644
+new mode 100755
+diff --git a/examples/scatterplot_sizes.py b/examples/scatterplot_sizes.py
+old mode 100644
+new mode 100755
+diff --git a/examples/simple_violinplots.py b/examples/simple_violinplots.py
+old mode 100644
+new mode 100755
+diff --git a/examples/smooth_bivariate_kde.py b/examples/smooth_bivariate_kde.py
+old mode 100644
+new mode 100755
+diff --git a/examples/spreadsheet_heatmap.py b/examples/spreadsheet_heatmap.py
+old mode 100644
+new mode 100755
+diff --git a/examples/structured_heatmap.py b/examples/structured_heatmap.py
+old mode 100644
+new mode 100755
+diff --git a/examples/three_variable_histogram.py b/examples/three_variable_histogram.py
+old mode 100644
+new mode 100755
+diff --git a/examples/timeseries_facets.py b/examples/timeseries_facets.py
+old mode 100644
+new mode 100755
+diff --git a/examples/wide_data_lineplot.py b/examples/wide_data_lineplot.py
+old mode 100644
+new mode 100755
+diff --git a/examples/wide_form_violinplot.py b/examples/wide_form_violinplot.py
+old mode 100644
+new mode 100755
+diff --git a/licences/APPDIRS_LICENSE b/licences/APPDIRS_LICENSE
+old mode 100644
+new mode 100755
+diff --git a/licences/HUSL_LICENSE b/licences/HUSL_LICENSE
+old mode 100644
+new mode 100755
+diff --git a/licences/PACKAGING_LICENSE b/licences/PACKAGING_LICENSE
+old mode 100644
+new mode 100755
+diff --git a/pytest.ini b/pytest.ini
+old mode 100644
+new mode 100755
+diff --git a/seaborn/__init__.py b/seaborn/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_compat.py b/seaborn/_compat.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/__init__.py b/seaborn/_core/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/data.py b/seaborn/_core/data.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/groupby.py b/seaborn/_core/groupby.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/moves.py b/seaborn/_core/moves.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/plot.py b/seaborn/_core/plot.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/properties.py b/seaborn/_core/properties.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/rules.py b/seaborn/_core/rules.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/scales.py b/seaborn/_core/scales.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/subplots.py b/seaborn/_core/subplots.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_core/typing.py b/seaborn/_core/typing.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_decorators.py b/seaborn/_decorators.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_docstrings.py b/seaborn/_docstrings.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_marks/__init__.py b/seaborn/_marks/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_marks/area.py b/seaborn/_marks/area.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_marks/bars.py b/seaborn/_marks/bars.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_marks/base.py b/seaborn/_marks/base.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_marks/lines.py b/seaborn/_marks/lines.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_marks/scatter.py b/seaborn/_marks/scatter.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_oldcore.py b/seaborn/_oldcore.py
+old mode 100644
+new mode 100755
+index c9218c1..8821a5d
+--- a/seaborn/_oldcore.py
++++ b/seaborn/_oldcore.py
+@@ -149,6 +149,13 @@ class HueMapping(SemanticMapping):
+             # Use a value that's in the original data vector
+             value = self.lookup_table[key]
+         except KeyError:
++
++            if self.norm is None:
++                # Currently we only get here in scatterplot with hue_order,
++                # because scatterplot does not consider hue a grouping variable
++                # So unused hue levels are in the data, but not the lookup table
++                return (0, 0, 0, 0)
++
+             # Use the colormap to interpolate between existing datapoints
+             # (e.g. in the context of making a continuous legend)
+             try:
+diff --git a/seaborn/_statistics.py b/seaborn/_statistics.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_stats/__init__.py b/seaborn/_stats/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_stats/aggregation.py b/seaborn/_stats/aggregation.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_stats/base.py b/seaborn/_stats/base.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_stats/histograms.py b/seaborn/_stats/histograms.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_stats/regression.py b/seaborn/_stats/regression.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/_testing.py b/seaborn/_testing.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/algorithms.py b/seaborn/algorithms.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/axisgrid.py b/seaborn/axisgrid.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/categorical.py b/seaborn/categorical.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/cm.py b/seaborn/cm.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/colors/__init__.py b/seaborn/colors/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/colors/crayons.py b/seaborn/colors/crayons.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/colors/xkcd_rgb.py b/seaborn/colors/xkcd_rgb.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/distributions.py b/seaborn/distributions.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/external/__init__.py b/seaborn/external/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/external/appdirs.py b/seaborn/external/appdirs.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/external/docscrape.py b/seaborn/external/docscrape.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/external/husl.py b/seaborn/external/husl.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/external/kde.py b/seaborn/external/kde.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/external/version.py b/seaborn/external/version.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/matrix.py b/seaborn/matrix.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/miscplot.py b/seaborn/miscplot.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/objects.py b/seaborn/objects.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/palettes.py b/seaborn/palettes.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/rcmod.py b/seaborn/rcmod.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/regression.py b/seaborn/regression.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/relational.py b/seaborn/relational.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/utils.py b/seaborn/utils.py
+old mode 100644
+new mode 100755
+diff --git a/seaborn/widgets.py b/seaborn/widgets.py
+old mode 100644
+new mode 100755
+diff --git a/setup.cfg b/setup.cfg
+old mode 100644
+new mode 100755
+diff --git a/setup.py b/setup.py
+old mode 100644
+new mode 100755
+diff --git a/tests/__init__.py b/tests/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_core/__init__.py b/tests/_core/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_core/test_data.py b/tests/_core/test_data.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_core/test_groupby.py b/tests/_core/test_groupby.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_core/test_moves.py b/tests/_core/test_moves.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_core/test_plot.py b/tests/_core/test_plot.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_core/test_properties.py b/tests/_core/test_properties.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_core/test_rules.py b/tests/_core/test_rules.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_core/test_scales.py b/tests/_core/test_scales.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_core/test_subplots.py b/tests/_core/test_subplots.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_marks/__init__.py b/tests/_marks/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_marks/test_area.py b/tests/_marks/test_area.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_marks/test_bars.py b/tests/_marks/test_bars.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_marks/test_base.py b/tests/_marks/test_base.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_marks/test_lines.py b/tests/_marks/test_lines.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_marks/test_scatter.py b/tests/_marks/test_scatter.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_stats/__init__.py b/tests/_stats/__init__.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_stats/test_aggregation.py b/tests/_stats/test_aggregation.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_stats/test_histograms.py b/tests/_stats/test_histograms.py
+old mode 100644
+new mode 100755
+diff --git a/tests/_stats/test_regression.py b/tests/_stats/test_regression.py
+old mode 100644
+new mode 100755
+diff --git a/tests/conftest.py b/tests/conftest.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_algorithms.py b/tests/test_algorithms.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_axisgrid.py b/tests/test_axisgrid.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_categorical.py b/tests/test_categorical.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_core.py b/tests/test_core.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_decorators.py b/tests/test_decorators.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_distributions.py b/tests/test_distributions.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_docstrings.py b/tests/test_docstrings.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_matrix.py b/tests/test_matrix.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_miscplot.py b/tests/test_miscplot.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_palettes.py b/tests/test_palettes.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_rcmod.py b/tests/test_rcmod.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_regression.py b/tests/test_regression.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_relational.py b/tests/test_relational.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_statistics.py b/tests/test_statistics.py
+old mode 100644
+new mode 100755
+diff --git a/tests/test_utils.py b/tests/test_utils.py
+old mode 100644
+new mode 100755
++ source /opt/miniconda3/bin/activate
+++ _CONDA_ROOT=/opt/miniconda3
+++ . /opt/miniconda3/etc/profile.d/conda.sh
++++ export CONDA_EXE=/opt/miniconda3/bin/conda
++++ CONDA_EXE=/opt/miniconda3/bin/conda
++++ export _CE_M=
++++ _CE_M=
++++ export _CE_CONDA=
++++ _CE_CONDA=
++++ export CONDA_PYTHON_EXE=/opt/miniconda3/bin/python
++++ CONDA_PYTHON_EXE=/opt/miniconda3/bin/python
++++ '[' -z x ']'
+++ conda activate
+++ local cmd=activate
+++ case "$cmd" in
+++ __conda_activate activate
+++ '[' -n '' ']'
+++ local ask_conda
++++ PS1='(testbed) '
++++ __conda_exe shell.posix activate
++++ /opt/miniconda3/bin/conda shell.posix activate
+++ ask_conda='PS1='\''(base) '\''
+export PATH='\''/opt/miniconda3/bin:/opt/miniconda3/condabin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'\''
+export CONDA_PREFIX='\''/opt/miniconda3'\''
+export CONDA_SHLVL='\''3'\''
+export CONDA_DEFAULT_ENV='\''base'\''
+export CONDA_PROMPT_MODIFIER='\''(base) '\''
+export CONDA_PREFIX_2='\''/opt/miniconda3/envs/testbed'\''
+export CONDA_EXE='\''/opt/miniconda3/bin/conda'\''
+export _CE_M='\'''\''
+export _CE_CONDA='\'''\''
+export CONDA_PYTHON_EXE='\''/opt/miniconda3/bin/python'\'''
+++ eval 'PS1='\''(base) '\''
+export PATH='\''/opt/miniconda3/bin:/opt/miniconda3/condabin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'\''
+export CONDA_PREFIX='\''/opt/miniconda3'\''
+export CONDA_SHLVL='\''3'\''
+export CONDA_DEFAULT_ENV='\''base'\''
+export CONDA_PROMPT_MODIFIER='\''(base) '\''
+export CONDA_PREFIX_2='\''/opt/miniconda3/envs/testbed'\''
+export CONDA_EXE='\''/opt/miniconda3/bin/conda'\''
+export _CE_M='\'''\''
+export _CE_CONDA='\'''\''
+export CONDA_PYTHON_EXE='\''/opt/miniconda3/bin/python'\'''
++++ PS1='(base) '
++++ export PATH=/opt/miniconda3/bin:/opt/miniconda3/condabin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
++++ PATH=/opt/miniconda3/bin:/opt/miniconda3/condabin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
++++ export CONDA_PREFIX=/opt/miniconda3
++++ CONDA_PREFIX=/opt/miniconda3
++++ export CONDA_SHLVL=3
++++ CONDA_SHLVL=3
++++ export CONDA_DEFAULT_ENV=base
++++ CONDA_DEFAULT_ENV=base
++++ export 'CONDA_PROMPT_MODIFIER=(base) '
++++ CONDA_PROMPT_MODIFIER='(base) '
++++ export CONDA_PREFIX_2=/opt/miniconda3/envs/testbed
++++ CONDA_PREFIX_2=/opt/miniconda3/envs/testbed
++++ export CONDA_EXE=/opt/miniconda3/bin/conda
++++ CONDA_EXE=/opt/miniconda3/bin/conda
++++ export _CE_M=
++++ _CE_M=
++++ export _CE_CONDA=
++++ _CE_CONDA=
++++ export CONDA_PYTHON_EXE=/opt/miniconda3/bin/python
++++ CONDA_PYTHON_EXE=/opt/miniconda3/bin/python
+++ __conda_hashr
+++ '[' -n '' ']'
+++ '[' -n '' ']'
+++ hash -r
++ conda activate testbed
++ local cmd=activate
++ case "$cmd" in
++ __conda_activate activate testbed
++ '[' -n '' ']'
++ local ask_conda
+++ PS1='(base) '
+++ __conda_exe shell.posix activate testbed
+++ /opt/miniconda3/bin/conda shell.posix activate testbed
++ ask_conda='PS1='\''(testbed) '\''
+export PATH='\''/opt/miniconda3/envs/testbed/bin:/opt/miniconda3/condabin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'\''
+export CONDA_PREFIX='\''/opt/miniconda3/envs/testbed'\''
+export CONDA_SHLVL='\''4'\''
+export CONDA_DEFAULT_ENV='\''testbed'\''
+export CONDA_PROMPT_MODIFIER='\''(testbed) '\''
+export CONDA_PREFIX_3='\''/opt/miniconda3'\''
+export CONDA_EXE='\''/opt/miniconda3/bin/conda'\''
+export _CE_M='\'''\''
+export _CE_CONDA='\'''\''
+export CONDA_PYTHON_EXE='\''/opt/miniconda3/bin/python'\'''
++ eval 'PS1='\''(testbed) '\''
+export PATH='\''/opt/miniconda3/envs/testbed/bin:/opt/miniconda3/condabin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'\''
+export CONDA_PREFIX='\''/opt/miniconda3/envs/testbed'\''
+export CONDA_SHLVL='\''4'\''
+export CONDA_DEFAULT_ENV='\''testbed'\''
+export CONDA_PROMPT_MODIFIER='\''(testbed) '\''
+export CONDA_PREFIX_3='\''/opt/miniconda3'\''
+export CONDA_EXE='\''/opt/miniconda3/bin/conda'\''
+export _CE_M='\'''\''
+export _CE_CONDA='\'''\''
+export CONDA_PYTHON_EXE='\''/opt/miniconda3/bin/python'\'''
+++ PS1='(testbed) '
+++ export PATH=/opt/miniconda3/envs/testbed/bin:/opt/miniconda3/condabin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+++ PATH=/opt/miniconda3/envs/testbed/bin:/opt/miniconda3/condabin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+++ export CONDA_PREFIX=/opt/miniconda3/envs/testbed
+++ CONDA_PREFIX=/opt/miniconda3/envs/testbed
+++ export CONDA_SHLVL=4
+++ CONDA_SHLVL=4
+++ export CONDA_DEFAULT_ENV=testbed
+++ CONDA_DEFAULT_ENV=testbed
+++ export 'CONDA_PROMPT_MODIFIER=(testbed) '
+++ CONDA_PROMPT_MODIFIER='(testbed) '
+++ export CONDA_PREFIX_3=/opt/miniconda3
+++ CONDA_PREFIX_3=/opt/miniconda3
+++ export CONDA_EXE=/opt/miniconda3/bin/conda
+++ CONDA_EXE=/opt/miniconda3/bin/conda
+++ export _CE_M=
+++ _CE_M=
+++ export _CE_CONDA=
+++ _CE_CONDA=
+++ export CONDA_PYTHON_EXE=/opt/miniconda3/bin/python
+++ CONDA_PYTHON_EXE=/opt/miniconda3/bin/python
++ __conda_hashr
++ '[' -n '' ']'
++ '[' -n '' ']'
++ hash -r
++ python -m pip install -e '.[dev]'
+Obtaining file:///testbed
+  Preparing metadata (setup.py): started
+  Preparing metadata (setup.py): finished with status 'done'
+Requirement already satisfied: numpy>=1.17 in /opt/miniconda3/envs/testbed/lib/python3.9/site-packages (from seaborn==0.12.0.dev0) (1.25.2)
+Requirement already satisfied: pandas>=0.25 in /opt/miniconda3/envs/testbed/lib/python3.9/site-packages (from seaborn==0.12.0.dev0) (2.0.0)
+Requirement already satisfied: matplotlib>=3.1 in /opt/miniconda3/envs/testbed/lib/python3.9/site-packages (from seaborn==0.12.0.dev0) (3.7.2)
+WARNING: seaborn 0.12.0.dev0 does not provide the extra 'dev'
+Requirement already satisfied: contourpy>=1.0.1 in /opt/miniconda3/envs/testbed/lib/python3.9/site-packages (from matplotlib>=3.1->seaborn==0.12.0.dev0) (1.1.0)
+Requirement already satisfied: cycler>=0.10 in /opt/miniconda3/envs/testbed/lib/python3.9/site-packages (from matplotlib>=3.1->seaborn==0.12.0.dev0) (0.11.0)
+Requirement already satisfied: fonttools>=4.22.0 in /opt/miniconda3/envs/testbed/lib/python3.9/site-packages (from matplotlib>=3.1->seaborn==0.12.0.dev0) (4.42.1)
+Requirement already satisfied: kiwisolver>=1.0.1 in /opt/miniconda3/envs/testbed/lib/python3.9/site-packages (from matplotlib>=3.1->seaborn==0.12.0.dev0) (1.4.5)
+Requirement already satisfied: packaging>=20.0 in /opt/miniconda3/envs/testbed/lib/python3.9/site-packages (from matplotlib>=3.1->seaborn==0.12.0.dev0) (23.1)
+Requirement already satisfied: pillow>=6.2.0 in /opt/miniconda3/envs/testbed/lib/python3.9/site-packages (from matplotlib>=3.1->seaborn==0.12.0.dev0) (10.0.0)
+Requirement already satisfied: pyparsing<3.1,>=2.3.1 in /opt/miniconda3/envs/testbed/lib/python3.9/site-packages (from matplotlib>=3.1->seaborn==0.12.0.dev0) (3.0.9)
+Requirement already satisfied: python-dateutil>=2.7 in /opt/miniconda3/envs/testbed/lib/python3.9/site-packages (from matplotlib>=3.1->seaborn==0.12.0.dev0) (2.8.2)
+Requirement already satisfied: importlib-resources>=3.2.0 in /opt/miniconda3/envs/testbed/lib/python3.9/site-packages (from matplotlib>=3.1->seaborn==0.12.0.dev0) (6.0.1)
+Requirement already satisfied: pytz>=2020.1 in /opt/miniconda3/envs/testbed/lib/python3.9/site-packages (from pandas>=0.25->seaborn==0.12.0.dev0) (2023.3.post1)
+Requirement already satisfied: tzdata>=2022.1 in /opt/miniconda3/envs/testbed/lib/python3.9/site-packages (from pandas>=0.25->seaborn==0.12.0.dev0) (2023.1)
+Requirement already satisfied: zipp>=3.1.0 in /opt/miniconda3/envs/testbed/lib/python3.9/site-packages (from importlib-resources>=3.2.0->matplotlib>=3.1->seaborn==0.12.0.dev0) (3.16.2)
+Requirement already satisfied: six>=1.5 in /opt/miniconda3/envs/testbed/lib/python3.9/site-packages (from python-dateutil>=2.7->matplotlib>=3.1->seaborn==0.12.0.dev0) (1.16.0)
+Installing collected packages: seaborn
+  Attempting uninstall: seaborn
+    Found existing installation: seaborn 0.12.0.dev0
+    Uninstalling seaborn-0.12.0.dev0:
+      Successfully uninstalled seaborn-0.12.0.dev0
+  DEPRECATION: Legacy editable install of seaborn[dev]==0.12.0.dev0 from file:///testbed (setup.py develop) is deprecated. pip 25.0 will enforce this behaviour change. A possible replacement is to add a pyproject.toml or enable --use-pep517, and use setuptools >= 64. If the resulting installation is not behaving as expected, try using --config-settings editable_mode=compat. Please consult the setuptools documentation for more information. Discussion can be found at https://github.com/pypa/pip/issues/11457
+  Running setup.py develop for seaborn
+Successfully installed seaborn
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable.It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
++ git checkout 94621cef29f80282436d73e8d2c0aa76dab81273 tests/test_relational.py
+Updated 1 path from 1517b39
++ git apply -v -
+Checking patch tests/test_relational.py...
+Applied patch tests/test_relational.py cleanly.
++ : '>>>>> Start Test Output'
++ pytest --no-header -rA tests/test_relational.py
+============================= test session starts ==============================
+collected 73 items
+
+tests/test_relational.py ............F.........F...F..F.FFFFFFFFFFFFFFFF [ 64%]
+F...........F.............                                               [100%]
+
+=================================== FAILURES ===================================
+__________________ TestRelationalPlotter.test_relplot_simple ___________________
+
+self = <tests.test_relational.TestRelationalPlotter object at 0x7f87b96df5b0>
+long_df =      x         y         z  a  b  ...  s    f a_cat  s_cat  s_str
+0   12  0.449243  6.611886  b  p  ...  2  0.2     b ...  8  0.3     a      8      8
+99  15  0.073484  1.036343  c  p  ...  8  0.2     c      8      8
+
+[100 rows x 13 columns]
+
+    def test_relplot_simple(self, long_df):
+    
+        g = relplot(data=long_df, x="x", y="y", kind="scatter")
+        x, y = g.ax.collections[0].get_offsets().T
+        assert_array_equal(x, long_df["x"])
+        assert_array_equal(y, long_df["y"])
+    
+>       g = relplot(data=long_df, x="x", y="y", kind="line")
+
+tests/test_relational.py:453: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:976: in relplot
+    g.map_dataframe(func, **plot_kws)
+seaborn/axisgrid.py:773: in map_dataframe
+    self._facet_plot(func, ax, args, kwargs)
+seaborn/axisgrid.py:802: in _facet_plot
+    func(*plot_args, **plot_kwargs)
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+__________________ TestRelationalPlotter.test_relplot_legend ___________________
+
+self = <tests.test_relational.TestRelationalPlotter object at 0x7f87b9687160>
+long_df =      x         y         z  a  b  c  ...  s    f  a_cat  s_cat s_str a_like_b
+0   12  0.449243  6.611886  b  p  0  ......8     8        n
+99  15  0.073484  1.036343  c  p  0  ...  8  0.2      c      8     8        o
+
+[100 rows x 14 columns]
+
+    def test_relplot_legend(self, long_df):
+    
+        g = relplot(data=long_df, x="x", y="y")
+        assert g._legend is None
+    
+        g = relplot(data=long_df, x="x", y="y", hue="a")
+        texts = [t.get_text() for t in g._legend.texts]
+        expected_texts = long_df["a"].unique()
+        assert_array_equal(texts, expected_texts)
+    
+        g = relplot(data=long_df, x="x", y="y", hue="s", size="s")
+        texts = [t.get_text() for t in g._legend.texts]
+        assert_array_equal(texts, np.sort(texts))
+    
+        g = relplot(data=long_df, x="x", y="y", hue="a", legend=False)
+        assert g._legend is None
+    
+        palette = color_palette("deep", len(long_df["b"].unique()))
+        a_like_b = dict(zip(long_df["a"].unique(), long_df["b"].unique()))
+        long_df["a_like_b"] = long_df["a"].map(a_like_b)
+>       g = relplot(
+            data=long_df,
+            x="x", y="y", hue="b", style="a_like_b",
+            palette=palette, kind="line", estimator=None,
+        )
+
+tests/test_relational.py:615: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:976: in relplot
+    g.map_dataframe(func, **plot_kws)
+seaborn/axisgrid.py:773: in map_dataframe
+    self._facet_plot(func, ax, args, kwargs)
+seaborn/axisgrid.py:802: in _facet_plot
+    func(*plot_args, **plot_kwargs)
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+__________________________ TestLinePlotter.test_color __________________________
+
+self = <tests.test_relational.TestLinePlotter object at 0x7f87b94e5c10>
+long_df =      x         y         z  a  b  ...  s    f a_cat  s_cat  s_str
+0   12  0.449243  6.611886  b  p  ...  2  0.2     b ...  8  0.3     a      8      8
+99  15  0.073484  1.036343  c  p  ...  8  0.2     c      8      8
+
+[100 rows x 13 columns]
+
+    def test_color(self, long_df):
+    
+        ax = plt.figure().subplots()
+>       self.func(data=long_df, x="x", y="y", ax=ax)
+
+tests/test_relational.py:71: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+________________________ TestLinePlotter.test_log_scale ________________________
+
+self = <tests.test_relational.TestLinePlotter object at 0x7f87b9632910>
+
+    def test_log_scale(self):
+    
+        f, ax = plt.subplots()
+        ax.set_xscale("log")
+    
+        x = [1, 10, 100]
+        y = [1, 2, 3]
+    
+>       lineplot(x=x, y=y)
+
+tests/test_relational.py:1078: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+____________________ TestLinePlotter.test_matplotlib_kwargs ____________________
+
+self = <tests.test_relational.TestLinePlotter object at 0x7f87b96322b0>
+long_df =      x         y         z  a  b  ...  s    f a_cat  s_cat  s_str
+0   12  0.449243  6.611886  b  p  ...  2  0.2     b ...  8  0.3     a      8      8
+99  15  0.073484  1.036343  c  p  ...  8  0.2     c      8      8
+
+[100 rows x 13 columns]
+
+    def test_matplotlib_kwargs(self, long_df):
+    
+        kws = {
+            "linestyle": "--",
+            "linewidth": 3,
+            "color": (1, .5, .2),
+            "markeredgecolor": (.2, .5, .2),
+            "markeredgewidth": 1,
+        }
+>       ax = lineplot(data=long_df, x="x", y="y", **kws)
+
+tests/test_relational.py:1125: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+____________________ TestLinePlotter.test_nonmapped_dashes _____________________
+
+self = <tests.test_relational.TestLinePlotter object at 0x7f87b9632070>
+
+    def test_nonmapped_dashes(self):
+    
+>       ax = lineplot(x=[1, 2], y=[1, 2], dashes=(2, 1))
+
+tests/test_relational.py:1134: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+______________________ TestLinePlotter.test_lineplot_axes ______________________
+
+self = <tests.test_relational.TestLinePlotter object at 0x7f87b95f4bb0>
+wide_df =                    a         b         c
+wide_index                              
+10          1.449377  0.547052 -1.23...        -0.305246 -1.329569  0.624981
+46          0.272567 -0.936631 -0.986104
+48          0.813041 -1.076465  0.829330
+
+    def test_lineplot_axes(self, wide_df):
+    
+        f1, ax1 = plt.subplots()
+        f2, ax2 = plt.subplots()
+    
+>       ax = lineplot(data=wide_df)
+
+tests/test_relational.py:1144: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+__________ TestLinePlotter.test_lineplot_vs_relplot[long_semantics0] ___________
+
+self = <tests.test_relational.TestLinePlotter object at 0x7f87b95f4dc0>
+long_df =      x         y         z  a  b  ...  s    f a_cat  s_cat  s_str
+0   12  0.449243  6.611886  b  p  ...  2  0.2     b ...  8  0.3     a      8      8
+99  15  0.073484  1.036343  c  p  ...  8  0.2     c      8      8
+
+[100 rows x 13 columns]
+long_semantics = {'x': 'x', 'y': 'y'}
+
+    def test_lineplot_vs_relplot(self, long_df, long_semantics):
+    
+>       ax = lineplot(data=long_df, **long_semantics)
+
+tests/test_relational.py:1152: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+__________ TestLinePlotter.test_lineplot_vs_relplot[long_semantics1] ___________
+
+self = <tests.test_relational.TestLinePlotter object at 0x7f87b95f4fa0>
+long_df =      x         y         z  a  b  ...  s    f a_cat  s_cat  s_str
+0   12  0.449243  6.611886  b  p  ...  2  0.2     b ...  8  0.3     a      8      8
+99  15  0.073484  1.036343  c  p  ...  8  0.2     c      8      8
+
+[100 rows x 13 columns]
+long_semantics = {'x': 't', 'y': 'y'}
+
+    def test_lineplot_vs_relplot(self, long_df, long_semantics):
+    
+>       ax = lineplot(data=long_df, **long_semantics)
+
+tests/test_relational.py:1152: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+__________ TestLinePlotter.test_lineplot_vs_relplot[long_semantics2] ___________
+
+self = <tests.test_relational.TestLinePlotter object at 0x7f87b95a2940>
+long_df =      x         y         z  a  b  ...  s    f a_cat  s_cat  s_str
+0   12  0.449243  6.611886  b  p  ...  2  0.2     b ...  8  0.3     a      8      8
+99  15  0.073484  1.036343  c  p  ...  8  0.2     c      8      8
+
+[100 rows x 13 columns]
+long_semantics = {'x': 'a', 'y': 'y'}
+
+    def test_lineplot_vs_relplot(self, long_df, long_semantics):
+    
+>       ax = lineplot(data=long_df, **long_semantics)
+
+tests/test_relational.py:1152: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+__________ TestLinePlotter.test_lineplot_vs_relplot[long_semantics3] ___________
+
+self = <tests.test_relational.TestLinePlotter object at 0x7f87b95a20d0>
+long_df =      x         y         z  a  b  ...  s    f a_cat  s_cat  s_str
+0   12  0.449243  6.611886  b  p  ...  2  0.2     b ...  8  0.3     a      8      8
+99  15  0.073484  1.036343  c  p  ...  8  0.2     c      8      8
+
+[100 rows x 13 columns]
+long_semantics = {'hue': 'y', 'x': 'x', 'y': 'y'}
+
+    def test_lineplot_vs_relplot(self, long_df, long_semantics):
+    
+>       ax = lineplot(data=long_df, **long_semantics)
+
+tests/test_relational.py:1152: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+__________ TestLinePlotter.test_lineplot_vs_relplot[long_semantics4] ___________
+
+self = <tests.test_relational.TestLinePlotter object at 0x7f87b95a2190>
+long_df =      x         y         z  a  b  ...  s    f a_cat  s_cat  s_str
+0   12  0.449243  6.611886  b  p  ...  2  0.2     b ...  8  0.3     a      8      8
+99  15  0.073484  1.036343  c  p  ...  8  0.2     c      8      8
+
+[100 rows x 13 columns]
+long_semantics = {'hue': 'a', 'x': 'x', 'y': 'y'}
+
+    def test_lineplot_vs_relplot(self, long_df, long_semantics):
+    
+>       ax = lineplot(data=long_df, **long_semantics)
+
+tests/test_relational.py:1152: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+__________ TestLinePlotter.test_lineplot_vs_relplot[long_semantics5] ___________
+
+self = <tests.test_relational.TestLinePlotter object at 0x7f87b95a2250>
+long_df =      x         y         z  a  b  ...  s    f a_cat  s_cat  s_str
+0   12  0.449243  6.611886  b  p  ...  2  0.2     b ...  8  0.3     a      8      8
+99  15  0.073484  1.036343  c  p  ...  8  0.2     c      8      8
+
+[100 rows x 13 columns]
+long_semantics = {'size': 'a', 'x': 'x', 'y': 'y'}
+
+    def test_lineplot_vs_relplot(self, long_df, long_semantics):
+    
+>       ax = lineplot(data=long_df, **long_semantics)
+
+tests/test_relational.py:1152: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+__________ TestLinePlotter.test_lineplot_vs_relplot[long_semantics6] ___________
+
+self = <tests.test_relational.TestLinePlotter object at 0x7f87b95a2310>
+long_df =      x         y         z  a  b  ...  s    f a_cat  s_cat  s_str
+0   12  0.449243  6.611886  b  p  ...  2  0.2     b ...  8  0.3     a      8      8
+99  15  0.073484  1.036343  c  p  ...  8  0.2     c      8      8
+
+[100 rows x 13 columns]
+long_semantics = {'style': 'a', 'x': 'x', 'y': 'y'}
+
+    def test_lineplot_vs_relplot(self, long_df, long_semantics):
+    
+>       ax = lineplot(data=long_df, **long_semantics)
+
+tests/test_relational.py:1152: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+__________ TestLinePlotter.test_lineplot_vs_relplot[long_semantics7] ___________
+
+self = <tests.test_relational.TestLinePlotter object at 0x7f87b9632160>
+long_df =      x         y         z  a  b  ...  s    f a_cat  s_cat  s_str
+0   12  0.449243  6.611886  b  p  ...  2  0.2     b ...  8  0.3     a      8      8
+99  15  0.073484  1.036343  c  p  ...  8  0.2     c      8      8
+
+[100 rows x 13 columns]
+long_semantics = {'hue': 's', 'x': 'x', 'y': 'y'}
+
+    def test_lineplot_vs_relplot(self, long_df, long_semantics):
+    
+>       ax = lineplot(data=long_df, **long_semantics)
+
+tests/test_relational.py:1152: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+__________ TestLinePlotter.test_lineplot_vs_relplot[long_semantics8] ___________
+
+self = <tests.test_relational.TestLinePlotter object at 0x7f87b96324c0>
+long_df =      x         y         z  a  b  ...  s    f a_cat  s_cat  s_str
+0   12  0.449243  6.611886  b  p  ...  2  0.2     b ...  8  0.3     a      8      8
+99  15  0.073484  1.036343  c  p  ...  8  0.2     c      8      8
+
+[100 rows x 13 columns]
+long_semantics = {'size': 's', 'x': 'x', 'y': 'y'}
+
+    def test_lineplot_vs_relplot(self, long_df, long_semantics):
+    
+>       ax = lineplot(data=long_df, **long_semantics)
+
+tests/test_relational.py:1152: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+__________ TestLinePlotter.test_lineplot_vs_relplot[long_semantics9] ___________
+
+self = <tests.test_relational.TestLinePlotter object at 0x7f87b9632760>
+long_df =      x         y         z  a  b  ...  s    f a_cat  s_cat  s_str
+0   12  0.449243  6.611886  b  p  ...  2  0.2     b ...  8  0.3     a      8      8
+99  15  0.073484  1.036343  c  p  ...  8  0.2     c      8      8
+
+[100 rows x 13 columns]
+long_semantics = {'style': 's', 'x': 'x', 'y': 'y'}
+
+    def test_lineplot_vs_relplot(self, long_df, long_semantics):
+    
+>       ax = lineplot(data=long_df, **long_semantics)
+
+tests/test_relational.py:1152: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+__________ TestLinePlotter.test_lineplot_vs_relplot[long_semantics10] __________
+
+self = <tests.test_relational.TestLinePlotter object at 0x7f87b9687040>
+long_df =      x         y         z  a  b  ...  s    f a_cat  s_cat  s_str
+0   12  0.449243  6.611886  b  p  ...  2  0.2     b ...  8  0.3     a      8      8
+99  15  0.073484  1.036343  c  p  ...  8  0.2     c      8      8
+
+[100 rows x 13 columns]
+long_semantics = {'hue': 'a', 'style': 'a', 'x': 'x', 'y': 'y'}
+
+    def test_lineplot_vs_relplot(self, long_df, long_semantics):
+    
+>       ax = lineplot(data=long_df, **long_semantics)
+
+tests/test_relational.py:1152: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+__________ TestLinePlotter.test_lineplot_vs_relplot[long_semantics11] __________
+
+self = <tests.test_relational.TestLinePlotter object at 0x7f87b96bdac0>
+long_df =      x         y         z  a  b  ...  s    f a_cat  s_cat  s_str
+0   12  0.449243  6.611886  b  p  ...  2  0.2     b ...  8  0.3     a      8      8
+99  15  0.073484  1.036343  c  p  ...  8  0.2     c      8      8
+
+[100 rows x 13 columns]
+long_semantics = {'hue': 'a', 'size': 'b', 'style': 'b', 'x': 'x', ...}
+
+    def test_lineplot_vs_relplot(self, long_df, long_semantics):
+    
+>       ax = lineplot(data=long_df, **long_semantics)
+
+tests/test_relational.py:1152: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+_____________________ TestLinePlotter.test_lineplot_smoke ______________________
+
+self = <tests.test_relational.TestLinePlotter object at 0x7f87b95a2400>
+wide_df =                    a         b         c
+wide_index                              
+10          1.449377  0.547052 -1.23...        -0.305246 -1.329569  0.624981
+46          0.272567 -0.936631 -0.986104
+48          0.813041 -1.076465  0.829330
+wide_array = array([[ 1.44937693,  0.54705238, -1.23849421],
+       [ 0.0042397 ,  0.96104443, -0.06555753],
+       [-2.22010765,  ...2956902,  0.62498133],
+       [ 0.27256657, -0.93663117, -0.9861045 ],
+       [ 0.81304077, -1.07646527,  0.82932958]])
+wide_list_of_series = [0    -0.462414
+1    -0.663266
+2     0.272339
+3    -0.202488
+4    -1.320671
+5     2.182511
+6     0.416575
+7    -0.4067...2296
+9    -1.253690
+10   -0.611071
+11   -0.127162
+12    1.658410
+13    0.747224
+14   -0.571759
+Name: b, dtype: float64]
+wide_list_of_arrays = [array([-0.46241397, -0.66326575,  0.27233885, -0.20248795, -1.3206712 ,
+        2.18251053,  0.41657504, -0.40679557,...94239,  1.42901482, -0.35229582, -1.25368957,
+       -0.61107077, -0.12716222,  1.65840991,  0.74722355, -0.57175876])]
+wide_list_of_lists = [[-0.4624139668622383, -0.6632657450083369, 0.27233885054394685, -0.2024879527524557, -1.3206712007140675, 2.182510529...64863895, 0.43494239175560634, 1.4290148188482537, -0.3522958175702248, -1.2536895712130631, -0.6110707708089032, ...]]
+flat_array = array([ 0.13830514, -0.10108545,  0.35369949, -0.58809377, -1.66542662,
+        1.67094557,  0.42036328,  1.78859975, ...010368, -1.14244064, -0.96140692,  0.11880587,
+       -0.15018541, -1.99302747, -0.00222044,  0.76400317,  0.12336583])
+flat_series = t
+10    0.138305
+11   -0.101085
+12    0.353699
+13   -0.588094
+14   -1.665427
+15    1.670946
+16    0.420363
+17    1.788...61407
+24    0.118806
+25   -0.150185
+26   -1.993027
+27   -0.002220
+28    0.764003
+29    0.123366
+Name: s, dtype: float64
+flat_list = [0.13830514195442498, -0.1010854511471884, 0.35369948934987555, -0.5880937734015119, -1.6654266179669477, 1.6709455731532739, ...]
+long_df =      x         y         z  a  b  ...  s    f a_cat  s_cat  s_str
+0    6 -0.853013  0.551712  b  p  ...  2  0.3     b ...  2  0.2     a      2      2
+99   1  0.321599  0.274270  c  n  ...  2  0.3     c      2      2
+
+[100 rows x 13 columns]
+missing_df =        x         y         z  a  b  ...    s    f a_cat  s_cat  s_str
+0    6.0 -0.853013  0.551712  b  p  ...  2.0  Na... 0.2     a      2      2
+99   1.0  0.321599  0.274270  c  n  ...  2.0  NaN     c      2      2
+
+[100 rows x 13 columns]
+object_df =      x         y         z  a  b  ...  s    f a_cat s_cat s_str
+0    6 -0.853013  0.551712  b  p  ...  2  0.3     b   ... ...  2  0.2     a     2     2
+99   1  0.321599  0.274270  c  n  ...  2  0.3     c     2     2
+
+[100 rows x 13 columns]
+
+    def test_lineplot_smoke(
+        self,
+        wide_df, wide_array,
+        wide_list_of_series, wide_list_of_arrays, wide_list_of_lists,
+        flat_array, flat_series, flat_list,
+        long_df, missing_df, object_df
+    ):
+    
+        f, ax = plt.subplots()
+    
+        lineplot(x=[], y=[])
+        ax.clear()
+    
+>       lineplot(data=wide_df)
+
+tests/test_relational.py:1177: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+_____________________ TestLinePlotter.test_ci_deprecation ______________________
+
+self = <tests.test_relational.TestLinePlotter object at 0x7f87b95a2640>
+long_df =      x         y         z  a  b  ...  s    f a_cat  s_cat  s_str
+0   12  0.449243  6.611886  b  p  ...  2  0.2     b ...  8  0.3     a      8      8
+99  15  0.073484  1.036343  c  p  ...  8  0.2     c      8      8
+
+[100 rows x 13 columns]
+
+    def test_ci_deprecation(self, long_df):
+    
+        axs = plt.figure().subplots(2)
+>       lineplot(data=long_df, x="x", y="y", errorbar=("ci", 95), seed=0, ax=axs[0])
+
+tests/test_relational.py:1255: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+seaborn/relational.py:646: in lineplot
+    p.plot(ax, kwargs)
+seaborn/relational.py:422: in plot
+    for sub_vars, sub_data in self.iter_data(grouping_vars, from_comp_data=True):
+seaborn/_oldcore.py:1012: in iter_data
+    data = self.comp_data
+seaborn/_oldcore.py:1103: in comp_data
+    with pd.option_context('mode.use_inf_as_null', True):
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in __enter__
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:441: in <listcomp>
+    self.undo = [(pat, _get_option(pat, silent=True)) for pat, val in self.ops]
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:135: in _get_option
+    key = _get_single_key(pat, silent)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pat = 'mode.use_inf_as_null', silent = True
+
+    def _get_single_key(pat: str, silent: bool) -> str:
+        keys = _select_options(pat)
+        if len(keys) == 0:
+            if not silent:
+                _warn_if_deprecated(pat)
+>           raise OptionError(f"No such keys(s): {repr(pat)}")
+E           pandas._config.config.OptionError: "No such keys(s): 'mode.use_inf_as_null'"
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/_config/config.py:121: OptionError
+__________ TestScatterPlotter.test_unfilled_marker_edgecolor_warning ___________
+
+self = <tests.test_relational.TestScatterPlotter object at 0x7f87b96d29d0>
+long_df =      x         y         z  a  b  ...  s    f a_cat  s_cat  s_str
+0   12  0.449243  6.611886  b  p  ...  2  0.2     b ...  8  0.3     a      8      8
+99  15  0.073484  1.036343  c  p  ...  8  0.2     c      8      8
+
+[100 rows x 13 columns]
+
+    def test_unfilled_marker_edgecolor_warning(self, long_df):  # GH2636
+    
+>       with pytest.warns(None) as record:
+
+tests/test_relational.py:1712: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = WarningsChecker(record=True), expected_warning = None, match_expr = None
+
+    def __init__(
+        self,
+        expected_warning: type[Warning] | tuple[type[Warning], ...] = Warning,
+        match_expr: str | Pattern[str] | None = None,
+        *,
+        _ispytest: bool = False,
+    ) -> None:
+        check_ispytest(_ispytest)
+        super().__init__(_ispytest=True)
+    
+        msg = "exceptions must be derived from Warning, not %s"
+        if isinstance(expected_warning, tuple):
+            for exc in expected_warning:
+                if not issubclass(exc, Warning):
+                    raise TypeError(msg % type(exc))
+            expected_warning_tup = expected_warning
+        elif isinstance(expected_warning, type) and issubclass(
+            expected_warning, Warning
+        ):
+            expected_warning_tup = (expected_warning,)
+        else:
+>           raise TypeError(msg % type(expected_warning))
+E           TypeError: exceptions must be derived from Warning, not <class 'NoneType'>
+
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/_pytest/recwarn.py:280: TypeError
+=============================== warnings summary ===============================
+seaborn/cm.py:1582
+seaborn/cm.py:1582
+seaborn/cm.py:1582
+seaborn/cm.py:1582
+seaborn/cm.py:1582
+seaborn/cm.py:1582
+  /testbed/seaborn/cm.py:1582: MatplotlibDeprecationWarning: The register_cmap function was deprecated in Matplotlib 3.7 and will be removed two minor releases later. Use ``matplotlib.colormaps.register(name)`` instead.
+    mpl_cm.register_cmap(_name, _cmap)
+
+seaborn/cm.py:1583
+seaborn/cm.py:1583
+seaborn/cm.py:1583
+seaborn/cm.py:1583
+seaborn/cm.py:1583
+seaborn/cm.py:1583
+  /testbed/seaborn/cm.py:1583: MatplotlibDeprecationWarning: The register_cmap function was deprecated in Matplotlib 3.7 and will be removed two minor releases later. Use ``matplotlib.colormaps.register(name)`` instead.
+    mpl_cm.register_cmap(_name + "_r", _cmap_r)
+
+tests/test_relational.py: 107 warnings
+  /opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pandas/core/dtypes/cast.py:1429: DeprecationWarning: np.find_common_type is deprecated.  Please use `np.result_type` or `np.promote_types`.
+  See https://numpy.org/devdocs/release/1.25.0-notes.html and the docs for more information.  (Deprecated NumPy 1.25)
+    return np.find_common_type(types, [])
+
+tests/test_relational.py::TestRelationalPlotter::test_wide_df_variables
+tests/test_relational.py::TestRelationalPlotter::test_wide_df_with_nonnumeric_variables
+tests/test_relational.py::TestRelationalPlotter::test_wide_array_variables
+tests/test_relational.py::TestRelationalPlotter::test_flat_array_variables
+  /opt/miniconda3/envs/testbed/lib/python3.9/site-packages/_pytest/python.py:159: DeprecationWarning: `product` is deprecated as of NumPy 1.25.0, and will be removed in NumPy 2.0. Please use `prod` instead.
+    result = testfunction(**testargs)
+
+tests/test_relational.py: 39 warnings
+  /testbed/seaborn/axisgrid.py:86: UserWarning: The figure layout has changed to tight
+    self._figure.tight_layout(*args, **kwargs)
+
+tests/test_relational.py::TestScatterPlotter::test_supplied_color_array
+  /testbed/tests/test_relational.py:1605: MatplotlibDeprecationWarning: The get_cmap function was deprecated in Matplotlib 3.7 and will be removed two minor releases later. Use ``matplotlib.colormaps[name]`` or ``matplotlib.colormaps.get_cmap(obj)`` instead.
+    cmap = mpl.cm.get_cmap("Blues")
+
+tests/test_relational.py::TestScatterPlotter::test_size_norm_extrapolation
+tests/test_relational.py::TestScatterPlotter::test_size_norm_extrapolation
+  /testbed/tests/test_relational.py:1690: MatplotlibDeprecationWarning: The legendHandles attribute was deprecated in Matplotlib 3.7 and will be removed two minor releases later. Use legend_handles instead.
+    for label, handle in zip(legend.get_texts(), legend.legendHandles)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED tests/test_relational.py::TestRelationalPlotter::test_wide_df_variables
+PASSED tests/test_relational.py::TestRelationalPlotter::test_wide_df_with_nonnumeric_variables
+PASSED tests/test_relational.py::TestRelationalPlotter::test_wide_array_variables
+PASSED tests/test_relational.py::TestRelationalPlotter::test_flat_array_variables
+PASSED tests/test_relational.py::TestRelationalPlotter::test_flat_list_variables
+PASSED tests/test_relational.py::TestRelationalPlotter::test_flat_series_variables
+PASSED tests/test_relational.py::TestRelationalPlotter::test_wide_list_of_series_variables
+PASSED tests/test_relational.py::TestRelationalPlotter::test_wide_list_of_arrays_variables
+PASSED tests/test_relational.py::TestRelationalPlotter::test_wide_list_of_list_variables
+PASSED tests/test_relational.py::TestRelationalPlotter::test_wide_dict_of_series_variables
+PASSED tests/test_relational.py::TestRelationalPlotter::test_wide_dict_of_arrays_variables
+PASSED tests/test_relational.py::TestRelationalPlotter::test_wide_dict_of_lists_variables
+PASSED tests/test_relational.py::TestRelationalPlotter::test_relplot_complex
+PASSED tests/test_relational.py::TestRelationalPlotter::test_relplot_vectors[series]
+PASSED tests/test_relational.py::TestRelationalPlotter::test_relplot_vectors[numpy]
+PASSED tests/test_relational.py::TestRelationalPlotter::test_relplot_vectors[list]
+PASSED tests/test_relational.py::TestRelationalPlotter::test_relplot_wide
+PASSED tests/test_relational.py::TestRelationalPlotter::test_relplot_hues
+PASSED tests/test_relational.py::TestRelationalPlotter::test_relplot_sizes
+PASSED tests/test_relational.py::TestRelationalPlotter::test_relplot_styles
+PASSED tests/test_relational.py::TestRelationalPlotter::test_relplot_stringy_numerics
+PASSED tests/test_relational.py::TestRelationalPlotter::test_relplot_data
+PASSED tests/test_relational.py::TestRelationalPlotter::test_facet_variable_collision
+PASSED tests/test_relational.py::TestRelationalPlotter::test_ax_kwarg_removal
+PASSED tests/test_relational.py::TestLinePlotter::test_legend_data
+PASSED tests/test_relational.py::TestLinePlotter::test_plot
+PASSED tests/test_relational.py::TestLinePlotter::test_axis_labels
+PASSED tests/test_relational.py::TestScatterPlotter::test_color
+PASSED tests/test_relational.py::TestScatterPlotter::test_legend_data
+PASSED tests/test_relational.py::TestScatterPlotter::test_plot
+PASSED tests/test_relational.py::TestScatterPlotter::test_axis_labels
+PASSED tests/test_relational.py::TestScatterPlotter::test_scatterplot_axes
+PASSED tests/test_relational.py::TestScatterPlotter::test_literal_attribute_vectors
+PASSED tests/test_relational.py::TestScatterPlotter::test_supplied_color_array
+PASSED tests/test_relational.py::TestScatterPlotter::test_hue_order
+PASSED tests/test_relational.py::TestScatterPlotter::test_linewidths
+PASSED tests/test_relational.py::TestScatterPlotter::test_size_norm_extrapolation
+PASSED tests/test_relational.py::TestScatterPlotter::test_datetime_scale
+PASSED tests/test_relational.py::TestScatterPlotter::test_scatterplot_vs_relplot[long_semantics0]
+PASSED tests/test_relational.py::TestScatterPlotter::test_scatterplot_vs_relplot[long_semantics1]
+PASSED tests/test_relational.py::TestScatterPlotter::test_scatterplot_vs_relplot[long_semantics2]
+PASSED tests/test_relational.py::TestScatterPlotter::test_scatterplot_vs_relplot[long_semantics3]
+PASSED tests/test_relational.py::TestScatterPlotter::test_scatterplot_vs_relplot[long_semantics4]
+PASSED tests/test_relational.py::TestScatterPlotter::test_scatterplot_vs_relplot[long_semantics5]
+PASSED tests/test_relational.py::TestScatterPlotter::test_scatterplot_vs_relplot[long_semantics6]
+PASSED tests/test_relational.py::TestScatterPlotter::test_scatterplot_vs_relplot[long_semantics7]
+PASSED tests/test_relational.py::TestScatterPlotter::test_scatterplot_vs_relplot[long_semantics8]
+PASSED tests/test_relational.py::TestScatterPlotter::test_scatterplot_vs_relplot[long_semantics9]
+PASSED tests/test_relational.py::TestScatterPlotter::test_scatterplot_vs_relplot[long_semantics10]
+PASSED tests/test_relational.py::TestScatterPlotter::test_scatterplot_vs_relplot[long_semantics11]
+PASSED tests/test_relational.py::TestScatterPlotter::test_scatterplot_smoke
+FAILED tests/test_relational.py::TestRelationalPlotter::test_relplot_simple
+FAILED tests/test_relational.py::TestRelationalPlotter::test_relplot_legend
+FAILED tests/test_relational.py::TestLinePlotter::test_color - pandas._config...
+FAILED tests/test_relational.py::TestLinePlotter::test_log_scale - pandas._co...
+FAILED tests/test_relational.py::TestLinePlotter::test_matplotlib_kwargs - pa...
+FAILED tests/test_relational.py::TestLinePlotter::test_nonmapped_dashes - pan...
+FAILED tests/test_relational.py::TestLinePlotter::test_lineplot_axes - pandas...
+FAILED tests/test_relational.py::TestLinePlotter::test_lineplot_vs_relplot[long_semantics0]
+FAILED tests/test_relational.py::TestLinePlotter::test_lineplot_vs_relplot[long_semantics1]
+FAILED tests/test_relational.py::TestLinePlotter::test_lineplot_vs_relplot[long_semantics2]
+FAILED tests/test_relational.py::TestLinePlotter::test_lineplot_vs_relplot[long_semantics3]
+FAILED tests/test_relational.py::TestLinePlotter::test_lineplot_vs_relplot[long_semantics4]
+FAILED tests/test_relational.py::TestLinePlotter::test_lineplot_vs_relplot[long_semantics5]
+FAILED tests/test_relational.py::TestLinePlotter::test_lineplot_vs_relplot[long_semantics6]
+FAILED tests/test_relational.py::TestLinePlotter::test_lineplot_vs_relplot[long_semantics7]
+FAILED tests/test_relational.py::TestLinePlotter::test_lineplot_vs_relplot[long_semantics8]
+FAILED tests/test_relational.py::TestLinePlotter::test_lineplot_vs_relplot[long_semantics9]
+FAILED tests/test_relational.py::TestLinePlotter::test_lineplot_vs_relplot[long_semantics10]
+FAILED tests/test_relational.py::TestLinePlotter::test_lineplot_vs_relplot[long_semantics11]
+FAILED tests/test_relational.py::TestLinePlotter::test_lineplot_smoke - panda...
+FAILED tests/test_relational.py::TestLinePlotter::test_ci_deprecation - panda...
+FAILED tests/test_relational.py::TestScatterPlotter::test_unfilled_marker_edgecolor_warning
+=========== 22 failed, 51 passed, 165 warnings in 103.01s (0:01:43) ============
+>>>>> Test Exit Code: 1
++ SWEBENCH_TEST_EXIT_CODE=1
++ : '>>>>> End Test Output'
++ echo '>>>>> Test Exit Code: 1'
++ git checkout 94621cef29f80282436d73e8d2c0aa76dab81273 tests/test_relational.py
+Updated 1 path from 1517b39

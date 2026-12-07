@@ -9,8 +9,14 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { roleSummary } from "../src/commands/agents-roster.js";
 
-const srcOf = (rel: string): string =>
-  readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+const srcOf = (rel: string): string => {
+  // P4 迁包：先试 engine 树（迁出实体同名落位），回退 cli（留驻文件）。
+  try {
+    return readFileSync(fileURLToPath(new URL(`../../engine/src/${rel}`, import.meta.url)), "utf8");
+  } catch {
+    return readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+  }
+}
 const webSrcOf = (rel: string): string =>
   readFileSync(fileURLToPath(new URL(`../../web/src/${rel}`, import.meta.url)), "utf8");
 
@@ -36,9 +42,9 @@ describe("ω99-195 — model 词前缀族：A 形态正钉", () => {
   });
 
   it("A3 切换通知中文前缀源钉：driver 两面 + repl /model 回执前缀+尾邻接", () => {
-    const d = srcOf("driver/agent-driver.ts");
+    const d = srcOf("driver/model-switch.ts"); // P3 外提 model-switch（切换通知前缀族）；P4 迁包随注
     expect(d).toContain("`模型 → ${v.choice.provider}/${v.choice.model}`");
-    expect(d).toContain("`模型 → ${sel.provider ?? modelLive.provider}/${sel.model}`");
+    expect(d).toContain("`模型 → ${sel.provider ?? core.modelLive.provider}/${sel.model}`");
     const r = srcOf("repl.ts");
     expect(r).toContain("模型 → ${v.choice.provider}/${v.choice.model} —— 下一个请求即生效（/status 显示新标签）");
   });

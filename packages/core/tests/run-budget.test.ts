@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { runAgentLoop, type LoopEvent, type Terminal } from "../src/loop.js";
-import { createScriptedModel, type ModelClient, type ModelInput } from "../src/model-client.js";
-import type { AgentState } from "../src/state.js";
+import { runAgentLoop, type LoopEvent, type Terminal } from "../src/loop/loop.js";
+import { createScriptedModel, type ModelClient, type ModelInput } from "../src/ports/model-client.js";
+import type { AgentState } from "../src/loop/state.js";
 import { createReadFileTool } from "../src/tools/read-file.js";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";

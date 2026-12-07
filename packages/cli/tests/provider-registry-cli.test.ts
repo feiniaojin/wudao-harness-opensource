@@ -61,6 +61,16 @@ beforeAll(() => {
         // custom saved without defaultModel/models: selectable id, model-less —
         // R-M2: switching to it must refuse naming the fix
         modelless: { baseUrl: "https://modelless.example/v1" },
+        // 2026-12-02 Critical regression shape: the ＋Ollama / ＋vLLM preset
+        // row. `models: []` at mint time, then the user adds models through
+        // the form — NO defaultModel ever lands. The switch must resolve to
+        // the first catalog entry (the models-list leg), not refuse.
+        "local-preset": {
+          baseUrl: "http://localhost:11434/v1",
+          keyless: true,
+          preset: "ollama",
+          models: [{ name: "qwen3:8b", contextLength: 131072 }, { name: "llama3.3:70b" }],
+        },
         // mixed-case id: registry ids are case-sensitive (rider M1)
         "Mixed-Case-Gw": { baseUrl: "https://mc.example/v1", defaultModel: "mc-x" },
       },
@@ -219,6 +229,21 @@ describe("/provider — validation + switch resolution over the registry", () =>
       expect(r.error).toMatch(/modelless/);
       expect(r.reason).toBe("needs-model");
     }
+  });
+  it("2026-12-02: a preset row (models added, NO defaultModel) switches to its first catalog entry", () => {
+    // The exact shape ＋Ollama produces after the user adds a model: the
+    // preset mint omits defaultModel on purpose (spec §3.3), so a resolver
+    // that reads defaultModel only makes the documented next step a dead end
+    // — the button enables (cardModels sees the catalog) and then the switch
+    // refuses needs-model while the error tells the user to "add a models
+    // list" they already added.
+    const r = resolveProviderSwitch({
+      target: "local-preset",
+      env: env({}),
+      current: { apiKey: "k", apiKeys: ["k"], reasoningEffort: undefined, reasoningReplay: undefined },
+    });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.config.model).toBe("qwen3:8b"); // declaration order = preference
   });
   it("an id that is neither builtin nor registered refuses with reason \"unknown\" (M3)", () => {
     const r = resolveProviderSwitch({

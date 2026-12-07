@@ -10,7 +10,7 @@
 // PURE TS — no React, no CSS import; the main-shell entry pulls the mount
 // into its index chunk, so it stays light (type-only imports of protocol).
 import { tauriEmitEvent } from "../tauri-invoke.js";
-import type { HistoryEntry, WudaoClient } from "../protocol.js";
+import type { HistoryEntry, UiClient } from "../protocol.js";
 
 /** Core's SCHEDULED_INJECTION_LEAD (scheduler.ts), copied. NOTE the
  * trailing space: the injection template is `${LEAD} ${task.id}] ${prompt}`,
@@ -139,7 +139,7 @@ function lastScheduledUserIndex(entries: readonly HistoryEntry[]): number {
   return -1;
 }
 
-/** Mount on the MAIN window (beside mountPetRelay / mountPetDropFiles):
+/** Mount on the MAIN window (beside mountPetRelay):
  * watch the single client's snapshots for the busy FALLING EDGE and emit a
  * pet-delivery signal when the just-finished turn was scheduled-driven.
  * Judgement only on connected snapshots (103 discipline — a lingering
@@ -152,7 +152,7 @@ function lastScheduledUserIndex(entries: readonly HistoryEntry[]): number {
  * derivePetFrame reads. Emission is fire-and-forget: a failed emit still
  * counts as sent (99-arc rule). Returns the unmount (unsubscribe). */
 export function mountPetDelivery(
-  client: Pick<WudaoClient, "subscribe" | "getSnapshot">,
+  client: Pick<UiClient, "subscribe" | "getSnapshot">,
   deps?: Partial<PetDeliveryDeps>,
 ): () => void {
   const emit = deps?.emit ?? ((e, p) => tauriEmitEvent(e, p));

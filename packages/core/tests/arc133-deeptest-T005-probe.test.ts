@@ -6,9 +6,9 @@ import {
   detectLoop,
   type LoopSafetyCall,
   type LoopSafetyTurn,
-} from "../src/loop-safety.js";
+} from "../src/loop/loop-safety.js";
 import { createTaskTool, subagentDenialNotice } from "../src/tools/task.js";
-import { buildTool } from "../src/tool.js";
+import { buildTool } from "../src/tools/tool.js";
 import type { ModelClient, ModelStreamEvent, AgentState, ModelInput, LoopEvent, Terminal } from "../src/index.js";
 import { runAgentLoop } from "../src/index.js";
 

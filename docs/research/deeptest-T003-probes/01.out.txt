@@ -1,0 +1,45 @@
+--- FIX F1: nowMs finite guard ---
+ok   FIX_F1_NaN_now :: NaN now -> age_unknown/may_be_cold (got {"reason":"age_unknown","confidence":"may_be_cold","idleSeconds":0})
+ok   FIX_F1_NaN_now_idleFinite :: idleSeconds must be finite (got 0)
+ok   FIX_F1_Inf_now :: +Infinity now -> age_unknown (got {"reason":"age_unknown","confidence":"may_be_cold","idleSeconds":0})
+ok   FIX_F1_NegInf_now :: -Infinity now -> age_unknown (got {"reason":"age_unknown","confidence":"may_be_cold","idleSeconds":0})
+ok   FIX_F1_both_NaN :: both NaN -> age_unknown (got {"reason":"age_unknown","confidence":"may_be_cold","idleSeconds":0})
+ok   FIX_F1_normal_intact :: normal flow not regressed (got {"reason":"idle","confidence":"may_be_cold","idleSeconds":600})
+--- FIX F3: cacheReadPerM>=0 (free cache reportable) ---
+ok   FIX_F3_core_cacheRead_0 :: cacheRead=0 returns estimate (got {"prefixTokens":100000,"coldCostUsd":0.30000000000000004,"warmCostUsd":0,"incrementalCostUsd":0.30000000000000004})
+ok   FIX_F3_driver_passes_cacheRead_0 :: driver gate must admit cacheRead=0
+ok   FIX_F3_driver_rejects_input_0 :: driver gate must still reject input=0
+ok   FIX_F3_driver_rejects_neg_cacheRead :: driver gate must still reject cacheRead<0
+ok   FIX_F3_offers_free_cache_when_idle_big :: free cache + idle + big prefix must offer (got {"offer":true})
+--- FIX F5: identity_changed no dangling slash ---
+ok   FIX_F5_with_provider :: with provider -> "provider/model" no dangling (got 🔁 模型或推理档与会话上次使用时不同（→ anthropic/m1）：首个请求需重建缓存，属预期，无需操作。)
+ok   FIX_F5_no_provider :: no provider -> just model (got 🔁 模型或推理档与会话上次使用时不同（→ m1）：首个请求需重建缓存，属预期，无需操作。)
+ok   FIX_F5_empty_provider :: empty-string provider -> no slash (got 🔁 模型或推理档与会话上次使用时不同（→ m1）：首个请求需重建缓存，属预期，无需操作。)
+ok   FIX_F5_undefined_identity :: undefined identity -> "新模型" (got 🔁 模型或推理档与会话上次使用时不同（→ 新模型）：首个请求需重建缓存，属预期，无需操作。)
+--- FIX F6: formatIdle rounding + finiteness ---
+ok   FIX_F6_3599s :: 3599 -> "1.0 小时" (got 1.0 小时)
+ok   FIX_F6_3600s :: 3600 -> "1.0 小时" (got 1.0 小时)
+ok   FIX_F6_3659s :: 3659 -> "1.0 小时" (got 1.0 小时)
+ok   FIX_F6_3540s :: 3540 -> "59 分钟" (got 59 分钟)
+ok   FIX_F6_0s :: 0 -> "1 分钟" (got 1 分钟)
+ok   FIX_F6_NaN :: NaN -> "未知时长" (got 未知时长)
+ok   FIX_F6_Inf :: +Inf -> "未知时长" (got 未知时长)
+ok   FIX_F6_NegInf :: -Inf -> "未知时长" (got 未知时长)
+ok   FIX_F6_neg1 :: -1 -> "未知时长" (got 未知时长)
+ok   FIX_F6_48h_minus_1 :: 48h-1 -> "48.0 小时" (got 48.0 小时)
+ok   FIX_F6_48h :: 48h -> "2.0 天" (got 2.0 天)
+--- FIX F7: age_unknown no-offer ---
+ok   FIX_F7_no_clock_suppressed :: age_unknown -> offer=false, suppressed="no-clock" (got {"offer":false,"suppressed":"no-clock"})
+ok   FIX_F7_warm_intact :: warm still suppressed=warm (got {"offer":false,"suppressed":"warm"})
+ok   FIX_F7_identity_intact :: identity still suppressed=identity (got {"offer":false,"suppressed":"identity"})
+ok   FIX_F7_no_clock_notice_silent :: age_unknown should not render notice (got undefined)
+--- FIX F2: ledgerCacheIdentity null guard ---
+ok   FIX_F2_null_element_no_crash :: null element should be skipped, not throw (got=undefined, crashed=false)
+ok   FIX_F2_undefined_element_no_crash :: undefined element should be skipped (got=undefined, crashed=false)
+ok   FIX_F2_primitives_no_crash :: primitive elements should be skipped (got=undefined, crashed=false)
+ok   FIX_F2_mixed_returns_last :: mixed returns last valid (got {"model":"m2","provider":"p2"})
+ok   FIX_F2_skips_role_entries :: entries with role are messages (got {"model":"m1","provider":"p1"})
+
+=========================================================
+Total fails: 0
+ALL FIXES VERIFIED.

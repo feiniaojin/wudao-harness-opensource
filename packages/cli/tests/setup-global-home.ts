@@ -7,6 +7,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+// 开源断连弧：伴侣装载在首个测试前收口（vitest await setup 完成才开跑——
+// 经 bridge 的同步包装在此后都是确定态；开发树=真面，冷克隆=降级面+名单跳过）。
+import { companionBridgeReady } from "../src/companion-bridge.js";
+await companionBridgeReady;
+
 if (process.env.WUDAO_GLOBAL_HOME === undefined) {
   const dir = mkdtempSync(join(tmpdir(), "wudao-test-global-"));
   process.env.WUDAO_GLOBAL_HOME = dir;

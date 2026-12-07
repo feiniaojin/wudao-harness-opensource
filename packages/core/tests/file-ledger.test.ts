@@ -18,9 +18,9 @@ import {
   dualTier2Compact,
   SUMMARY_MARKER,
   SUMMARY_END_MARKER,
-} from "../src/compaction.js";
-import { createScriptedModel } from "../src/model-client.js";
-import type { ModelClient } from "../src/model-client.js";
+} from "../src/compaction/compaction.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
+import type { ModelClient } from "../src/ports/model-client.js";
 import type { AgentMessage } from "../src/types.js";
 
 const tc = (id: string, name: string, args: Record<string, unknown>) => ({ id, name, arguments: args });

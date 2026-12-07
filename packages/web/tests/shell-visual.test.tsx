@@ -393,15 +393,18 @@ describe("M64-visual §4 — SettingsPage 外观", () => {
     // detail column: the list is now the tab's only column (still a 30rem
     // internal scroll box), and a card click opens the centered pvd dialog.
     expect(STYLES_CSS).toMatch(/\.provider-master\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
-    // The pvd card: modal-card family viewport fit + a width that fits the
-    // model table; the body is the scroll region; the hosted .provider-detail
-    // drops its card chrome (the modal IS the card — no border-in-border).
-    expect(STYLES_CSS).toMatch(/\.modal-card\.pvd\s*\{[^}]*max-width:\s*min\(46rem,\s*calc\(100vw - var\(--sp-8\)\)\)/s);
+    // The pvd card: 2026-12-03 §1 三段式 — viewport height cap + width clamp
+    // (360px floor, 100vw minus the 24px viewport margins, 480px ceiling);
+    // the body is the ONLY scroll region; the hosted .provider-detail IS the
+    // middle segment now — card chrome drops AND it flex-fills below the
+    // dialog head (without flex:1/min-height:0 the body's overflow never
+    // engages and the footer sails off-viewport).
+    expect(STYLES_CSS).toMatch(/\.modal-card\.pvd\s*\{[^}]*max-height:\s*calc\(100dvh - 2 \* var\(--sp-6\)\)[^}]*width:\s*clamp\(360px, 100vw - 2 \* var\(--sp-6\), 480px\)/s);
     expect(STYLES_CSS).toMatch(/\.pvd-body\s*\{[^}]*overflow-y:\s*auto/s);
-    expect(STYLES_CSS).toMatch(/\.pvd-body \.provider-detail\s*\{[^}]*border:\s*0/s);
-    // The modal dropdown's toggle is a labeled button, not the bare 1.9rem ▾
-    // glyph (④: it was also disabled on a failed auto-pull — dead button).
-    expect(STYLES_CSS).toMatch(/\.mcm-drop-toggle\s*\{[^}]*white-space:\s*nowrap/s);
+    expect(STYLES_CSS).toMatch(/\.modal-card\.pvd \.provider-detail\s*\{[^}]*border:\s*0[^}]*flex:\s*1[^}]*min-height:\s*0/s);
+    // The inline model pull's toggle is a labeled button (2026-12-01 §2: the
+    // ModelConfigModal is gone — its dual-channel add folded into the form).
+    expect(STYLES_CSS).toMatch(/\.provider-detail \.model-pull-toggle\s*\{[^}]*white-space:\s*nowrap/s);
   });
   it("0.3.31 ③: .set GROWS to fill .settings-page — the settings column is never content-width (glm's short URL stranded a right-side band)", () => {
     // 用户:glm 的模型配置卡片宽度没占满容器,url 太短撑不起来。 The grid fix
@@ -506,7 +509,7 @@ describe("M64-visual §4 — statusline", () => {
     expect(STYLES_CSS).not.toMatch(/\.statusline\s*\{[^}]*background/s);
     expect(decl(".statusline", "border-top")).toContain("var(--hair-1)");
     expect(decl(".statusline", "font-size")).toBe("var(--fs-caption)"); // 墨线五档 caption 档
-    expect(decl(".statusline", "font-family")).toBe("var(--mono)");
+    expect(decl(".statusline", "font-family")).toBe("var(--font)"); // 墨玉 §C1：人话用人字（机器值经 .mono）
     expect(decl(".statusline", "color")).toBe("var(--text-3)");
   });
 
@@ -559,7 +562,7 @@ describe("M64-visual §4 — prose stack + the mono-pinning audit", () => {
     expect(decl(".pickrow", "font-family")).toBe(mono);
     expect(decl(".model-chip", "font-family")).toBe(mono);
     expect(decl("input.wudao-input.key-input", "font-family")).toBe(mono);
-    expect(decl(".provider-card .card-endpoint", "font-family")).toBe(mono);
+    expect(decl(".provider-row .row-endpoint", "font-family")).toBe(mono);
     // The Task-4 review ledger: the wizard's provider-card meta rides mono
     // too (the one surface the audit missed).
     expect(decl(".wizard-provider-card .meta", "font-family")).toBe(mono);

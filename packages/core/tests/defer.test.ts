@@ -4,14 +4,14 @@
 // model calls it once; the chosen definitions are APPENDED after load_tools
 // from the NEXT request of the run — the one tool-set change a run allows.
 import { describe, it, expect } from "vitest";
-import { runAgentLoop } from "../src/loop.js";
-import { buildTool } from "../src/tool.js";
-import { createDeferController, LOAD_TOOLS_NAME, deferSummary } from "../src/defer.js";
-import type { LoopEvent, Terminal } from "../src/loop.js";
-import type { AgentState } from "../src/state.js";
-import type { ModelClient, ModelInput } from "../src/model-client.js";
+import { runAgentLoop } from "../src/loop/loop.js";
+import { buildTool } from "../src/tools/tool.js";
+import { createDeferController, LOAD_TOOLS_NAME, deferSummary } from "../src/context/defer.js";
+import type { LoopEvent, Terminal } from "../src/loop/loop.js";
+import type { AgentState } from "../src/loop/state.js";
+import type { ModelClient, ModelInput } from "../src/ports/model-client.js";
 import type { AssistantMessage } from "../src/types.js";
-import type { Tool } from "../src/tool.js";
+import type { Tool } from "../src/tools/tool.js";
 
 async function drain(gen: AsyncGenerator<LoopEvent, Terminal>): Promise<{ events: LoopEvent[]; terminal: Terminal }> {
   const events: LoopEvent[] = [];

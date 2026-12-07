@@ -1,15 +1,26 @@
 // wudao ui — entry. The shared secret rides the URL fragment
-// (http://127.0.0.1:<port>/#<token>); it is read once here, sent as the
-// first WS frame (auth), and never appears in any request line.
+// (http://127.0.0.1:<port>/#<token>) and is read once here; from A0 (transport
+// reshape) it crosses the wire as the ?t= query param on POST /op and
+// GET /events (EventSource cannot set headers — spec §2.1 裁决 4: loopback
+// single-user, attack surface unchanged), or as the first WS frame on the
+// ?transport=ws escape valve.
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { WudaoClient, tokenFromLocation, wsUrlFromLocation, shellFromLocation } from "./protocol.js";
+// A0 传输改形 H3 双传输装配：默认 HttpSseClient（POST /op 一问一答 +
+// GET /events SSE 下行——domFetch/domEventSource 双端口注入）；?transport=ws
+// 逃生阀切回 WudaoClient+WS（spec 2026-12-06 §3 裁决 3，WS 退役弧删）。
+// 两传输公共契约逐面相同（engine 侧类型级钉件），UiClient 结构面是装配缝。
+import {
+  WudaoClient, HttpSseClient,
+  domWebSocket, domFetch, domEventSource, attachResumeGuard,
+  tokenFromLocation, wsUrlFromLocation, httpUrlFromLocation, transportFromLocation, shellFromLocation,
+  type UiClient,
+} from "./protocol.js";
 import { App } from "./components/App.js";
 import { mountPetRelay } from "./pet/relay.js";
 import { mountPetDelivery } from "./pet/delivery.js";
-import { mountPetDropFiles } from "./pet-drop.js";
 import { stampPersistedAppearance } from "./theme.js";
-import { tauriInvokeCommand, tauriListenEvent } from "./tauri-invoke.js";
+import { tauriEmitEvent, tauriInvokeCommand, tauriListenEvent } from "./tauri-invoke.js";
 // ω99-287: #2 — L2 关窗后台：主窗 close-requested 分叉（设置开 → hide 留驻
 // 后台；关 → destroy 走既有退出路径）。仅 main 窗注册；浏览器 no-op。
 import { mountBackgroundOnClose } from "./background-close.js";
@@ -60,7 +71,19 @@ void tauriListenEvent(WUDAO_PET_SKIN_EVENT, (payload) => {
 });
 
 const token = tokenFromLocation();
-const client = new WudaoClient({ url: wsUrlFromLocation(), token });
+// A0 H3：双传输装配。开关 = URL query ?transport=ws（transportFromLocation
+// 的注释记了形态裁决）；读到的值 stamp 到 window.__WUDAO_TRANSPORT__——
+// 装配面的可观察信号（e2e/真机诊断一眼分辨主窗在跑哪条传输）。
+const transport = transportFromLocation();
+(window as { __WUDAO_TRANSPORT__?: "http-sse" | "ws" }).__WUDAO_TRANSPORT__ = transport;
+const client: UiClient =
+  transport === "ws"
+    ? new WudaoClient({ url: wsUrlFromLocation(), token, wsFactory: domWebSocket })
+    : new HttpSseClient({ url: httpUrlFromLocation(), token, fetch: domFetch, eventSource: domEventSource });
+// 回前台守卫的事件面在此挂载一次（策略面在客户端 onForegroundResume：
+// WS=判死重连 / SSE=重臂——两传输同事件面）。宠物窗 relay 依赖本 client
+// 是全应用唯一连接（server 单订阅者顶掉语义），主窗换传输它照旧。
+attachResumeGuard(client);
 client.connect();
 
 // ω99-99: the pet window's relay — this client is the ONLY WS connection
@@ -69,11 +92,26 @@ client.connect();
 // send-only, no crash. Unmount-less by design: it lives with the page.
 mountPetRelay(client);
 
-// ω99-104 (P1): drop-to-delegate — files dropped on the pet arrive as the
-// pet-file-drop broadcast (Rust admits the paths into a TTL allowlist);
-// this listener reads them back through the gated command and submits the
-// task on the same single client. Browser → nothing to listen to, no crash.
-mountPetDropFiles(client);
+// M-Fly L12 — 脑波通道：主窗（唯一 WS 客户端）慢轮询 companion 快照，把
+// 唤醒色调广播给宠物窗（精灵脑光点）。拒绝（无车道面）/浏览器 → 静默跳过；
+// 成功才 emit——宠物窗没收到就保持上次亮度（渐进降级，无闪烁）。
+{
+  const emitBrain = (): void => {
+    void client.companionSnapshot().then(
+      (s) => {
+        if (s.brainWaves !== null) {
+          void tauriEmitEvent("wudao-pet-brain", {
+            arousalTint: s.brainWaves.arousalTint,
+            valenceTint: s.brainWaves.valenceTint,
+          }).catch(() => {});
+        }
+      },
+      () => {},
+    );
+  };
+  emitBrain();
+  window.setInterval(emitBrain, 60_000);
+}
 
 // ω99-287（续，标记见上）: 关窗后台分叉挂载 — 主窗的 close-requested 监听
 // （同款 unmount-less、随页面生灭；关窗时经 settingsStatus 读当前设置位）。

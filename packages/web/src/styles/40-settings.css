@@ -356,24 +356,38 @@ input.wudao-switch:disabled { opacity: .45; cursor: default; }
 label.setrow { cursor: pointer; }
 label.setrow:active input.wudao-switch { filter: brightness(.96); }
 
-.provider-cards { display: flex; flex-direction: column; gap: var(--sp-2); }
-/* ui-sweep A: the settings cards join the conversation card language —
-   --radius-md card + --surface fill over the page's --bg (was a bare 6px
-   radius on a transparent box). */
-.provider-card {
-  border: 1px solid var(--hair-1);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  padding: var(--sp-2);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
+.provider-cards { display: flex; flex-direction: column; gap: 0; }
+/* 2026-12-01 §1 — 定高一行。五列 grid，不折行：这张列表是「看一眼选一个」
+   的控件，不是内容容器。flex-wrap 是「陈旧脆弱」的根因（高度随内容参差、
+   尾部按钮孤悬、URL 中间断行）。 */
+.provider-row {
+  display: grid;
+  grid-template-columns: auto max-content max-content minmax(0, 1fr) max-content;
+  align-items: center;
+  column-gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--hair-1);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
 }
-.provider-card .card-head { display: flex; align-items: baseline; gap: var(--sp-2); }
-.provider-card .card-name { font-weight: var(--fw-strong); }
-.provider-card .meta { color: var(--text-2); font-size: var(--fs-ui); }
-.provider-card .card-endpoint { color: var(--text-2); font-size: var(--fs-ui); overflow-wrap: anywhere; font-family: var(--mono); }
-.provider-card .card-models { display: flex; gap: var(--sp-1); flex-wrap: wrap; }
+.provider-row:hover { background: var(--hover); }
+.provider-row[aria-current="true"] { box-shadow: inset 2px 0 0 var(--accent); }
+.provider-row:last-of-type { border-bottom: 0; }
+.provider-row .row-name { font-weight: var(--fw-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.provider-row .row-kind { color: var(--text-3); font-size: var(--fs-ui); white-space: nowrap; }
+.provider-row .row-endpoint {
+  font-family: var(--mono);
+  font-size: var(--fs-ui);
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.provider-row .row-tail { display: flex; align-items: center; gap: var(--sp-2); white-space: nowrap; }
+.provider-row .row-current { color: var(--accent); font-size: var(--fs-ui); }
+.provider-row .row-models { color: var(--text-3); font-size: var(--fs-ui); }
+/* 草稿行 / 无效行是少数派，不占五列（沿用卡片时代的内部结构，纵向堆叠）。 */
+.provider-row-special { display: flex; flex-direction: column; gap: var(--sp-1); }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
 .dot.ready { background: var(--ok); }
 .dot.missing-key { background: var(--danger); }

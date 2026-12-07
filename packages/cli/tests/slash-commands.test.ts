@@ -48,7 +48,9 @@ describe("listSlashCommands", () => {
       "add-dir", "doctor", "tasks",
       // ω99-15: /mission (the task campaign's face, between /goal and
       // /schedule — the 0.3.41 full gate caught this pin lagging).
-      "skill:", "loop", "goal", "mission", "schedule",
+      // M-Drive Plan5 T5: /wish; M-Pulse Plan6 T1: /pulse; M-Within/M-Remember
+      // Plan6 T3: /journal（companion 面三连——全量门抓钉滞后的旧例，随改随钉）。
+      "skill:", "loop", "goal", "mission", "wish", "pulse", "journal", "schedule",
       // cc-plugins B1: /plugin (the plugin/marketplace command face).
       "plugin",
       // P1-5 (96 队列): /trust (the workspace trust gate's face).

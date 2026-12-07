@@ -46,7 +46,14 @@
   max-height: 40vh;
 }
 .composer-ta::placeholder { color: var(--text-3); }
+/* 墨玉 §D3 —— 控件配额与换行纪律：宽列一行放下；窄列（高级模式 360px
+   右列）优雅换行成两行，绝不挤压/重叠（nowrap+压缩会把「accept」和 model
+   标签叠在一起——真机走查 1000×700 实见）。可缩的两个（工作目录根名、
+   model id）保留 flex-shrink：换行后某行仍溢出时才缩，并恒有省略号。 */
 .composer-tools { display: flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; }
+.composer-tools .chip.work,
+.composer-tools .chip.model { min-width: 0; flex: 0 1 auto; }
+.composer-tools .pop { min-width: 0; flex: 0 1 auto; }
 .composer-right { margin-left: auto; display: flex; align-items: center; gap: var(--sp-2); }
 
 /* spec §2: the chip — the tools row's universal control (paperclip, slash
@@ -61,10 +68,13 @@
   border-radius: var(--radius-sm);
   border: 1px solid var(--hair-1);
   background: var(--bg);
-  /* M64-visual §4: chips are UI labels — the prose stack (spec §2 .chip). */
+  /* M64-visual §4: chips are UI labels — the prose stack (spec §2 .chip).
+     墨玉 §C2：chip 字号回 ui 档（12→13）；12px 600 重是「小一号」的最后一块。 */
   font-family: var(--font);
   font-weight: var(--fw-strong);
-  font-size: calc(var(--fs-ui) - 1px);
+  font-size: var(--fs-ui);
+  /* 13px 在 24px 高的 chip 里按 1.72 行高会顶出光学失衡——行高收到 1.2。 */
+  line-height: 1.2;
   color: var(--text-2);
   cursor: pointer;
   white-space: nowrap;
@@ -100,8 +110,15 @@
    text-overflow 对 flex 项是死代码（旧规则只会硬切、永不出现省略号）——
    省略号下沉到 .chip-label 可缩项（min-width:0 + overflow 三件套），
    caret 保持不缩。 */
-.chip.model { max-width: 12rem; }
-.chip.model .chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* 墨玉 §D3 —— composer 控件配额：窄列里工具行必须一行放下（换行会把输入条
+   撑成两行、吃掉会话区）。做法是「可收缩」而不是「固定截断」：chip 与其 .pop
+   包装都允许 flex-shrink，标签走省略号——宽窗里完整显示，窄窗里才缩。 */
+.composer-tools .pop .chip { max-width: 100%; }
+.composer-tools .ws-chip-wrap { min-width: 0; flex: 0 1 auto; }
+.composer-tools .chip .chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip.model { max-width: 16rem; }
+/* 墨玉 §C1：model id 是机器语——chip 标签走 mono 栈（人话 chip 走 --font）。 */
+.chip.model .chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
 .chip.model .caret { flex: none; }
 /* ui-parity B: inside the composer card the chips speak the mockup's quiet
    pill language — borderless and transparent at rest (the card IS their
@@ -116,6 +133,8 @@
    the pointer is over it; only an unselected chip advertises its
    clickability with the surface-2 hover band. */
 .composer .chip:hover:not(:disabled):not(.on):not(.sel) { background: var(--surface-2); border-color: transparent; color: var(--text-1); }
+/* 墨玉 §D3：工作目录 chip 的根名可缩（标题挂全路径）。 */
+.composer-tools .chip.work { max-width: 12rem; }
 /* fix round 2 (review I1): the scoped quiet base above is (0,2,0) and LATER
    than the global `.chip.on, .chip.sel` — it was eating the selected state
    (the shield trigger's .sel chip and the busy lane buttons lost their
@@ -150,6 +169,8 @@
   padding: 0;
   cursor: pointer;
 }
+/* 墨玉 §B：实底圆钮也受光（顶光一枚，物理按键感；色不动）。 */
+.send { box-shadow: var(--edge-hi); }
 .send:hover:not(:disabled) { filter: brightness(1.08); }
 .send.off { opacity: .4; pointer-events: none; }
 .send:disabled { cursor: default; }
@@ -325,21 +346,22 @@
 }
 .pop .lang-head + .mi { margin-top: 0; }
 
-textarea.wudao-input:focus { border-color: var(--accent); }
+/* 墨玉 §A2：输入面聚焦不着色（中性边升档）。 */
+textarea.wudao-input:focus { border-color: var(--hair-3); }
 .hint { color: var(--text-2); font-size: var(--fs-ui); user-select: none; }
 .inputarea > .hint { text-align: center; }
-/* The borderless textarea has no outline of its own — the CARD carries the
-   focus state (keyboard users still see where they are). 116 弧 A：卡面已无
-   边框，focus 态 = accent 环画进 box-shadow（换掉 elevation 的发丝描边，
-   柔光两层保留）——dsh 输入框 focus 重绑描边的等效实现。 */
+/* 墨玉 §A2/§D2（2026-11-25）：输入/编辑面聚焦不着色——旧 accent 环是整个界面
+   最塑料的一笔（一整圈高饱和绿围在 980px 宽的空盒子上）。焦点 = 中性：
+   1px hair-2 环 + 浮起档（--elev-2 自带顶光与描边入影）。键盘用户仍看得见。 */
 .composer:focus-within {
-  box-shadow: 0 0 0 1px rgb(var(--accent-rgb) / .55), var(--elev-2-soft);
+  box-shadow: 0 0 0 1px var(--hair-2), var(--elev-2);
 }
 
 /* --- M79b §1: the composer's image rail + the drag-drop affordance --- */
-/* 拖放态同走 accent 环（比 focus 强半档）；旧虚线边随卡面边框一起退役。 */
+/* 墨玉 §A2：拖放是「进行中的动作」——活信号轴内，accent 环保留（比 focus 强半档）；
+   浮起档走 --elev-2（顶光随行）。 */
 .composer.dragover {
-  box-shadow: 0 0 0 1px rgb(var(--accent-rgb) / .8), var(--elev-2-soft);
+  box-shadow: 0 0 0 1px rgb(var(--accent-rgb) / .8), var(--elev-2);
 }
 .composer .img-rail {
   display: flex;

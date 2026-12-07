@@ -5,10 +5,10 @@
 //    回调的返回值逐项到达 tier2 指令（驱动层状态喂数据的缝）。
 import { describe, it, expect } from "vitest";
 import type { AgentMessage, ModelClient, ModelInput } from "../src/types.js";
-import { tier2Compact } from "../src/compaction.js";
-import { runAgentLoop } from "../src/loop.js";
+import { tier2Compact } from "../src/compaction/compaction.js";
+import { runAgentLoop } from "../src/loop/loop.js";
 import { createReadFileTool } from "../src/tools/read-file.js";
-import { OUTSTANDING_WORK_HEADING, type OutstandingWorkItem } from "../src/compaction-summarizer.js";
+import { OUTSTANDING_WORK_HEADING, type OutstandingWorkItem } from "../src/compaction/compaction-summarizer.js";
 
 const MESSAGES: AgentMessage[] = [
   { role: "user", content: "task one " + "x".repeat(400) },

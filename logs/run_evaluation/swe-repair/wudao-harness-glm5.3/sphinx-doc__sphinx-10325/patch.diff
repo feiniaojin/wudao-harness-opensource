@@ -1,0 +1,65 @@
+diff --git a/CHANGES b/CHANGES
+index d0b6bc4f4..894896e2a 100644
+--- a/CHANGES
++++ b/CHANGES
+@@ -55,6 +55,8 @@ Deprecated
+ Features added
+ --------------
+ 
++* #10325: autodoc: ``:inherited-members:`` option now supports multiple
++  ancestor classes separated by commas to ignore members from them.
+ * #9075: autodoc: The default value of :confval:`autodoc_typehints_format` is
+   changed to ``'smart'``.  It will suppress the leading module names of
+   typehints (ex. ``io.StringIO`` -> ``StringIO``).
+diff --git a/doc/usage/extensions/autodoc.rst b/doc/usage/extensions/autodoc.rst
+index e3d551dd4..a9a5deba3 100644
+--- a/doc/usage/extensions/autodoc.rst
++++ b/doc/usage/extensions/autodoc.rst
+@@ -261,6 +261,19 @@ inserting them into the page source under a suitable :rst:dir:`py:module`,
+      option ``:inherited-members: list`` to avoid special members of list
+      class.
+ 
++     Additionally, it can take multiple ancestor classes separated by commas
++     to document inherited members from some base classes while ignoring
++     others::
++
++        .. autoclass:: Noodle
++           :members:
++           :inherited-members: list, set, tuple
++
++     This is useful, for example, when a module contains several classes
++     that inherit from different builtin container classes; you can ignore
++     members of ``list``, ``set`` and ``tuple`` at once while documenting all
++     other inherited members.
++
+      Another example; If your class Foo has ``__str__`` special method and
+      autodoc directive has both ``inherited-members`` and ``special-members``,
+      ``__str__`` will be documented as in the past, but other special method
+diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py
+index 62631f7ff..ac7da1a22 100644
+--- a/sphinx/ext/autodoc/__init__.py
++++ b/sphinx/ext/autodoc/__init__.py
+@@ -112,9 +112,9 @@ def exclude_members_option(arg: Any) -> Union[object, Set[str]]:
+ def inherited_members_option(arg: Any) -> Union[object, Set[str]]:
+     """Used to convert the :members: option to auto directives."""
+     if arg in (None, True):
+-        return 'object'
++        return {'object'}
+     else:
+-        return arg
++        return {x.strip() for x in arg.split(',') if x.strip()}
+ 
+ 
+ def member_order_option(arg: Any) -> Optional[str]:
+@@ -680,9 +680,9 @@ class Documenter:
+         ``autodoc-skip-member`` event.
+         """
+         def is_filtered_inherited_member(name: str, obj: Any) -> bool:
+-            if inspect.isclass(self.object):
++            if inspect.isclass(self.object) and self.options.inherited_members:
+                 for cls in self.object.__mro__:
+-                    if cls.__name__ == self.options.inherited_members and cls != self.object:
++                    if cls.__name__ in self.options.inherited_members and cls != self.object:
+                         # given member is a member of specified *super class*
+                         return True
+                     elif name in cls.__dict__:

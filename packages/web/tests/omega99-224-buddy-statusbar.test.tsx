@@ -114,13 +114,15 @@ describe("ω99-224 — StatusBar buddy 变体（去冗余 + 工作区信任锚�
     // 完成收口——composer chips 是唯一家）。任何段序/段文/分隔符的漂移都会
     // 在这里红。
     const norm = (html: string): string => html.replace(/<svg[\s\S]*?<\/svg>/g, "<svg/>");
+    // 墨玉 §C1（2026-11-25）：头段与 bg/sidecar 段包了 span——人话（wudao ·）走比例栈，
+    // 机器值（id8 / 计数）经 .mono 钉回等宽；段序/段文/分隔符不变，textContent 逐字同前。
     expect(norm(bar.innerHTML)).toBe(
-      'wudao · wudao-te<span class="sep"> │ </span>' +
+      '<span>wudao · <span class="mono">wudao-te</span></span><span class="sep"> │ </span>' +
         '<span class="seg-ctx" title="上下文使用量">ctx 12.3k/131.1k</span>' +
         '<span class="sep"> │ </span><span class="cache">cache 89%</span>' +
         '<span class="sep"> │ </span><span class="board"><svg/> 3/5</span>' +
-        '<span class="sep"> │ </span>bg 1/2' +
-        '<span class="sep"> │ </span>sidecar 4',
+        '<span class="sep"> │ </span><span class="mono">bg 1/2</span>' +
+        '<span class="sep"> │ </span><span class="mono">sidecar 4</span>',
     );
   });
 

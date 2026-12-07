@@ -5,10 +5,10 @@
 // stop keeping the child working). Deterministic: scripted models, stub
 // tools.
 import { describe, it, expect } from "vitest";
-import { runAgentLoop } from "../src/loop.js";
-import { runSubagent } from "../src/subagent.js";
+import { runAgentLoop } from "../src/loop/loop.js";
+import { runSubagent } from "../src/agents/subagent.js";
 import { buildTool } from "../src/index.js";
-import { createScriptedModel } from "../src/model-client.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
 import type { AgentHooks, AgentState, LoopEvent, Terminal, Tool } from "../src/index.js";
 
 async function drain(gen: AsyncGenerator<LoopEvent, Terminal>): Promise<{ events: LoopEvent[]; terminal: Terminal }> {

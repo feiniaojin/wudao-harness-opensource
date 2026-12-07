@@ -5,8 +5,8 @@ import {
   TURN_RECOVERY_NOTE,
   type LoopEvent,
   type Terminal,
-} from "../src/loop.js";
-import type { ModelClient, ModelInput, ModelStreamEvent } from "../src/model-client.js";
+} from "../src/loop/loop.js";
+import type { ModelClient, ModelInput, ModelStreamEvent } from "../src/ports/model-client.js";
 import type { AgentMessage, AssistantMessage } from "../src/types.js";
 
 // ω99-11 (ω99-9 边界收口): the overflow ladder's three INNER retry legs —

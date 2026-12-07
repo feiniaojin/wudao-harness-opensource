@@ -11,11 +11,11 @@ import {
   stripReasoningForSummary,
   renderOutstandingWork,
   OUTSTANDING_WORK_HEADING,
-} from "../src/compaction-summarizer.js";
-import { tier2Compact } from "../src/compaction.js";
-import { canonicalJson } from "../src/loop-safety.js";
+} from "../src/compaction/compaction-summarizer.js";
+import { tier2Compact } from "../src/compaction/compaction.js";
+import { canonicalJson } from "../src/loop/loop-safety.js";
 import type { AgentMessage, AssistantMessage } from "../src/types.js";
-import type { ModelClient, ModelInput } from "../src/model-client.js";
+import type { ModelClient, ModelInput } from "../src/ports/model-client.js";
 
 /** A recording model: every ModelInput captured, one scripted reply. */
 function recordingModel(): ModelClient & { inputs: ModelInput[] } {

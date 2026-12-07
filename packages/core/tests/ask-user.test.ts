@@ -4,9 +4,9 @@
 import { describe, it, expect } from "vitest";
 import { createAskUserTool } from "../src/tools/ask-user.js";
 import type { AskUserFn, AskUserOption } from "../src/tools/ask-user.js";
-import { runSubagent } from "../src/subagent.js";
-import { createScriptedModel } from "../src/model-client.js";
-import type { ModelClient } from "../src/model-client.js";
+import { runSubagent } from "../src/agents/subagent.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
+import type { ModelClient } from "../src/ports/model-client.js";
 
 const toolCallTurn = (id: string, name: string, args: Record<string, unknown>) => ({
   role: "assistant" as const,

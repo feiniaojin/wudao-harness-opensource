@@ -39,13 +39,13 @@
 // frozen marker constants (read-only — compaction / monitor / scheduler stay
 // untouched).
 import type { AgentMessage } from "./types.js";
-import type { ModelInput } from "./model-client.js";
+import type { ModelInput } from "./ports/model-client.js";
 import {
   SUMMARY_MARKER,
   COMPACTION_STUB_PREFIX,
   SKILL_PRUNED_PREFIX,
   SKILL_REINJECTED_PREFIX,
-} from "./compaction.js";
+} from "./compaction/compaction.js";
 import { MONITOR_INJECTION_LEAD } from "./tools/monitor.js";
 import { SCHEDULED_INJECTION_LEAD } from "./scheduler.js";
 

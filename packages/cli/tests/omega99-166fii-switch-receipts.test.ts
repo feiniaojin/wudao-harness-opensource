@@ -14,16 +14,22 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const srcOf = (rel: string): string =>
-  readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+const srcOf = (rel: string): string => {
+  // P4 迁包：先试 engine 树（迁出实体同名落位），回退 cli（留驻文件）。
+  try {
+    return readFileSync(fileURLToPath(new URL(`../../engine/src/${rel}`, import.meta.url)), "utf8");
+  } catch {
+    return readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+  }
+}
 
 describe("ω99-166f-ii — 切换回执族中文化源接线钉", () => {
   it("wiring pin: agent-driver.ts 切换回执为中文（正钉）", () => {
     const s = srcOf("driver/agent-driver.ts");
     expect(s).toContain("已自动命名："); // #1 auto-title 回执
-    expect(s).toContain("（已在 "); // #15 already-on 回执（全角括号）
-    expect(s).toContain("—— 下一个请求即生效"); // #3/#13/#14 尾段
-    expect(s).toContain("此 persona 未定义"); // #12 mismatch 注记（\n 前缀保留）
+    expect(srcOf("driver/model-switch.ts")).toContain("（已在 "); // #15 already-on 回执（P3 外提 model-switch；P4 迁包随注）
+    expect(srcOf("driver/commands.ts")).toContain("—— 下一个请求即生效"); // #3/#13/#14 尾段（P3 外提 commands；P4 迁包随注）
+    expect(srcOf("driver/commands.ts")).toContain("此 persona 未定义"); // #12 mismatch 注记（P3 外提 commands；P4 迁包随注）
   });
 
   it("wiring pin: agent-driver.ts 旧英文切换回执归零（负钉，窄子串避注释层）", () => {

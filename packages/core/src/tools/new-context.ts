@@ -22,8 +22,8 @@
 //     abort/detach 赛跑）；非并发安全（任何含本工具的批走顺序路径，轮转期
 //     间兄弟调用的结果追加重排在压缩后的数组上，配对不破）。子代理集不含
 //     本工具（rotation 是父会话能力，v1 边界）。
-import { buildTool } from "../tool.js";
-import type { Tool, ToolParameterSchema } from "../tool.js";
+import { buildTool } from "./tool.js";
+import type { Tool, ToolParameterSchema } from "./tool.js";
 import type { GenericSessionEntry, SessionEntry } from "../session/store.js";
 
 /** The tool's wire name (the loop's port wiring and tests key on it). */

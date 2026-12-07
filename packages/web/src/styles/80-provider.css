@@ -22,8 +22,20 @@
    two-column grid retired with the column. */
 .provider-master { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); align-items: start; }
 .provider-master .provider-cards { max-height: 30rem; overflow-y: auto; padding-right: var(--sp-1); }
-.provider-card[aria-current="true"] { border-color: var(--accent); }
-.provider-card button.card-name {
+/* 2026-12-01 provider-page rebuild §3.3 — 预设行: list tail entry for
+   additional local instances (＋ Ollama / ＋ vLLM). Dashed hairline sep +
+   dashed buttons mark it as an ADD lane, distinct from the solid rows. */
+.provider-presets {
+  display: flex;
+  gap: var(--sp-2);
+  padding: var(--sp-2) 0 0;
+  border-top: 1px dashed var(--hair-2);
+  margin-top: var(--sp-2);
+}
+.provider-presets .preset-add { color: var(--text-2); border-style: dashed; }
+.provider-presets .preset-add:hover:not(:disabled) { color: var(--text-1); border-color: var(--hair-2); }
+.provider-row[aria-current="true"] { border-color: var(--accent); }
+.provider-row button.card-name {
   background: none;
   border: none;
   padding: 0;
@@ -33,20 +45,19 @@
   text-align: left;
   cursor: pointer;
 }
-.provider-card button.card-name:hover:not(:disabled) { color: var(--text-1); } /* 116 弧 A：hover 去品牌色 */
-.provider-card button.card-name:disabled { cursor: default; }
-.provider-card[data-invalid="true"] { opacity: .55; }
-.provider-card .card-id { font-family: var(--mono); }
+.provider-row button.card-name:hover:not(:disabled) { color: var(--text-1); } /* 116 弧 A：hover 去品牌色 */
+.provider-row button.card-name:disabled { cursor: default; }
+.provider-row[data-invalid="true"] { opacity: .55; }
 .invalid-reason { color: var(--danger); font-size: var(--fs-ui); overflow-wrap: anywhere; }
 /* --- provider add-as-blank-card (2026-08-24, trial iter5): 「＋ 添加供应商」
        no longer pops an inline form (.provider-addform is gone with it) — a
-       dashed blank card LEADS the list (neutral dot, 未保存) while the detail
-       column wears the create form (.detail-field rows, the old form's add-*
+       dashed blank row LEADS the list (neutral dot, 未保存) while the detail
+       modal wears the create form (.detail-field rows, the old form's add-*
        classNames). --- */
-.provider-card[data-draft="true"] { border-style: dashed; border-color: var(--hair-2); }
-/* The ancestor bump beats the later .provider-card:not([data-invalid]) pointer. */
-.provider-cards .provider-card[data-draft="true"] { cursor: default; }
-.provider-card[data-draft="true"] .card-head .ctl { margin-left: auto; }
+.provider-row[data-draft="true"] { border-style: dashed; border-color: var(--hair-2); }
+/* The ancestor bump beats the later .provider-row:not([data-invalid]) pointer. */
+.provider-cards .provider-row[data-draft="true"] { cursor: default; }
+.provider-row[data-draft="true"] .card-head .ctl { margin-left: auto; }
 .dot.draft { background: var(--text-3); }
 .provider-detail {
   border: 1px solid var(--hair-1);
@@ -71,26 +82,56 @@
    so the accent stays with the boot-default state mark. */
 .model-badge { color: var(--accent); font-size: var(--fs-ui); white-space: nowrap; text-align: center; }
 .model-badge.live { color: var(--text-2); }
-.detail-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+/* 2026-12-03 §1: .detail-actions retired — the commit row IS .pvd-foot now
+   (rules live in the pvd modal section below). */
 .provider-detail .detail-del { color: var(--danger); }
-/* 用户 2026-11-22：删除确认从「两击武装」升级为确认弹窗（不可忽略的显式
-   确认）——武装态的 .detail-del.armed 样式随交互一起退役，弹窗复用
-   .modal-card 家族（含 .wudao.danger 确认键），无需新增样式。 */
 .provider-empty { color: var(--text-2); font-size: var(--fs-ui); padding: var(--sp-2); }
 /* --- 0.3.38 ①: the provider-detail MODAL (pvd) — .modal-card family mecha-
-       nics (the family's max-height + overflow:hidden own the viewport fit);
-       wide enough for the model table, its body the scroll region. The
-       hosted .provider-detail drops its card chrome — the modal IS the card
-       now (no border-in-border). --- */
-.modal-card.pvd { max-width: min(46rem, calc(100vw - var(--sp-8))); width: 100%; }
+       nics; 2026-12-03 §1 弹框三段式自适应 rewrite: the modal is 头/体/尾 —
+       the dialog head (ProviderTab's .pvd-head) and the detail's identity
+       head + switch button stay fixed, the form body is the ONLY scroll
+       region, the foot is forever visible. 小窗（桌面默认 1000×700 非最大
+       化）里只有模型列表溢出滚动；滚动条 6px 透明轨道不压字段。
+       注意：persona 详情弹窗共享这块 .modal-card.pvd 车牌（2026-08-31 起），
+       一并吃下本宽度 clamp（46rem → ≤480px）——本弧审阅定为接受的两难
+       （persona 表单在 480px 可用；拆车牌要动 .modal-card.pvd 的钉）。 --- */
+.modal-card.pvd { max-height: calc(100dvh - 2 * var(--sp-6)); width: clamp(360px, 100vw - 2 * var(--sp-6), 480px); }
 .pvd-head { display: flex; align-items: center; gap: var(--sp-2); }
 .pvd-head h3 { margin: 0; flex: 1 1 auto; overflow-wrap: anywhere; }
-.pvd-body { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; }
-.pvd-body .provider-detail { border: 0; background: transparent; position: static; padding: 0; }
+.pvd-body {
+  flex: 1;
+  min-height: 0px; /* 0px (not 0): the CSSOM pin reads the serialized unit */
+  overflow-y: auto;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.pvd-body::-webkit-scrollbar { width: 6px; }
+.pvd-body::-webkit-scrollbar-track { background: transparent; }
+.pvd-foot { flex: none; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--hair-1); }
+/* 2026-12-03 §1: .provider-detail is the modal's middle segment now (the
+   .pvd-body/.pvd-foot pair lives INSIDE it) — card chrome drops AND it must
+   flex-fill the modal card below .pvd-head: without flex:1/min-height:0 the
+   column grows to content, the max-height never binds, and the body's
+   overflow-y never engages (the footer sails off-viewport instead). */
+.modal-card.pvd .provider-detail { border: 0; background: transparent; position: static; padding: 0; flex: 1; min-height: 0; }
+/* 页面滚动锁：用户看到的「遮挡内容的滚动条」是页面级滚动条在 scrim 底下
+   仍然活动——scrim 开启期间（ProviderTab 给 body 挂 .pvd-open）停掉它。 */
+body.pvd-open .set-body { overflow: hidden; }
 /* 2026-08-31 用户反馈:persona 详情也用弹窗(沿用 pvd 的卡 + 头 + 体 + 关闭 +
    scrim/Esc 套路) — the persona-form inside the modal body drops its own
    card chrome too, mirroring .provider-detail. */
 .pvd-body .persona-form { border: 0; background: transparent; padding: 0; }
+/* 窄窗：420px 档只补行距——上置的标签与输入分开呼吸。并成一列的堆叠来自
+   下方 720px 视口断点档，不是本块（本块曾写的 grid-template-columns 是
+   死码：下方 0.3.12 段的无条件网格规则同特异性且位置在后，恒胜出——
+   2026-12-03 终审 Minor 删除死声明，注记收敛到实际交付的行距）。 */
+@media (max-width: 420px) {
+  .provider-detail .detail-field {
+    row-gap: var(--sp-1);
+  }
+}
 /* statecover C5 — the provider tab's load-failure row: the error text rides
    the shared .entry-error semantics; the inline 重试 sits beside it on the
    page's refresh() seam. */
@@ -267,23 +308,12 @@ select.ctl:disabled { cursor: default; }
        detail: the key-field's controls must NOT inherit the detail-field's
        stretch (every .ctl under .detail-field grows — the keyrow's own
        layout owns its children, the input shrinking to the panel width). --- */
-.provider-card:not([data-invalid="true"]) { cursor: pointer; }
-.provider-card[aria-current="true"] { box-shadow: inset 2px 0 0 var(--accent); }
-.provider-card .card-actions { display: flex; justify-content: flex-end; }
-button.ctl.card-apply { border-color: var(--accent); color: var(--accent); }
-.provider-card .key-badge {
-  border: 1px solid var(--hair-1);
-  border-radius: var(--radius-sm);
-  padding:  0 var(--sp-1);
-  font-size: var(--fs-caption);
-  line-height: 1.5;
-  color: var(--text-2);
-}
-.provider-card .key-badge.on { color: var(--ok); border-color: rgb(var(--ok-rgb) / .35); }
-.provider-card .key-badge.off { color: var(--text-3); border-style: dashed; }
-/* 用户 2026-11-22：探活失败的徽章 —— 「已配」是真的（文件里有这一行），
-   「能用」是假的（401/403）。红色只说第二件事，不否定第一件。 */
-.provider-card .key-badge.bad { color: var(--danger); border-color: rgb(var(--danger-rgb) / .4); }
+.provider-row:not([data-invalid="true"]) { cursor: pointer; }
+.provider-row[aria-current="true"] { box-shadow: inset 2px 0 0 var(--accent); }
+/* 2026-12-01 §1: the old card's key badge/actions live only in the detail
+   now (the row's tail shows 当前 + model count). 2026-12-01 §2: the detail's
+   Key row always shows its input (the keyless/provider placeholder carries
+   the「已配/可选」state), so `.key-badge` retired with the read/edit toggle. */
 .provider-detail .detail-field .keyrow { flex: 1; min-width: 12rem; flex-wrap: wrap; }
 .provider-detail .detail-field .keyrow .ctl { flex: none; min-width: 0; }
 .provider-detail .detail-field .keyrow .key-input { flex: 1 1 8rem; min-width: 0; max-width: 100%; }
@@ -294,7 +324,7 @@ button.ctl.card-apply { border-color: var(--accent); color: var(--accent); }
        edge to edge, and TWO save buttons. The fix: an ALIGNED label column
        (grid) so every input starts at the same x, breathing padding, a
        hairline under the head and above the commit edge, and the single
-       保存修改 as the accent commit (the keyrow's own save button is gone —
+       保存 as the accent commit (2026-12-01 §2: the single form's one commit edge —
        a pasted key saves WITH the config). Later-position overrides of the
        flex rules above at equal specificity. --- */
 .provider-detail { padding: var(--sp-3); }
@@ -309,7 +339,8 @@ button.ctl.card-apply { border-color: var(--accent); color: var(--accent); }
 .provider-detail .detail-field .detail-persona-layer { min-width: 0; }
 .provider-detail .detail-field .keyrow { min-width: 0; }
 .model-manager { gap: var(--sp-2); }
-.provider-detail .detail-actions { padding-top: var(--sp-1); border-top: 1px solid var(--hair-1); }
+/* 2026-12-03 §1: the commit row's old hairline/padding riders moved onto
+   .pvd-foot (the modal section above) with the three-segment rewrite. */
 button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
 /* Very narrow panes stack the label above its input (the pair's layer select
    drops to its own row) — no horizontal cram at any width. */
@@ -346,20 +377,17 @@ button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
        --sp-3 tier. All selectors ADDITIVE or specific overrides on the
        provider surface; the card/field classNames, aria seams, and the
        .card-endpoint mono pin are untouched. --- */
-.provider-card { padding: var(--sp-3); gap: var(--sp-1); cursor: pointer; transition: border-color var(--dur-fast) var(--ease); }
-.provider-card:hover { border-color: var(--hair-2); }
-.provider-card[aria-current="true"] { border-color: var(--accent); box-shadow: inset 2px 0 0 var(--accent); }
-.provider-card .card-head { align-items: center; }
-.provider-card .card-name { font-size: var(--fs-ui); }
-.provider-card .meta.tag-default { color: var(--accent); font-weight: var(--fw-strong); }
-.provider-card .key-badge { margin-left: auto; }
-.provider-card .card-status { display: flex; align-items: baseline; gap: var(--sp-2); }
-.provider-card .card-endpoint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.provider-card .card-actions { display: flex; justify-content: flex-end; }
-.provider-card button.card-apply { padding: 1px var(--sp-3); font-size: var(--fs-caption); color: var(--text-2); }
-.provider-card button.card-apply:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
-.provider-cards .provider-card[data-draft="true"],
-.provider-card[data-invalid="true"] { cursor: default; }
+/* 2026-12-01 §1 — the card block below retired with the row list: the
+   per-card borders/radius/padding/actions are gone (rows are hairline lines,
+   see 40-settings.css). The special rows (draft/invalid) keep the old card
+   DOM; they get a dashed border + muted opacity from the base draft/invalid
+   rules above. */
+.provider-row-special { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--hair-1); }
+.provider-row-special .card-head { display: flex; align-items: baseline; gap: var(--sp-2); }
+.provider-row-special .card-name { font-size: var(--fs-ui); font-weight: var(--fw-strong); }
+.provider-row-special .meta { color: var(--text-2); font-size: var(--fs-ui); }
+.provider-cards .provider-row-special[data-draft="true"],
+.provider-row-special[data-invalid="true"] { cursor: default; }
 
 .provider-detail { padding: var(--sp-3); gap: var(--sp-2); }
 .provider-detail .detail-head { padding-bottom: var(--sp-2); border-bottom: 1px solid var(--hair-1); align-items: center; }
@@ -398,6 +426,13 @@ button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
 /* The connect/result strip: a tinted card with a state spine, readable in
    both themes without new tokens. */
 .provider-detail .test-result { padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-sm); background: var(--surface-2); border-left: 2px solid var(--text-3); }
+/* 2026-12-03 Task 10 — the verdict's FIXED slot under the Key row: min-height
+   常驻预留一整行结果的高度（约 2.5rem），verdict 到达时填的是已占好的位，
+   下方的组（模型/行为）不再被顶开。选常驻而非「有结果才 min-height」：
+   populate-gated 会在 verdict 首次出现时重新引入本槽要消除的那一次布局
+   跳变。消息超长时槽可自然长高（min-height 是下限不是帽子，失败详情不能
+   被裁掉）。 */
+.provider-detail .test-result-slot { min-height: 2.5rem; }
 .provider-detail .test-result.ok { border-left-color: var(--ok); }
 .provider-detail .test-result.fail { border-left-color: var(--danger); }
 .provider-detail .test-result.fail.network, .provider-detail .test-result.fail.no-endpoint { border-left-color: var(--warn); }
@@ -425,9 +460,10 @@ button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
 .provider-detail .model-row .model-use:focus-visible { opacity: 1; }
 .provider-detail .model-row .model-use { padding: 1px var(--sp-2); font-size: var(--fs-caption); color: var(--text-3); }
 .provider-detail .model-row .model-use:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
-/* The commit edge's honesty mark (left of 保存修改; the buttons sit right). */
+/* The commit edge's honesty mark (left of 保存; the buttons sit right). */
 .provider-detail .detail-unsaved { margin-right: auto; align-self: center; color: var(--warn); font-size: var(--fs-caption); }
-.provider-detail .detail-actions { justify-content: flex-end; }
+/* 2026-12-03 §1: the row's right alignment rides .pvd-foot's
+   justify-content: flex-end now. */
 
 /* --- round 5 (2026-08-30 spec, 用户第五轮反馈:表单感太重 / 模型没有自己的
        详情 / 布局密度 / 视觉): 读态优先 + 模型两级详情 + 全局条上移 + 主列
@@ -444,35 +480,17 @@ button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
 /* F: the master column breathes with the detail column. */
 .provider-master { align-items: stretch; }
 .provider-master .provider-cards { max-height: none; overflow-y: visible; }
-.provider-card .card-model-count { color: var(--text-3); font-size: var(--fs-caption); }
 /* E: the boot-defaults strip is GONE (0.3.26 ① deleted its effort row,
    0.3.31 ② its 默认模型 row — nothing left to render); ω99-302 retired the
    leftover base rule too — the composer's EffortSelector rides .pop/.chip
    and never used it. */
-/* A: read-mode text rows share the field grid; values are text, not boxes. */
-.provider-detail .detail-read-text { color: var(--text-1); overflow-wrap: anywhere; min-width: 0; }
-.provider-detail .detail-field .key-badge {
-  border: 1px solid var(--hair-1);
-  border-radius: var(--radius-sm);
-  padding:  0 var(--sp-1);
-  font-size: var(--fs-caption);
-  line-height: 1.5;
-  color: var(--text-2);
-}
-.provider-detail .detail-field .key-badge.on { color: var(--ok); border-color: rgb(var(--ok-rgb) / .35); }
-.provider-detail .detail-field .key-badge.off { color: var(--text-3); border-style: dashed; }
-.provider-detail .detail-field .key-badge.bad { color: var(--danger); border-color: rgb(var(--danger-rgb) / .4); }
-/* B (round 6 amended): the read-mode model list — ONE line per row, the row
-   itself the grid (the round-5 row-head + expansion card is deleted). */
-.provider-detail .model-row-name { font-family: var(--mono); color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.provider-detail .model-row-ctx { text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; font-size: var(--fs-ui); }
-/* D: the live model reads as a SELECTED row — an accent ridge + a quiet
-   tint, the selected card's exact idiom (the 当前 chip says why). */
-.provider-detail .model-read-row.live {
-  box-shadow: inset 2px 0 0 var(--accent);
-  background: rgb(var(--accent-rgb) / .06);
-  padding-left: var(--sp-2);
-}
+/* 2026-12-01 §2: `detail-read-text` / `key-badge` / `model-read-row` retired
+   with the read/edit toggle — the detail is now a single always-editable form
+   (the model rows are `.model-row` INPUTS, styled below; the key row always
+   shows its input box). */
+/* The row name/ctx INPUT text (the model rows + the add row share the shapes). */
+.provider-detail .model-row-name { font-family: var(--mono); color: var(--text-1); }
+.provider-detail .model-row-ctx { color: var(--text-2); font-variant-numeric: tabular-nums; font-size: var(--fs-ui); }
 /* D: the star actuator — caption-tier until addressed, the 设为默认 text
    button's exact ghost idiom. */
 .provider-detail .model-row .model-star { width: 1.9rem; padding-inline: 0; text-align: center; color: var(--text-3); }
@@ -482,8 +500,118 @@ button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
 .provider-detail .model-row:focus-within .model-star,
 .provider-detail .model-row .model-star:focus-visible,
 .provider-detail .model-row .model-star:disabled { opacity: 1; }
-/* The boot-default ★ on a READ row is STATE, not an actuator — it never
-   fades and carries the accent (the star is the row's 默认 mark, visible
-   at a glance). */
-.provider-detail .model-read-row .model-star:disabled { color: var(--accent); border: none; background: none; }
+/* The boot-default ★ is STATE, not an actuator — it never fades and carries
+   the accent (the star is the row's 默认 mark, visible at a glance). */
+.provider-detail .model-row .model-star:disabled { color: var(--accent); border: none; background: none; }
+
+/* --- 2026-12-01 §2 provider-page rebuild — the SINGLE FORM -----------------
+   The detail modal IS the form: every field editable, the model rows inline.
+   These rules style the new multi-input rows (name / ctx / state / ✕) and the
+   inline pull menu (absorbing the deleted ModelConfigModal's dual-channel
+   add). All additive; the row actuators (.model-star/.model-use) keep their
+   round-4/5 fade until addressed — EXCEPT the model section is now always a
+   form, so the ✕ (a form control, not an action) stays visible. --- */
+.provider-detail .detail-switch { align-self: flex-start; }
+/* Each model row: name (1fr) / ctx (8rem) / state (max-content) / ✕ (1.9rem). */
+.provider-detail .model-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8rem max-content 1.9rem;
+  align-items: center;
+  column-gap: var(--sp-2);
+  padding: var(--sp-1) 0;
+  border-bottom: 1px solid var(--hair-1);
+}
+.provider-detail .model-row input.model-row-name {
+  width: 100%;
+  min-width: 0;
+  font-family: var(--mono);
+}
+.provider-detail .model-row input.model-row-ctx {
+  width: 100%;
+  min-width: 0;
+  text-align: right;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.provider-detail .model-row .model-remove {
+  width: 1.9rem;
+  padding-inline: 0;
+  text-align: center;
+  color: var(--text-3);
+}
+.provider-detail .model-row .model-remove:hover:not(:disabled) { color: var(--danger); border-color: var(--danger); }
+/* The add row: name / ctx / 拉取 ▾ / ＋ (the dual-channel add, inline). */
+.provider-detail .model-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8rem max-content max-content;
+  align-items: center;
+  column-gap: var(--sp-2);
+  padding-top: var(--sp-1);
+}
+.provider-detail .model-add input.model-add-name { width: 100%; min-width: 0; font-family: var(--mono); }
+.provider-detail .model-add input.model-add-ctx {
+  width: 100%;
+  min-width: 0;
+  text-align: right;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.provider-detail .model-pull-toggle { white-space: nowrap; color: var(--text-2); }
+.provider-detail .model-pull-toggle:not(:disabled):hover { color: var(--text-1); border-color: var(--hair-2); }
+/* The inline /models menu — capped + scrollable (OpenRouter-sized catalogs
+   must not blow the form open). 2026-12-03 Task 10: 12rem → 16rem per the
+   brief — the menu now lives inside .pvd-body (the modal's own scroll
+   region), so a taller cap shows more of a long catalog before the menu's
+   internal scrollbar engages, while staying well under the modal's height
+   budget (the body keeps scrolling around it). */
+.provider-detail .model-pull-menu {
+  max-height: 16rem;
+  overflow-y: auto;
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
+  border: 0;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elev-2);
+  padding: var(--sp-1);
+}
+.provider-detail .model-pull-opt {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: var(--sp-1) var(--sp-2);
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  color: var(--text-1);
+}
+.provider-detail .model-pull-opt:not(:disabled):hover { background: var(--surface-2); }
+.provider-detail .model-pull-opt:disabled { color: var(--text-3); cursor: default; }
+.provider-detail .model-pull-opt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
+.provider-detail .model-pull-opt-ctx { color: var(--text-2); font-variant-numeric: tabular-nums; font-size: var(--fs-caption); }
+.provider-detail .model-pull-opt-tag { color: var(--text-3); font-size: var(--fs-caption); white-space: nowrap; }
+.provider-detail .model-pull-empty { padding: var(--sp-2); color: var(--text-3); font-size: var(--fs-ui); }
+.provider-detail .model-pulling { font-size: var(--fs-caption); }
+.provider-detail .model-pull-error { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-ui); }
+/* The delete-key confirm row (a hairline alert strip, danger-tinted). */
+.provider-detail .confirm-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  border-left: 2px solid var(--danger);
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-ui);
+}
+.provider-detail .confirm-row .ctl { flex: none; }
+.provider-detail .key-del { color: var(--danger); }
+.provider-detail .key-del:hover:not(:disabled) { border-color: var(--danger); }
+@media (max-width: 720px) {
+  .provider-detail .model-row { grid-template-columns: minmax(0, 1fr) max-content 1.9rem; }
+  .provider-detail .model-row input.model-row-ctx { grid-column: 1 / -1; text-align: left; }
+}
 

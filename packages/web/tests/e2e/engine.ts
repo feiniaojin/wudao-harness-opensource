@@ -31,8 +31,10 @@ export interface PwPage {
   click(selector: string, opts?: Record<string, unknown>): Promise<void>;
   fill(selector: string, text: string, opts?: Record<string, unknown>): Promise<void>;
   press(selector: string, key: string, opts?: Record<string, unknown>): Promise<void>;
+  /** 2026-12-03 Task 11: 小视口用例（桌面主窗非最大化的形状）需要改视口。 */
+  setViewportSize(size: { width: number; height: number }): Promise<void>;
   $(selector: string): Promise<{ textContent(): Promise<string | null> } | null>;
-  $$eval<R>(selector: string, fn: (els: unknown[]) => R, arg?: unknown): Promise<R>;
+  $$eval<R, A = unknown>(selector: string, fn: (els: unknown[], arg: A) => R, arg?: A): Promise<R>;
   waitForSelector(selector: string, opts?: Record<string, unknown>): Promise<unknown>;
   evaluate<R>(fn: string | ((...a: unknown[]) => R), arg?: unknown): Promise<R>;
   title(): Promise<string>;
@@ -137,7 +139,13 @@ export function cachedChromiumExecutable(): string | null {
     join(homedir(), "Library", "Caches", "ms-playwright"),
     join(homedir(), ".cache", "ms-playwright"),
   ].filter((r) => r !== "" && existsSync(r));
-  const MAC_SUFFIX = join("Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing");
+  // 两种 .app 名都要认：playwright 官方构建是 CFT（Google Chrome for
+  //  Testing），`playwright install chromium --no-shell` 等变体布局落的是
+  //  Chromium.app（本机 mac12 缓存即此）——只认 CFT 会让第三候选静默失联。
+  const MAC_SUFFIXES = [
+    join("Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"),
+    join("Chromium.app", "Contents", "MacOS", "Chromium"),
+  ];
   for (const root of roots) {
     let dirs: string[] = [];
     try {
@@ -147,11 +155,13 @@ export function cachedChromiumExecutable(): string | null {
     }
     for (const d of dirs) {
       const base = join(root, d);
-      // macOS: chromium-*/chrome-mac[-x64|arm64]/Google Chrome for Testing.app/…
+      // macOS: chromium-*/chrome-mac[-x64|arm64]/{CFT,Chromium}.app/…
       try {
         for (const sub of readdirSync(base)) {
-          const exe = join(base, sub, MAC_SUFFIX);
-          if (existsSync(exe)) return exe;
+          for (const suffix of MAC_SUFFIXES) {
+            const exe = join(base, sub, suffix);
+            if (existsSync(exe)) return exe;
+          }
         }
       } catch {
         /* fallthrough */

@@ -164,6 +164,28 @@ describe("provider-registry ops — vault classification", () => {
     expect(isRetryableMutation({ op: "settingsListModels", provider: "glm" })).toBe(false);
     expect(isRetryableMutation({ op: "settingsListModels", provider: "glm", key: "sk" })).toBe(false);
   });
+
+  // 2026-12-01 provider-page rebuild Task 8 — a preset mint is NOT convergent
+  // (each call lands a NEW id), so it vaults/replays like settingsSaveProvider.
+  it("settingsCreatePreset is a vaulted mutation (a replay must join the original mint)", () => {
+    expect(isRetryableMutation({ op: "settingsCreatePreset", preset: "ollama" })).toBe(true);
+    expect(isRetryableMutation({ op: "settingsCreatePreset", preset: "vllm" })).toBe(true);
+  });
+});
+
+describe("provider-registry ops — settingsCreatePreset wire shape", () => {
+  it("sends {op,preset} verbatim and resolves the minted id (both arms)", async () => {
+    const h = connected();
+    const ok = h.client.settingsCreatePreset("ollama");
+    const refused = h.client.settingsCreatePreset("vllm");
+    expect(opFrames(h.server).map((f) => f.op)).toEqual([
+      { op: "settingsCreatePreset", preset: "ollama" },
+      { op: "settingsCreatePreset", preset: "vllm" },
+    ]);
+    await settle(h.server, [{ ok: true, id: "ollama-2" }, { ok: false, error: 'unknown preset "vllm"' }]);
+    await expect(ok).resolves.toEqual({ ok: true, id: "ollama-2" });
+    await expect(refused).resolves.toEqual({ ok: false, error: 'unknown preset "vllm"' });
+  });
 });
 
 describe("provider-registry ops — no key echo", () => {

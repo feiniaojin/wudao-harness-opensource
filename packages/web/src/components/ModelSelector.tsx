@@ -246,7 +246,7 @@ export function ModelSelector({
                           data-model={e.model}
                           data-provider={e.provider}
                           title={cross
-                            ? `submit /provider ${e.provider} — 切换端点,历史全量重处理(缓存全冷)`
+                            ? `submit /provider ${e.provider} ${e.model} — 切换端点,历史全量重处理(缓存全冷)`
                             : `submit /model ${e.model}`}
                           onClick={() => {
                             onPick(e.model, e.provider);
@@ -275,7 +275,7 @@ export function ModelSelector({
                           data-model={c.model}
                           data-provider={c.provider}
                           title={cross
-                            ? `submit /provider ${c.provider} — 切换端点,历史全量重处理(缓存全冷)`
+                            ? `submit /provider ${c.provider} ${c.model} — 切换端点,历史全量重处理(缓存全冷)`
                             : `submit /model ${c.model}`}
                           onClick={() => {
                             onPick(c.model, c.provider);

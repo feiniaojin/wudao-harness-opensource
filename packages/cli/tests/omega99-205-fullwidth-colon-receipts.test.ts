@@ -11,8 +11,14 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const srcOf = (rel: string): string =>
-  readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+const srcOf = (rel: string): string => {
+  // P4 迁包：先试 engine 树（迁出实体同名落位），回退 cli（留驻文件）。
+  try {
+    return readFileSync(fileURLToPath(new URL(`../../engine/src/${rel}`, import.meta.url)), "utf8");
+  } catch {
+    return readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+  }
+}
 
 const countOf = (haystack: string, needle: string): number =>
   haystack.split(needle).length - 1;
@@ -44,7 +50,7 @@ const halfFamilyOf = (root: string): number =>
 describe("ω99-205 — A 正向：3 面全角在场（源钉法）", () => {
   it("① 旁问失败全角 ×2（repl stdout 形与 agent-driver notice 形各 1）且 mcp-auth 失败全角在场", () => {
     expect(countOf(srcOf("repl.ts"), "旁问失败：${")).toBe(1);
-    expect(countOf(srcOf("driver/agent-driver.ts"), "旁问失败：${")).toBe(1);
+    expect(countOf(srcOf("driver/lanes.ts"), "旁问失败：${")).toBe(1); // P3 外提 lanes；P4 迁包随注
     expect(srcOf("commands/mcp-auth.ts")).toContain(
       "失败：${err instanceof Error ? err.message : String(err)}",
     );
@@ -57,7 +63,7 @@ describe("ω99-205 — B 反向：cli 归零 + 全仓构造性 + dist", () => {
   });
 
   it("③ 全仓构造性钉：七包 src 半角族=0；web X失败族=0 且半角「存…」恰 1=CodeEditor 注释（204 豁免复述）；apps/desktop 亦 0", () => {
-    for (const p of ["core", "providers", "server", "browser", "slack", "evals", "cli"]) {
+    for (const p of ["core", "providers", "server", "browser", "slack", "evals", "cli", "engine"]) { // P4 迁包：engine 入树
       expect(halfFamilyOf(pkgSrc(p)), `${p} src 半角 warn 族应归零`).toBe(0);
     }
     const webRoot = pkgSrc("web");

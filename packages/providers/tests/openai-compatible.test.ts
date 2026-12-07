@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createOpenAICompatibleProvider, resolveProviderConfig } from "../src/index.js";
+import { createOpenAICompatibleProvider, resolveProviderConfig, createKeyPool } from "../src/index.js";
 
 describe("resolveProviderConfig", () => {
   it("returns null without an API key", () => {
@@ -566,5 +566,80 @@ describe("maxTokens completion cap (M45)", () => {
     );
     await model.generate({ systemPrompt: "s", messages: [{ role: "user", content: "u" }], tools: [] });
     expect("max_tokens" in body).toBe(false);
+  });
+});
+
+// 与文件里既有 fakeFetch 同形（ok/status/json 的对象字面量）——引擎直接
+// await res.json()，喂真 Response 会让它走 response.body 流路径而卡住。
+// 文件级（两处 describe 共用：keyless 省略头 / 删 Key 拒绝发）。
+const captureFetch = (sink: Array<Record<string, string>>) => (async (_url: string, init: any) => {
+  sink.push(init.headers as Record<string, string>);
+  return {
+    ok: true,
+    status: 200,
+    json: async () => ({
+      id: "x", object: "chat.completion", created: 0, model: "m",
+      choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+    }),
+    text: async () => "",
+    headers: new Headers({ "content-type": "application/json" }),
+  };
+}) as unknown as typeof fetch;
+
+describe("keyless 端点：无 Key 时省略 authorization 头", () => {
+
+  it("keyless 配置（apiKey undefined + allowEmpty 池）→ 头里没有 authorization", async () => {
+    const seen: Array<Record<string, string>> = [];
+    const provider = createOpenAICompatibleProvider(
+      { apiKey: undefined, baseURL: "http://localhost:11434/v1", model: "qwen3:8b", provider: "ollama" } as never,
+      { fetch: captureFetch(seen), keyPool: createKeyPool([], { allowEmpty: true }) },
+    );
+    await provider.generate({ systemPrompt: "s", messages: [{ role: "user", content: "hi" }], tools: [] } as never);
+    expect(seen[0]).not.toHaveProperty("authorization");
+    expect(seen[0]["content-type"]).toBe("application/json");
+  });
+
+  it("critical: keyless CONFIG 不注入池时也能构造并发请求（allowEmpty 接线本身）", async () => {
+    // 上面两条都显式注入 keyPool，绕过了 `options.keyPool ?? createKeyPool(...,
+    // { allowEmpty: config.apiKey === undefined })` 这行——删掉接线它们照样全绿。
+    // 这条走真实接线：不传 keyPool，让适配器自己按 config 建池。
+    const seen: Array<Record<string, string>> = [];
+    const provider = createOpenAICompatibleProvider(
+      { apiKey: undefined, baseURL: "http://localhost:11434/v1", model: "qwen3:8b", provider: "ollama" } as never,
+      { fetch: captureFetch(seen) },
+    );
+    await provider.generate({ systemPrompt: "s", messages: [{ role: "user", content: "hi" }], tools: [] } as never);
+    expect(seen[0]).not.toHaveProperty("authorization");
+  });
+
+  it("有 Key 时 authorization 头照常（字节不变）", async () => {
+    const seen: Array<Record<string, string>> = [];
+    const provider = createOpenAICompatibleProvider(
+      { apiKey: "sk-a", baseURL: "http://x/v1", model: "m" },
+      { fetch: captureFetch(seen) },
+    );
+    await provider.generate({ systemPrompt: "s", messages: [{ role: "user", content: "hi" }], tools: [] } as never);
+    expect(seen[0]!.authorization).toBe("Bearer sk-a");
+  });
+});
+
+// 2026-12-01 provider-page rebuild §4.4 — a NON-keyless config whose live pool
+// went EMPTY (the user deleted the key from the credentials file) must be
+// REFUSED before the request: `select()` is null but `config.apiKey` is
+// defined, so the request would otherwise ship a keyless body to a cloud
+// endpoint → raw 401. This is distinct from the keyless case (apiKey
+// undefined) which legitimately omits the header.
+describe("deleted key: non-keyless config + empty pool refuses before the wire", () => {
+  it("config had a key (apiKey 定义) + empty allowEmpty pool → generate rejects, fetch never called", async () => {
+    const seen: Array<Record<string, string>> = [];
+    const provider = createOpenAICompatibleProvider(
+      { apiKey: "sk-a", baseURL: "https://api.deepseek.com", model: "m", provider: "deepseek" },
+      { fetch: captureFetch(seen), keyPool: createKeyPool([], { allowEmpty: true }) },
+    );
+    await expect(
+      provider.generate({ systemPrompt: "s", messages: [{ role: "user", content: "hi" }], tools: [] } as never),
+    ).rejects.toThrow(/当前没有可用的 Key/);
+    expect(seen.length).toBe(0); // never reached the wire
   });
 });

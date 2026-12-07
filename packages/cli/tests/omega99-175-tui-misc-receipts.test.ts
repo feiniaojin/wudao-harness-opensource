@@ -19,7 +19,7 @@ const keysSrc = readFileSync(new URL("../src/tui/app-keys.ts", import.meta.url),
 // 拆分运动 C 钉随迁（第二批）：persistFailed 保存失败回执随持久化回调簇迁 app-persist.ts。
 const persistSrc = readFileSync(new URL("../src/tui/app-persist.ts", import.meta.url), "utf8") as string;
 const submitSrc = readFileSync(new URL("../src/tui/app-submit.ts", import.meta.url), "utf8") as string;
-const engineSrc = readFileSync(new URL("../src/driver/session-engine.ts", import.meta.url), "utf8") as string;
+const engineSrc = readFileSync(new URL("../../engine/src/driver/session.ts", import.meta.url), "utf8") as string;
 
 describe("ω99-175 A — tui/app.tsx 杂族回执中文化（brief 面 1/2/3 + 漏判面 5）", () => {
   it("模式切换/扩展命令缺失/后台在飞/保存失败为中文（正钉；modeLabel 插值逐字）", () => {

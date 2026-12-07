@@ -14,7 +14,7 @@
 // Receipts ride the page-level notify the shell passes down — success and
 // the ⚠️ failure line both surface there (no async op fails silently).
 import { useEffect, useState } from "react";
-import type { DriverStatus, WudaoClient } from "../protocol.js";
+import type { DriverStatus, UiClient } from "../protocol.js";
 import { modeLabel } from "../protocol.js";
 import { ShieldSelector, shieldValueOf } from "./ShieldSelector.js";
 import type { ShieldMode } from "./ShieldSelector.js";
@@ -26,7 +26,7 @@ export function PermissionsTab({
   notify,
   status,
 }: {
-  client: WudaoClient;
+  client: UiClient;
   /** The settings page's receipts area (the defaultMode receipt and its
    *  failure line both ride it). */
   notify: (text: string) => void;

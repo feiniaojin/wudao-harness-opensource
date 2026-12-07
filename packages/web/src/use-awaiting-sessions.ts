@@ -8,7 +8,7 @@
 //      才发射；失败=取不到 body 省略，通知本身不吊死。
 // 无等待 = 零 fetch 零渲染（245 健康行同款零噪音门）。
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { WudaoClient } from "./protocol.js";
+import type { UiClient } from "./protocol.js";
 import { sessionTitle as sessionTitleLadder } from "./components/SessionSidebar.js";
 import { awaitingNotificationOf } from "./components/RecoveryBanner.js";
 import { windowUnfocused } from "./components/app-panels.js";
@@ -21,7 +21,7 @@ export interface AwaitingSessions {
   readonly set: ReadonlySet<string>;
 }
 
-export function useAwaitingSessions(client: WudaoClient, awaitingIds: readonly string[]): AwaitingSessions {
+export function useAwaitingSessions(client: UiClient, awaitingIds: readonly string[]): AwaitingSessions {
   const awaitingKey = awaitingIds.join(",");
   const [awaitingTitles, setAwaitingTitles] = useState<ReadonlyMap<string, string> | null>(null);
   // ω99-254: #3 — 落定键=标题联表对「当前成员」已结束（成功失败都落）：通

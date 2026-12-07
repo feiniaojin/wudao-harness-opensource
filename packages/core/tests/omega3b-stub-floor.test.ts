@@ -23,13 +23,13 @@ import {
   SUMMARY_MARKER,
   tier2Compact,
   messageEntryId,
-} from "../src/compaction.js";
-import { createScriptedModel } from "../src/model-client.js";
-import type { ModelClient, ModelInput } from "../src/model-client.js";
-import { runAgentLoop } from "../src/loop.js";
+} from "../src/compaction/compaction.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
+import type { ModelClient, ModelInput } from "../src/ports/model-client.js";
+import { runAgentLoop } from "../src/loop/loop.js";
 import type { AgentMessage, AgentState, AssistantMessage, LoopEvent, Terminal } from "../src/index.js";
 import { repairOrphanedToolCalls, UNAVAILABLE_TOOL_RESULT } from "../src/session/validate.js";
-import type { Tool } from "../src/tool.js";
+import type { Tool } from "../src/tools/tool.js";
 
 // The m52 helper shape (m52-compaction.test.ts:30-40).
 const call = (id: string): AgentMessage => ({

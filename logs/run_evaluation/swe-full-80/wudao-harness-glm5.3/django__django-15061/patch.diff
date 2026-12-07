@@ -1,0 +1,30 @@
+diff --git a/django/contrib/postgres/forms/array.py b/django/contrib/postgres/forms/array.py
+index 2e19cd574a..5d4bcfd509 100644
+--- a/django/contrib/postgres/forms/array.py
++++ b/django/contrib/postgres/forms/array.py
+@@ -126,9 +126,7 @@ class SplitArrayWidget(forms.Widget):
+ 
+     def id_for_label(self, id_):
+         # See the comment for RadioSelect.id_for_label()
+-        if id_:
+-            id_ += '_0'
+-        return id_
++        return ''
+ 
+     def get_context(self, name, value, attrs=None):
+         attrs = {} if attrs is None else attrs
+diff --git a/django/forms/widgets.py b/django/forms/widgets.py
+index 00c19e2c55..386b0e7c3f 100644
+--- a/django/forms/widgets.py
++++ b/django/forms/widgets.py
+@@ -849,9 +849,7 @@ class MultiWidget(Widget):
+         return context
+ 
+     def id_for_label(self, id_):
+-        if id_:
+-            id_ += '_0'
+-        return id_
++        return ''
+ 
+     def value_from_datadict(self, data, files, name):
+         return [

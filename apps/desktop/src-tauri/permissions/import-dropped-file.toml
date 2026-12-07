@@ -1,0 +1,17 @@
+# pet-file-command v1 (Task 4) — the drop lane's SECOND app command: copy a
+# file the user physically dropped on the pet window into the workspace
+# inbox (`<ws>/.wudao/attachments/inbox/<UTCms>-<sanitized>`), where the
+# agent's file tools can reach it. Same admission contract as
+# read-dropped-file (drop 即授权: the 30s TTL allowlist IS the grant) and
+# the same 20MiB per-file gate; the action is `fs::copy` — never a move,
+# the original is never mutated. Without this entry the command is dead:
+# both webviews run on the sidecar's http://127.0.0.1 origin, which
+# tauri's ACL treats as REMOTE — remote content can never reach an app
+# command without an explicit capability (the ω99-104 precedent).
+#
+# Referenced by capabilities/pet.json (the pet window's drop flow invokes
+# it; the main window never does).
+[[permission]]
+identifier = "allow-import-dropped-file"
+description = "Allows copying a file the user dropped on the pet window into the workspace inbox (30s TTL allowlist, 20MiB per-file gate, copy-not-move)."
+commands.allow = ["import_dropped_file"]

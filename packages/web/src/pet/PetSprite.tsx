@@ -61,6 +61,9 @@ export interface PetSpriteProps {
   poked?: boolean;
   /** pointerdown on the sprite — the window-drag seam (wired in pet/interaction.ts). */
   onPointerDown?: (event: ReactPointerEvent<HTMLDivElement>) => void;
+  /** M-Fly L12 —— 脑光点：真实图谱读出的唤醒色调 [0,1]（null=无脑波→不亮）。
+   *  分档 stamp data-brain（low/mid/high），呼吸动画随档（pet.css 契约）。 */
+  brainArousal?: number | null;
 }
 
 /** The sprite shell: root contract attributes + the skin's figure. Pure
@@ -74,6 +77,7 @@ export function PetSprite({
   paused = false,
   pokeEpoch,
   poked,
+  brainArousal = null,
   onPointerDown,
 }: PetSpriteProps) {
   return (
@@ -83,9 +87,13 @@ export function PetSprite({
       data-skin={skinId}
       data-pet-state={display}
       data-paused={paused ? "" : undefined}
+      data-brain={brainArousal === null ? undefined : brainArousal < 0.25 ? "low" : brainArousal < 0.6 ? "mid" : "high"}
       title="wudao pet"
       onPointerDown={onPointerDown}
     >
+      {/* M-Fly L12 —— 脑光点：真实图谱唤醒色调驱动的呼吸光点（三档呼吸
+          速率；null 不渲染——无脑波即无光，绝不假装大脑在响）。 */}
+      {brainArousal !== null ? <div className="pet-brain-glow" aria-hidden="true" /> : null}
       {/* ω99-278（续，标记 #4 见上）— Q 弹层：包 figure 的可重挂内层
           （key=pokeEpoch，重挂即 pet-squash 重启）。垫在 .pet-root 内、
           figure 外：外层 transform 会给 fixed 后代造 containing block

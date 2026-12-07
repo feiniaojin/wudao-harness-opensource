@@ -11,7 +11,7 @@
 // routes it through the SAME /clear confirm flow the command uses.
 //
 // The client is a STRUCTURAL slice (the FileOpsClient pattern): any object
-// with sessions() satisfies it, the tests' mocks included — the WudaoClient
+// with sessions() satisfies it, the tests' mocks included — the UiClient
 // plugs in with zero adapter code. The list loads on mount and re-loads on
 // every active-session change (ui-review-r2 I8), sorts mtime-desc
 // client-side (defensive — the server order is trusted but re-derived), and
@@ -31,7 +31,7 @@ import { imeEnd, imeStart, imeSwallows, type ImeGuardState } from "./ime-guard.j
 // activeSessionId（打开/切换即清零），渲染路径零 storage 写。
 import { MAX_UNREAD_MARKS, readMarks, writeMarks } from "../unread-store.js";
 
-/** The structural slice of WudaoClient this panel consumes. */
+/** The structural slice of UiClient this panel consumes. */
 export interface SessionsClient {
   sessions(): Promise<readonly SessionRow[]>;
   /** ω99-313 — 定时任务与提醒的读面（行 ⏰ 标记的数据源）。OPTIONAL：缺

@@ -25,8 +25,8 @@ import {
   type ModelInput,
   type Tool,
 } from "../src/index.js";
-import { dualTier2Compact } from "../src/compaction.js";
-import type { AssistantMessage } from "../src/model-client.js";
+import { dualTier2Compact } from "../src/compaction/compaction.js";
+import type { AssistantMessage } from "../src/ports/model-client.js";
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 

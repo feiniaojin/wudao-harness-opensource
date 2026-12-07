@@ -7,7 +7,7 @@ import {
   TODO_GENERATOR_DEFAULT_POLICY,
   type TodoBoardCensus,
   type TodoGeneratorState,
-} from "../src/todo-generator.js";
+} from "../src/tools/todo-generator.js";
 
 const DEFAULT = TODO_GENERATOR_DEFAULT_POLICY; // frontier 3 / maxPlannerRuns 10 / maxNoGrowthRounds 3
 const census = (over: Partial<TodoBoardCensus> = {}): TodoBoardCensus => ({

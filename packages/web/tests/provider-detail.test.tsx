@@ -40,7 +40,6 @@ afterEach(() => {
   });
   root = null;
   document.body.innerHTML = "";
-  deleteKeyMockResult = null;
 });
 
 // --- fixtures (the T5 wire contract) -------------------------------------------
@@ -87,17 +86,6 @@ const CUSTOM_CARD: ProviderCard = {
 
 type Spy = ReturnType<typeof vi.fn>;
 
-/** 用户 2026-11-22：删除道回执的可注入形态（null = 默认全成功 receipt）。
- *  逐半报告的回执测试用它改写删除结果，测试末尾复位。 */
-let deleteKeyMockResult: {
-  readonly provider: string;
-  readonly keyDeleted: boolean;
-  readonly keyCount: number;
-  readonly overlayDeleted: boolean;
-  readonly overlayError: string | null;
-  readonly liveSessionInvalidated: boolean;
-} | null = null;
-
 interface Harness {
   container: HTMLElement;
   personaListMock: Spy;
@@ -106,13 +94,13 @@ interface Harness {
    *  lane (submit) — mocked alongside the registry save from day one. */
   saveKeyMock: Spy;
   testMock: Spy;
-  /** 用户 2026-11-22：凭据的删除道（两击确认的第二击才发 op）。 */
-  deleteKeyMock: Spy;
   submitMock: Spy;
   /** 模型配置反馈 2026-08-29 ②④: the boot-default write lane + the /models
    *  probe the picker rides. */
   setMock: Spy;
   listModelsMock: Spy;
+  /** 2026-12-01 §4.3: the Key row's delete lane. */
+  deleteKeyMock: Spy;
   notify: Spy;
   refresh: Spy;
 }
@@ -145,10 +133,12 @@ async function renderDetail(opts: {
   readonly listModels?: { ok: true; models: readonly { name: string; contextLength?: number }[] } | { ok: false; state: string; message: string };
   /** The registry save's scripted reply (default ok). */
   readonly saveProvider?: { ok: false; error: string };
-  /** round 5 (2026-08-30 spec): the panel's render mode. "edit" is the LEGACY
-   *  default for this suite — every pre-round-5 test exercises the form, so
-   *  the harness enters edit mode for them (one declared click, not forty
-   *  scattered ones). "read" mounts the dossier the user actually sees. */
+  /** The delete-key reply (default ok). 2026-12-07（OSS PR#5 移植）：
+   * liveSessionInvalidated 可注入以钉回执两分支，默认 false（未命中）。 */
+  readonly deleteKey?: { provider: string; deleted: boolean; keyCount: number; liveSessionInvalidated?: boolean };
+  /** Kept for call-site compatibility after the 2026-12-01 single-form
+   *  rebuild: the form is ALWAYS open now (no read/edit toggle), so this flag
+   *  no longer changes anything — it remains a documented no-op. */
   readonly mode?: "edit" | "read";
 }): Promise<Harness> {
   const personaListMock =
@@ -160,27 +150,16 @@ async function renderDetail(opts: {
       ? vi.fn(() => Promise.resolve(opts.saveProvider))
       : vi.fn(() => Promise.resolve({ ok: true as const, provider: opts.card.provider }));
   const saveKeyMock = vi.fn(() => Promise.resolve({ provider: opts.card.provider, saved: true, keyCount: 3 }));
-  const deleteKeyMock = vi.fn(() =>
-    Promise.resolve(
-      deleteKeyMockResult ?? {
-        provider: opts.card.provider,
-        keyDeleted: true,
-        keyCount: 2,
-        overlayDeleted: false,
-        overlayError: null,
-        liveSessionInvalidated: true,
-      },
-    ),
-  );
   const testMock = vi.fn(() => Promise.resolve({ ok: true, state: "ok", message: "连接成功" }));
   const submitMock = vi.fn(() => Promise.resolve("started"));
   const setMock = vi.fn(() => Promise.resolve({ key: "", saved: true }));
   const listModelsMock = vi.fn(() => Promise.resolve(opts.listModels ?? { ok: true as const, models: [] }));
+  const deleteKeyMock = vi.fn(() => Promise.resolve(opts.deleteKey ?? { provider: opts.card.provider, deleted: true, keyCount: 2, liveSessionInvalidated: false }));
   const client = {
     personaList: personaListMock,
     settingsSaveProvider: saveProviderMock,
     settingsSaveKey: saveKeyMock,
-    settingsDeleteCredential: deleteKeyMock,
+    settingsDeleteKey: deleteKeyMock,
     settingsTestConnection: testMock,
     submit: submitMock,
     settingsSet: setMock,
@@ -201,15 +180,9 @@ async function renderDetail(opts: {
     />,
   );
   await flush();
-  if (opts.mode !== "read") {
-    // round 5: the form exists only once 「编辑」 opens it.
-    const edit = [...container.querySelectorAll("button")].find((x) => x.textContent === "编辑");
-    if (edit === undefined) throw new Error("编辑 button missing (read mode is the default render)");
-    act(() => {
-      edit.click();
-    });
-    await flush();
-  }
+  // 2026-12-01 §2 (single form): the form IS the modal — no edit door. The
+  // legacy `mode` flag is retained as a no-op so the untouched call sites keep
+  // compiling while the migrated assertions below express the new contract.
   return {
     container,
     personaListMock,
@@ -217,10 +190,10 @@ async function renderDetail(opts: {
     // The iter3 key/chip lanes' mocks — narrowed from the same unknown cast.
     saveKeyMock,
     testMock,
-    deleteKeyMock,
     submitMock,
     setMock,
     listModelsMock,
+    deleteKeyMock,
     notify,
     refresh,
   };
@@ -274,21 +247,23 @@ const selectOption = (el: HTMLSelectElement, value: string): void => {
 const FOLLOW_GLOBAL = "";
 const FORCED_NONE = "::none";
 
-/** Click 保存修改 and return the config payload that left (null when the
- *  gate blocked — nothing left the browser). */
+/** Click 保存 and return the config payload that left (null when the gate
+ *  blocked — nothing left the browser). 2026-12-01 §2: the single form's one
+ *  commit edge is 「保存」 (the old 保存修改 button is gone with the edit door). */
 async function savePayload(h: Harness): Promise<Record<string, unknown> | null> {
-  click(btnByText(h.container, "保存修改"));
+  click(btnByText(h.container, "保存"));
   await flush();
   const calls = h.saveProviderMock.mock.calls as unknown as [string, Record<string, unknown>][];
   return calls.length > 0 ? (calls[calls.length - 1]?.[1] ?? null) : null;
 }
 
-/** Round 5 (契约反转): a successful save EXITS to read mode — tests that
- *  keep editing after a save re-enter through the door the product has
- *  (编辑). The drafts survived the exit, so the continuation is seamless. */
-async function enterEdit(h: Harness): Promise<void> {
-  click(btnByText(h.container, "编辑"));
-  await flush();
+/** 2026-12-01 §2 (契约反转): the form is ALWAYS open — there is no read mode
+ *  to exit to and no 编辑 door to re-enter. A successful save leaves the form
+ *  standing with its draft intact (the reseed effect keys on a NEW card
+ *  object, which a mocked client never delivers). This is a no-op kept only
+ *  so the continuation sites that used to "re-enter editing" read clearly. */
+async function enterEdit(_h: Harness): Promise<void> {
+  /* the form never left — nothing to re-enter */
 }
 
 // --- the binding row ------------------------------------------------------------
@@ -493,90 +468,94 @@ describe("ProviderDetail key lane (mocked op client)", () => {
     return el;
   };
 
-  it("保存修改 commits a pasted key through the SAME click (the keyrow's own save button is gone); the reply clears the input, receipts, and refreshes", async () => {
+  it("保存 commits a pasted key through the SAME click (the keyrow's own save button is gone); the reply clears the input, receipts, and refreshes", async () => {
     const h = await renderDetail({ card: BUILTIN_CARD });
     type(keyInput(h.container), "sk-paste-me");
-    click(btnByText(h.container, "保存修改"));
+    click(btnByText(h.container, "保存"));
     await flush();
     // The single save fired BOTH lanes: the key store and the registry config.
     expect(h.saveKeyMock).toHaveBeenCalledWith("deepseek", "sk-paste-me");
     expect(h.saveProviderMock).toHaveBeenCalled();
-    // Round 5: the save exited the form — the paste box itself is GONE
-    // (nothing retains the key client-side, stronger than an emptied input).
-    expect(h.container.querySelector("input.key-input")).toBeNull();
-    // 用户 2026-11-22：保存即验证 —— 写盘之后紧接一次探活，回执把结论一并说
-    // 出来（旧文案「下会话可用」只报了写盘，等于让用户自己去撞 401）。
+    // 用户 2026-11-22（OSS PR#4 移植）：保存即验证——写盘之后紧接一次探活
+    // （刚粘贴的 Key + 首模型），回执把结论一并说出来（旧文案「下会话可
+    // 用」只报了写盘，等于让用户自己去撞 401）。
     expect(h.testMock).toHaveBeenCalledWith("deepseek", { key: "sk-paste-me", model: "deepseek-v4-flash" });
+    // 2026-12-01 §2: the form stays open (no read mode to exit to), but the
+    // paste box is EMPTIED on success — nothing retains the key client-side.
+    expect((h.container.querySelector("input.key-input") as HTMLInputElement).value).toBe("");
     expect(h.notify).toHaveBeenCalledWith("已保存 deepseek 的 Key(凭据文件现有 3 个)· 连接验证通过");
     expect(h.refresh).toHaveBeenCalled();
   });
 
-  it("删除凭证弹窗确认：点击按钮只开弹窗,弹窗里「确认删除」才真的发 settingsDeleteCredential", async () => {
-    const h = await renderDetail({ card: CUSTOM_CARD, mode: "read" });
-    click(btnByText(h.container, "删除凭证"));
+  it("保存即验证的失败半场：探活未通过时回执合并说「已保存但验证未通过」", async () => {
+    // testMock 的 scripted reply 不能按 harness 注入（默认恒 ok）——本用例
+    // 用可变 mock：第二次调用（保存道）回 auth 失败。第一次/独立的测试连接
+    // 不受影响（本用例不点它）。
+    const h = await renderDetail({ card: BUILTIN_CARD });
+    (h.testMock as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: false, state: "auth", message: "Key 无效或无余额" });
+    type(keyInput(h.container), "sk-bad");
+    click(btnByText(h.container, "保存"));
     await flush();
-    // 第一击只开确认弹窗，不发 op —— 删除不可逆，误触不该有任何后果。
+    expect(h.saveKeyMock).toHaveBeenCalledWith("deepseek", "sk-bad");
+    expect(h.notify).toHaveBeenCalledWith("⚠️ 已保存 deepseek 的 Key(现有 3 个),但验证未通过：Key 无效或无余额");
+    // 写盘成功仍然刷新（Key 已落盘是事实）。
+    expect(h.refresh).toHaveBeenCalled();
+  });
+
+  it("删除 Key 确认行：点击按钮只开确认，行内「确认删除」才真的发 settingsDeleteKey", async () => {
+    const h = await renderDetail({ card: CUSTOM_CARD });
+    click(btnByText(h.container, "删除 Key"));
+    await flush();
+    // 第一击只开确认行，不发 op——删除不可逆，误触不该有任何后果。
     expect(h.deleteKeyMock).not.toHaveBeenCalled();
     click(btnByText(h.container, "确认删除"));
     await flush();
     expect(h.deleteKeyMock).toHaveBeenCalledWith("my-gateway");
-    expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("已删除 my-gateway 的凭证"));
+    expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("已删除 my-gateway 的 Key"));
     expect(h.refresh).toHaveBeenCalled();
   });
 
-  it("删除凭证弹窗的「取消」不发 op，弹窗收起", async () => {
-    const h = await renderDetail({ card: CUSTOM_CARD, mode: "read" });
-    click(btnByText(h.container, "删除凭证"));
+  it("删除 Key 的「取消」不发 op，确认行收起", async () => {
+    const h = await renderDetail({ card: CUSTOM_CARD });
+    click(btnByText(h.container, "删除 Key"));
     await flush();
     click(btnByText(h.container, "取消"));
     await flush();
     expect(h.deleteKeyMock).not.toHaveBeenCalled();
-    expect(h.container.querySelector('[role="dialog"][aria-label="删除凭证"]')).toBeNull();
+    expect(h.container.querySelector('.confirm-row[role="alert"]')).toBeNull();
   });
 
-  it("删除凭证的回执逐半报告：Key 与端点覆盖分开说,overlayError 不吞", async () => {
-    deleteKeyMockResult = { provider: "my-gateway", keyDeleted: false, keyCount: 0, overlayDeleted: true, overlayError: null, liveSessionInvalidated: false };
-    const h = await renderDetail({ card: CUSTOM_CARD, mode: "read" });
-    click(btnByText(h.container, "删除凭证"));
-    await flush();
-    click(btnByText(h.container, "确认删除"));
-    await flush();
-    expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("凭据文件里本没有 Key"));
-    expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("端点配置已清"));
-  });
-
-  // 2026-12-01 凭证删除失效弧：回执必须区分「删的正是当前会话在用的 Key」
-  // 和「删 ds 但会话用 glm 自有 Key」——旧文案对两者都说「重启后生效」，
-  // 既谎报了中断，也没说清其他会话不受影响。
+  // 2026-12-07（OSS PR#5 479850ce 移植）：回执按 liveSessionInvalidated 如实
+  // 区分——命中说「已中断」，没命中（删 ds 但会话用 glm 自有 Key）说不受损
+  // 响，不说「重启/新会话后生效」。
   it("删除回执按 liveSessionInvalidated 区分：命中说已中断，没命中说不受影响", async () => {
-    deleteKeyMockResult = { provider: "my-gateway", keyDeleted: true, keyCount: 1, overlayDeleted: false, overlayError: null, liveSessionInvalidated: true };
-    const h = await renderDetail({ card: CUSTOM_CARD, mode: "read" });
-    click(btnByText(h.container, "删除凭证"));
+    let h = await renderDetail({ card: CUSTOM_CARD, deleteKey: { provider: "my-gateway", deleted: true, keyCount: 1, liveSessionInvalidated: true } });
+    click(btnByText(h.container, "删除 Key"));
     await flush();
     click(btnByText(h.container, "确认删除"));
     await flush();
     expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("当前会话已中断"));
-    expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("未配置模型 Key"));
+    expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("已从下一次请求的解析中移除"));
 
-    deleteKeyMockResult = { provider: "my-gateway", keyDeleted: true, keyCount: 1, overlayDeleted: false, overlayError: null, liveSessionInvalidated: false };
-    const h2 = await renderDetail({ card: CUSTOM_CARD, mode: "read" });
-    click(btnByText(h2.container, "删除凭证"));
+    h = await renderDetail({ card: CUSTOM_CARD, deleteKey: { provider: "my-gateway", deleted: true, keyCount: 1, liveSessionInvalidated: false } });
+    click(btnByText(h.container, "删除 Key"));
     await flush();
-    click(btnByText(h2.container, "确认删除"));
+    click(btnByText(h.container, "确认删除"));
     await flush();
-    expect(h2.notify).toHaveBeenCalledWith(expect.stringContaining("当前会话未用该 Key，不受影响"));
+    expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("当前会话未用该 Key，不受影响"));
   });
 
   it("环境变量来源的 Key 不给删除入口（不归本应用管，摆个按钮才是骗人）", async () => {
-    const h = await renderDetail({ card: BUILTIN_CARD, mode: "read" });
-    const hasDelete = [...h.container.querySelectorAll("button")].some((b) => b.textContent === "删除凭证");
+    const h = await renderDetail({ card: BUILTIN_CARD });
+    const hasDelete = [...h.container.querySelectorAll("button")].some((b) => b.textContent === "删除 Key");
     expect(hasDelete).toBe(false);
   });
 
-  it("the keyrow carries NO second save button (one commit edge per panel)", async () => {    const h = await renderDetail({ card: BUILTIN_CARD });
-    // 保存修改 is the ONLY button whose text starts with 保存.
+  it("the keyrow carries NO second save button (one commit edge per panel)", async () => {
+    const h = await renderDetail({ card: BUILTIN_CARD });
+    // 保存 is the ONLY button whose text starts with 保存.
     const saves = [...h.container.querySelectorAll("button")].filter((b) => b.textContent?.startsWith("保存"));
-    expect(saves.map((b) => b.textContent)).toEqual(["保存修改"]);
+    expect(saves.map((b) => b.textContent)).toEqual(["保存"]);
   });
 
   it("a pasted key rides 测试连接 (unsaved-paste testing) and the reply renders in place", async () => {
@@ -598,15 +577,16 @@ describe("ProviderDetail key lane (mocked op client)", () => {
 // same-provider → /model (the current row a disabled no-op), cross-provider
 // → /provider with the cold-cache receipt.
 describe("ProviderDetail 模型行「使用」lane — the chips' successor (mocked op client)", () => {
-  /** Round 6: 使用 sits ON the read row (the round-5 expand card is gone) —
-   *  find the row by its name span and return the row element. */
+  /** 2026-12-01 §2: rows are EDITABLE inputs — match the name INPUT's value. */
   const rowOf = (h: Harness, model: string): HTMLElement => {
-    const row = [...h.container.querySelectorAll(".model-row")].find((r) => r.querySelector(".model-row-name")?.textContent === model);
+    const row = [...h.container.querySelectorAll(".model-row")].find(
+      (r) => (r.querySelector(".model-row-name") as HTMLInputElement | null)?.value === model,
+    );
     if (!(row instanceof HTMLElement)) throw new Error(`model row ${model} missing`);
     return row;
   };
 
-  it("the chips row is gone — the read row is the ONLY per-model surface", async () => {
+  it("the chips row is gone — the model row is the ONLY per-model surface", async () => {
     const h = await renderDetail({ card: BUILTIN_CARD, models: ["deepseek-chat", "deepseek-v4-flash"] });
     expect(h.container.querySelectorAll(".model-chip").length).toBe(0);
     expect(h.container.querySelector(".card-models")).toBeNull();
@@ -643,7 +623,7 @@ describe("ProviderDetail 模型行「使用」lane — the chips' successor (moc
     expect(b.title).toContain("/provider deepseek");
     click(b);
     await flush();
-    expect(h.submitMock).toHaveBeenCalledWith("/provider deepseek");
+    expect(h.submitMock).toHaveBeenCalledWith("/provider deepseek deepseek-v4-flash"); // 2026-12-03：跨端点点位携带所点模型
     expect(h.notify).toHaveBeenCalledWith(
       "供应商 → deepseek — 下一轮起切换端点,历史将全部重新处理(缓存全冷)", // ω99-310: 称谓随设置面统一
     );
@@ -659,7 +639,7 @@ describe("ProviderDetail commit edge — the unsaved honesty affordance", () => 
     expect(h.container.querySelector(".detail-unsaved")).toBeNull();
     type(h.container.querySelector("input.detail-label-input") as HTMLInputElement, " Renamed");
     expect(h.container.querySelector(".detail-unsaved")?.textContent).toBe("未保存的修改");
-    click(btnByText(h.container, "保存修改"));
+    click(btnByText(h.container, "保存"));
     await flush();
     expect(h.container.querySelector(".detail-unsaved")).toBeNull();
   });
@@ -667,7 +647,7 @@ describe("ProviderDetail commit edge — the unsaved honesty affordance", () => 
   it("a FAILED save keeps the hint (the drafts are still ahead of the server)", async () => {
     const h = await renderDetail({ card: CUSTOM_CARD, saveProvider: { ok: false, error: "registry refused" } });
     type(h.container.querySelector("input.detail-label-input") as HTMLInputElement, " X");
-    click(btnByText(h.container, "保存修改"));
+    click(btnByText(h.container, "保存"));
     await flush();
     expect(h.notify).toHaveBeenCalledWith("⚠️ 保存失败：registry refused");
     expect(h.container.querySelector(".detail-unsaved")?.textContent).toBe("未保存的修改");
@@ -745,7 +725,7 @@ describe("ProviderDetail 内置 baseUrl 覆盖 (0.3.28 ②)", () => {
     return el;
   };
 
-  it("edit mode opens the baseUrl input for builtins too, seeded from the RAW overlay (empty when none)", async () => {
+  it("the baseUrl input opens for builtins too, seeded from the RAW overlay (empty when none)", async () => {
     // No overlay (registeredBaseUrl absent): the input exists and is EMPTY —
     // seeding the compiled default would pin it into the registry on save.
     const h1 = await renderDetail({ card: { ...BUILTIN_CARD, baseUrl: "https://api.deepseek.com" } });
@@ -777,19 +757,6 @@ describe("ProviderDetail 内置 baseUrl 覆盖 (0.3.28 ②)", () => {
     const p2 = await savePayload(h2);
     expect(Object.prototype.hasOwnProperty.call(p2, "baseUrl")).toBe(false);
   });
-
-  it("read mode still shows the EFFECTIVE base as text (the overlay when present)", async () => {
-    const h = await renderDetail({
-      card: { ...BUILTIN_CARD, baseUrl: "https://mirror.test/v1", registeredBaseUrl: "https://mirror.test/v1" },
-      mode: "read",
-    });
-    const field = [...h.container.querySelectorAll(".detail-field")].find(
-      (r) => r.querySelector(".detail-field-label")?.textContent === "baseUrl",
-    );
-    expect(field?.querySelector(".card-endpoint")?.textContent).toBe("https://mirror.test/v1");
-    const input = field?.querySelector("input");
-    expect(input).toBeNull(); // 读态零输入框 (round 5)
-  });
 });
 
 // --- 模型配置卡反馈 2026-08-29(四条) -----------------------------------------
@@ -814,32 +781,31 @@ describe("ProviderDetail 模型配置反馈 2026-08-29 (mocked op client)", () =
     models: [{ name: "m-x", contextLength: 64000 }, { name: "m-two" }],
   };
 
-  /** Round 6: rows are READ spans — match the name span's exact text. */
+  /** 2026-12-01 §2: rows are editable — match the name INPUT's value. */
   const rowByName = (c: HTMLElement, name: string): HTMLElement => {
-    const el = [...c.querySelectorAll(".model-row")].find((r) => r.querySelector(".model-row-name")?.textContent === name);
+    const el = [...c.querySelectorAll(".model-row")].find(
+      (r) => (r.querySelector(".model-row-name") as HTMLInputElement | null)?.value === name,
+    );
     if (!(el instanceof HTMLElement)) throw new Error(`model row ${name} missing`);
     return el;
   };
 
-  // ① — the resolved window value is a NUMBER the user can see ON THE ROW
-  // (round 6: the head hint and the edit-table placeholder are gone; the
-  // modal's add-ctx placeholder carries the hint now — pinned in
-  // model-config-modal.test.tsx — and the ROW carries the display).
-  it("① the row ctx span shows the override, else the RESOLVED fallback (defaultContextLength ?? windowFallback); graceful when neither rides", async () => {
-    // A row override shows its own number, verbatim.
+  // ① — the resolved window value is a NUMBER the user can see ON THE ROW:
+  // the ctx INPUT's placeholder carries the inheritance hint (the row carries
+  // the editable ctx value itself).
+  it("① the row ctx input carries the resolved fallback placeholder (defaultContextLength ?? windowFallback); graceful when neither rides", async () => {
+    // A row override seeds the input's VALUE verbatim.
     const h0 = await renderDetail({ card: TWO_ROW_CARD });
-    expect(rowByName(h0.container, "m-x").querySelector(".model-row-ctx")?.textContent).toBe("64000");
-    // A builtin row with no override + the server's env tail: the number
-    // shows, not 「供应商默认」(BUILTIN_CARD's own row carries 128000 —
-    // strip it; the read span shows the override, unlike the old input's
-    // always-visible placeholder).
+    expect((rowByName(h0.container, "m-x").querySelector(".model-row-ctx") as HTMLInputElement).value).toBe("64000");
+    // A builtin row with no override + the server's env tail: the NUMBER shows
+    // in the placeholder, not 「供应商默认」.
     const h1 = await renderDetail({ card: { ...BUILTIN_CARD, models: [{ name: "deepseek-chat" }], windowFallback: 64000 } });
-    expect(rowByName(h1.container, "deepseek-chat").querySelector(".model-row-ctx")?.textContent).toBe("继承 64000");
+    expect((rowByName(h1.container, "deepseek-chat").querySelector(".model-row-ctx") as HTMLInputElement).placeholder).toBe("继承 64000");
     // A custom with defaultContextLength: the provider default wins.
-    expect(rowByName(h0.container, "m-two").querySelector(".model-row-ctx")?.textContent).toBe("继承 131072");
+    expect((rowByName(h0.container, "m-two").querySelector(".model-row-ctx") as HTMLInputElement).placeholder).toBe("继承 131072");
     // An old server with neither field: the wording degrades, never a blank.
     const h3 = await renderDetail({ card: { ...BUILTIN_CARD, models: [{ name: "deepseek-chat" }] } });
-    expect(rowByName(h3.container, "deepseek-chat").querySelector(".model-row-ctx")?.textContent).toBe("继承供应商默认");
+    expect((rowByName(h3.container, "deepseek-chat").querySelector(".model-row-ctx") as HTMLInputElement).placeholder).toBe("继承供应商默认");
   });
 
   // ② — badges are honest and 设为默认 rides the boot-default lane.
@@ -881,112 +847,82 @@ describe("ProviderDetail 模型配置反馈 2026-08-29 (mocked op client)", () =
     ).toBe(true);
   });
 
-  // ③ — round 6 (0.3.26 visual pass): the edit TABLE is gone; the row is a
-  // read-only one-liner — name span + ctx span + state lane, zero inputs.
-  // The aligned-grid history (two-line → fixed-track grid → now constant
-  // read spans) ends here: no input can be squeezed anywhere.
-  it("③ each model row is ONE read-only line: name/ctx/state spans, zero input/select in the model section (both render modes)", async () => {
-    for (const mode of ["read", "edit"] as const) {
-      const h = await renderDetail({ card: TWO_ROW_CARD, defaultModel: null, mode });
-      const mgr = h.container.querySelector(".model-manager") as HTMLElement;
-      if (!(mgr instanceof HTMLElement)) throw new Error("model manager missing");
-      const rows = [...mgr.querySelectorAll(".model-row")];
-      expect(rows.length).toBe(2);
-      expect(mgr.querySelectorAll("input, select").length).toBe(0); // the edit table is GONE
-      for (const row of rows) {
-        expect(row.querySelector(".model-row-name")).not.toBeNull();
-        expect(row.querySelector(".model-row-ctx")).not.toBeNull();
-        expect(row.querySelector(".model-row-state")).not.toBeNull();
-      }
+  // ③ — 2026-12-01 §2 (single form): each model row is an editable line —
+  // name input + ctx input + state lane + ✕. The "read-only spans" shape and
+  // its zero-input pin were the OLD two-door world; the new inverse (every
+  // row editable) is asserted here.
+  it("③ each model row is an editable line: name input + ctx input + state lane + ✕", async () => {
+    const h = await renderDetail({ card: TWO_ROW_CARD, defaultModel: null });
+    const mgr = h.container.querySelector(".model-manager") as HTMLElement;
+    if (!(mgr instanceof HTMLElement)) throw new Error("model manager missing");
+    const rows = [...mgr.querySelectorAll(".model-row")];
+    expect(rows.length).toBe(2);
+    for (const row of rows) {
+      expect(row.querySelector("input.model-row-name")).not.toBeNull();
+      expect(row.querySelector("input.model-row-ctx")).not.toBeNull();
+      expect(row.querySelector(".model-row-state")).not.toBeNull();
+      expect(row.querySelector("button.model-remove")).not.toBeNull();
     }
   });
 
-  // ④ — round 6: the inline pull-picker and 手工添加 are GONE — the modal is
-  // the only model edit door (dropdown/filter/pick/已配置 live-set behavior
-  // is pinned in model-config-modal.test.tsx ③④⑩). Panel-side negative pin.
-  it("④ the panel offers NO pull button and NO 手工添加 — 「配置模型」 is the model section's only edit door", async () => {
-    const h = await renderDetail({ card: CUSTOM_CARD, defaultModel: null, mode: "edit" });
-    expect([...h.container.querySelectorAll("button")].some((b) => b.textContent?.includes("拉取"))).toBe(false);
-    expect(h.container.querySelector(".pull-panel")).toBeNull();
-    expect(h.container.querySelector(".pull-chip")).toBeNull();
-    expect(h.container.textContent).not.toContain("手工添加");
-    expect(btnByText(h.container, "配置模型")).toBeTruthy();
+  // ④ — 2026-12-01 §2: the pull + manual add moved INTO the form (the 「配置
+  // 模型」 modal is gone). The inverse of the old negative pin is asserted.
+  it("④ the model section carries the 拉取 + manual add lanes inline (no 配置模型 door)", async () => {
+    const h = await renderDetail({ card: CUSTOM_CARD, defaultModel: null });
+    expect([...h.container.querySelectorAll("button")].some((b) => b.textContent?.includes("拉取"))).toBe(true);
+    expect(h.container.querySelector(".model-add-name")).not.toBeNull();
+    expect([...h.container.querySelectorAll("button")].some((b) => b.textContent === "配置模型")).toBe(false);
   });
 });
 
 // ---------------------------------------------------------------------------
-// round 5 (2026-08-30 spec, 用户第五轮反馈): 读态默认 + 编辑门 + 模型两级详情。
-// 契约反转如实记——
-//   读态是默认渲染（零 input/select,「编辑」是进入表单的唯一门),
-//   「使用」从编辑态行迁入读态的模型展开卡,
-//   设为默认文本钮 → ★/☆ aria 语义不变,
-//   「当前」徽章 → 行选中态 (.model-row.live + 状态 chip)。
-// round 6 (2026-08-30, 用户第六轮反馈): 展开卡撤销——模型编辑全部进
-//   ModelConfigModal 弹框(见 model-config-modal.test.tsx),行回到普通
-//   只读一行;★/☆/使用 留在行上。下列 describe 已按 round 6 契约改钉。
+// 2026-12-01 §2 (single form): the round-5 read/edit toggle and the round-6
+// 「配置模型」 modal are BOTH gone — the modal opens AS the form. The old
+// read-mode pins are inverted here: there is no 编辑 door, the inputs are
+// always present, and no 取消编辑 rollback exists. The model-row actuators
+// (☆/★/使用) survive on the editable row (see the suites above/below).
 // ---------------------------------------------------------------------------
 
-describe("ProviderDetail round 5 — 读态默认 + 编辑门", () => {
-  it("mount renders READ mode: zero input/select controls; 编辑 present, 保存修改 absent", async () => {
-    const h = await renderDetail({ card: CUSTOM_CARD, mode: "read" });
-    expect(h.container.querySelectorAll("input, select")).toHaveLength(0);
-    expect(btnByText(h.container, "编辑")).toBeTruthy();
+describe("ProviderDetail round 5/6 — the two doors are gone (single form)", () => {
+  it("mount IS the form: inputs/selects present, no 编辑, no 保存修改", async () => {
+    const h = await renderDetail({ card: CUSTOM_CARD });
+    expect(h.container.querySelector("input.detail-label-input")).not.toBeNull();
+    expect([...h.container.querySelectorAll("button")].some((b) => b.textContent === "编辑")).toBe(false);
     expect([...h.container.querySelectorAll("button")].some((b) => b.textContent === "保存修改")).toBe(false);
-    // The read-mode key row: status + probe, no paste box.
-    expect(h.container.textContent).toContain("已配 · 凭据文件");
-    expect(btnByText(h.container, "测试连接")).toBeTruthy();
+    // The single commit edge.
+    expect(btnByText(h.container, "保存")).toBeTruthy();
   });
 
-  it("编辑 opens the form; 取消编辑 rolls drafts back to the snapshot and exits", async () => {
-    const h = await renderDetail({ card: CUSTOM_CARD, mode: "read" });
-    click(btnByText(h.container, "编辑"));
-    await flush();
-    const name = h.container.querySelector("input.detail-label-input") as HTMLInputElement;
-    type(name, "Renamed");
-    expect(h.container.querySelector(".detail-unsaved")).toBeTruthy();
-    click(btnByText(h.container, "取消编辑"));
-    await flush();
-    expect(h.container.querySelectorAll("input, select")).toHaveLength(0);
-    click(btnByText(h.container, "编辑"));
-    await flush();
-    const again = h.container.querySelector("input.detail-label-input") as HTMLInputElement;
-    expect(again.value).toBe("My Gateway");
-  });
-
-  it("a successful save exits to read mode", async () => {
-    const h = await renderDetail({ card: CUSTOM_CARD, mode: "read" });
-    click(btnByText(h.container, "编辑"));
-    await flush();
+  it("a successful save keeps the form standing (no read mode to exit to)", async () => {
+    const h = await renderDetail({ card: CUSTOM_CARD });
     await savePayload(h);
     expect(h.saveProviderMock).toHaveBeenCalled();
-    expect(h.container.querySelectorAll("input, select")).toHaveLength(0);
+    expect(h.container.querySelector("input.detail-label-input")).not.toBeNull();
   });
 });
 
-describe("ProviderDetail round 6 — 模型行（展开卡已删,读态一行内联）", () => {
-  /** Round 6: the round-5 expand card (.model-row-head click →
-   *  .model-detail-card) is GONE — the effective window, the ☆/★ lane, and
-   *  使用 all sit on the one-line read row. These pins migrate the expand
-   *  card's coverage to row level. */
+describe("ProviderDetail round 6 — 模型行（可编辑行，☆/★/使用 在行上）", () => {
+  /** 2026-12-01 §2: rows are editable — match the name INPUT's value. */
   const rowByName = (h: { container: HTMLElement }, name: string): HTMLElement => {
-    const el = [...h.container.querySelectorAll(".model-row")].find((r) => r.querySelector(".model-row-name")?.textContent === name);
+    const el = [...h.container.querySelectorAll(".model-row")].find(
+      (r) => (r.querySelector(".model-row-name") as HTMLInputElement | null)?.value === name,
+    );
     if (!(el instanceof HTMLElement)) throw new Error(`model row ${name} missing`);
     return el;
   };
 
   it("no row head is clickable and no expand card exists — the row itself carries the detail", async () => {
-    const h = await renderDetail({ card: CUSTOM_CARD, mode: "read", models: ["m-x"] });
+    const h = await renderDetail({ card: CUSTOM_CARD, models: ["m-x"] });
     expect(h.container.querySelectorAll(".model-row-head").length).toBe(0);
     expect(h.container.querySelector(".model-detail-card")).toBeNull();
     const row = rowByName(h, "m-x");
-    expect(row.querySelector(".model-row-ctx")?.textContent).toBe("64000"); // the override, on the row
+    expect((row.querySelector(".model-row-ctx") as HTMLInputElement).value).toBe("64000"); // the override, on the row
     expect(btnByText(row, "使用")).toBeTruthy();
   });
 
   it("the LIVE row wears the selected state; the boot-default ★ is a disabled no-op; another row's ☆ writes model.defaultModel", async () => {
     const h = await renderDetail({
       card: { ...CUSTOM_CARD, models: [{ name: "m-x", contextLength: 64000 }, { name: "m-y" }] },
-      mode: "read",
       models: ["m-x"],
       currentProvider: "my-gateway",
       currentModel: "m-x",
@@ -1009,8 +945,9 @@ describe("ProviderDetail round 6 — 模型行（展开卡已删,读态一行内
   });
 
   it("an inherited window (no row override) shows the resolved fallback on the row", async () => {
-    const h = await renderDetail({ card: { ...CUSTOM_CARD, models: [{ name: "m-bare" }] }, mode: "read", models: ["m-bare"] });
-    // CUSTOM_CARD.defaultContextLength = 131072 — the bare row inherits it.
-    expect(rowByName(h, "m-bare").querySelector(".model-row-ctx")?.textContent).toContain("131072");
+    const h = await renderDetail({ card: { ...CUSTOM_CARD, models: [{ name: "m-bare" }] }, models: ["m-bare"] });
+    // CUSTOM_CARD.defaultContextLength = 131072 — the bare row's ctx input
+    // inherits it (placeholder), the editable value itself is empty.
+    expect((rowByName(h, "m-bare").querySelector(".model-row-ctx") as HTMLInputElement).placeholder).toContain("131072");
   });
 });

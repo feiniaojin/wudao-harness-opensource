@@ -20,7 +20,7 @@
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{channel, RecvTimeoutError};
+use std::sync::mpsc::{channel, RecvTimeoutError, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -79,6 +79,205 @@ struct SidecarState {
     child: Mutex<Option<Child>>,
 }
 
+    // ω99-110 (P1): the selection hotkey — ⌥⌘E reads the focused
+    // app's selection over AX (zero-crate FFI in selection.rs) and
+    // broadcasts it to the pet's intake card. macOS-only (the AX read
+    // IS the feature). Registration failure = WARN + feature no-op:
+    // the app fail-opens (a taken hotkey must never kill the shell),
+    // the feature fail-closes — brief §2's ruling. Rust-side
+    // registration needs NO capability (the ACL gates the JS invoke
+    // path; nothing here invokes the plugin from JS).
+
+    // ω99-116 (P1): the SECOND global hotkey — ⌥⌘S → 截图快问. It
+    // registers at runtime through the SAME plugin's per-shortcut
+    // lane (GlobalShortcutExt), NOT a second plugin instance, so a
+    // taken ⌥⌘S fails OPEN on its own: the shell AND the ⌥⌘E
+    // selection arc keep working (the 110 posture, now per-hotkey).
+    // try_state (never State's panicking deref): if the plugin
+    // above failed to initialize (⌥⌘E taken), the managed cell is
+    // absent and this reads None — the honest face, not a crash.
+    // The builder-level handler above routes by identity, so this
+    // runtime-registered shortcut flows through the same dispatch.
+#[cfg(target_os = "macos")]
+fn register_global_hotkeys(app: &tauri::App) {
+    use tauri_plugin_global_shortcut::ShortcutState;
+    let builder = tauri_plugin_global_shortcut::Builder::new()
+        .with_handler(|app, shortcut, event| {
+            if event.state != ShortcutState::Pressed {
+                return;
+            }
+            // ω99-116: TWO hotkeys now ride this one plugin — the
+            // builder-level handler fires for EVERY registered
+            // shortcut, so it routes by identity (a ⌥⌘S press
+            // must never also run the AX selection read).
+            // Parse-compare against the pinned const: the
+            // shortcut arg arrives as the parsed HotKey.
+            if let Ok(sel) =
+                selection::SELECTION_HOTKEY.parse::<tauri_plugin_global_shortcut::Shortcut>()
+            {
+                if shortcut == &sel {
+                    selection::handle_selection_hotkey(app);
+                }
+            }
+            if let Ok(shot) =
+                screenshot::SCREENSHOT_HOTKEY.parse::<tauri_plugin_global_shortcut::Shortcut>()
+            {
+                if shortcut == &shot {
+                    screenshot::handle_screenshot_hotkey(app);
+                }
+            }
+        });
+    match builder.with_shortcut(selection::SELECTION_HOTKEY) {
+        Ok(ready) => {
+            if let Err(err) = app.handle().plugin(ready.build()) {
+                eprintln!(
+                    "wudao: selection hotkey unavailable ({}): 划词接单停用（应用继续）",
+                    err
+                );
+            }
+        }
+        Err(err) => {
+            eprintln!(
+                "wudao: selection hotkey parse failed ({}): 划词接单停用（应用继续）",
+                err
+            );
+        }
+    }
+
+    match app.try_state::<tauri_plugin_global_shortcut::GlobalShortcut<tauri::Wry>>() {
+        Some(gs) => {
+            if let Err(err) = gs.register(screenshot::SCREENSHOT_HOTKEY) {
+                eprintln!("{}", screenshot::hotkey_unavailable_note(&err.to_string()));
+            }
+        }
+        None => eprintln!(
+            "{}",
+            screenshot::hotkey_unavailable_note("global-shortcut plugin not initialized")
+        ),
+    }
+}
+
+    // macOS needs SOME menu for Quit to exist; keep it to About/Quit.
+#[cfg(target_os = "macos")]
+fn install_app_menu(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::menu::{MenuBuilder, SubmenuBuilder};
+    let app_menu = SubmenuBuilder::new(app, "悟道Harness")
+        .about(None)
+        .separator()
+        .quit()
+        .build()?;
+    // 用户反馈 2026-08-29:「模型卡片无法复制粘贴,baseUrl 粘不进」。
+    // 根因:上面的自定义菜单替换了 tauri 默认菜单,macOS 的
+    // Cmd+C/V/A 键盘等效靠主菜单里的 Edit 项路由 performPaste:
+    // 到第一响应者——没有 Edit 子菜单,WKWebView 输入框收不到
+    // 剪贴板动作(浏览器里 wudao ui 正常,桌面端独有)。tauri
+    // 2.11 无 PredefinedMenuItem::edit 便捷构造,SubmenuBuilder
+    // 逐项补齐标准 Edit 菜单,零 JS 改动。
+    let edit_menu = SubmenuBuilder::new(app, "Edit")
+        .undo()
+        .redo()
+        .separator()
+        .cut()
+        .copy()
+        .paste()
+        .select_all()
+        .build()?;
+    let menu = MenuBuilder::new(app).item(&app_menu).item(&edit_menu).build()?;
+    app.set_menu(menu)?;
+    Ok(())
+}
+
+fn wire_pet_windows(app: &tauri::App) {
+    // ω99-105 (P1): the delivery bubble's click path — the pet
+    // emits pet-open-main, the shell brings the main window forward
+    // (show + focus, the handshake's existing posture at
+    // handshake_and_navigate). An AppHandle-level event listener:
+    // no new window, no capability (Rust-side listen is not ACL'd;
+    // the pet's emit already rides pet.json's core:event:allow-emit),
+    // no command. A missing window is a silent skip, same as every
+    // pet-adjacent path.
+    let open_handle = app.handle().clone();
+    app.listen(PET_OPEN_MAIN_EVENT, move |_event| {
+        if let Some(w) = open_handle.get_webview_window("main") {
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+    });
+
+    // ω99-102 (spec D10): pet click-through sentinel — transparent
+    // regions of the pet's bounding box must pass clicks through to
+    // the desktop. Spawned only when the pet window exists; a missing
+    // window (pet disabled/unbuilt) is a skip, same as the handshake
+    // path.
+    if let Some(pet) = app.get_webview_window("pet") {
+        // 0.5.10 — 初始即进入确定态（setup 在主线程，样式写入的
+        // 线程归属正确）；此后轮询每拍自愈重申。
+        pet_layered::ensure_layered(&pet);
+        spawn_pet_penetration_poll(pet);
+    }
+}
+
+fn dispatch_window_event(window: &tauri::Window, event: &WindowEvent) {
+    // ω99-97 (spec D4): window deaths split by label. The main
+    // window's death IS the app's death (the pre-pet behavior,
+    // untouched); the pet window is a companion — its death only
+    // hides it, never terminates the sidecar or exits.
+    match (window.label(), event) {
+        ("main", WindowEvent::Destroyed) => {
+            let state = window.app_handle().state::<Arc<SidecarState>>();
+            terminate(&state);
+            window.app_handle().exit(0);
+        }
+        ("pet", WindowEvent::Destroyed) => {
+            let _ = window.hide();
+            // ω99-100 (spec D7): the hide can land <500ms after the
+            // last throttled write — flush or the last drag delta is
+            // lost.
+            flush_pet_position(window.app_handle());
+        }
+        // ω99-100 (spec D7): throttled persist of dragged positions —
+        // physical pixels straight from the Moved payload, written to
+        // app_config_dir()/pet-window.json only as often as the
+        // throttle allows.
+        ("pet", WindowEvent::Moved(pos)) => {
+            record_pet_move(window.app_handle(), *pos);
+        }
+        // ω99-104 (P1): drop-to-delegate — files dropped on the pet
+        // enter the TTL allowlist and are broadcast to the main
+        // window, whose listener walks them through
+        // read_dropped_file → fileSave → submit. Enter/Over/Leave
+        // carry no hover feedback in P1 and are ignored (the
+        // default arm of this tuple-match).
+        ("pet", WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. })) => {
+            handle_pet_drop(window.app_handle(), paths);
+        }
+        _ => {}
+    }
+}
+
+fn dispatch_run_event(app: &AppHandle, event: RunEvent) {
+        match event {
+            RunEvent::Exit => {
+                let state = app.state::<Arc<SidecarState>>();
+                terminate(&state);
+            }
+            // ω99-287: #3 — dock 唤回（L2 关窗后台的回来路径）。Reopen 是
+            // app 级事件（NSApplicationDelegate applicationShouldHandleReopen，
+            // macOS only），web 层收不到——主窗被关窗分叉 hide 后，点 dock 图
+            // 标 = show+focus 主窗（同 tray「打开主窗口」/pet-open-main 的
+            // 姿）。设置关时主窗从不 hide，此臂不改变默认行为；pet 不受
+            // 影响（hide≠死，ω99-97 D4 原样）。
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+            }
+            _ => {}
+        }
+}
+
 fn main() {
     tauri::Builder::default()
         // 2026-09-12 收口：单实例锁——必须注册在插件链 FIRST（锁要先于一切
@@ -102,114 +301,10 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
-            // ω99-110 (P1): the selection hotkey — ⌥⌘E reads the focused
-            // app's selection over AX (zero-crate FFI in selection.rs) and
-            // broadcasts it to the pet's intake card. macOS-only (the AX read
-            // IS the feature). Registration failure = WARN + feature no-op:
-            // the app fail-opens (a taken hotkey must never kill the shell),
-            // the feature fail-closes — brief §2's ruling. Rust-side
-            // registration needs NO capability (the ACL gates the JS invoke
-            // path; nothing here invokes the plugin from JS).
             #[cfg(target_os = "macos")]
-            {
-                use tauri_plugin_global_shortcut::ShortcutState;
-                let builder = tauri_plugin_global_shortcut::Builder::new()
-                    .with_handler(|app, shortcut, event| {
-                        if event.state != ShortcutState::Pressed {
-                            return;
-                        }
-                        // ω99-116: TWO hotkeys now ride this one plugin — the
-                        // builder-level handler fires for EVERY registered
-                        // shortcut, so it routes by identity (a ⌥⌘S press
-                        // must never also run the AX selection read).
-                        // Parse-compare against the pinned const: the
-                        // shortcut arg arrives as the parsed HotKey.
-                        if let Ok(sel) =
-                            selection::SELECTION_HOTKEY.parse::<tauri_plugin_global_shortcut::Shortcut>()
-                        {
-                            if shortcut == &sel {
-                                selection::handle_selection_hotkey(app);
-                            }
-                        }
-                        if let Ok(shot) =
-                            screenshot::SCREENSHOT_HOTKEY.parse::<tauri_plugin_global_shortcut::Shortcut>()
-                        {
-                            if shortcut == &shot {
-                                screenshot::handle_screenshot_hotkey(app);
-                            }
-                        }
-                    });
-                match builder.with_shortcut(selection::SELECTION_HOTKEY) {
-                    Ok(ready) => {
-                        if let Err(err) = app.handle().plugin(ready.build()) {
-                            eprintln!(
-                                "wudao: selection hotkey unavailable ({}): 划词接单停用（应用继续）",
-                                err
-                            );
-                        }
-                    }
-                    Err(err) => {
-                        eprintln!(
-                            "wudao: selection hotkey parse failed ({}): 划词接单停用（应用继续）",
-                            err
-                        );
-                    }
-                }
-            }
-
-            // ω99-116 (P1): the SECOND global hotkey — ⌥⌘S → 截图快问. It
-            // registers at runtime through the SAME plugin's per-shortcut
-            // lane (GlobalShortcutExt), NOT a second plugin instance, so a
-            // taken ⌥⌘S fails OPEN on its own: the shell AND the ⌥⌘E
-            // selection arc keep working (the 110 posture, now per-hotkey).
-            // try_state (never State's panicking deref): if the plugin
-            // above failed to initialize (⌥⌘E taken), the managed cell is
-            // absent and this reads None — the honest face, not a crash.
-            // The builder-level handler above routes by identity, so this
-            // runtime-registered shortcut flows through the same dispatch.
+            register_global_hotkeys(app);
             #[cfg(target_os = "macos")]
-            {
-                match app.try_state::<tauri_plugin_global_shortcut::GlobalShortcut<tauri::Wry>>() {
-                    Some(gs) => {
-                        if let Err(err) = gs.register(screenshot::SCREENSHOT_HOTKEY) {
-                            eprintln!("{}", screenshot::hotkey_unavailable_note(&err.to_string()));
-                        }
-                    }
-                    None => eprintln!(
-                        "{}",
-                        screenshot::hotkey_unavailable_note("global-shortcut plugin not initialized")
-                    ),
-                }
-            }
-
-            // macOS needs SOME menu for Quit to exist; keep it to About/Quit.
-            #[cfg(target_os = "macos")]
-            {
-                use tauri::menu::{MenuBuilder, SubmenuBuilder};
-                let app_menu = SubmenuBuilder::new(app, "悟道Harness")
-                    .about(None)
-                    .separator()
-                    .quit()
-                    .build()?;
-                // 用户反馈 2026-08-29:「模型卡片无法复制粘贴,baseUrl 粘不进」。
-                // 根因:上面的自定义菜单替换了 tauri 默认菜单,macOS 的
-                // Cmd+C/V/A 键盘等效靠主菜单里的 Edit 项路由 performPaste:
-                // 到第一响应者——没有 Edit 子菜单,WKWebView 输入框收不到
-                // 剪贴板动作(浏览器里 wudao ui 正常,桌面端独有)。tauri
-                // 2.11 无 PredefinedMenuItem::edit 便捷构造,SubmenuBuilder
-                // 逐项补齐标准 Edit 菜单,零 JS 改动。
-                let edit_menu = SubmenuBuilder::new(app, "Edit")
-                    .undo()
-                    .redo()
-                    .separator()
-                    .cut()
-                    .copy()
-                    .paste()
-                    .select_all()
-                    .build()?;
-                let menu = MenuBuilder::new(app).item(&app_menu).item(&edit_menu).build()?;
-                app.set_menu(menu)?;
-            }
+            install_app_menu(app)?;
 
             let handle = app.handle().clone();
             let state = Arc::new(SidecarState { child: Mutex::new(None) });
@@ -231,33 +326,7 @@ fn main() {
             // struct, one job.
             app.manage(DropAllowlist { entries: Mutex::new(Vec::new()) });
 
-            // ω99-105 (P1): the delivery bubble's click path — the pet
-            // emits pet-open-main, the shell brings the main window forward
-            // (show + focus, the handshake's existing posture at
-            // handshake_and_navigate). An AppHandle-level event listener:
-            // no new window, no capability (Rust-side listen is not ACL'd;
-            // the pet's emit already rides pet.json's core:event:allow-emit),
-            // no command. A missing window is a silent skip, same as every
-            // pet-adjacent path.
-            let open_handle = app.handle().clone();
-            app.listen(PET_OPEN_MAIN_EVENT, move |_event| {
-                if let Some(w) = open_handle.get_webview_window("main") {
-                    let _ = w.show();
-                    let _ = w.set_focus();
-                }
-            });
-
-            // ω99-102 (spec D10): pet click-through sentinel — transparent
-            // regions of the pet's bounding box must pass clicks through to
-            // the desktop. Spawned only when the pet window exists; a missing
-            // window (pet disabled/unbuilt) is a skip, same as the handshake
-            // path.
-            if let Some(pet) = app.get_webview_window("pet") {
-                // 0.5.10 — 初始即进入确定态（setup 在主线程，样式写入的
-                // 线程归属正确）；此后轮询每拍自愈重申。
-                pet_layered::ensure_layered(&pet);
-                spawn_pet_penetration_poll(pet);
-            }
+            wire_pet_windows(app);
 
             std::thread::spawn(move || match handshake_and_navigate(&handle, &state) {
                 Ok(()) => {}
@@ -265,45 +334,7 @@ fn main() {
             });
             Ok(())
         })
-        .on_window_event(|window, event| {
-            // ω99-97 (spec D4): window deaths split by label. The main
-            // window's death IS the app's death (the pre-pet behavior,
-            // untouched); the pet window is a companion — its death only
-            // hides it, never terminates the sidecar or exits.
-            match (window.label(), event) {
-                ("main", WindowEvent::Destroyed) => {
-                    let state = window.app_handle().state::<Arc<SidecarState>>();
-                    terminate(&state);
-                    window.app_handle().exit(0);
-                }
-                ("pet", WindowEvent::Destroyed) => {
-                    let _ = window.hide();
-                    // ω99-100 (spec D7): the hide can land <500ms after the
-                    // last throttled write — flush or the last drag delta is
-                    // lost.
-                    flush_pet_position(window.app_handle());
-                }
-                // ω99-100 (spec D7): throttled persist of dragged positions —
-                // physical pixels straight from the Moved payload, written to
-                // app_config_dir()/pet-window.json only as often as the
-                // throttle allows.
-                ("pet", WindowEvent::Moved(pos)) => {
-                    record_pet_move(window.app_handle(), *pos);
-                }
-                // ω99-104 (P1): drop-to-delegate — files dropped on the pet
-                // enter the TTL allowlist and are broadcast to the main
-                // window, whose listener walks them through
-                // read_dropped_file → fileSave → submit. Enter/Over/Leave
-                // carry no hover feedback in P1 and are ignored (the
-                // default arm of this tuple-match).
-                ("pet", WindowEvent::DragDrop(event)) => {
-                    if let DragDropEvent::Drop { paths, .. } = event {
-                        handle_pet_drop(window.app_handle(), paths);
-                    }
-                }
-                _ => {}
-            }
-        })
+        .on_window_event(dispatch_window_event)
         // ω99-104 (P1): the ONE app command — allowlist-gated file read for
         // dropped files. The capability pin lives in capabilities/main.json
         // (allow-read-dropped-file) because both webviews run on the
@@ -325,6 +356,7 @@ fn main() {
         // machine; capability in pet.json — the pet window invokes it).
         .invoke_handler(tauri::generate_handler![
             read_dropped_file,
+            import_dropped_file,
             get_pet_skin,
             selection::open_accessibility_settings,
             reveal_path,
@@ -334,28 +366,7 @@ fn main() {
         ])
         .build(tauri::generate_context!())
         .expect("failed to build wudao desktop shell")
-        .run(|app, event| {
-            match event {
-                RunEvent::Exit => {
-                    let state = app.state::<Arc<SidecarState>>();
-                    terminate(&state);
-                }
-                // ω99-287: #3 — dock 唤回（L2 关窗后台的回来路径）。Reopen 是
-                // app 级事件（NSApplicationDelegate applicationShouldHandleReopen，
-                // macOS only），web 层收不到——主窗被关窗分叉 hide 后，点 dock 图
-                // 标 = show+focus 主窗（同 tray「打开主窗口」/pet-open-main 的
-                // 姿）。设置关时主窗从不 hide，此臂不改变默认行为；pet 不受
-                // 影响（hide≠死，ω99-97 D4 原样）。
-                #[cfg(target_os = "macos")]
-                RunEvent::Reopen { .. } => {
-                    if let Some(w) = app.get_webview_window("main") {
-                        let _ = w.show();
-                        let _ = w.set_focus();
-                    }
-                }
-                _ => {}
-            }
-        });
+        .run(dispatch_run_event);
 }
 
 //
@@ -378,6 +389,7 @@ fn target_triple() -> String {
 ///   - bundled-runtime fallback    → the external binary is a node runtime;
 ///     spawn it with the server bundle (a Tauri resource) and point
 ///     WUDAO_UI_STATIC_DIR at the resource web build.
+///
 /// The mode is detected purely by which files exist next to the app — the
 /// build decides, the shell obeys.
 /// Tauri v2 returns **verbatim** paths on Windows (`\\?\D:\dir`). Passing one
@@ -648,6 +660,122 @@ enum StdoutMsg {
     Eof,
 }
 
+/// The last 40 stderr lines of the sidecar, kept on a daemon thread so boot
+/// failures can quote the child's own words in the boot-error card.
+fn spawn_stderr_tail(child: &mut Child) -> Arc<Mutex<Vec<String>>> {
+    let stderr_tail: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    if let Some(stderr) = child.stderr.take() {
+        let tail = Arc::clone(&stderr_tail);
+        std::thread::spawn(move || {
+            let reader = BufReader::new(stderr);
+            for line in reader.lines().map_while(Result::ok) {
+                let mut tail = tail.lock().unwrap();
+                tail.push(line);
+                let len = tail.len();
+                if len > 40 {
+                    tail.drain(0..len - 40);
+                }
+            }
+        });
+    }
+    stderr_tail
+}
+
+/// Hand the child to the state cell AT SPAWN TIME (a fast quit during a slow
+/// first boot must still terminate it) and start the stdout pump thread. No
+/// stdout = the child is unusable: take it back, kill it, fail the boot.
+fn store_child_and_pump_stdout(
+    state: &Arc<SidecarState>,
+    child: Child,
+) -> Result<Receiver<StdoutMsg>, String> {
+    let (tx, rx) = channel::<StdoutMsg>();
+    let stdout_pipe = {
+        let mut guard = state.child.lock().unwrap();
+        *guard = Some(child);
+        guard.as_mut().and_then(|c| c.stdout.take())
+    };
+    if let Some(stdout) = stdout_pipe {
+        std::thread::spawn(move || {
+            let reader = BufReader::new(stdout);
+            for line in reader.lines().map_while(Result::ok) {
+                if tx.send(StdoutMsg::Line(line)).is_err() {
+                    return;
+                }
+            }
+            let _ = tx.send(StdoutMsg::Eof);
+        });
+        Ok(rx)
+    } else {
+        let mut guard = state.child.lock().unwrap();
+        if let Some(mut orphan) = guard.take() {
+            kill_child(&mut orphan);
+        }
+        Err("sidecar spawned without stdout".to_string())
+    }
+}
+
+/// The handshake read loop — waits for the protocol line on stdout until
+/// the deadline. Ok(None) = the app is tearing down mid-handshake (the exit
+/// path already owns the child — stop quietly); every failure arm kills the
+/// child (fail-closed: no orphaned sidecar) and returns the boot error.
+fn wait_for_handshake_url(
+    app: &AppHandle,
+    state: &Arc<SidecarState>,
+    rx: &Receiver<StdoutMsg>,
+    stderr_tail: &Arc<Mutex<Vec<String>>>,
+    deadline: Instant,
+) -> Result<Option<String>, String> {
+    loop {
+        // If the app is tearing down mid-handshake, the exit path already
+        // owns (and terminated) the child — stop quietly.
+        if state.child.lock().unwrap().is_none() {
+            return Ok(None);
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            take_and_kill(state);
+            return Err(format!(
+                "sidecar handshake timed out after {}s (no {PROTOCOL_PREFIX}line on stdout)",
+                HANDSHAKE_TIMEOUT.as_secs()
+            ));
+        }
+        match rx.recv_timeout(remaining) {
+            Ok(StdoutMsg::Line(line)) => {
+                if let Some(found) = parse_protocol_line(&line) {
+                    return Ok(Some(found));
+                    // (early return)
+                }
+                // Banner noise — keep reading.
+            }
+            Ok(StdoutMsg::Eof) => {
+                // stdout closed before a protocol line: the process is going
+                // down (e.g. "No API key found"). Collect its status + stderr.
+                let status = take_and_reap_until(state, deadline);
+                let tail = stderr_tail.lock().unwrap().join("\n");
+                boot_log(app, &format!("sidecar EOF before handshake: {status}\nstderr: {tail}"));
+                return Err(format!(
+                    "sidecar exited before the handshake ({status}){}",
+                    if tail.is_empty() { String::new() } else { format!("\n{tail}") }
+                ));
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                let tail = stderr_tail.lock().unwrap().join("\n");
+                boot_log(app, &format!("handshake TIMEOUT after {}s; stderr: {tail}", HANDSHAKE_TIMEOUT.as_secs()));
+                take_and_kill(state);
+                return Err(format!(
+                    "sidecar handshake timed out after {}s (no {PROTOCOL_PREFIX}line on stdout)",
+                    HANDSHAKE_TIMEOUT.as_secs()
+                ));
+            }
+            Err(RecvTimeoutError::Disconnected) => {
+                take_and_kill(state);
+                return Err("sidecar stdout thread died".to_string());
+            }
+        }
+    }
+}
+
+
 fn handshake_and_navigate(app: &AppHandle, state: &Arc<SidecarState>) -> Result<(), String> {
     boot_log(app, &format!(
         "=== boot start · exe={:?} resource_dir={:?}",
@@ -678,97 +806,13 @@ fn handshake_and_navigate(app: &AppHandle, state: &Arc<SidecarState>) -> Result<
     boot_log(app, &format!("spawned sidecar pid={}", child.id()));
     let deadline = Instant::now() + HANDSHAKE_TIMEOUT;
 
-    let stderr_tail: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
-    if let Some(stderr) = child.stderr.take() {
-        let tail = Arc::clone(&stderr_tail);
-        std::thread::spawn(move || {
-            let reader = BufReader::new(stderr);
-            for line in reader.lines().map_while(Result::ok) {
-                let mut tail = tail.lock().unwrap();
-                tail.push(line);
-                let len = tail.len();
-                if len > 40 {
-                    tail.drain(0..len - 40);
-                }
-            }
-        });
-    }
+    let stderr_tail = spawn_stderr_tail(&mut child);
 
-    let (tx, rx) = channel::<StdoutMsg>();
-    let stdout_pipe = {
-        let mut guard = state.child.lock().unwrap();
-        *guard = Some(child);
-        guard.as_mut().and_then(|c| c.stdout.take())
+    let rx = store_child_and_pump_stdout(state, child)?;
+
+    let Some(url) = wait_for_handshake_url(app, state, &rx, &stderr_tail, deadline)? else {
+        return Ok(());
     };
-    if let Some(stdout) = stdout_pipe {
-        std::thread::spawn(move || {
-            let reader = BufReader::new(stdout);
-            for line in reader.lines().map_while(Result::ok) {
-                if tx.send(StdoutMsg::Line(line)).is_err() {
-                    return;
-                }
-            }
-            let _ = tx.send(StdoutMsg::Eof);
-        });
-    } else {
-        let mut guard = state.child.lock().unwrap();
-        if let Some(mut orphan) = guard.take() {
-            kill_child(&mut orphan);
-        }
-        return Err("sidecar spawned without stdout".to_string());
-    }
-
-    let url: Option<String>;
-    loop {
-        // If the app is tearing down mid-handshake, the exit path already
-        // owns (and terminated) the child — stop quietly.
-        if state.child.lock().unwrap().is_none() {
-            return Ok(());
-        }
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            take_and_kill(state);
-            return Err(format!(
-                "sidecar handshake timed out after {}s (no {PROTOCOL_PREFIX}line on stdout)",
-                HANDSHAKE_TIMEOUT.as_secs()
-            ));
-        }
-        match rx.recv_timeout(remaining) {
-            Ok(StdoutMsg::Line(line)) => {
-                if let Some(found) = parse_protocol_line(&line) {
-                    url = Some(found);
-                    break;
-                }
-                // Banner noise — keep reading.
-            }
-            Ok(StdoutMsg::Eof) => {
-                // stdout closed before a protocol line: the process is going
-                // down (e.g. "No API key found"). Collect its status + stderr.
-                let status = take_and_reap_until(state, deadline);
-                let tail = stderr_tail.lock().unwrap().join("\n");
-                boot_log(app, &format!("sidecar EOF before handshake: {status}\nstderr: {tail}"));
-                return Err(format!(
-                    "sidecar exited before the handshake ({status}){}",
-                    if tail.is_empty() { String::new() } else { format!("\n{tail}") }
-                ));
-            }
-            Err(RecvTimeoutError::Timeout) => {
-                let tail = stderr_tail.lock().unwrap().join("\n");
-                boot_log(app, &format!("handshake TIMEOUT after {}s; stderr: {tail}", HANDSHAKE_TIMEOUT.as_secs()));
-                take_and_kill(state);
-                return Err(format!(
-                    "sidecar handshake timed out after {}s (no {PROTOCOL_PREFIX}line on stdout)",
-                    HANDSHAKE_TIMEOUT.as_secs()
-                ));
-            }
-            Err(RecvTimeoutError::Disconnected) => {
-                take_and_kill(state);
-                return Err("sidecar stdout thread died".to_string());
-            }
-        }
-    }
-
-    let url = url.unwrap_or_default();
     boot_log(app, &format!("handshake OK: {url}"));
 
     // M65-space §1: mark the desktop shell — the web entry reads
@@ -1341,7 +1385,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     // (id, handle) pairs for the event closure — after the submenu copied
     // the items, the Vec is free to move out of the borrow.
     let skin_checks: Vec<(&str, CheckMenuItem<_>)> =
-        PET_SKIN_IDS.iter().map(|id| *id).zip(skin_items).collect();
+        PET_SKIN_IDS.iter().copied().zip(skin_items).collect();
 
     let menu = Menu::with_items(app, &[&show_main, &show_pet, &hide_pet, &skin_menu, &app_quit])?;
 
@@ -1483,6 +1527,7 @@ impl PenetrationLatch {
 ///   - a HIDDEN pet (Destroyed → hide, spec D4) still answers these queries
 ///     on macOS, and toggling ignore-cursor-events on a hidden window is a
 ///     visual no-op, so the loop needs no visibility tracking.
+///
 /// Any failed query or failed toggle breaks the loop: an unusable window is
 /// a dead sentinel.
 fn spawn_pet_penetration_poll(pet: tauri::WebviewWindow) {
@@ -1640,8 +1685,8 @@ struct DropAllowlist {
 }
 
 /// DragDrop::Drop handler: remember the batch, then broadcast the payload
-/// over the event bus (both windows may listen; only the main window does —
-/// the pet web face stays untouched). The `bytes` metadata degrades to 0 on
+/// over the event bus (both windows may listen; only the pet window does —
+/// pet-file-command v1 retired the main-window consumer). The `bytes` metadata degrades to 0 on
 /// a stat failure; the read gate re-checks the real file anyway. Emission
 /// is fire-and-forget (broken IPC is P0-accepted, same as the relay pump).
 fn handle_pet_drop(app: &AppHandle, paths: &[PathBuf]) {
@@ -1685,6 +1730,89 @@ fn read_dropped_file(path: String, app: AppHandle) -> Result<String, String> {
     let bytes = std::fs::read(&requested)
         .map_err(|e| format!("cannot read {}: {e}", requested.display()))?;
     Ok(base64_encode(&bytes))
+}
+
+/// pet-file-command v1 —— 名字消毒（纯）：剥路径分隔符与 `..`、保留扩展名、
+/// `<UTCms>-` 前缀防覆盖、空名兜底 "dropped"、超长截 80 字符。
+fn sanitize_drop_name(name: &str, now_ms: u64) -> String {
+    let cleaned: String = name
+        .chars()
+        .filter(|c| !matches!(c, '/' | '\\' | '\n' | '\r' | '\0'))
+        .collect::<String>()
+        .replace("..", "");
+    let mut out = cleaned.trim().to_string();
+    if out.is_empty() {
+        out = "dropped".to_string();
+    }
+    let prefix = format!("{now_ms}-");
+    let budget = 80usize.saturating_sub(prefix.chars().count());
+    if out.chars().count() > budget {
+        // v1.2：截茎保扩展名——扩展名是分类/预览的依据，截掉它等于改写用户
+        // 文件的类型。无扩展名（或点在首位=dotfile）则原样截。
+        let ext = match out.rfind('.') {
+            Some(dot) if dot > 0 => out[dot..].to_string(),
+            _ => String::new(),
+        };
+        let stem_budget = budget.saturating_sub(ext.chars().count());
+        let stem: String = out.chars().take(stem_budget).collect();
+        out = format!("{stem}{ext}");
+    }
+    format!("{prefix}{out}")
+}
+
+/// The fs half of `import_dropped_file`, split out so the tests can drive it
+/// against a tempdir workspace (the ω99-104 discipline: the AppHandle/
+/// allowlist side never runs under test — its predicate is pinned in
+/// pet_drop_tests). Copies — NEVER moves — the dropped file into
+/// `<ws>/.wudao/attachments/inbox/<stamp>-<sanitized>`, creating the inbox
+/// on demand; Ok = the workspace-relative path, forward slashes.
+fn copy_into_inbox(requested: &Path, ws: &Path, stamp_ms: u64) -> Result<String, String> {
+    let name = requested.file_name().and_then(|n| n.to_str()).unwrap_or("dropped");
+    let inbox = ws.join(".wudao").join("attachments").join("inbox");
+    std::fs::create_dir_all(&inbox).map_err(|e| format!("cannot create inbox: {e}"))?;
+    // v1.2：同名避让——同批两个同名文件（或同 ms 重复拖）会撞同一个消毒名，
+    // fs::copy 会静默覆盖（先拖的副本丢失，两 chip 指同一文件）。存在即加
+    // -2/-3… 后缀（扩展名保留），至多让 1000 次（病态名由 copy 的错误兜底）。
+    let base = sanitize_drop_name(name, stamp_ms);
+    let mut dest = inbox.join(&base);
+    let mut n = 1u32;
+    while dest.exists() && n < 1000 {
+        n += 1;
+        let (stem, ext) = match base.rfind('.') {
+            Some(dot) if dot > 0 => (&base[..dot], &base[dot..]),
+            _ => (base.as_str(), ""),
+        };
+        dest = inbox.join(format!("{stem}-{n}{ext}"));
+    }
+    std::fs::copy(requested, &dest).map_err(|e| format!("cannot copy to inbox: {e}"))?;
+    let rel = dest.strip_prefix(ws).map_err(|e| format!("inbox outside workspace: {e}"))?;
+    Ok(rel.to_string_lossy().replace('\\', "/"))
+}
+
+/// pet-file-command v1 —— the OTHER thing a drop can ask for: not the bytes
+/// (read_dropped_file, base64 through the WS) but a COPY into the workspace
+/// inbox — the durable lane for 「交给 agent 处理」. Same admission contract
+/// as read_dropped_file (drop 即授权: the physical drop IS the grant; same
+/// TTL allowlist, same refusal wording), same 20MiB stat gate. The
+/// difference is the action: `fs::copy`, never a move — the pet process
+/// must not mutate anything outside the workspace it owns (复制不移动).
+/// Ok = the workspace-relative inbox path, forward slashes, e.g.
+/// `.wudao/attachments/inbox/<UTCms>-<sanitized>`.
+#[tauri::command]
+fn import_dropped_file(path: String, app: AppHandle) -> Result<String, String> {
+    let requested = PathBuf::from(&path);
+    {
+        let state = app.state::<DropAllowlist>();
+        let mut list = state.entries.lock().unwrap();
+        if !admit_drop(&mut list, &requested, now_ms()) {
+            return Err("path not admitted: drop the file on the pet again".to_string());
+        }
+    }
+    // v1.2 用户令 11-30「不应该有大小和格式限制」：文档轨零大小门——copy 是
+    // 本地盘 IO、路径锚不进上下文（spec §3.1 本就如此，v1 误把 read 的 20MiB
+    // 门带了进来）。体积门只属于图片字节轨，且 v1.2 起由服务器从盘读时再闸。
+    let stamp = now_ms();
+    copy_into_inbox(&requested, &workspace_dir()?, stamp)
 }
 
 /// The pure half of ω99-125's reveal: trim; empty-after-trim refuses AND
@@ -2659,5 +2787,120 @@ mod schedule_wake_tests {
         assert!(!schedule_wake_requested(["wudao-harness-desktop", "--schedule"]));
         assert!(!schedule_wake_requested(["--args", "--schedule-wake.txt"]));
         assert!(!schedule_wake_requested(Vec::<String>::new()));
+    }
+}
+
+//
+// pet-file-command v1 (Task 4) tests — sanitize is pure string policy
+// (three pins verbatim from the task brief); the fs half runs against a
+// tempdir workspace stand-in (复制不移动 is the contract under test: the
+// original's bytes never change); the admission gate is the SAME predicate
+// pet_drop_tests pins — re-asserted here for the import lane's refusal.
+//
+#[cfg(test)]
+mod import_dropped_tests {
+    use super::*;
+
+    // ---- sanitize_drop_name ----------------------------------------------
+
+    #[test]
+    fn sanitize_strips_separators_and_prefixes_ts() {
+        // 路径穿越/分隔符剥除；扩展名保留；时间戳前缀防覆盖。
+        assert_eq!(sanitize_drop_name("../evil.sh", 1000), "1000-evil.sh");
+        assert_eq!(sanitize_drop_name("a/b/c.txt", 1000), "1000-abc.txt");
+        assert_eq!(sanitize_drop_name("weird\\name.md", 1000), "1000-weirdname.md");
+    }
+
+    #[test]
+    fn sanitize_empty_fallback_and_length_cap() {
+        assert_eq!(sanitize_drop_name("", 1000), "1000-dropped");
+        assert_eq!(sanitize_drop_name("   ", 1000), "1000-dropped");
+        let long = "x".repeat(200);
+        let out = sanitize_drop_name(&long, 1000);
+        assert_eq!(out.chars().count(), 80); // 前缀+截断合计 ≤80
+        assert!(out.starts_with("1000-"));
+    }
+
+    #[test]
+    fn sanitize_keeps_extension_verbatim() {
+        // 不改写用户扩展名（spec §3.4）。
+        assert_eq!(sanitize_drop_name("报告.WeirdExT", 1000), "1000-报告.WeirdExT");
+    }
+
+    // v1.2 —— 截茎保扩展名：超长名截断后扩展名必须在场（分类/预览的依据）。
+    #[test]
+    fn sanitize_truncation_preserves_the_extension() {
+        let long_stem = "x".repeat(200);
+        let out = sanitize_drop_name(&format!("{long_stem}.png"), 1000);
+        assert!(out.ends_with(".png"), "extension must survive: {out}");
+        assert_eq!(out.chars().count(), 80); // 前缀+茎+扩展名合计仍是 80 帽
+        // dotfile（点在首位）无扩展名语义——原样截，不拆出空茎。
+        let dot = sanitize_drop_name(&format!(".{}", "y".repeat(200)), 1000);
+        assert_eq!(dot.chars().count(), 80);
+        assert!(dot.starts_with("1000-."));
+    }
+
+    // v1.2 —— 同名避让：同消毒名已存在时加 -2/-3 后缀（扩展名保留），先拖的
+    // 副本不被覆盖、两路径互不相同。
+    #[test]
+    fn copy_into_inbox_suffices_on_name_collision() {
+        let root = std::env::temp_dir().join(format!("wudao-inbox-coll-{}", std::process::id()));
+        let src_dir = root.join("src");
+        let ws = root.join("ws");
+        std::fs::create_dir_all(&src_dir).expect("fixture dirs");
+        let a = src_dir.join("note.txt");
+        std::fs::write(&a, b"first").expect("fixture a");
+        let b = src_dir.join("note2.txt");
+        std::fs::write(&b, b"second").expect("fixture b");
+        // 改名让两文件撞同一消毒名：都叫 note.txt 不可行（不同名），改用
+        // 直接预置一个同名目标——第三次 copy 应得 -2 而非覆盖。
+        let rel1 = copy_into_inbox(&a, &ws, 1000).expect("first copy");
+        assert_eq!(rel1, ".wudao/attachments/inbox/1000-note.txt");
+        let rel2 = copy_into_inbox(&a, &ws, 1000).expect("same name+stamp again");
+        assert_eq!(rel2, ".wudao/attachments/inbox/1000-note-2.txt");
+        // 原件未被动；两副本内容各自完整。
+        assert_eq!(std::fs::read(&a).unwrap(), b"first");
+        assert_eq!(std::fs::read(ws.join(".wudao/attachments/inbox/1000-note.txt")).unwrap(), b"first");
+        assert_eq!(std::fs::read(ws.join(".wudao/attachments/inbox/1000-note-2.txt")).unwrap(), b"first");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // ---- the admission gate (same predicate as read_dropped_file) --------
+
+    #[test]
+    fn import_gate_refuses_a_path_that_was_never_dropped() {
+        // import_dropped_file's first move is this exact predicate on the
+        // shared DropAllowlist: an empty list admits nothing — the webview
+        // cannot import a path the user never physically dropped on the pet.
+        let mut list = Vec::new();
+        assert!(!admit_drop(&mut list, &PathBuf::from("/tmp/x.txt"), 0));
+    }
+
+    // ---- the fs half (copy_into_inbox) ------------------------------------
+
+    #[test]
+    fn copy_into_inbox_copies_without_touching_the_original() {
+        // tempdir fixture (the ω99-129 discipline: write → assert → remove).
+        // The workspace is a tempdir stand-in — workspace_dir() itself is
+        // env-shaped and stays outside the test, same as every spawn side.
+        let root = std::env::temp_dir().join(format!("wudao-import-inbox-{}", std::process::id()));
+        let src_dir = root.join("src");
+        let ws = root.join("ws");
+        std::fs::create_dir_all(&src_dir).expect("fixture dirs");
+        let src = src_dir.join("note.txt");
+        std::fs::write(&src, b"original-bytes").expect("temp fixture");
+
+        let rel = copy_into_inbox(&src, &ws, 1000).expect("copy into inbox");
+
+        // Ok = workspace-relative, forward slashes, stamped+sanitized name
+        assert_eq!(rel, ".wudao/attachments/inbox/1000-note.txt");
+        // the copy landed verbatim...
+        let copied =
+            std::fs::read(ws.join(".wudao/attachments/inbox/1000-note.txt")).expect("copied file");
+        assert_eq!(copied, b"original-bytes");
+        // ...and the original is untouched (复制不移动: same bytes, still there)
+        assert_eq!(std::fs::read(&src).expect("original still present"), b"original-bytes");
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -10,8 +10,8 @@
 // never a wire field. Absent effortSent keeps the child's messages
 // byte-identical (no key — the zero-change pin).
 import { describe, it, expect } from "vitest";
-import { runSubagent, BUILTIN_SUBAGENT_TYPES } from "../src/subagent.js";
-import type { ModelClient, ModelInput } from "../src/model-client.js";
+import { runSubagent, BUILTIN_SUBAGENT_TYPES } from "../src/agents/subagent.js";
+import type { ModelClient, ModelInput } from "../src/ports/model-client.js";
 import type { AgentState, AssistantMessage } from "../src/types.js";
 
 /** One clean final turn, no tool calls — the child stops naturally and the

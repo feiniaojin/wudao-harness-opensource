@@ -18,7 +18,8 @@
    主题翻）。改值必须两处同步（通道值/hex 注释）。 */
 :root {
   --pet-accent: 14 159 110;   /* #0E9F6E — 精灵品牌绿（皮肤族锚，非 chrome） */
-  --pet-accent-ink: 20 21 25; /* #141519 — 品牌绿上的近墨字（accent-ink idiom） */
+  --pet-accent-ink: 20 25 23; /* 墨玉 §A1：品牌绿上的近墨字随玉灰 bg（#141917） */
+  --pet-shadow-rgb: 0 0 0;    /* 落地影的通道（墨玉 §F1：drop-shadow 只许 rgb(var()) 形） */
 }
 /* ω99-146 — 陪伴感第二层：idle 时 .pet-figure（原零动画的父层）挂 pet-sway
    常摆——与子层 .pet-sprite-img 的呼吸/动作跨元素叠乘（两个 transform 动画
@@ -51,6 +52,11 @@
   position: relative;
   width: 100%;
   height: 100%;
+}
+/* 墨玉 §F1 —— 落地：精灵脚下要有「地」。drop-shadow 沿精灵 alpha 剪影投下
+   柔和接触影——纸片贴纸=无影悬浮，是「塑料」在角色上的同一症。几何零变化。 */
+.pet-sprite-img {
+  filter: drop-shadow(0 6px 5px rgb(var(--pet-shadow-rgb) / .38));
 }
 .pet-sprite-img {
   position: absolute;
@@ -309,6 +315,11 @@
   .pet-bubble-hint[data-bubble-thinking] {
     animation: none;
   }
+  /* M-Fly L12: 脑光点的呼吸是纯装饰（唤醒信息在呼吸快慢——reduce 下
+     直切为静态光点，信息仍在光点在场性里）。 */
+  .pet-brain-glow {
+    animation: none;
+  }
   /* ω99-278（续，标记 #5 见上）— 豁免注：戳一戳（squash）/拖拽回弹
      （release）是用户直接操纵的即时反馈（一次性 <0.6s，与 drag 0.16s
      同族——上文 `1, infinite` 在列），表情气泡无入场动画（直出直收）。
@@ -357,8 +368,9 @@
   width: min(396px, calc(100vw - 16px));
   max-height: min(452px, calc(100vh - 104px));
   padding: 12px 14px;
-  font-size: 13px;
-  line-height: 1.65;
+  /* 墨玉 §F2：阅读面 13→14（396px 宽面 ~26 字/行，中文可读）。 */
+  font-size: 14px;
+  line-height: 1.7;
 }
 
 /* ω99-272: #5 — 流面折叠样式族（用户令 09-10「加一个折叠的功能不就解决
@@ -388,7 +400,9 @@
 .pet-bubble[data-bubble-state="stream"] .pet-bubble-stream {
   max-height: 396px;
   padding-right: 22px;
-  border-left: 3px solid rgb(var(--pet-accent) / 0.5);
+  /* 墨玉 §F4：引导线是精灵的「声音线」——保留（角色资产），收细收淡
+     （3px/.5 → 2px/.35），不做荧光条。 */
+  border-left: 2px solid rgb(var(--pet-accent) / 0.35);
   padding-left: 10px;
 }
 
@@ -629,6 +643,83 @@
   border-top: 1px solid var(--hair-1); /* 119b 区域分界发丝线 */
   padding-top: 8px;
 }
+/* pet-file-command v1 —— 拖入文件 chip 行（textarea 上方一行）。chip = 低强调
+   描边小条（hair-1 边 + surface-2 底，同输入区家族），名字过长省略；✕ 与
+   .pet-bubble-cancel 同范式（透明底 + text-3 低强调，hover 提亮）——移除是
+   次要动作，不再发亮框。 */
+.pet-bubble-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pet-bubble-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--hair-1);
+  border-radius: var(--radius-sm);
+  padding: 1px 4px 1px 5px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+/* v1.1 —— 长文件名的让位契约（真机反馈「名字太长看不到 ✕」）：名字区是
+   chip 里唯一可收缩的 flex 项（min-width:0 解除默认 min-width:auto 的不收缩），
+   ✕ 钮 flex:none 恒占其位——超长时名字省略，✕ 永远可见可点。emoji 前缀
+   同为不收缩项（1 字宽）。旧实现的省略号挂在容器上，flex 子项不参与
+   ellipsis，长名直接把尾部钮挤出可视区被 overflow:hidden 裁掉。 */
+.pet-bubble-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pet-bubble-chip button {
+  flex: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  /* v1.1：✕ 命中区放大（真机反馈「没地方消」的发现性根因之一——旧 0 2px
+     内边距的实际可点面积 ~11×18px，精确定位才点得中）。20×20 是拇指级下限。 */
+  min-width: 20px;
+  min-height: 20px;
+  padding: 0 3px;
+  background: transparent;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+}
+.pet-bubble-chip button:hover {
+  color: var(--text-1);
+}
+/* v1.1 —— 「清空」钮：行尾常驻（有 chip 即有）。与 .pet-bubble-cancel 同范式的
+   低调文字钮（透明底 + text-3 + hover 提亮）——撤除是次要动作，不发亮框。 */
+.pet-bubble-chip-clear {
+  flex: none;
+  align-self: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+  background: transparent;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+.pet-bubble-chip-clear:hover {
+  color: var(--text-1);
+}
+/* 拒绝内联小字（input 态 chip 行与 textarea 之间）：--warn 同 hint 族。 */
+.pet-bubble-reject-note {
+  color: var(--warn);
+  font-size: 12px;
+  line-height: 16px;
+}
 .pet-bubble-input textarea {
   box-sizing: border-box;
   width: 100%;
@@ -646,7 +737,8 @@
 }
 .pet-bubble-input textarea:focus {
   background: var(--surface-2);
-  box-shadow: 0 0 0 1.5px rgb(var(--pet-accent));
+  /* 墨玉 §A2：输入面聚焦不着色（中性环）。 */
+  box-shadow: 0 0 0 1.5px var(--hair-3);
 }
 .pet-bubble-send {
   align-self: flex-end;
@@ -747,8 +839,10 @@
   cursor: pointer;
 }
 .pet-bubble-ask-actions button[data-ask-always] {
+  /* 墨玉 §F3：只「允许」一个实底青玉——次级动作中性化（旧描边绿让审批卡
+     2/3 都是绿）。 */
   background: transparent;
-  border: 1px solid rgb(var(--pet-accent)); /* 描边绿：与「允许」同族但次一级 */
+  border: 1px solid var(--hair-2);
   color: var(--text-1);
 }
 .pet-bubble-ask-actions button[data-ask-deny] {
@@ -801,8 +895,9 @@
   cursor: pointer;
 }
 .pet-bubble-selection button[data-selection-explain] {
+  /* 墨玉 §A2/§F3：次级键中性化（主键仍是实底青玉）。 */
   background: transparent;
-  border: 1px solid rgb(var(--pet-accent)); /* 次级描边绿（chip 第二键；引导卡的「去设置」保持实心主按钮） */
+  border: 1px solid var(--hair-2);
   color: var(--text-1);
 }
 .pet-bubble-selection button[data-selection-cancel] {
@@ -832,7 +927,7 @@
   outline: none;
 }
 .pet-bubble-selection-row input:focus {
-  border-color: rgb(var(--pet-accent));
+  border-color: var(--hair-3);
 }
 
 /* // ω99-210: #5 — pet-md 轻渲染样式（小精灵回答 markdown 渲染；值域 census
@@ -1152,3 +1247,32 @@
     display: none;
   }
 }
+
+
+/* M-Fly L12 —— 脑光点（sprite 左上角；真实大脑唤醒色调驱动）。
+   引擎兼容纪律（lesson-css-engine-compat）：只用 var(--*) 与通道 alpha，
+   不用 color-mix——桌面 WKWebView 随 OS 版本，老引擎静默丢声明。
+   三档呼吸（data-brain low/mid/high）：慢→快，无脑波（缺属性）不渲染。 */
+.pet-brain-glow {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  pointer-events: none;
+  /* 119b ②④ 修：L12 落地时的 rgba 数字兜底形退役——脑光点走 pet 域品牌
+     通道（rgb(var(--pet-accent)) 品牌形；光晕投影归 ④ 的 pet-accent 豁免组
+     ——它不是 elev 浮层投影，是发光体）。 */
+  background: rgb(var(--pet-accent) / 0.85);
+  box-shadow: 0 0 6px rgb(var(--pet-accent) / 0.55);
+  opacity: 0.5;
+  animation: pet-brain-breathe 4.2s ease-in-out infinite;
+}
+[data-brain="mid"] .pet-brain-glow { animation-duration: 2.6s; opacity: 0.65; }
+[data-brain="high"] .pet-brain-glow { animation-duration: 1.4s; opacity: 0.85; }
+@keyframes pet-brain-breathe {
+  0%, 100% { transform: scale(0.8); opacity: 0.35; }
+  50% { transform: scale(1.15); }
+}
+.pet-root[data-paused] .pet-brain-glow { animation: none; }

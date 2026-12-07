@@ -40,9 +40,9 @@ import { spawn } from "node:child_process";
 import { mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildTool } from "../tool.js";
-import type { PermissionDecision } from "../loop.js";
-import type { Tool } from "../tool.js";
+import { buildTool } from "./tool.js";
+import type { PermissionDecision } from "../loop/loop.js";
+import type { Tool } from "./tool.js";
 import { scrubChildEnv } from "./shell.js";
 
 /** Per-call file-RPC timeout (default). */

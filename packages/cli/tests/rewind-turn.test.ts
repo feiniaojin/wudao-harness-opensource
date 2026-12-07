@@ -188,6 +188,10 @@ describe("AgentDriver — P2-10 /rewind turn (conversation档)", () => {
     // the file never shrank through the whole flow
     expect(await lineCount(file)).toBeGreaterThanOrEqual(linesBefore);
     driver.dispose();
+    // 2026-12-04：收尾前让 store 的写队列落地——onRunComplete 的 append 与
+    // 这里的 rm 有竞态（高载下 rm 先跑，落地的 open 拿到 EINVAL 成为
+    // unhandled rejection，gate 判红）。append 过同一队列，等它即队列排空。
+    await store.append("p210", { role: "user", content: "drain" } as AgentMessage);
     await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 

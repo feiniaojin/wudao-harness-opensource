@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateToolArguments } from "../src/tool.js";
+import { validateToolArguments } from "../src/tools/tool.js";
 
 // 2026-11-06 Terminal-Bench 取证（headless-terminal 一轮）：
 // provider 的三条线上游（anthropic / responses / openai）在**工具参数 JSON

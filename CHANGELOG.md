@@ -111,10 +111,10 @@ npm 首发面的补齐（代码与 0.4.20 相同，仅包面完善）：
 
 ## [0.3.39] — 2026-08-31
 
-### Added — MCP 配置直接兼容 a reference harness 格式（2026-08-31：「我们不要自己搞一套，最好是 claude code 的直接拿来用」）
+### Added — MCP 配置直接兼容 Claude Code 格式（2026-08-31：「我们不要自己搞一套，最好是 claude code 的直接拿来用」）
 
-- **`mcpServers` 顶层键别名**：所有配置档（`~/.wudao/mcp.json` / `.wudao/mcp.json` / 项目根 `.mcp.json`）同时接受原生 `{"servers": {...}}` 与 a reference harness / Cursor 的 `{"mcpServers": {...}}`——CC 配置原样粘贴即可用。两键并存取 `servers` 并 warn（fail-visible）。
-- **项目根 `.mcp.json` 参与分层**：a reference harness 自己的项目级 MCP 文件直接读取，CC 项目零拷贝迁移。完整层级（同名整体替换）：`~/.wudao/mcp.json` → `<root>/.mcp.json` → `<root>/.wudao/mcp.json`。
+- **`mcpServers` 顶层键别名**：所有配置档（`~/.wudao/mcp.json` / `.wudao/mcp.json` / 项目根 `.mcp.json`）同时接受原生 `{"servers": {...}}` 与 Claude Code / Cursor 的 `{"mcpServers": {...}}`——CC 配置原样粘贴即可用。两键并存取 `servers` 并 warn（fail-visible）。
+- **项目根 `.mcp.json` 参与分层**：Claude Code 自己的项目级 MCP 文件直接读取，CC 项目零拷贝迁移。完整层级（同名整体替换）：`~/.wudao/mcp.json` → `<root>/.mcp.json` → `<root>/.wudao/mcp.json`。
 - **条目字段容忍**：CC 条目携带的 `type: "stdio"` / `cwd` 等字段由白名单校验静默容忍（stdio `command/args/env` 与 http `url/headers` 结构本就同形）。
 - **防自我提权扩面**：项目根 `.mcp.json` 纳入 `PROTECTED_SETTINGS_FILES`——write_file/edit 改写它与改 `.wudao/mcp.json` 同级，bypass 免疫、任何模式必问。
 - 测试：`packages/cli/tests/mcp-config.test.ts` 新增 CC 兼容组（别名、双键并存、非法形状、三层替换语义、type/cwd 容忍）。
@@ -161,7 +161,7 @@ npm 首发面的补齐（代码与 0.4.20 相同，仅包面完善）：
 
 ### Added — 夜间移植弧波次 7 收官（池 #32–#40 全清）
 
-- **#37 provider 级 429 暂停窗 + 切片重查**（a reference harness C1 语义）：单键/全键冷却时并发请求（子代理扇出）不再各自烧重试梯捶打刚说 stop 的 provider——`rate-pause.ts` 共享窗（trip/250ms 切片重查/任意 2xx 清窗自愈），Retry-After 即窗期；trip 条件 = 429 且键池无备键（多键健康时轮换更便宜），门在腿入口不在 attempt 入口（发起者自己的梯子重试不受影响）。三协议工厂同构接线，`ProviderOptions.ratePauseWindow` 注入缝。
+- **#37 provider 级 429 暂停窗 + 切片重查**（CodeWhale C1 语义）：单键/全键冷却时并发请求（子代理扇出）不再各自烧重试梯捶打刚说 stop 的 provider——`rate-pause.ts` 共享窗（trip/250ms 切片重查/任意 2xx 清窗自愈），Retry-After 即窗期；trip 条件 = 429 且键池无备键（多键健康时轮换更便宜），门在腿入口不在 attempt 入口（发起者自己的梯子重试不受影响）。三协议工厂同构接线，`ProviderOptions.ratePauseWindow` 注入缝。
 - **#38 tier-2 零 LLM 摘要前置级**（OH C2）：`digestibleSpan` 薄叙事段（有非空 user 锚且 user ≤800 / assistant ≤1200 字符）直接走确定性 digest 组装进**同一冻结摘要形**，跳过 summarizer 调用——cheapest-first 管线的新前置档，骑件（task focus 行 / file ledger / 板恢复 / skill 重注入）原样骑上。默认开启，`zeroLlmDigest: false` 显式恢复 always-LLM；超限 span 走 LLM 路字节不变。
 - **#39 压缩遗留桶**（OH B1）：`<verified-work>` 块——写后验证过的 run_command 事实（`'<cmd>' ok after N writes`）随冻结摘要跨压缩边界存活，链式再解析合并，cap 8 + 省略行协议，防"重做已完成"；plan-mode 复述行——压缩后模型仍知执行锁定。零新增状态：条目从前链摘要标签再解析 + loop 从 verify-gate 轨迹机械推导；LLM / digest / static 三路同缝携带。
 
@@ -204,7 +204,7 @@ npm 首发面的补齐（代码与 0.4.20 相同，仅包面完善）：
 
 ## [0.3.20] — 2026-08-29
 
-### Added — 夜间移植弧第二夜：参考项目 24 项特性移植（夜移 013-036，pi / codex / a reference harness / CCB / Strands / Reasonix / opencode，每项设计加强）+ 0.3.19 跟进
+### Added — 夜间移植弧第二夜：参考项目 24 项特性移植（夜移 013-036，pi / codex / claude-code / CCB / Strands / Reasonix / opencode，每项设计加强）+ 0.3.19 跟进
 
 **可靠性 / 正确性**：
 
@@ -239,14 +239,14 @@ npm 首发面的补齐（代码与 0.4.20 相同，仅包面完善）：
 
 ## [0.3.18] — 2026-08-28
 
-### Added — 夜间移植弧：参考项目 12 项特性移植（pi / codex / a reference harness / Reasonix / opencode / OpenHarness-Py / hermes / a reference harness，每项设计加强）
+### Added — 夜间移植弧：参考项目 12 项特性移植（pi / codex / deepseek-harness / Reasonix / opencode / OpenHarness-Py / hermes / claude-code，每项设计加强）
 
 **可靠性 / 正确性**：
 
 - **中断流终局化**（dsh）：用户中止已流出 delta 的回答 → 已送达文本前缀落为 `interrupted` 助手消息（持久化 flag 不上 wire，前缀缓存字节不变）+ `assistant_interrupted` 事件供 delta-blind 前端；零 delta 中止维持不追加的旧行为。
 - **通用工具超时**（dsh timeout-policy，加强）：Tool 可选 `timeoutMs`，执行层竞速兜底 → 超时返回 `[timeout after Nms]` 结构化错误结果（模型下一轮可恢复）；底层 promise 不取消（弃结果不断进程）；`interruptBehavior:"block"` 工具豁免（"必须等它 settle" 是更强契约）；fail-open 缺省。
 - **key-pool 状态分级冷却**（hermes credential-pool，加强）：401/403 → auth 冷却 15min（死钥停止再入选）/ 429 → rate 60s（M56 契约字节不变）/ 5xx → 不冷却（提供方全局故障惩罚单钥无意义）；跨类 max-wins；401/403 刻意不入重试阶梯（错钥是配置问题非瞬态，fail-fast——有意偏离 hermes 的 rotate-on-auth）。
-- **缓存断裂取证强化**（a reference harness，加强）：detectCacheBreak 归因细分——system 行变更归因 / delta 可解释静默 / 逐出提示 / CJK 保守估计 / 截断归因，1 个旧钉测试随语义升级重写。
+- **缓存断裂取证强化**（claude-code，加强）：detectCacheBreak 归因细分——system 行变更归因 / delta 可解释静默 / 逐出提示 / CJK 保守估计 / 截断归因，1 个旧钉测试随语义升级重写。
 
 **模型体验（国产推理模型适配）**：
 
@@ -337,7 +337,7 @@ Permission arc from the CC-vs-wudao comparison: three closes in one version — 
 Trial feedback, four fixes in one arc: the permission switcher collapses to ONE entrance (the modechip retires), the tier copy adopts the directional model (默认 workspace / 降级 ask / 升级 auto), custom providers can declare their protocol (Anthropic 协议 no longer builtin-only), and the provider maintenance page gets the persona-pass redesign.
 
 ### Changed — ONE mode switcher (0.3.13 trial feedback: "两个切换的操作区域，做的事情是一样的")
-- modechip 整体退役删除：权限档唯一入口 = 输入框内的 ShieldSelector（附件旁下拉三档），`shift+tab` 键盘循环保留（对齐 a reference harness 形态）。InputBox 新增必填 `onShield` prop，SimpleComposer 转发；离线时档位切换仅走 shift+tab（盾 chip 禁用）。两处切换 UI 做同一件事的歧义消除。
+- modechip 整体退役删除：权限档唯一入口 = 输入框内的 ShieldSelector（附件旁下拉三档），`shift+tab` 键盘循环保留（对齐 Claude Code 形态）。InputBox 新增必填 `onShield` prop，SimpleComposer 转发；离线时档位切换仅走 shift+tab（盾 chip 禁用）。两处切换 UI 做同一件事的歧义消除。
 
 ### Changed — tier copy: the directional model (默认/降级/升级)
 - 档位文案统一成一套方向话术：**工作区读写 = 默认**（区内自由读写，命令/网络/MCP 仍确认）、**每次询问 = 降级**（每个工具执行前确认）、**完全权限 = 升级**（全部放行）。ShieldSelector 三档 hint 与切换回执（onShield / shift+tab 两条路）走同一 `modeReceipt` 话术。行为不变——workspace 档下 run_command/web/mcp\_\*\/未知工具本就 ask（fail-closed），写入有工作区根目录符号链接加固围栏。
@@ -520,7 +520,7 @@ Major incremental release: production-grade REPL concurrency, providers hardenin
 - M90 settle-seam hardening: try/finally around park/apply awaits so busy=false moves into finally; `!busy` else-branch guard against takeinj re-entry.
 - Subagent child ToolUseContext isolation (no-op mutable setters, cloned read caches, independent abort, sidechain JSONL).
 
-### Added — Reasoning-model adaptations (a reference harness parity)
+### Added — Reasoning-model adaptations (deepseek-harness parity)
 - Anthropic thinking budget: budget_tokens low/medium/high/max (1024/2048/8192/32768), must be < max_tokens; implicit default cap raised to budget+1024.
 - Explicit maxTokens vs budget conflict = fail-closed typed error (MaxTokensThinkingBudgetConflictError).
 - `reasoning_content` stream separation; reasoning only re-played on tool-call turns; thinking blocks preserved across turns.
@@ -578,6 +578,6 @@ Major incremental release: production-grade REPL concurrency, providers hardenin
 ### Notes
 - Authoritative ledger: `docs/research/40-import-queue-2026-08-22.md`.
 - Design DNA: `CLAUDE.md` §3 + `docs/research/03-design-dna-and-recommendations.md`.
-- Architecture reference: a reference harness-sourcemap / open-harness / a reference harness / pi (learning); NOT mini-pi (demo-grade).
+- Architecture reference: claude-code-sourcemap / open-harness / deepseek-harness / pi (learning); NOT mini-pi (demo-grade).
 
 [0.3.0]: https://github.com/feiniaojin/wudao-harness/releases/tag/v0.3.0

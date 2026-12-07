@@ -11,8 +11,14 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const srcOf = (rel: string): string =>
-  readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+const srcOf = (rel: string): string => {
+  // P4 迁包：先试 engine 树（迁出实体同名落位），回退 cli（留驻文件）。
+  try {
+    return readFileSync(fileURLToPath(new URL(`../../engine/src/${rel}`, import.meta.url)), "utf8");
+  } catch {
+    return readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+  }
+}
 
 describe("ω99-166f-iii — 杂族回执中文化源接线钉", () => {
   it("wiring pin: agent-driver.ts 杂族回执为中文（正钉）", () => {
@@ -30,8 +36,8 @@ describe("ω99-166f-iii — 杂族回执中文化源接线钉", () => {
     expect(s).toContain("被 configChange 钩子拦截"); // #17
     expect(s).toContain("configChange 钩子放行"); // #18
     expect(s).toContain("待唤醒任务"); // #19
-    expect(s).toContain("↪ 已恢复"); // #20
-    expect(s).toContain("在隔离 fork 中运行"); // #12
+    expect(srcOf("driver/persistence.ts")).toContain("↪ 已恢复"); // P3 外提 persistence；P4 迁包随注 // #20
+    expect(srcOf("driver/commands.ts")).toContain("在隔离 fork 中运行"); // #12 // P3 外提 commands；P4 迁包随注
     expect(s).toContain("技能 fork"); // #10/#11（及 #12 source 字段）
   });
 

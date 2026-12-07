@@ -1,0 +1,16 @@
+=== FUZZ 500 rounds ===
+
+=== FUZZ SUMMARY ===
+rounds: 500
+crashes: 0
+5-state mutex violations: 0
+idleSeconds non-finite (F1 修后应 0): 0
+offer invariant violations: 0
+estimateRewarm invariant violations: 0
+seen states: age_unknown/may_be_cold, identity_changed/expired, idle/expired, idle/may_be_cold, idle/warm
+offer=true count: 7
+offer=false by suppressed: {"warm":43,"identity":204,"no-clock":207,"no-price":34,"small-prefix":0,"below-threshold":5}
+offer=false total: 493
+
+FUZZ PASS
+ALL FUZZ ASSERTIONS PASS.

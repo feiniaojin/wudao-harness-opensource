@@ -10,7 +10,7 @@
 // 缺 op → 整面隐藏（258 零噪音门），绝不白屏。SimpleMode/pet 车道零渲染——
 // 只挂 advanced/buddy 共享 chatColumn。
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { MemoryEntry, WudaoClient } from "../protocol.js";
+import type { MemoryEntry, UiClient } from "../protocol.js";
 import { Icon } from "./Icon.js";
 import { IconCheck } from "./icons.js";
 import { classifyNotice } from "../notice-variant.js";
@@ -80,7 +80,7 @@ export function readMemoryEntries(r: unknown): readonly MemoryEntry[] | null {
  * `memorySignature` (the status frame's store-content change signal — see
  * the effect below): a CHANGE while the card is mounted refetches; absent /
  * unchanged = today's fetch-on-open bytes. */
-export function MemoryReviewCard({ client, memorySignature }: { readonly client: WudaoClient; readonly memorySignature?: string }): React.JSX.Element | null {
+export function MemoryReviewCard({ client, memorySignature }: { readonly client: UiClient; readonly memorySignature?: string }): React.JSX.Element | null {
   const [entries, setEntries] = useState<readonly MemoryEntry[] | null>(null);
   // 永续 v6 弧 A（reef C3）：被拦学习输入计数（同一次 memoryList 回执捎带；
   // 卡在场时随行显示「已拦 N 条」——被拦项绝不静默丢）。

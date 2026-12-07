@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createAskUserTool, createJsonlSessionStore, activeBranchLeafKey, applySummaryMarkers, repairOrphanedToolCalls, resumeChain } from "@wudao-org/core";
+import { createAskUserTool, createJsonlSessionStore, activeBranchLeafKey, applySummaryMarkers, repairOrphanedToolCalls, resumeChain, mergeConsecutiveAssistantText, spokeNaturally } from "@wudao-org/core";
 import type { AgentMessage, LoopGates, ModelClient, SessionLeaseBox, Tool } from "@wudao-org/core";
 import type { ProviderConfig } from "@wudao-org/providers";
 import { createUiServer } from "@wudao-org/server";
@@ -46,6 +46,34 @@ import { LaneManager, createLaneManager, adoptBootWorkspace } from "./driver/lan
 // PB-2（探针基础设施弧）— 进程内 ProbeBus 单例挂上 server（三读面 op +
 // {t:"probe"} 帧）；设置 probe.auditFile 开 JSONL 审计（缺省关：零写零帧）。
 import { getDefaultProbeBus, setupProbeAudit } from "./probe.js";
+// Plan8 T2 — pet 车道 companion runtime（注入进精灵会话）：runtime + 车道配置
+// 读出（settings lanes/modes）+ 信号适配 + 同目录 store + [脉搏] speak 纯面。
+// 开源断连弧：全部面改经 companion-bridge（在场=私有仓真面 / 缺席=降级面——
+// 车道恒关、store 使用时 fail-visible；startUiSession 顶部 await ready 收口）。
+import {
+  createCompanionRuntime,
+  laneTuple,
+  readCompanionSettings,
+  resolveLaneConfig,
+  THOUGHT_PULSE_EVENT_KIND,
+  USER_CHAT_BUCKET_MS,
+  USER_CHAT_EVENT_KIND,
+  companionBridgeReady,
+  companionDirOf,
+  createCompanionStore,
+  createMemoryRecallTool,
+  createPersonSaveTool,
+  createSelfSaveTool,
+  createWorldSenseFetcher,
+  appendPersonSeedsForText,
+  answerAfterDirective,
+  decidePulseSpoken,
+  pulseSpokenEvent,
+  renderPulseSpokenNotice,
+  hashString,
+  readSignalInputs,
+  type BridgeCompanionRuntime,
+} from "./companion-bridge.js";
 
 export interface RunUiProps {
   readonly config: ProviderConfig;
@@ -178,6 +206,10 @@ export interface UiSession {
    *  "unsupported" and the web relay falls back to the main lane). M85-pet §3:
    *  恒带车道轮换面 newPetSession（装配处钉上，见 PetLaneDriver）。 */
   readonly petDriver?: PetLaneDriver;
+  /** Plan8 T2: the pet lane's companion runtime — present iff petLane:true AND
+   *  the lane lock was acquirable AND settings lanes.pet enabled it (缺省
+   *  true). /pulse 状态卡（T5 车道化）经 server 端口读它的 snapshot()/车道面。 */
+  readonly petCompanion?: BridgeCompanionRuntime;
   close(): Promise<void>;
 }
 
@@ -339,6 +371,9 @@ function openOnMacOS(url: string): void {
 }
 
 export async function startUiSession(props: RunUiProps): Promise<UiSession> {
+  // 开源断连弧：先收口伴侣装载（在场=真面；缺席=降级）再进装配——pet 车道门
+  // （resolveLaneConfig）与 companion store 构造都在其后的确定态上走。
+  await companionBridgeReady;
   const { config, workspaceRoot } = props;
   // M60: the session wiring (gate stack, tool set, persistence, probers) is
   // the shared engine — the web frontend asks park as pendingPermission (no
@@ -449,6 +484,96 @@ export async function startUiSession(props: RunUiProps): Promise<UiSession> {
   // *.jsonl，pet.jsonl 自动进主窗会话列表。
   let petSession: DriverSession | undefined;
   let petPort: PetLaneDriver | undefined;
+  // Plan8 T2 — pet 车道 companion runtime（注入进精灵会话）。接入位 = settings
+  // lanes.pet（缺省 true——小精灵开箱即陪伴）。开 → 同 workspaceRoot 建第二
+  // runtime：同 store 同 owner 电路一份内心（一个工作区一个小精灵）；mode 走
+  // pet 道（构造 lane:"pet"，缺省 signal）。tick 15s unref（repl 范式）；
+  // readSignals 接主车道 mission 面（精灵看着你的任务长大/停摆——同进程同事实
+  // 源；pet 会话自身无 mission，goal 面 v1 恒 null）；readActivity/isRunInFlight
+  // 接 PET driver 的 busy 面（isIdle + 活动钟）；buildTuple 的 workspace 维
+  // "pet"（affect 元组的车道归因）。lanes.pet=false → 零 runtime 零注入零文件；
+  // modes.pet=off 的零痕迹早退在 runtime 内继承（off 连证据 IO 都不发生）。
+  let petCompanion: BridgeCompanionRuntime | undefined;
+  let petCompanionPoll: ReturnType<typeof setInterval> | undefined;
+  /** 收口归因：drain 出去的 directive 暂存（run settle 时认作 companion 轮）。
+   *  v1 最小面：mid-run steering drain 会把脉冲泄进当前用户轮、settle 时整轮
+   *  被认作 companion 轮——认轮/让位硬化是 T3（repl park-and-defer 的 driver
+   *  侧移植）。 */
+  const petPulsePending: { directive?: string } = {};
+  const petDriverRef: { current?: AgentDriver } = {};
+  let petActivityLastUserMs: number | undefined;
+  /** Plan8.7 —— 陪伴信号的判距锚：本进程内用户最后一次跟小精灵说话的时刻。
+   *  只认内存事实（pet.jsonl 的行不带时间戳，从史里推不出时刻——不臆造）；
+   *  本次启动还没说过话 → null（无从判距，不发陪伴信号；初识三拍会先开口）。 */
+  const petLastUserTurnMs = (): number | null => petActivityLastUserMs ?? null;
+  let petActivityLastNowMs: number | undefined;
+  const PET_COMPANION_TICK_MS = 15_000;
+  const PET_COMPANION_ACTIVITY_COOLDOWN_MS = 120_000;
+  /** directive 的「念头：」行前缀（repl.ts COMPANION_THOUGHT_LINE_PREFIX 孪生
+   *  纪律——canonical 模板钉死在 @wudao-org/companion formatDirective）。 */
+  const PET_THOUGHT_LINE_PREFIX = "- 念头：";
+  /** pet 收口的念头/事件面（同 runtime 同目录——一份内心一份账本）。 */
+  const petCompanionEvents = createCompanionStore(workspaceRoot);
+  const inheritedPetOnRunComplete = (props as DriverSessionOptions).onRunComplete;
+  /** 2026-12-03 §3 —— 说话帧推送面：settle 定义在 server 创建之前（本函数
+   *  顺序），外提一层让收口闭包可及；server 起来后赋值。可选链兜底：极端
+   *  早射（server 未起 settle 先跑）降级为不发帧——fail-closed 不炸车道。 */
+  let pushPetSpoke: ((t: string) => void) | undefined;
+  /** Plan8 T2 — pet 车道 companion 轮收口（repl settleCompanionTurnOutput 的
+   *  等价最小面）：产出落 pulse_thought 行（id = directive 文本哈希——同
+   *  directive 重放幂等只落一行；中断/异常轮的空尾也是事实照落）+ [脉搏] 行首
+   *  标记识别（companion-spoken 纯函数，fail-closed 不误报）→ 操作员道通知卡
+   *  （stderr——pet 车道启动提示同款纪律，不混主窗 banner）+ kind:"pulse-spoken"
+   *  事件行（采纳率观测）。fire-and-forget——silent 产物失败绝不弄断轮；反思类
+   *  教训抽取/记忆面不在最小面（留后续弧）。 */
+  const settlePetCompanionTurn = (messages: readonly AgentMessage[]): void => {
+    const runtime = petCompanion;
+    if (runtime === undefined) return;
+    const directive = petPulsePending.directive;
+    petPulsePending.directive = undefined;
+    if (directive === undefined) return; // 普通轮——不认（认轮硬化=T3）
+    if (runtime.getMode() === "off") return;
+    // Plan8.6 —— 只认本指令之后的产出：配额挂起/中断的轮没有 assistant 时，
+    // 旧的尾部倒扫会捞到上一轮用户问答的回答，把人的话记成精灵的念头（实测：
+    // 「我想吃蛋糕」的回答被写成了 first-contact:news 的产出）。取不到就是
+    // 本轮没产出——念头行不落、spoken 不报，等下一拍。
+    const answerText = answerAfterDirective(messages, directive);
+    if (answerText === null) return;
+    let spoken = decidePulseSpoken(answerText);
+    // 2026-12-03 §4.2 — 声音黑名单：命中降级为沉默（fail-closed：宁可不
+    // 说话不念日志；念头照常进账本——下方 thoughts.append 不动）。降级在
+    // 通知卡/事件行/推送之前：三条用户道全静，操作员道（stderr）也不响。
+    if (spoken !== null && !spokeNaturally(spoken.text)) spoken = null;
+    if (spoken !== null) process.stderr.write(`${renderPulseSpokenNotice(spoken.text)}\n`);
+    const thoughtId = `thought-${hashString(directive).toString(16)}`;
+    const line = directive.split(/\r?\n/).find((l) => l.startsWith(PET_THOUGHT_LINE_PREFIX));
+    const topic = line !== undefined ? line.slice(PET_THOUGHT_LINE_PREFIX.length) : "";
+    void (async () => {
+      try {
+        await petCompanionEvents.thoughts.append({ id: thoughtId, topic, text: answerText, createdAtMs: Date.now() });
+        if (spoken !== null) {
+          // 2026-12-03 §3 主路：说话帧直达宠物窗（文本随帧走，弹泡不等
+          // 重拉史；截断/空串防线在 server 侧收口）。
+          pushPetSpoke?.(spoken.text);
+          await petCompanionEvents.events.append(pulseSpokenEvent(thoughtId, spoken.text, Date.now()));
+        }
+        // M-Sense 现行熏种子：念头提及已知人名 → person-seed 行（越想越容易
+        // 想起——阿赖耶识「现行熏种子」；人名来自 people 面，绝不匹配空气）。
+        const people = await petCompanionEvents.people.list();
+        await appendPersonSeedsForText(petCompanionEvents, people, answerText, thoughtId, Date.now());
+        // M-Fly L10 —— 念头脉冲：念头落地即落行（下一拍图谱 KC 种子加注——
+        // 念头过处突触被赫布增强；现行熏种子的突触级闭环）。幂等键=念头 id。
+        await petCompanionEvents.events.append({
+          sourceId: `pulse-${thoughtId}`,
+          kind: THOUGHT_PULSE_EVENT_KIND,
+          payload: { spoken: spoken !== null },
+          atMs: Date.now(),
+        });
+      } catch {
+        /* silent 产物——失败绝不弄断轮 */
+      }
+    })();
+  };
   if (props.petLane === true) {
     const laneLock = await acquirePetLaneLock(join(workspaceRoot, ".wudao", "sessions"));
     if (!laneLock.ok) {
@@ -468,9 +593,70 @@ export async function startUiSession(props: RunUiProps): Promise<UiSession> {
       const petHistory = petMessages.length > 0
         ? repairOrphanedToolCalls(applySummaryMarkers(resumeChain(petMessages, activeBranchLeafKey(petEntries)), { chain: true }))
         : undefined;
+      // Plan8 T2 — companion 接入位门（settings lanes.pet 真源；缺省 true）。
+      // runtime 的 late-bound driver 引用：takeInjection 要在 createDriverSession
+      // 之前递进去（driver opts），而 busy/活动面来自之后的 driver——盒子解环。
+      if (resolveLaneConfig(await readCompanionSettings(companionDirOf(workspaceRoot))).lanes.pet) {
+        petCompanion = createCompanionRuntime({
+          rootDir: workspaceRoot,
+          tickMs: PET_COMPANION_TICK_MS,
+          lane: "pet",
+          // M-Sense —— 世界感官（IP 定位→Open-Meteo 实况；缓存/失败处理全在
+          // fetcher 内部，永不 throw——网络失败只剩时序+社交感官）。
+          senseFetcher: createWorldSenseFetcher(companionDirOf(workspaceRoot)),
+          buildTuple: laneTuple("pet"),
+          readSignals: (nowMs) =>
+            readSignalInputs({
+              nowMs,
+              // Plan8.7 —— 陪伴面：本进程内用户最后一次跟小精灵说话的时刻；
+              // 还没说过 → null（无从判距，不发信号——不臆造「沉默很久」）。
+              lastUserTurnMs: petLastUserTurnMs(),
+              missionFace: {
+                listMissions: () => {
+                  const m = session.missionBox.current?.snapshot();
+                  if (m === undefined) return [];
+                  const pending = m.tasks.filter((t) => t.status === "todo" || t.status === "doing");
+                  const since = Date.parse(m.createdAt);
+                  return [{
+                    status: m.status,
+                    oldestTodoSinceMs: pending.length > 0 && !Number.isNaN(since) ? since : null,
+                  }];
+                },
+              },
+              // pet 会话自身无 goal 面（v1 恒 null——主窗 goal 停摆观察留后续弧）。
+              goalFace: { replay: () => null },
+            }),
+          readActivity: (nowMs) => {
+            const interval = petActivityLastNowMs === undefined ? 0 : Math.max(0, nowMs - petActivityLastNowMs);
+            petActivityLastNowMs = nowMs;
+            // 活动 = PET run 在途且非 companion 自身轮（防自我充压——repl 的
+            // companionTurnGate 排除面，此处以「注入在途未收口」近似）或用户
+            // 活动冷却窗内（repl 同款两态近似）。
+            const runActive = petDriverRef.current !== undefined
+              && !petDriverRef.current.isIdle()
+              && petPulsePending.directive === undefined;
+            const recent = petActivityLastUserMs !== undefined
+              && nowMs - petActivityLastUserMs < PET_COMPANION_ACTIVITY_COOLDOWN_MS;
+            const activityMs = recent || runActive ? Math.min(interval, PET_COMPANION_ACTIVITY_COOLDOWN_MS) : 0;
+            // Plan8.9 —— 没有安静时段：不活跃的那段时间就是它的休息时间（idle 段放电）。
+            return { activityMs, idleMs: Math.max(0, interval - activityMs) };
+          },
+          isRunInFlight: () => petDriverRef.current !== undefined && !petDriverRef.current.isIdle(),
+        });
+        petCompanionPoll = setInterval(() => {
+          void petCompanion!.tick().catch(() => { /* 定时器绝不因 IO 抖动变 unhandled */ });
+        }, PET_COMPANION_TICK_MS);
+        petCompanionPoll.unref?.();
+      }
       petSession = await createDriverSession({
         ...(props as DriverSessionOptions),
         sessionId: PET_SESSION_ID,
+        // 2026-12-04 车道归属（报障「主窗把小精灵的记忆拿过来了」）：
+        // ① 长期记忆开精灵自己的库（守夜日记不再进主车道 boot 注入）；
+        // ② M49 记忆面关闭（副车道同款纪律——memory.jsonl 是主车道工作
+        //    知识，不该反向漏进精灵的脑子；精灵的记忆三件套在 extraTools）。
+        memoryLane: "pet",
+        memoryDisabled: true,
         resumeHistory: petHistory,
         sessionFresh: petHistory === undefined,
         ...(props.petModelOverride !== undefined || props.modelOverride !== undefined
@@ -479,8 +665,28 @@ export async function startUiSession(props: RunUiProps): Promise<UiSession> {
         // —— 降配清单（进程级纠葛，逐条）——
         // 不带 extraTools：terminal 的 setTerminalHistorySink 是进程全局单例
         // （第二会话挂载会偷走主会话的终端审计流），lspToolsFor 与
-        // extensions.tools 同理——车道不带任何进程单例工具。
-        extraTools: undefined,
+        // extensions.tools 同理——车道不带任何**进程单例**工具。M-Sense 例外：
+        // person_save 不是进程单例（独立 store 实例，绑定本工作区），人物记忆
+        // 是陪伴的地基——宠物车道常驻。
+        extraTools: [
+          createPersonSaveTool(petCompanionEvents),
+          // L91 —— 记忆回取：脑给指针与引用（L88），工具把话取全（只读）。
+          createMemoryRecallTool(petCompanionEvents),
+          // 末那识：self_save 的出处供应商——当日真实材料（念头 id + 日记日键）
+          // 确定性生成，模型无权自报（反表演）。
+          createSelfSaveTool(petCompanionEvents, async () => {
+            try {
+              const thoughts = await petCompanionEvents.thoughts.list();
+              const journal = await petCompanionEvents.journal.list();
+              return [
+                ...thoughts.slice(-5).map((t) => `thought:${t.id}`),
+                ...journal.slice(-3).map((j) => `journal:${j.dayUtc}`),
+              ];
+            } catch {
+              return [];
+            }
+          }),
+        ],
         // 不带 deferredTools：MCP 工具只喂主 driver（runUi 的 resolved 回调只
         // 调 session.driver.addTools；本对象里该键本就不进 DriverSessionOptions）。
         // 不带 hooks/fileChangeTargets/configSkillsPath 与各 hook 盒：hook 是会话
@@ -535,6 +741,41 @@ export async function startUiSession(props: RunUiProps): Promise<UiSession> {
         // 即答，pet.jsonl 不落 permission_ask 证据（车道隔离；恢复协调器本就
         // 排除 pet——持久面也不写，纪律两侧都成立）。
         persistPermissionAsks: false,
+        // 2026-12-03 §2.3：pet 车道专属——展示一句一泡、上下文合成一条。
+        // 只挂本车道构造点（主车道构造点不传 = 直通，字节零变化）；core 仅在
+        // buildModelInput 缝应用，pet.jsonl 落盘的仍是逐条原文。
+        messagesProjection: mergeConsecutiveAssistantText,
+        // Plan8 T2 — companion 注入 + 收口（agent-driver Plan3 T6 预留 seam 的
+        // 首个引擎侧调用方）：o.companion.takeInjection 在 driver 的空闲 seam
+        // drain 起轮（💓 通知 + startRun）——beats 经既有
+        // 链进 pet 会话，缓存法则继承；onRunComplete 是 run settled 回调面，
+        // pet 收口在此挂。归因包装：drain 出的 directive 暂存进 petPulsePending，
+        // settle 时认作 companion 轮（settlePetCompanionTurn）。
+        ...(petCompanion !== undefined
+          ? {
+              companion: {
+                takeInjection: () => {
+                  const directive = petCompanion!.takeInjection();
+                  if (directive !== undefined) petPulsePending.directive = directive;
+                  return directive;
+                },
+              },
+              onRunComplete: (messages: readonly AgentMessage[]) => {
+                // Plan8 遗留（公共 seam 无 try/catch）：收口产物失败绝不弄断
+                // 轮持久化/后续 settle 读者——两侧各自兜底。
+                try {
+                  settlePetCompanionTurn(messages);
+                } catch {
+                  /* silent 产物——失败绝不弄断轮 */
+                }
+                try {
+                  inheritedPetOnRunComplete?.(messages);
+                } catch {
+                  /* 宿主回调同款纪律 */
+                }
+              },
+            }
+          : {}),
       });
       // M85-pet §3: 车道轮换编排——归档（rename + session_name）+ Task1 重置面。
       // 归档行 id≠"pet" → server 的 lane 派生标记自动失效（普通行，主窗可恢复）。
@@ -543,7 +784,32 @@ export async function startUiSession(props: RunUiProps): Promise<UiSession> {
       // 懒物化回归——211 纪律）。零轮次 → 无史可归，仍 reset（点新会话=明确停跑
       // 清态的意图）后返回 null。
       const petDrv = petSession.driver;
+      // Plan8 T2 — pet driver 的活动钟 + busy 面（131 式轻包裹：submit/权限
+      // 应答/澄清应答/续跑刷时刻；companion 自身的 seam 起轮不走这些面——天然
+      // 不算活动）。typeof 守卫：未来 driver 面变化时静默降级，不炸。
+      petDriverRef.current = petDrv;
+      for (const key of ["submit", "answerPermission", "answerAskUser", "continueSession"] as const) {
+        const orig = (petDrv as unknown as Record<string, unknown>)[key];
+        if (typeof orig !== "function") continue;
+        (petDrv as unknown as Record<string, unknown>)[key] = (...args: unknown[]) => {
+          petActivityLastUserMs = Date.now();
+          // M-Sense 社交感官锚：用户开口了——落 user-chat 行（5 分钟幂等桶；
+          // fire-and-forget：社交记忆是感知面，不许弄断用户动作）。
+          void petCompanionEvents.events.append({
+            sourceId: `user-chat-${Math.floor(Date.now() / USER_CHAT_BUCKET_MS)}`,
+            kind: USER_CHAT_EVENT_KIND,
+            payload: { lane: "pet" },
+            atMs: Date.now(),
+          }).catch(() => {});
+          return (orig as (...a: unknown[]) => unknown).apply(petDrv, args);
+        };
+      }
+      const petCompanionLive = petCompanion; // 闭包收窄锚（undefined 检查后稳态）
       petPort = Object.assign(petDrv, {
+        // M-Fly — 脑状态面板：pet 车道 companion runtime 的只读快照直通。
+        ...(petCompanionLive !== undefined
+          ? { companionSnapshot: () => petCompanionLive.snapshot() }
+          : {}),
         async newPetSession(): Promise<string | null> {
           if (petDrv.getHistory().length === 0) {
             petDrv.resetSessionKeepId();
@@ -591,7 +857,7 @@ export async function startUiSession(props: RunUiProps): Promise<UiSession> {
   // 装配）；bus 无论 audit 与否都挂上（读面 op 恒可用）。
   const probeAuditPath = await setupProbeAudit({ workspaceRoot, out: () => {} });
   const server = await createUiServer({
-    driver: askLane.mount(withSettingsOps(driver, { workspaceRoot }), driver),
+    driver: askLane.mount(withSettingsOps(driver, { workspaceRoot, startUiSession }), driver),
     ...(petPort !== undefined ? { petDriver: petPort } : {}),
     recovery,
     port: props.port,
@@ -600,12 +866,16 @@ export async function startUiSession(props: RunUiProps): Promise<UiSession> {
     laneFactory: (sessionId) => laneManager.open(sessionId),
     probeBus: getDefaultProbeBus(),
   });
+  // 2026-12-03 §3 — 说话帧推送面接上：settle 收口闭包经外提的 let 读到这里
+  // （唯一 createUiServer 调用点——本函数只起一个 server，pet 车道与主车道
+  // 同进程同连接，无第二处可接）。
+  pushPetSpoke = server.pushPetSpoke;
 
   if (props.announce !== false) {
     process.stdout.write(
       `wudao ui v${VERSION} · ${modelLabel(config)} · session ${driver.getSessionId().slice(0, 8)} · ${workspaceRoot}\n` +
         `open: ${server.url}\n` +
-        `(loopback only · the token rides the URL fragment and never appears in a request line)\n` +
+        `(loopback only · token 过线：WS 逃生阀走 URL fragment，默认 HTTP+SSE 传输走 ?t= query——spec A0 裁决 4)\n` +
         `Ctrl+C to stop\n`,
     );
     if (probeAuditPath !== undefined) {
@@ -620,12 +890,17 @@ export async function startUiSession(props: RunUiProps): Promise<UiSession> {
     registry,
     schedules,
     ...(petPort !== undefined ? { petDriver: petPort } : {}),
+    ...(petCompanion !== undefined ? { petCompanion } : {}),
     close: async () => {
       // ω99-242 invariant 3 — the graceful-shutdown checkpoint MUST land
       // before the engine dies: stop() freezes the in-flight session's
       // recovery intent (journal append only), so the close/abort below can
       // never erase it. Bounded and idempotent.
       await recovery.stop();
+      // Plan8 T2 — the pet lane's companion heart stops with the host（定时器
+      // 停跳 + runtime 停 tick；收口的 fire-and-forget 落盘是 best-effort）。
+      if (petCompanionPoll !== undefined) clearInterval(petCompanionPoll);
+      petCompanion?.stop();
       // M43-B review: SIGINT must exit even with a run in flight — abort the
       // driver's fetch/tool race first (its pending request would otherwise
       // hold the event loop open past the server close).

@@ -81,7 +81,8 @@ describe("119b ② 零硬编码色 census（剥注释执法）", () => {
 
   it("品牌绿是 pet 域通道变量：三元组定义 + 只以 rgb(var()) 消费", () => {
     expect(petCode).toContain("--pet-accent: 14 159 110;");
-    expect(petCode).toContain("--pet-accent-ink: 20 21 25;");
+    expect(petCode).toContain("--pet-accent-ink: 20 25 23;"); // 墨玉 §A1：近墨字随玉灰 bg
+    expect(petCode).toContain("--pet-shadow-rgb: 0 0 0;"); // 墨玉 §F1：落地影的通道令牌
     // 通道值不得被直接当颜色用（var(--pet-accent) 裸消费=无效色）。
     expect(petCode.match(/var\(--pet-accent(-ink)?\);/)).toBeNull();
   });
@@ -113,10 +114,11 @@ describe("119b ④ 投影换血（elev 三件套；重投影退役）", () => {
   it("每条 box-shadow 都是 var(--elev-*)；旧 0 4px 18px 零残留", () => {
     const shadows = [...petCode.matchAll(/box-shadow:\s*([^;]+);/g)].map((m) => m[1]!.trim());
     // 09-27 报障修：textarea focus 加了品牌绿 focus 环（rgb(var(--pet-accent))，
-    // 非 elev）——豁免；elev 浮层仍全走令牌。
+    // 非 elev）——豁免；elev 浮层仍全走令牌。墨玉 §A2：该环现为中性 hair-3
+    // （focus 不着色），hair 三档细环同收藏于豁免内（它不是投影）。
     // M85-pet §2 钉随源演进：工具栏弹层 .pet-menu 是第四个浮层（surface+
     // elev-2，描边画进影里——框影不同用同款），三浮层收据升为四。
-    const elevShadows = shadows.filter((s) => !s.includes("pet-accent"));
+    const elevShadows = shadows.filter((s) => !s.includes("pet-accent") && !s.includes("var(--hair-"));
     expect(elevShadows.length).toBe(4); // bubble/toast/expr/menu 四浮层
     for (const s of elevShadows) expect(s).toMatch(/^var\(--elev-[123](-soft)?\)$/);
     expect(petCode.includes("4px 18px")).toBe(false);

@@ -1,11 +1,11 @@
 import { readFile, writeFile, stat } from "node:fs/promises";
-import { buildTool } from "../tool.js";
+import { buildTool } from "./tool.js";
 import { resolveWorkspacePath } from "./workspace.js";
 import { freshnessError, readStateEntry, type ReadStateTable } from "./read-state.js";
 import type { FileHistory } from "./file-history.js";
-import type { TurnDiffTracker } from "../turn-diff.js";
+import type { TurnDiffTracker } from "./turn-diff.js";
 import { verifyWrittenFile, shapeVerifiedResult, appendDiagnosticsLines, type WriteVerifyConfig, type DiagnosticsLayer } from "./write-verify.js";
-import type { PendingWriteGate } from "../pending-actions.js";
+import type { PendingWriteGate } from "../compaction/pending-actions.js";
 
 // M32 §1 — edit hardening:
 //   * fail-closed freshness against the session's read-state table (an

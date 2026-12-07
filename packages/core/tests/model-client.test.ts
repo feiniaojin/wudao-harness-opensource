@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createScriptedModel, hasConfigCapConflict, CONFIG_CAP_ALSO_CONFLICTS_FIELD } from "../src/model-client.js";
+import { createScriptedModel, hasConfigCapConflict, CONFIG_CAP_ALSO_CONFLICTS_FIELD } from "../src/ports/model-client.js";
 import type { AssistantMessage } from "../src/types.js";
 
 describe("createScriptedModel", () => {

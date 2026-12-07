@@ -23,7 +23,7 @@ import { dedupeToolCallIds } from "./tool-call-ids.js";
 import { parseRetryAfterMs } from "./retry-after.js";
 import { readErrorBody } from "./error-body.js";
 import { tryQuotaParkError } from "./quota-park.js";
-import { ProviderHttpError, ReasoningMandatoryError, isMandatoryReasoningRejection } from "./model-failure.js";
+import { ProviderHttpError, ReasoningMandatoryError, MissingRuntimeKeyError, isMandatoryReasoningRejection } from "./model-failure.js";
 import { MAX_ACCUM_CHARS, TRUNCATED_MARK, canonicalJson, capAccumulated } from "./openai-messages.js";
 import { parseToolCallArguments } from "./json-arguments.js";
 import {
@@ -63,12 +63,18 @@ async function generateOnce(
   const body = await buildOpenAIRequestBody(config, input, imageCtx, mr);
   const finalBody = wire?.bodyOverlay !== undefined ? mergeBodyOverlay(body, wire.bodyOverlay) : body;
   const apiKey = keyPool.select();
+  // §4.4 — a config built WITH a key whose pool is now empty means the key
+  // was deleted mid-session. Refuse before the wire (no unauthenticated send).
+  if (apiKey === null && config.apiKey !== undefined) throw new MissingRuntimeKeyError(config.provider);
   const startedAt = Date.now();
   const res = await doFetch(`${config.baseURL}/chat/completions`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      authorization: `Bearer ${apiKey}`,
+      // keyless endpoints (Ollama/vLLM without --api-key): select() is null,
+      // so the auth header is omitted entirely — per the KeyPool allowEmpty
+      // contract. A non-null key keeps the historical bytes.
+      ...(apiKey !== null ? { authorization: `Bearer ${apiKey}` } : {}),
       // ω99-64: registry card headers (per-provider baseline) spread after
       // adapter auth and before persona wire.headers — adapter auth >
       // persona > registry. gatewayExtraHeaders skips the full
@@ -87,7 +93,8 @@ async function generateOnce(
     // 夜移 007: status-classed cooldowns — auth (401/403) cools LONG, rate
     // (429) keeps 60s, provider-side statuses never touch the key.
     const cooldownClass = cooldownClassForStatus(res.status);
-    if (cooldownClass !== null) keyPool.markCooldown(apiKey, cooldownClass);
+    // A null key (keyless endpoint) has no cooldown to record.
+    if (cooldownClass !== null && apiKey !== null) keyPool.markCooldown(apiKey, cooldownClass);
     const detail = await safeText(res);
     // M58 §A: classify the overflow BEFORE the generic HTTP error — the retry
     // ladder must never retry it (an oversized prompt cannot succeed on
@@ -207,12 +214,18 @@ export async function* streamOnce(
   // — the prompt token stream itself is unchanged (cache-safe).
   const body = { ...(wire?.bodyOverlay !== undefined ? mergeBodyOverlay(await buildOpenAIRequestBody(config, input, imageCtx, mr), wire.bodyOverlay) : await buildOpenAIRequestBody(config, input, imageCtx, mr)), stream: true, stream_options: { include_usage: true } };
   const apiKey = keyPool.select();
+  // §4.4 — a config built WITH a key whose pool is now empty means the key
+  // was deleted mid-session. Refuse before the wire (no unauthenticated send).
+  if (apiKey === null && config.apiKey !== undefined) throw new MissingRuntimeKeyError(config.provider);
   const startedAt = Date.now();
   const res = await doFetch(`${config.baseURL}/chat/completions`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      authorization: `Bearer ${apiKey}`,
+      // keyless endpoints (Ollama/vLLM without --api-key): select() is null,
+      // so the auth header is omitted entirely — per the KeyPool allowEmpty
+      // contract. A non-null key keeps the historical bytes.
+      ...(apiKey !== null ? { authorization: `Bearer ${apiKey}` } : {}),
       // ω99-64: registry card headers (per-provider baseline) spread after
       // adapter auth and before persona wire.headers — adapter auth >
       // persona > registry. gatewayExtraHeaders skips the full
@@ -231,7 +244,8 @@ export async function* streamOnce(
     // 夜移 007: status-classed cooldowns — auth (401/403) cools LONG, rate
     // (429) keeps 60s, provider-side statuses never touch the key.
     const cooldownClass = cooldownClassForStatus(res.status);
-    if (cooldownClass !== null) keyPool.markCooldown(apiKey, cooldownClass);
+    // A null key (keyless endpoint) has no cooldown to record.
+    if (cooldownClass !== null && apiKey !== null) keyPool.markCooldown(apiKey, cooldownClass);
     const detail = await safeText(res);
     // M58 §A: same classification on the streaming path (see generateOnce).
     // ω-2b: same trusted-parse observation stamping.

@@ -22,7 +22,7 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { join } from "node:path";
 import TurndownService from "turndown";
-import { buildTool } from "../tool.js";
+import { buildTool } from "./tool.js";
 import { LONG_OUTPUT_GUIDANCE } from "./long-output.js";
 
 // M59 §2 defaults (spec-verbatim): 2MB total cap, 15s end-to-end timeout,

@@ -27,8 +27,8 @@
 //     (READ_TOOLS in the CLI layer).
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { buildTool } from "../tool.js";
-import type { Tool, ToolParameterSchema } from "../tool.js";
+import { buildTool } from "./tool.js";
+import type { Tool, ToolParameterSchema } from "./tool.js";
 
 /** Max chars of one note's content (fail-closed typed error above — notes
  *  are key conclusions, not documents). */

@@ -17,6 +17,10 @@ export interface ChatTurn {
   readonly q: string;
   readonly a: string;
   readonly live: boolean;
+  /** M-UX（用户令「它说话的时候才应该弹出气泡」+「额外弹出一个气泡，然后再
+   *  加入到会话流」）：自述轮是否为**说出档**（史行行首带 [脉搏] 标记——摄入时
+   *  剥标记留旗；silent 轮旗 false——不说就不弹）。缺省 false（旧调用面/用户轮）。 */
+  readonly spoken?: boolean;
 }
 
 /** 宠物窗聊天记录（ω99-272 起无轮数帽——本地转写无限，滚动区承接）。 */
@@ -83,8 +87,17 @@ export function applyFrame(c: PetChat, f: { busy: boolean; answerTail: string })
  *  截尾）。诚实边界：本地 unmatched 轮一律视为更新（stale 拉取的正
  *  确解）；「主窗兜底格与精灵史交错」这种车道闪断序无法从 digest 推出真实
  *  时序，按本地在后处理——纯呈现层顺序，不损内容。 */
-export function mergeChat(history: readonly { q: string; a: string }[], local: PetChat): PetChat {
-  const hist: ChatTurn[] = history.map((h) => ({ q: h.q, a: h.a, live: false }));
+export function mergeChat(history: readonly { q: string; a: string; spoken?: boolean }[], local: PetChat): PetChat {
+  // M-UX —— 史行摄入单点（用户令「还是各种脉搏脉搏」）：**源头已剥**（server
+  // pet-turns 投影全量剥标记 + spoken 旗显式走线）——此处双保险：读显式旗，
+  // 行首标记检测留作旧档/直连旧服务端的回落；句中散落标记仍全量剥（防旧档）。
+  const MARK = "[脉搏]";
+  const stripAllMarks = (s: string): string => s.split(MARK).join("").trim();
+  const hist: ChatTurn[] = history.map((h) => {
+    const clean = stripAllMarks(h.a);
+    const spoken = h.spoken === true || (h.q === "" && h.a.startsWith(MARK));
+    return { q: h.q, a: clean, live: false, ...(spoken && h.q === "" ? { spoken: true } : {}) };
+  });
   const out: ChatTurn[] = []; // 新→旧构建，最后反转
   let i = local.turns.length - 1;
   let j = hist.length - 1;
@@ -95,11 +108,29 @@ export function mergeChat(history: readonly { q: string; a: string }[], local: P
       out.push({ q: h.q, a: h.a, live: t.live }); // 配对升级：史全文胜出
       i -= 1;
       j -= 1;
+    } else if (
+      // Plan8.9 —— 宠物自述轮（q=""，它主动开口）的配对：本地流式尾窗是史全文的
+      // 前缀（同轮刚流完就被拉史）。旧逻辑只按 digest(q) 配对（q==="" 恒不配），
+      // 同一条话在窗里出现两遍（用户报障「回答两次，内容完全一样」）。比较前剥
+      // 行首 [脉搏] 标记（帧面已剥，此处双保险——pet-frame 与本模块各自持一份
+      // 同字常量，模板即协议）。
+      t !== undefined && h !== undefined && t.q === "" && h.q === "" &&
+      (() => {
+        const MARK = "[脉搏]";
+        const ta = (t.a.startsWith(MARK) ? t.a.slice(MARK.length) : t.a).trimStart();
+        const ha = (h.a.startsWith(MARK) ? h.a.slice(MARK.length) : h.a).trimStart();
+        return ha.startsWith(ta) || ta.startsWith(ha);
+      })()
+    ) {
+      out.push({ q: "", a: h.a.length >= t.a.length ? h.a : t.a, live: t.live }); // 全文胜出
+      i -= 1;
+      j -= 1;
     } else if (t !== undefined) {
       out.push(t); // 本地 unmatched（live 最先出=最新；settled unmatched=stale 缺口）
       i -= 1;
     } else {
-      out.push(h!); // 史比本地长（重启后 fresh 本地 / 拉到了旧轮）
+      out.push(h!); // 史比本地长（重启后 fresh 本地 / 拉到了旧轮）——标记/spoken
+      // 旗已在上方 hist map 单点处理。
       j -= 1;
     }
   }

@@ -6190,16 +6190,16 @@ const m56PoolEval: EvalDefinition<{ wsRoot: string }, M56PoolEvidence> = {
     // --- 1) key pool: rotation, cooldown, soonest-expiring -----------------
     let t = 1_000;
     const pool = createKeyPool(["a", "b", "c"], { now: () => t });
-    const rotation = [pool.select(), pool.select(), pool.select(), pool.select()];
+    const rotation = [pool.select()!, pool.select()!, pool.select()!, pool.select()!];
     pool.markCooldown("a");
-    const cooldownSkip = [pool.select(), pool.select(), pool.select()];
+    const cooldownSkip = [pool.select()!, pool.select()!, pool.select()!];
     const poolAfter429 = pool.snapshot();
     // All cooling → soonest-expiring (a cooled first).
     t += 10_000;
     pool.markCooldown("b");
     t += 10_000;
     pool.markCooldown("c");
-    const allCoolingPick = pool.select();
+    const allCoolingPick = pool.select()!;
 
     // --- 2) provider rotation over a fake 429 fetch ------------------------
     const cfg = { apiKey: "a", apiKeys: ["a", "b"], baseURL: "https://x/v1", model: "m" };

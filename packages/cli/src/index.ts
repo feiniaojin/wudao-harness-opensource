@@ -8,6 +8,8 @@ import { stdin, stdout } from "node:process";
 import { join, dirname, relative } from "node:path";
 import { runAgentLoop, createJsonlSessionStore, createTaskWallBudget, formatTaskContextMessage, createReadStateTable, createFileHistory, createAskUserTool, applySummaryMarkers, repairOrphanedToolCalls, activeBranchLeafKey, resumeChain, compactionRetentionFor, newSessionId, cumulativeModifiedFiles, activeToolsOf, type AgentHooks, type AgentState, type AgentMessage, type AskUserOption, type PermissionDecision, type LoopEvent, type ModelClient, type Tool, sessionLeaseBoxFor } from "@wudao-org/core";
 import { createProvider, modelAcceptsImages, type ProviderConfig } from "@wudao-org/providers";
+import { readCredentialsFileSync } from "./credentials.js";
+import { createFallbackChainDecorator } from "./fallback-chain.js";
 import { createFileAttachmentStore, type ImageBlock } from "@wudao-org/core";
 // 夜移 035 (codex turn_timing): the one-shot run's phase recorder (debug tier).
 import { createTurnProfileRecorder } from "@wudao-org/core";
@@ -22,6 +24,7 @@ import { readEgressSettings } from "./egress-config.js";
 import { renderTurnDiff } from "./turn-diff-render.js";
 import { buildRunPlan, buildUiBootPlan, formatOneShotResumeLine, lastModelState, recordModelState, type LastModelState } from "./run.js";
 import { loadImageFiles } from "./driver/attachment-ops.js";
+import { createFrontendKeySurface } from "./driver/session-key-resolver.js";
 // SDD 2026-08-23 persona Task 4 — the production persona-chain reads (the TUI
 // entry supplies them; the WudaoApp prop defaults stay test stubs).
 import { readProviderPersonaBinding } from "./driver/provider-registry-ops.js";
@@ -122,7 +125,7 @@ import {
   resolveAutoCompactSettings,
   resolveMemorySettings,
   resolveMcpEnabled,
-  parseFallbackModels,
+  parseFallbackChain,
   readDeferModeSetting,
   resolveLspEnabled,
   resolveTerminalEnabled,
@@ -159,6 +162,10 @@ import { VERSION } from "./version.js";
 import { stdoutGuard } from "./output-guard.js";
 import { diagLine } from "./answer-only-channel.js";
 import { installSigtermExit } from "./signal-exit.js";
+// 开源断连弧：私有伴侣仓（../wudao-brain）的可选装载缝——main 顶部统一收口
+// （REPL/ui/one-shot/slack 子命令等全部分发路径都在其后；缺席=降级面，宠物
+// 功能优雅降级，主循环零扰动）。
+import { companionBridgeReady } from "./companion-bridge.js";
 
 // Auto-load a .env file (from cwd, walking up to 5 parents) so the API key /
 // baseURL / model don't need to be exported manually. Existing process.env wins.
@@ -216,6 +223,9 @@ async function main(): Promise<void> {
     process.stdout.write(helpVersion === "help" ? CLI_USAGE_TEXT : `${VERSION}\n`);
     return;
   }
+  // 开源断连弧：伴侣装载收口（--help/--version 短路之后——纯信息出口不付装载
+  // 成本；缺席形态此 await 即一个已捕获的失败解析，毫秒级）。
+  await companionBridgeReady;
   // 0.3.11: the boot chain (CLI flag > persisted permissions.defaultMode)
   // — the persisted default the settings page/wizard ⑤ writes.
   hookCommon.mode = resolveInitialMode(process.argv, process.env);
@@ -499,11 +509,7 @@ async function main(): Promise<void> {
   const terminalEnabled = resolveTerminalEnabled(m62Effective, mcpWarn);
   if (terminalEnabled) await warmTerminalPty(mcpWarn);
   setTerminalRuntimeEnabled(terminalEnabled);
-  const fallbackModelChain = parseFallbackModels(m62Effective, mcpWarn);
-  // M62 §7: the auto-compaction window/switch + the fallback chain ride a
-  // shared config decorator every frontend path applies below.
-  const decorateConfig = (c: ProviderConfig): ProviderConfig =>
-    fallbackModelChain.length > 0 ? { ...c, fallbackModels: fallbackModelChain } : c;
+
   // Provider management §7 — the per-model window chain replaces the bare env
   // read: the registry's per-model contextLength → provider default → env
   // value (WUDAO_CONTEXT_WINDOW ?? 200_000) feeds resolveAutoCompactSettings
@@ -520,6 +526,8 @@ async function main(): Promise<void> {
   const storedModelDefaults = await readStoredModelDefaults(await readGlobalSettings());
   const envWindowTokens = Number(process.env.WUDAO_CONTEXT_WINDOW ?? "200000") || 200000;
   const registryProfiles = loadEffectiveProfiles();
+  // M62 §7 + L81：回退链装饰器（裸名校验/provider/model 解析都在 fallback-chain.ts）。
+  const decorateConfig = createFallbackChainDecorator({ registryProfiles, credentials: readCredentialsFileSync(), parsed: parseFallbackChain(m62Effective, mcpWarn), warn: mcpWarn });
   const bootProviderRaw = (providerFlags.provider ?? process.env.WUDAO_PROVIDER ?? "").trim();
   const bootProvider = registryProfiles.has(bootProviderRaw) ? bootProviderRaw : "deepseek";
   const bootModel = process.env.WUDAO_MODEL?.trim() || process.env.OPENAI_MODEL?.trim()
@@ -611,8 +619,15 @@ async function main(): Promise<void> {
   const sidecarRuntime = isFeatureAblated("sidecar")
     ? { enabled: false, settings: undefined } as const
     : resolveSidecarRuntime(await loadSidecarSettings(process.cwd(), mcpWarn), process.env, argv);
-  const buildSidecar = (config: ProviderConfig): Sidecar | undefined =>
-    sidecarRuntime.enabled ? createSidecarFromConfig(config, sidecarRuntime.settings as never) : undefined;
+  // 2026-12-02 §4.1: the classifier rides the SAME per-request resolver.
+  // createSidecarFromConfig builds the client without a pool, so the adapter
+  // snapshotted config.apiKeys at boot — deleting a key left auto mode's
+  // tool-call classifier billing with it (auto mode is ON by default).
+  const buildSidecar = (config: ProviderConfig): Sidecar | undefined => {
+    if (!sidecarRuntime.enabled) return undefined;
+    const sidecarPool = createFrontendKeySurface({ config, provider: () => config.provider, env: process.env }).keyPool;
+    return createSidecarFromConfig(config, sidecarRuntime.settings as never, sidecarPool);
+  };
 
   // M27 skills (.agents/skills + .wudao/skills + the global tier, optional):
   // loaded once and threaded into every entry path — prompt tail manifest +
@@ -1434,7 +1449,11 @@ async function runReal(prompt: string, config: ProviderConfig, argv: string[], s
   // without a trailing newline, so the break channel guards its own line
   // starts (the delta branches below feed the guard).
   const breakGuard = createBreakLineGuard((s) => process.stdout.write(s));
-  const model = createCacheTrackingModel(createProvider(config, { attachments, ...(streamIdle !== undefined ? { ...streamIdle } : {}) }), {
+  // 2026-12-02 §4.1: the one-shot lane rides the same per-request resolver —
+  // without it the adapter snapshots config.apiKeys at construction and a key
+  // deleted from the credentials file keeps authenticating for the whole run.
+  const oneShotKeyPool = createFrontendKeySurface({ config, provider: () => config.provider, env: process.env }).keyPool;
+  const model = createCacheTrackingModel(createProvider(config, { attachments, keyPool: oneShotKeyPool, ...(streamIdle !== undefined ? { ...streamIdle } : {}) }), {
     onBreak: (warning) => breakGuard.breakLine(warning),
     // ω99-8b/ω99-13: subagent rows are dropped (the task tool's forwarder owns
     // them); recordMainUsage's own partition drops the evaluator's rows.
@@ -1954,7 +1973,7 @@ async function runReal(prompt: string, config: ProviderConfig, argv: string[], s
               // 窗口语义 + 请求帽已知）时收紧到
               // min(ratio×window, window − reserve − headroom)。
               ...compactionThresholdFields(config, oneShotCompactionSettings),
-              // 借鉴弧 B1（a reference project C1）：压缩经济学定价（catalog > env > 缺省）。
+              // 借鉴弧 B1（SoL-Pi C1）：压缩经济学定价（catalog > env > 缺省）。
               cachePricing: resolveSessionCachePricing(config.provider, config.model),
               classifySkillRead: createSkillReadClassifier(skills ?? []),
               // M58 §C#2: the session's standing compact-instructions rider (the

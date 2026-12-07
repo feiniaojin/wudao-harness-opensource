@@ -35,9 +35,9 @@ import {
   countSummaryMarkers,
   SUMMARY_MARKER,
   compactableSpan,
-} from "../src/compaction.js";
-import { createScriptedModel } from "../src/model-client.js";
-import { runAgentLoop } from "../src/loop.js";
+} from "../src/compaction/compaction.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
+import { runAgentLoop } from "../src/loop/loop.js";
 import type { AgentMessage, AgentState, LoopEvent, ModelClient, AssistantMessage } from "../src/types.js";
 
 async function drain(gen: AsyncGenerator<LoopEvent, unknown, unknown>): Promise<LoopEvent[]> {

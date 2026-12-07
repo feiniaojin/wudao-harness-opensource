@@ -17,15 +17,15 @@
 // CLEARED_MARKER——冷段内容清理）与 emergency drop。本文件钉 tier-0；
 // 不变量同构：清理改写 messages 的同时，系统提示与工具声明必须在位。
 import { describe, it, expect } from "vitest";
-import { runAgentLoop } from "../src/loop.js";
-import { buildTool } from "../src/tool.js";
-import { LOAD_TOOLS_NAME } from "../src/defer.js";
-import { SUMMARY_MARKER, CLEARED_MARKER } from "../src/compaction.js";
-import type { LoopEvent, Terminal } from "../src/loop.js";
-import type { AgentState } from "../src/state.js";
-import type { ModelClient, ModelInput } from "../src/model-client.js";
+import { runAgentLoop } from "../src/loop/loop.js";
+import { buildTool } from "../src/tools/tool.js";
+import { LOAD_TOOLS_NAME } from "../src/context/defer.js";
+import { SUMMARY_MARKER, CLEARED_MARKER } from "../src/compaction/compaction.js";
+import type { LoopEvent, Terminal } from "../src/loop/loop.js";
+import type { AgentState } from "../src/loop/state.js";
+import type { ModelClient, ModelInput } from "../src/ports/model-client.js";
 import type { AssistantMessage } from "../src/types.js";
-import type { Tool } from "../src/tool.js";
+import type { Tool } from "../src/tools/tool.js";
 
 const SYS = "你是 wudao。冻结契约：系统提示与工具声明不随投影丢失。𠮷";
 

@@ -10,7 +10,7 @@
 // close, useFocusReturn, the left nav). Each panel mounts ONLY while active
 // (the lazy-mount economy — plugin ops stay off the wire until 插件 opens).
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { DriverStatus, SettingsStatus, WudaoClient } from "../protocol.js";
+import type { DriverStatus, SettingsStatus, UiClient } from "../protocol.js";
 import { useFocusReturn } from "../use-focus-return.js";
 import { AppearanceTab } from "./AppearanceTab.js";
 import { McpTab } from "./McpTab.js";
@@ -38,7 +38,7 @@ const SETTINGS_TABS: readonly { readonly id: SettingsTabId; readonly label: stri
   { id: "permissions", label: "权限" },
   { id: "appearance", label: "外观" },
   { id: "preferences", label: "偏好" },
-  { id: "persona", label: "Persona" },
+  { id: "persona", label: "人设" }, // 墨玉 §G / DESIGN-SYSTEM §6.1：界面文案 100% 中文（旧 Persona 混排）
   // MCP visibility (2026-08-31): the configured-server list across the three
   // tiers — the 「配置之后看不见自己有什么」 gap.
   { id: "mcp", label: "MCP" },
@@ -66,7 +66,7 @@ export function SettingsPage({
   pendingAsk = false,
   language = null,
 }: {
-  client: WudaoClient;
+  client: UiClient;
   status: DriverStatus | null;
   onClose: () => void;
   /** final-review F1: a permission ask pends in the chat column this page

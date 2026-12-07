@@ -14,7 +14,7 @@
 // (M64-visual §5) — never a useState captured at mount. Receipts ride the
 // page-level notify the shell passes down.
 import { useState } from "react";
-import type { WudaoClient } from "../protocol.js";
+import type { UiClient } from "../protocol.js";
 import { applyAccent, applyTheme, readAccent, readTheme, type AccentName, type ThemeName } from "../theme.js";
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -24,7 +24,7 @@ export function AppearanceTab({
   notify,
   onAccentPicked,
 }: {
-  client: WudaoClient;
+  client: UiClient;
   /** The settings page's receipts area (the pick receipts and the ⚠️
    *  revert lines both ride it). */
   notify: (text: string) => void;

@@ -292,7 +292,7 @@ d("ω99-244 R4 — 坐标口径（描述改写）", () => {
   });
 
   it("M24 声明在代码注释（tools.ts 源）：工具描述骑请求前缀，改口径=跨版本一次冷转", async () => {
-    const src = await readFile(fileURLToPath(new URL("../src/computer/tools.ts", import.meta.url)), "utf8");
+    const src = await readFile(fileURLToPath(new URL("../../engine/src/computer/tools.ts", import.meta.url)), "utf8");
     // ω99-244 标记附近的 M24 声明（缓存代价叙事）
     expect(src).toMatch(/ω99-244[\s\S]{0,400}M24/);
   });
@@ -372,8 +372,8 @@ d("ω99-244 R5 — 截图史投影桩（只留最近 N=3，投影不删史）", 
 // ---------------------------------------------------------------------------
 d("ω99-244 R6 — 红线账本（开发/测试禁删用户文件）", () => {
   it("computer 两源件删除 API 面：exec.ts 恒 0；tools.ts unlink 恒 6（import + capture 自清 + win32 层 8ca40407 三处 tmpdir 自清）；无 rmSync/rmdir/fs.rm", async () => {
-    const execSrc = await readFile(fileURLToPath(new URL("../src/computer/exec.ts", import.meta.url)), "utf8");
-    const toolsSrc = await readFile(fileURLToPath(new URL("../src/computer/tools.ts", import.meta.url)), "utf8");
+    const execSrc = await readFile(fileURLToPath(new URL("../../engine/src/computer/exec.ts", import.meta.url)), "utf8");
+    const toolsSrc = await readFile(fileURLToPath(new URL("../../engine/src/computer/tools.ts", import.meta.url)), "utf8");
     const count = (s: string, re: RegExp): number => [...s.matchAll(re)].length;
     expect(count(execSrc, /\bunlink\b|\brmSync\b|\brmdir\b|\bfs\.rm\b/g)).toBe(0);
     // 3→6：win32 执行层（8ca40407）合法新增三处 unlink 自落自清

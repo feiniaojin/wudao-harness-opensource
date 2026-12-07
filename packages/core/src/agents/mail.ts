@@ -15,8 +15,8 @@
 // child's fresh prefix; forks never see it), never the system prompt or the
 // tool schema.
 import { AsyncLocalStorage } from "node:async_hooks";
-import { buildTool } from "../tool.js";
-import type { Tool } from "../tool.js";
+import { buildTool } from "../tools/tool.js";
+import type { Tool } from "../tools/tool.js";
 
 /** The reserved tool name. NOTE (T0, discovered): dsh names this operation
  *  `send_message`, but wudao's M64-A peer pair already registers a top-level

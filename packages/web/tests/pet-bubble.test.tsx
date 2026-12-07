@@ -14,10 +14,13 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Bubble, PET_BUBBLE_LINGER_MS, PET_DELIVERY_MS, STREAM_FOLD_CHARS, TRANSCRIPT_FOLD_CHARS } from "../src/pet/Bubble.js";
 import { WUDAO_PET_ANSWER_EVENT, WUDAO_PET_ASK_EVENT } from "../src/pet/pet-frame.js";
 import { WUDAO_PET_OPEN_MAIN_EVENT } from "../src/pet/delivery.js";
 import { tauriEmitEvent, tauriInvokeCommand } from "../src/tauri-invoke.js";
+import { digest } from "../src/pet/pet-chat.js";
+import type { PetFileChip, PetImageChip } from "../src/pet/pet-files.js";
 import type { BubbleProps } from "../src/pet/Bubble.js";
 import type { PetDelivery } from "../src/pet/delivery.js";
 import type { PetFrameAsk } from "../src/pet/pet-frame.js";
@@ -722,44 +725,32 @@ describe("ω99-110 划词接单卡（selection）", () => {
   });
 });
 
-// --- ω99-113 旁白形态（narration）---------------------------------------------
-// busyTools 态的人话面（弧门：宠物全程说人话）。优先级链取 98 机器同款次序
-// 的气泡投影：ask > selection > input > hint > narration > stream > delivery
-// ——waiting-user > busyTools > answer，旁白是 busyTools 级信号，压过流式
-// 正文（模型先说了「我来打开网页」再调工具时，尾巴不遮旁白）；非 browser
-// 工具在飞（busyNarration=null）时宠物面维持既有呈现（stream/无气泡）。
-// 旁白与 hint/stream 同族：busy 瞬态，linger 2500ms 后淡出。
-describe("ω99-113 旁白形态（narration）", () => {
-  it("browser 旁白到达 → narration 形态显示人话（data-bubble-state=narration）", () => {
+// --- ω99-113 旁白形态（narration）→ M-UX 退役 --------------------------------
+// 用户令 2026-11-19「实际上它说话的时候才应该弹出气泡」——工具旁白不再开
+// 气泡：busy 期间窗保持 compact（精灵干活的动静不弹窗），气泡只为说话开
+//（ask/selection/input/hint/thinking/stream/delivery）。旁白文案面（busy-
+// narration 纯映射）照旧服务主窗 distill 侧；宠物窗不再消费。
+describe("ω99-113 旁白（M-UX：不再开气泡）", () => {
+  it("旁白到达 → 不开气泡（无 narration 形态；窗保持无气泡）", () => {
     props.busyNarration = "正在打开网页…";
     render();
-    expect(state()).toBe("narration");
-    expect(bubble()?.textContent).toContain("正在打开网页…");
-    expect(bubble()?.querySelector("[data-bubble-narration]")).not.toBeNull();
+    expect(bubble()).toBeNull();
+    expect(document.querySelector("[data-bubble-narration]")).toBeNull();
   });
 
-  it("v7 γ1：workKind 落 data-work-kind 锚（形态差异的将来缝；无 CSS 消费=零视觉变化，null=锚缺席）", () => {
+  it("workKind 不再有锚（narration 渲染随形态退役）", () => {
     props.busyNarration = "正在跑命令「npm test」";
     props.workKind = "command";
     render();
-    expect(state()).toBe("narration");
-    expect(bubble()?.querySelector("[data-bubble-narration]")?.getAttribute("data-work-kind")).toBe("command");
+    expect(document.querySelector("[data-bubble-narration]")).toBeNull();
   });
 
-  it("v7 γ1：workKind=null → 锚缺席（不是空串——缺席与空值同形）", () => {
-    props.busyNarration = "正在打开网页…";
-    props.workKind = null;
-    render();
-    expect(bubble()?.querySelector("[data-bubble-narration]")?.getAttribute("data-work-kind")).toBeNull();
-  });
-
-  it("旁白压过 stream：busyTools > answer（模型先说话再调工具时尾巴不遮旁白）", () => {
+  it("旁白不遮 stream：busy 期间它说过的话照常显示（说话优先于干活旁白）", () => {
     props.busyNarration = "正在读页面…";
     props.answerTail = "我来打开网页看看";
     render();
-    expect(state()).toBe("narration");
-    expect(bubble()?.textContent).toContain("正在读页面…");
-    expect(bubble()?.textContent).not.toContain("我来打开网页看看");
+    expect(state()).toBe("stream");
+    expect(bubble()?.textContent).toContain("我来打开网页看看");
   });
 
   it("hint 压过旁白：waiting-user > busyTools（98 链次序的气泡投影）", () => {
@@ -778,50 +769,31 @@ describe("ω99-113 旁白形态（narration）", () => {
     expect(state()).toBe("input");
   });
 
-  it("旁白压过 delivery（busy 帧优先于滞留送达，与 stream 同规则）", () => {
+  it("旁白不遮 delivery：送达是它说的话，照常显示（M-UX：说话优先）", () => {
     props.busyNarration = "正在打开网页…";
     props.delivery = { taskId: "ab12cd34", promptDigest: "整理收件箱", answerDigest: "已整理" };
     render();
-    expect(state()).toBe("narration");
-    expect(bubble()?.textContent).not.toContain("定时任务送达");
+    expect(state()).toBe("delivery");
+    expect(bubble()?.textContent).toContain("定时任务送达");
   });
 
-  it("busyNarration=null（非 browser 工具在飞/无在飞）→ 无旁白形态，落到 stream（既有呈现不动）", () => {
+  it("busyNarration=null → stream 照显（既有呈现不动；旁白任何值都不开窗）", () => {
     props.busyNarration = null;
     props.answerTail = "流式正文";
     render();
-    expect(state()).toBe("stream"); // 尾巴照显——null 旁白不改变任何既有行为
-    props.answerTail = "";
+    expect(state()).toBe("stream"); // 尾巴照显——旁白缺席不改变任何既有行为
+  });
+
+  it("旁白值切换零视觉影响：来去都不开窗（busy 瞬态退场——窗从未因它打开）", () => {
+    props.busyNarration = "已合上浏览器窗口";
+    render();
+    expect(bubble()).toBeNull(); // 从未开
     props.busyNarration = null;
     render();
-    // 清空后进入 linger（既有 stream 语义），2500ms 内不出旁白形态
-    expect(state()).not.toBe("narration");
-    expect(bubble()?.querySelector("[data-bubble-narration]")).toBeNull();
+    expect(bubble()).toBeNull(); // 也无从淡出
   });
 
-  it("旁白是 busy 瞬态：narration→null 后 linger 2500ms 内容保持再淡出（与 hint/stream 同族）", () => {
-    vi.useFakeTimers();
-    try {
-      props.busyNarration = "已合上浏览器窗口";
-      render();
-      expect(state()).toBe("narration");
-      props.busyNarration = null;
-      render();
-      expect(state()).toBe("narration"); // linger：内容原样保持
-      act(() => {
-        vi.advanceTimersByTime(PET_BUBBLE_LINGER_MS - 1);
-      });
-      expect(bubble()).not.toBeNull();
-      act(() => {
-        vi.advanceTimersByTime(PET_BUBBLE_LINGER_MS);
-      });
-      expect(bubble()).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("旁白与正文接力：narration→null 且 answer 到达 → stream 接管不残留旁白", () => {
+  it("旁白与正文接力：busy 中 answer 到达 → stream 显示（旁白从未上窗，无从残留）", () => {
     props.busyNarration = "正在读页面…";
     render();
     props.busyNarration = null;
@@ -1115,5 +1087,263 @@ describe("ω99-274: #5 — 聊天记录的头像与聊天气泡 + 100 字行量�
     const petAppSrc = readPetSrc("PetApp.tsx");
     const bubbleMount = petAppSrc.slice(petAppSrc.indexOf("<Bubble"), petAppSrc.indexOf("<PetSprite"));
     expect(bubbleMount).toContain("skinId={skinId}");
+  });
+});
+
+// --- M-UX 说话泡（spoken）----------------------------------------------------
+// 用户令「它说话的时候才应该弹出气泡」+「额外弹出一个气泡，然后再加入到
+// 会话流小精灵的信息后面」：说出档的话（[脉搏] 行，mergeChat 摄入留 spoken 旗）
+// 落会话流的同时弹一只 30s 长驻泡（与送达同窗——面向不在屏幕前的用户）。
+// 优先序：busy 形态（ask/selection/input/hint/thinking/stream）自然让位——
+// 新轮开跑时说话泡不遮工作面。
+describe("M-UX 说话泡（spoken）", () => {
+  it("spoken 到达 → 气泡开（data-bubble-state=spoken，标题+全文）", () => {
+    props.spoken = { text: "今天很冷，我想起了小雨说过冬天要看雪。" };
+    render();
+    expect(state()).toBe("spoken");
+    expect(bubble()?.querySelector("[data-spoken-text]")?.textContent)
+      .toContain("我想起了小雨");
+    expect(bubble()?.querySelector("[data-spoken-hint]")?.textContent).toBe("小精灵刚刚说");
+  });
+
+  it("stream 在场压过 spoken（新轮开跑让位——说话泡不遮新轮工作面）", () => {
+    props.spoken = { text: "刚说完的话" };
+    props.answerTail = "新一轮的流式正文";
+    render();
+    expect(state()).toBe("stream"); // 新轮优先（held-stream 驻留语义归 omega99-196 钉）
+    expect(bubble()?.textContent).toContain("新一轮的流式正文");
+  });
+
+  it("30s TTL 自动关（PET_DELIVERY_MS 同窗——关靠回调清槽，父清后收泡）", () => {
+    vi.useFakeTimers();
+    try {
+      props.spoken = { text: "说完就该自己收" };
+      props.onSpokenClose = () => {
+        props.spoken = null; // 父侧清槽（生产=PetApp setSpoken(null)）
+      };
+      render();
+      expect(state()).toBe("spoken");
+      act(() => {
+        vi.advanceTimersByTime(PET_DELIVERY_MS - 1);
+      });
+      expect(state()).toBe("spoken"); // 窗内保持
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      render(); // 回调已清槽——重渲染反映
+      act(() => {
+        vi.advanceTimersByTime(PET_BUBBLE_LINGER_MS + 2_500);
+      });
+      expect(bubble()).toBeNull(); // 槽清 + linger 淡出后收
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+// ---- pet-file-command v1: chip 面（拖文件给小精灵） ---------------------------
+// Task 5：textarea 上方 chip 行（图片/文件名 + ✕），send 组装——文本尾拼
+// anchorLine（锚行格式来自 pet-files.ts，Bubble 不重拼）、images 只在非空时
+// 带字段（键缺席非 undefined）、发后 onChipsCleared、全空 no-op 保持。
+// 终审 F2（裁决 b 收紧）：空文本+仅图片同样 no-op——图片不能独走（命令是
+// 发送单元；relay readPetAskPayload 把空 text 判 null 整丢），经 onRejectNote
+// 给内联提示（哑失败不可接受）。
+
+describe("pet-file-command chip 面（拖文件给小精灵 v1）", () => {
+  const imgChip: PetImageChip = { id: "img-1", name: "a.png", bytes: 1, mediaType: "image/png", relPath: ".wudao/attachments/inbox/1000-a.png" };
+  const fileChip: PetFileChip = { id: "file-1", name: "a.csv", bytes: 2, relPath: "attachments/inbox/1-a.csv" };
+
+  it("chip 行：图片/文件名在场 + ✕（onRemoveChip(id)）", () => {
+    props.inputOpen = true;
+    const remove = vi.fn();
+    props.fileChips = { images: [imgChip], files: [fileChip] };
+    props.onRemoveChip = remove;
+    render();
+    const row = container.querySelector<HTMLElement>("[data-bubble-chips]");
+    expect(row).not.toBeNull();
+    expect(row?.textContent).toContain("a.png");
+    expect(row?.textContent).toContain("a.csv");
+    const btns = [...container.querySelectorAll<HTMLButtonElement>("[data-chip-remove]")];
+    expect(btns).toHaveLength(2);
+    act(() => {
+      btns[0]!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(remove).toHaveBeenCalledWith(imgChip.id);
+  });
+
+  it("无 chips → 无 chip 行（旧装配零演进）", () => {
+    props.inputOpen = true;
+    render();
+    expect(container.querySelector("[data-bubble-chips]")).toBeNull();
+  });
+
+  it("v1.1 清空钮：有 chips 即在行尾，点按 → onClearChips（不发不收窗）", () => {
+    props.inputOpen = true;
+    const clear = vi.fn();
+    props.fileChips = { images: [imgChip], files: [fileChip] };
+    props.onClearChips = clear;
+    render();
+    const btn = container.querySelector<HTMLButtonElement>("[data-chip-clear]");
+    expect(btn).not.toBeNull();
+    expect(btn!.textContent).toBe("清空");
+    act(() => {
+      btn!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(clear).toHaveBeenCalledTimes(1);
+    expect(emitMock).not.toHaveBeenCalled(); // 撤除不是发送——零提交
+    expect(state()).toBe("input");
+    expect(closed).not.toHaveBeenCalled(); // 输入面保持（紧接着重拖的动线）
+  });
+
+  it("v1.1 长名让位结构：名字在 [data-chip-name] 收缩位内、✕ 是其后不收缩兄弟（面板窄时 ✕ 恒可见的 DOM 前提）", () => {
+    props.inputOpen = true;
+    const long: PetImageChip = { id: "img-long", name: "很长很长的文件名超出了面板宽度也只能是名字区让位.png", bytes: 1, mediaType: "image/png", relPath: ".wudao/attachments/inbox/1000-long.png" };
+    props.fileChips = { images: [long], files: [] };
+    render();
+    const chip = container.querySelector<HTMLElement>('[data-bubble-chip="image"]');
+    expect(chip).not.toBeNull();
+    const name = chip!.querySelector<HTMLElement>("[data-chip-name]");
+    expect(name?.textContent).toBe(long.name);
+    // 契约：✕ 是名字区的**下一个元素兄弟**（chip 为 flex，名字区 min-width:0
+    // 收缩省略、✕ flex:none 恒占位——旧实现名字裸文本把 ✕ 挤出可视区被裁）。
+    expect(name!.nextElementSibling?.matches("button[data-chip-remove]")).toBe(true);
+    // CSS 源钉（lesson：DOM 形 ≠ 几何——省略/收缩契约必须在样式里钉住）。
+    const css = readFileSync(join(process.cwd(), "src/pet/pet.css"), "utf8"); // jsdom 下 import.meta.url 非 file:（与 node 环境的 a11y 源钉不同路）
+    expect(css).toMatch(/\.pet-bubble-chip-name\s*\{[^}]*min-width:\s*0/s);
+    expect(css).toMatch(/\.pet-bubble-chip-name\s*\{[^}]*text-overflow:\s*ellipsis/s);
+    expect(css).toMatch(/\.pet-bubble-chip button\s*\{[^}]*flex:\s*none/s);
+  });
+
+  it("带 chips 发送：文本尾拼锚行、载荷带 images、onPetTurn 收 digest(composed)、发后清 chips+文本", () => {
+    props.inputOpen = true;
+    const cleared = vi.fn();
+    props.fileChips = { images: [imgChip], files: [fileChip] };
+    props.onChipsCleared = cleared;
+    render();
+    const ta = container.querySelector<HTMLTextAreaElement>("textarea[data-bubble-input]")!;
+    typeInto(ta, "处理一下");
+    press(ta, "Enter");
+    const composed = "处理一下\n〔拖入文件〕attachments/inbox/1-a.csv";
+    expect(emitMock).toHaveBeenCalledTimes(1);
+    expect(emitMock).toHaveBeenCalledWith(WUDAO_PET_ASK_EVENT, {
+      text: composed,
+      images: [{ path: ".wudao/attachments/inbox/1000-a.png", mediaType: "image/png" }],
+    });
+    expect(petTurn).toHaveBeenCalledTimes(1);
+    expect(petTurn).toHaveBeenCalledWith(digest(composed)); // 锚行随 digest
+    expect(cleared).toHaveBeenCalledTimes(1);
+    expect(ta.value).toBe("");
+    expect(closed).not.toHaveBeenCalled(); // 发送不收窗（ω99-201 语义保持）
+    expect(state()).toBe("input");
+  });
+
+  it("空文本 + 文档 chip → 锚行独走允许发送；无 images 键（键缺席非 undefined）", () => {
+    props.inputOpen = true;
+    props.fileChips = { images: [], files: [fileChip] };
+    props.onChipsCleared = vi.fn();
+    render();
+    const ta = container.querySelector<HTMLTextAreaElement>("textarea[data-bubble-input]")!;
+    press(ta, "Enter");
+    const anchor = "〔拖入文件〕attachments/inbox/1-a.csv";
+    expect(emitMock).toHaveBeenCalledTimes(1);
+    expect(emitMock.mock.calls[0]![1]).toEqual({ text: anchor });
+    expect(emitMock.mock.calls[0]![1]).not.toHaveProperty("images");
+    expect(petTurn).toHaveBeenCalledWith(digest(anchor));
+  });
+
+  it("空文本 + 仅图片 chip → no-op：不 emit、chips 保留、内联提示可见（图片不能独走）", () => {
+    props.inputOpen = true;
+    props.fileChips = { images: [imgChip], files: [] };
+    const cleared = vi.fn();
+    props.onChipsCleared = cleared;
+    props.onRejectNote = (text) => {
+      props.rejectNote = text; // 父侧（生产=PetApp setRejectNote）置回执
+      render(); // 重渲反映（onRemoveChip 用例同款 harness 模式）
+    };
+    render();
+    const ta = container.querySelector<HTMLTextAreaElement>("textarea[data-bubble-input]")!;
+    press(ta, "Enter");
+    expect(emitMock).not.toHaveBeenCalled(); // relay 不再收到会被整丢的 {text:""}
+    expect(petTurn).not.toHaveBeenCalled(); // transcript 不进空问句
+    expect(cleared).not.toHaveBeenCalled(); // chips 保留（补一句话即可再发）
+    expect(container.querySelector("[data-bubble-chips]")).not.toBeNull();
+    const note = container.querySelector<HTMLElement>("[data-bubble-reject-note]");
+    expect(note).not.toBeNull();
+    expect(note?.textContent).toBe("配一句话再发（比如：看看这个）");
+    expect(state()).toBe("input");
+  });
+
+  it("全空 no-op 保持：空文本 + chips 两轨皆空 → 不 emit、不清、不收窗、无提示", () => {
+    props.inputOpen = true;
+    const cleared = vi.fn();
+    props.fileChips = { images: [], files: [] };
+    props.onChipsCleared = cleared;
+    const note = vi.fn();
+    props.onRejectNote = note;
+    render();
+    const ta = container.querySelector<HTMLTextAreaElement>("textarea[data-bubble-input]")!;
+    press(ta, "Enter");
+    expect(emitMock).not.toHaveBeenCalled();
+    expect(cleared).not.toHaveBeenCalled();
+    expect(petTurn).not.toHaveBeenCalled();
+    expect(note).not.toHaveBeenCalled(); // 全空静默（提示只给图片独走）
+    expect(state()).toBe("input");
+  });
+
+  it("✕ 移除后发送：锚行只带剩余文档（onRemoveChip → 父改 props → 重渲）", () => {
+    props.inputOpen = true;
+    const second: PetFileChip = { id: "file-2", name: "b.md", bytes: 3, relPath: "attachments/inbox/2-b.md" };
+    props.fileChips = { images: [], files: [fileChip, second] };
+    props.onRemoveChip = (id) => {
+      props.fileChips = { images: [], files: props.fileChips!.files.filter((c) => c.id !== id) };
+      render(); // 父侧（生产=PetApp setChips）重渲
+    };
+    render();
+    const btns = [...container.querySelectorAll<HTMLButtonElement>("[data-chip-remove]")];
+    act(() => {
+      btns[0]!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const ta = container.querySelector<HTMLTextAreaElement>("textarea[data-bubble-input]")!;
+    typeInto(ta, "看下");
+    press(ta, "Enter");
+    expect(emitMock).toHaveBeenCalledWith(WUDAO_PET_ASK_EVENT, {
+      text: "看下\n〔拖入文件〕attachments/inbox/2-b.md",
+    });
+  });
+
+  // 修复环 I-1 —— 拒绝回执在主场景不可见（input 态被形态机优先序遮蔽，
+  // 超 30s TTL 永不可见）。裁决：输入面内联回执——inputOpen 态下以 chip 行
+  // 下方一行小字呈现（data-bubble-reject-note），文本与 PetApp 说话泡同源
+  // （pet-files.ts 的 rejectionNoticeText）。不动形态机、不动 spoken 通道。
+
+  it("内联回执：input 态 + rejectNote 在场 → chip 行下方 data-bubble-reject-note 可见", () => {
+    props.inputOpen = true;
+    props.rejectNote = "这个文件太大啦（单个不能超过 20MiB）";
+    render();
+    const note = container.querySelector<HTMLElement>("[data-bubble-reject-note]");
+    expect(note).not.toBeNull();
+    expect(note?.textContent).toBe("这个文件太大啦（单个不能超过 20MiB）");
+    // 位置：在 chip 行（如在场）之下、textarea 之上。
+    const input = container.querySelector<HTMLElement>(".pet-bubble-input")!;
+    const children = [...input.children];
+    const taIdx = children.findIndex((el) => el.tagName === "TEXTAREA");
+    const noteIdx = children.findIndex((el) => el.hasAttribute("data-bubble-reject-note"));
+    expect(taIdx).toBeGreaterThan(-1);
+    expect(noteIdx).toBeGreaterThan(-1);
+    expect(noteIdx).toBeLessThan(taIdx);
+  });
+
+  it("内联回执缺席：rejectNote null/未接线 → 锚不渲染（旧装配零演进）；非 input 态不渲染", () => {
+    props.inputOpen = true;
+    render();
+    expect(container.querySelector("[data-bubble-reject-note]")).toBeNull();
+    props.rejectNote = null;
+    render();
+    expect(container.querySelector("[data-bubble-reject-note]")).toBeNull();
+    props.rejectNote = "没接住——再拖一次试试";
+    props.inputOpen = false; // 非 input 态（如 stream/spoken）——内联回执只属输入面
+    props.answerTail = "回答正文";
+    render();
+    expect(container.querySelector("[data-bubble-reject-note]")).toBeNull();
   });
 });

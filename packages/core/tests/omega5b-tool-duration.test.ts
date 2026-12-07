@@ -6,11 +6,11 @@
 // path (the call never executed); PostToolBatchCall mirrors the per-call
 // value; the onPostToolUse signature is deliberately NOT widened (Q3).
 import { describe, it, expect } from "vitest";
-import { runAgentLoop } from "../src/loop.js";
+import { runAgentLoop } from "../src/loop/loop.js";
 import { buildTool } from "../src/index.js";
-import { createScriptedModel } from "../src/model-client.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
 import type { LoopEvent, Terminal, Tool } from "../src/index.js";
-import type { ModelInput } from "../src/model-client.js";
+import type { ModelInput } from "../src/ports/model-client.js";
 
 const drain = async (gen: AsyncGenerator<LoopEvent, Terminal>): Promise<{ events: LoopEvent[]; terminal: Terminal }> => {
   const events: LoopEvent[] = [];

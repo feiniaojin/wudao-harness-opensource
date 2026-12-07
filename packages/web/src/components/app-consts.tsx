@@ -5,7 +5,7 @@
 // tail-followed), the input area (steering-capable), the status bar, and
 // the modal layer (permission ask, /resume picker, /clear confirm).
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { HistoryEntry, SessionRow, SessionSearchHit, SettingsStatus, WudaoClient, ImageAttachmentRefWire, FileBlockWire, ScheduleListRow } from "../protocol.js";
+import type { HistoryEntry, SessionRow, SessionSearchHit, SettingsStatus, UiClient, ImageAttachmentRefWire, FileBlockWire, ScheduleListRow } from "../protocol.js";
 import { cycleMode, modeLabel, MAX_RECONNECT_ATTEMPTS, modelPickCommand, providerEffortSavePayload } from "../protocol.js";
 // M64-visual §4: the theme/accent channel — applyTheme/readTheme (Task 1) +
 // the accent twin; the ui.theme/ui.accent settings keys persist the pick.
@@ -51,7 +51,7 @@ import { SimpleMode } from "./SimpleMode.js";
 import type { ShieldMode } from "./ShieldSelector.js";
 // M74-ide §3: the advanced shell's data panels — the lazy file tree (left)
 // and the read-only viewer (center). The structural FileOpsClient port means
-// the WudaoClient satisfies both with zero adapter code.
+// the UiClient satisfies both with zero adapter code.
 import { FileTree } from "./FileTree.js";
 import { FileViewer } from "./FileViewer.js";
 // M78-buddy §2: the Buddy 模式 left panel — the sessions op's rows as a
@@ -100,10 +100,6 @@ import { IconSessions, IconSettings, IconTheme, IconFolder, IconPlus, IconClose,
 // optional-chain again; an absent or throwing bridge reads as null/false.
 import { resolveTauriInvoke, tauriListenEvent, tauriNotify, tauriPickDirectory, tauriStartDrag, tauriToggleMaximize } from "../tauri-invoke.js";
 import { WUDAO_SCREENSHOT_EVENT, screenshotFileFromPayload } from "../screenshot-ask.js";
-// ω99-119: 拖文件即起草 — the React-外 drop mount (main.tsx) stages its
-// drafts into the module sink; this side registers the App half of the
-// bridge (parked files merge + fileSeed arm, the 116 screenshot mirror).
-import { setPetDropStageSink } from "../pet-drop.js";
 // ω99-151: IME 组合期键盘守卫的 A 层（纯函数）——两个 picker 的 onKeyDown
 // 顶置接线（组合确认=误开文件/误切会话）。
 import { imeEnd, imeStart, imeSwallows, type ImeGuardState } from "./ime-guard.js";

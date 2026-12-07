@@ -119,6 +119,11 @@ describe("ω99-99 createFramePump（leading+trailing 节流 + 等值短路）", 
 type FakeClient = {
   subscribe: (cb: () => void) => () => void;
   getSnapshot: () => UiSnapshot;
+  /** 2026-12-03 §3 — Pick 契约新增成员（说话帧转发：mountPetRelay 挂载即
+   *  订阅 onPetSpoke 转发 WUDAO_PET_SPOKE_EVENT）。假客户端从不推
+   *  pet-spoke（回调永不被触发，挂上仅为满足类型契约）；转发行为面在
+   *  pet-spoke.test.ts 的源钉 + 协议分发测试。 */
+  onPetSpoke: (cb: (text: string) => void) => () => void;
   submit: ReturnType<typeof vi.fn<(t: string) => Promise<SubmitOutcome>>>;
   /** ω99-109：应答走 client.answerPermission（与主窗 PermissionModal 同一条道）。 */
   answerPermission: ReturnType<typeof vi.fn<(allow: boolean, reason?: string, scope?: "session" | "always") => Promise<boolean>>>;
@@ -127,6 +132,11 @@ type FakeClient = {
    *  满足 mountPetRelay 的类型契约；pet 源行为面在
    *  omega99-235-pet-isolation.test.tsx）。 */
   petSubmit: ReturnType<typeof vi.fn<(t: string) => Promise<SubmitOutcome>>>;
+  /** pet-file-command v1 — mountPetRelay 的 Pick 契约新增成员（ask 带图：
+   *  主窗代铸 ref）。本文件的快照从不含 pet 字段 → 车道判定恒 false →
+   *  attachmentSave 永不被调，挂上仅为满足类型契约；行为面在
+   *  m85-final-relay.test.ts 的 pet-file-command 块。 */
+  attachmentSave: ReturnType<typeof vi.fn<(inputs: readonly { data: string; mediaType: string }[]) => Promise<readonly { kind: "image"; attachmentId: string; mediaType: string; byteLength: number }[]>>>;
   petAnswerPermission: ReturnType<typeof vi.fn<(allow: boolean, reason?: string, scope?: "session" | "always") => Promise<boolean>>>;
   /** ω99-271: #10 — mountPetRelay 的 Pick 契约新增成员（历史代取）。本文件
    *  的快照从不含 pet 字段 → 车道判定恒 false → petHistory 永不被调，挂上
@@ -157,7 +167,9 @@ function fakeClient(): FakeClient {
   return {
     subscribe: (cb) => { listeners.add(cb); return () => { listeners.delete(cb); }; },
     getSnapshot: () => snap,
+    onPetSpoke: (_cb) => () => {},
     submit: vi.fn(async () => "started" as SubmitOutcome),
+    attachmentSave: vi.fn(async () => [] as readonly { kind: "image"; attachmentId: string; mediaType: string; byteLength: number }[]),
     answerPermission: vi.fn(async () => true),
     petSubmit: vi.fn(async () => "started" as SubmitOutcome),
     petAnswerPermission: vi.fn(async () => true),

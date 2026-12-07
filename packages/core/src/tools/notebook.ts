@@ -15,7 +15,7 @@
 // become file paths — Strands' in-memory map had no such surface.
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { buildTool } from "../tool.js";
+import { buildTool } from "./tool.js";
 
 export const NOTEBOOK_MAX_CHARS = 20_000;
 

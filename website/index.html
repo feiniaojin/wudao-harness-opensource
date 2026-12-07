@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>wudao-harness — 一句话，替你把活干完</title>
+<meta name="description" content="你只管说，活交给它：写稿、理表、跑腿、盯着的，都行。干完的活全程看得见；下载、填个 Key，今天就能开始。" />
+<meta property="og:title" content="wudao-harness — 一句话，替你把活干完" />
+<meta property="og:description" content="你只管说，活交给它：写稿、理表、跑腿、盯着的，都行。干完的活全程看得见；下载、填个 Key，今天就能开始。" />
+<meta property="og:image" content="assets/og.png" />
+<meta property="og:type" content="website" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="icon" type="image/png" href="assets/icon.png" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #f7f9f7;           /* 暖白纸感 */
+    --card: #ffffff;         /* 卡片纯白 */
+    --surface: #eef3ef;      /* 浅表面（气泡底 / chip 底 / 文件名条） */
+    --ink: #163326;          /* 标题墨绿近黑 */
+    --text: #234134;         /* 正文墨绿灰 */
+    --text-dim: #5b7265;
+    --text-faint: #8aa093;
+    --hair-1: #dfe8e1;       /* 细分隔线 */
+    --hair-2: #c9d8cd;       /* 稍深分隔线 */
+    --jade: #0c9d72;         /* 主强调（深，可作按钮底） */
+    --jade-bright: #3ce6ae;  /* 点缀高亮（不作按钮底） */
+    --jade-deep: #08785a;    /* 深一档 jade（h2 下划线渐变收尾；预留按钮对比度补偿） */
+  }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    line-height: 1.65; overflow-x: hidden;
+  }
+  a { color: var(--jade); text-decoration: none; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 0 28px; }
+  .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+
+  /* ── 背景氛围：顶部淡玉光晕 + 细网格 ─────────────── */
+  .glow-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
+  .glow-bg::before {
+    content: ""; position: absolute; inset: -30% -10% auto; height: 90vh;
+    background:
+      radial-gradient(42% 55% at 68% 30%, rgba(60, 230, 174, .16), transparent 70%),
+      radial-gradient(50% 60% at 30% 15%, rgba(12, 157, 114, .10), transparent 70%);
+    animation: breathe 9s ease-in-out infinite alternate;
+  }
+  .glow-bg::after {
+    content: ""; position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(12, 60, 40, .05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(12, 60, 40, .05) 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: linear-gradient(to bottom, rgba(0,0,0,.9), transparent 75%);
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,.9), transparent 75%);
+  }
+  @keyframes breathe { from { opacity: .8; } to { opacity: 1; } }
+
+  /* ── 顶栏 ─────────────────────────────────────────── */
+  header {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(247, 249, 247, .85); backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--hair-1);
+  }
+  .nav { display: flex; align-items: center; justify-content: space-between; height: 58px; }
+  .brand { display: flex; color: inherit; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+  .brand .logo {
+    color: var(--jade); font-size: 17px;
+  }
+  .nav .links { display: flex; gap: 24px; font-size: 14px; }
+  .nav .links a { color: var(--text-dim); }
+  .nav .links a:hover { color: var(--ink); }
+
+  /* ── Hero：单列居中，标题 → 主张 → 会话预览 → 下载 ── */
+  .hero { max-width: 760px; margin: 0 auto; padding: 56px 0 0; text-align: center; }
+  .hero h1 {
+    font-size: 56px; line-height: 1.16; letter-spacing: -1.5px; font-weight: 700;
+    color: var(--ink);
+  }
+  .hero .tagline { font-size: 19px; color: var(--text-dim); margin: 22px auto 0; max-width: 30em; }
+  .btns { margin-top: 36px; display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 15px 36px; border-radius: 12px; font-size: 16px; font-weight: 600; transition: .18s; }
+  .btn.primary {
+    background: var(--jade); color: #fff;
+    box-shadow: 0 4px 22px rgba(12, 157, 114, .28), 0 2px 8px rgba(12, 157, 114, .18);
+  }
+  .btn.primary:hover { transform: translateY(-2px); box-shadow: 0 8px 32px rgba(12, 157, 114, .36), 0 4px 12px rgba(12, 157, 114, .22); }
+  .btn.ghost {
+    background: var(--card); color: var(--jade);
+    border: 1px solid rgba(12, 157, 114, .45);
+  }
+  .btn.ghost:hover { transform: translateY(-2px); background: var(--surface); border-color: var(--jade); }
+  .hero .meta { margin-top: 24px; font-size: 13px; color: var(--text-faint); }
+
+  /* ── 会话预览（白卡对话 mock）────────────────────── */
+  .mock {
+    background: var(--card);
+    border: 1px solid var(--hair-1);
+    border-radius: 14px;
+    box-shadow: 0 18px 60px rgba(12, 60, 40, .13), 0 2px 6px rgba(12, 60, 40, .06);
+    padding: 0 22px 22px;
+    max-width: 640px;
+    margin: 36px auto 0;
+  }
+  .mock-head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 14px 4px 12px;
+    font-size: 13px; color: var(--text-faint);
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  .mock-dot { width: 10px; height: 10px; border-radius: 50%; }
+  .mock-dot.r { background: #ff5f57; } .mock-dot.y { background: #febc2e; } .mock-dot.g { background: #28c840; }
+  .bubble.user {
+    background: var(--jade); color: #fff;
+    border-radius: 14px 14px 4px 14px; padding: 10px 14px; display: inline-block;
+  }
+  .chip-steps { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .chip-step { background: var(--surface); color: var(--text-dim); border-radius: 999px; padding: 3px 10px; font-size: 12px; }
+  .artifact { border: 1px solid var(--hair-2); border-radius: 10px; margin-top: 12px; }
+  .artifact-name {
+    background: var(--surface); color: var(--text); font-size: 13px; font-weight: 600;
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    padding: 8px 14px; border-radius: 10px 10px 0 0; border-bottom: 1px solid var(--hair-1);
+  }
+  .artifact-body { padding: 12px 14px; font-size: 14px; color: var(--text); line-height: 1.7; }
+  .artifact-foot { padding: 8px 14px 10px; font-size: 12px; color: var(--text-faint); border-top: 1px dashed var(--hair-1); }
+  /* 首卡代码 diff：红删绿增，mono，等宽对齐——「震撼」来自密度与真实感 */
+  .diff { border: 1px solid var(--hair-2); border-radius: 10px; margin-top: 14px; overflow: hidden; }
+  .diff-head { display: flex; align-items: center; gap: 8px; padding: 9px 14px; background: var(--surface); font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px; color: var(--text-dim); border-bottom: 1px solid var(--hair-1); }
+  .diff-body { padding: 10px 0; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12.5px; line-height: 1.85; }
+  .dl { padding: 0 14px; color: #a34040; background: rgba(220, 80, 80, .07); white-space: pre; }
+  .da { padding: 0 14px; color: #147a52; background: rgba(20, 160, 100, .08); white-space: pre; }
+  .dc { padding: 0 14px; color: var(--text-faint); white-space: pre; }
+  .test-strip { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding: 10px 14px; border-radius: 10px; background: rgba(12, 157, 114, .08); border: 1px solid rgba(12, 157, 114, .25); font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12.5px; color: #0c7d59; }
+
+  /* ── 区块通用 ─────────────────────────────────────── */
+  section { padding: 104px 0; }
+  h2 { font-size: 36px; text-align: center; letter-spacing: -.5px; color: var(--ink); }
+  h2::after {
+    content: ""; display: block; width: 64px; height: 3px; margin: 18px auto 0;
+    border-radius: 2px; background: linear-gradient(100deg, #0c9d72, var(--jade-deep));
+  }
+  /* ── 四幕场景 ─────────────────────────────────────── */
+  .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 56px; }
+  .act {
+    background: var(--card); border: 1px solid var(--hair-1); border-radius: 16px;
+    padding: 28px 30px; text-align: left; transition: .2s;
+  }
+  .act:hover { transform: translateY(-3px); border-color: rgba(12, 157, 114, .45); box-shadow: 0 12px 40px rgba(12, 60, 40, .10); }
+  .act h3 { font-size: 19px; color: var(--ink); }
+  .act .say {
+    display: inline-block; margin-top: 16px; padding: 9px 14px;
+    background: var(--surface); border-radius: 12px 12px 12px 4px;
+    font-size: 14.5px; color: var(--text);
+  }
+  .act .does { margin-top: 14px; font-size: 13.5px; color: var(--text-dim); }
+  .act .get { margin-top: 12px; font-size: 15px; font-weight: 600; color: var(--jade); }
+  .act .also { margin-top: 12px; font-size: 13px; color: var(--text-faint); }
+  .act .artifact { margin-top: 16px; }
+  .act .artifact .artifact-name { font-size: 12px; }
+  .act .artifact .artifact-body { font-size: 13px; padding: 10px 14px; }
+
+  /* ③ 幕小卡：小精灵吸收位（复用既有两帧拼图左帧） */
+  .act .pet-mini {
+    display: flex; align-items: center; gap: 14px; margin-top: 16px;
+    padding: 12px 14px; border: 1px solid var(--hair-2); border-radius: 10px;
+    background: rgba(12, 157, 114, .04);
+  }
+  .act .pet-say { font-size: 13.5px; color: var(--text-dim); }
+  .pet-frame {
+    display: block; width: 96px; height: 59px; flex: none;
+    background-size: 200% auto; background-position: left center; background-repeat: no-repeat;
+  }
+  .pet-s-default { background-image: url("assets/pet-skin-default.png"); }
+
+  /* ── 带它回家：整幅墨绿反白（页面唯一深色块）────── */
+  #home { background: var(--ink); padding: 88px 0; }
+  #home h2 { color: #fff; }
+  #home h2::after { background: var(--jade-bright); }
+  #home .btns { margin-top: 34px; }
+  #home .btn.primary { border: 1px solid rgba(255, 255, 255, .35); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
+  #home .btn.ghost { background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, .55); }
+  #home .btn.ghost:hover { background: rgba(255, 255, 255, .10); border-color: #fff; }
+  .cta-band { text-align: center; }
+  .cta-meta { margin-top: 26px; font-size: 13px; color: rgba(255, 255, 255, .72); }
+  .cta-line { margin-top: 10px; font-size: 14.5px; color: rgba(255, 255, 255, .88); }
+
+  /* ── 你可能正在想 ─────────────────────────────────── */
+  .q-list { display: grid; gap: 14px; max-width: 760px; margin: 56px auto 0; }
+  .q-list details {
+    background: var(--card); border: 1px solid var(--hair-1); border-radius: 12px;
+    padding: 0 22px;
+  }
+  .q-list summary {
+    cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; padding: 18px 0; font-size: 16px; font-weight: 600; color: var(--ink);
+  }
+  .q-list summary::-webkit-details-marker { display: none; }
+  .q-list summary::after { content: "+"; flex: none; font-size: 20px; font-weight: 400; color: var(--jade); }
+  .q-list details[open] summary::after { content: "–"; }
+  .q-list details p { padding: 0 0 18px; font-size: 14.5px; color: var(--text-dim); }
+  .dev-strip { text-align: center; margin-top: 52px; font-size: 13.5px; color: var(--text-faint); }
+  .dev-strip .mono { color: var(--text-dim); background: var(--surface); padding: 2px 8px; border-radius: 6px; }
+
+  footer { border-top: 1px solid var(--hair-1); padding: 30px 0; text-align: center; color: var(--text-faint); font-size: 13px; }
+  footer a { color: var(--text-dim); }
+  footer a:hover { color: var(--jade); }
+
+  /* ── 动效关闭 ─────────────────────────────────────── */
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+  /* ── 响应式 ───────────────────────────────────────── */
+  @media (max-width: 960px) {
+    .hero { padding-top: 76px; }
+    .hero h1 { font-size: 42px; }
+    section { padding: 72px 0; }
+    #home { padding: 68px 0; }
+  }
+  @media (max-width: 720px) {
+    .acts { grid-template-columns: 1fr; }
+    .btns { flex-direction: column; align-items: center; }
+    .btn { width: 100%; justify-content: center; }
+    .mock { max-width: 100%; }
+  }
+  @media (max-width: 640px) {
+    .hero { padding-top: 48px; }
+    .hero h1 { font-size: 34px; }
+    .pet-frame { width: 72px; height: 44px; }
+    .nav .links { gap: 14px; font-size: 13px; }
+    .nav .links a:first-child { display: none; }  /* 窄屏收起首项，省一栏 */
+    section { padding: 60px 0; }
+    #home { padding: 56px 0; }
+    h2 { font-size: 28px; }
+    .act { padding: 22px 20px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="glow-bg"></div>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand mono" href="#"><img class="logo" src="assets/icon.png" alt="wudao-harness" width="32" height="32" /> wudao-harness</a>
+    <nav class="links">
+      <a href="#scenes">场景</a>
+      <a href="#home">带它回家</a>
+      <a href="#wondering">你可能正在想</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- ── Hero ─────────────────────────────────────── -->
+  <div class="hero">
+    <div>
+      <h1>今天，把不想干的活交出去</h1>
+      <p class="tagline">你只管说，活交给它：写自媒体稿件、整理表格、做汇报 PPT、写代码、每天要干的重复活……都行。</p>
+      <div class="mock" aria-label="wudao-harness 桌面端会话预览">
+        <div class="mock-head"><span class="mock-dot r"></span><span class="mock-dot y"></span><span class="mock-dot g"></span>wudao-harness</div>
+        <div class="bubble user">帮我写个小工具：把电脑里几千张照片，按拍摄时间自动整理好</div>
+        <div class="chip-steps">
+          <span class="chip-step">问清细节</span><span class="chip-step">设计界面</span><span class="chip-step">写完代码</span><span class="chip-step">自测通过</span>
+        </div>
+        <div class="diff">
+          <div class="diff-head">新建 · 照片整理小工具</div>
+          <div class="diff-body">
+            <div class="da">✔ sorter.py     读拍摄时间 · 按年月归档（106 行）</div>
+            <div class="da">✔ window.py     拖拽窗口 · 选文件夹一键跑（88 行）</div>
+            <div class="dc">  不删不改任何原片 · 重名自动加序号</div>
+          </div>
+        </div>
+        <div class="test-strip">▶ 已运行 · 4,213 张照片 → 47 个年月文件夹，11 秒</div>
+      </div>
+      <div class="btns">
+        <a class="btn primary" data-platform="mac" href="https://github.com/feiniaojin/wudao-harness-opensource/releases/download/v0.5.1/Harness_0.5.1_universal.dmg">⬇ 下载 macOS</a>
+        <a class="btn ghost" data-platform="windows" href="https://github.com/feiniaojin/wudao-harness-opensource/releases/download/v0.5.1/Harness_0.5.1_x64-setup.exe">⬇ 下载 Windows</a>
+        <a class="btn ghost" href="https://github.com/feiniaojin/wudao-harness-opensource" target="_blank" rel="noopener">GitHub 开源 ↗</a>
+      </div>
+      <p class="meta">当前版本 v0.5.1 · 支持 macOS 与 Windows · macOS 10.15+ · Apple Silicon / Intel 通用 · Windows 10/11 64 位 · 终端安装 <span class="mono">npm i -g wudao-harness</span></p>
+    </div>
+  </div>
+
+  <!-- ── 四幕场景 ─────────────────────────────────── -->
+  <section id="scenes">
+    <h2>一天里，这些活都能交出去</h2>
+    <div class="acts">
+      <article class="act">
+        <h3>写作：从一堆素材到能交的稿</h3>
+        <p class="say">「把这份录音稿整理成一篇文章，语气别那么生硬」</p>
+        <p class="does">通读素材 · 拎出要点 · 按你要的语气成稿</p>
+        <p class="get">→ 一篇能直接发的文章（原稿要点一个没丢）</p>
+        <p class="also">比如：把这 30 页 PPT 精简成 10 页汇报版</p>
+      </article>
+      <article class="act">
+        <h3>日常办公：报表、汇报、纪要</h3>
+        <p class="say">「把这个月报销按部门汇总，标出超标的三笔」</p>
+        <p class="does">读一遍报销单 · 按部门归口 · 把超标的挑出来</p>
+        <p class="get">→ 一张汇总表 + 三笔超标清单</p>
+        <p class="also">比如：散会的纪要顺手理成待办清单</p>
+        <div class="artifact">
+          <div class="artifact-name">报销汇总_10月.xlsx</div>
+          <div class="artifact-body">销售 32 笔 · 市场 18 笔 · 行政 9 笔<br>超标 3 笔已标黄：市场部 ¥8,420 …</div>
+        </div>
+      </article>
+      <article class="act">
+        <h3>日常陪伴：角落里的小精灵</h3>
+        <p class="say">「帮我把这段话翻成英文，语气正式一点」</p>
+        <p class="does">随手一问 · 不打断手头的活 · 当场给答案</p>
+        <p class="get">→ 角落小精灵直接给答案</p>
+        <p class="also">比如：划个词就问，不用切窗口</p>
+        <div class="pet-mini">
+          <span class="pet-frame pet-s-default" aria-hidden="true"></span>
+          <span class="pet-say">随叫随到，不用时收起，不碍事</span>
+        </div>
+      </article>
+      <article class="act">
+        <h3>自动化：交代一次，天天照办</h3>
+        <p class="say">「每晚十点，把明天的日程和待办整理给我」</p>
+        <p class="does">到点自己开工 · 盯着长活跑完 · 跑完来报信</p>
+        <p class="get">→ 每晚一份摘要（长活跑完小精灵来报信）</p>
+        <p class="also">比如：一句话交代，睡前让它跑一整晚</p>
+      </article>
+    </div>
+  </section>
+</main>
+
+<!-- ── 带它回家 ─────────────────────────────────── -->
+<section id="home">
+  <div class="cta-band wrap">
+    <h2>把它带回你的电脑，今天就开始</h2>
+    <div class="btns">
+      <a class="btn primary" data-platform="mac" href="https://github.com/feiniaojin/wudao-harness-opensource/releases/download/v0.5.1/Harness_0.5.1_universal.dmg">⬇ 下载 macOS</a>
+      <a class="btn ghost" data-platform="windows" href="https://github.com/feiniaojin/wudao-harness-opensource/releases/download/v0.5.1/Harness_0.5.1_x64-setup.exe">⬇ 下载 Windows</a>
+    </div>
+    <p class="cta-meta">免费开源 · macOS 与 Windows · 装好填个 Key 就能用</p>
+    <p class="cta-line">把重复的活交给它，把判断和创造留给自己。</p>
+  </div>
+</section>
+
+<!-- ── 你可能正在想 ─────────────────────────────── -->
+<section id="wondering" class="wrap">
+  <h2>你可能正在想</h2>
+  <div class="q-list">
+    <details>
+      <summary>我的文件安全吗？</summary>
+      <p>都跑在你自己电脑上，文件不离开本机；你随时能看到它每一步在干什么。</p>
+    </details>
+    <details>
+      <summary>要花多少钱？</summary>
+      <p>软件免费开源；它调用的大模型按用量计费（自己填 Key，用多少花多少）。</p>
+    </details>
+    <details>
+      <summary>要会配置什么吗？</summary>
+      <p>下载、填一个模型 Key，就能开始；没有账号注册。</p>
+    </details>
+    <details>
+      <summary>答错了怎么办？</summary>
+      <p>它给结论也给过程，你看得见每一步，不满意让它改。</p>
+    </details>
+  </div>
+  <p class="dev-strip">写代码的也顺手：<span class="mono">npm i -g wudao-harness</span> · <a href="https://github.com/feiniaojin/wudao-harness-opensource" target="_blank" rel="noopener">GitHub</a></p>
+</section>
+
+<footer>
+  <div class="wrap">
+    wudao-harness · © 2026 · <a href="https://github.com/feiniaojin/wudao-harness-opensource" target="_blank" rel="noopener">GitHub</a>
+    <!-- 公众号占位：拿到 gzh.jpg 后放 assets/ 并在此加
+         <img src="assets/gzh.jpg" alt="微信公众号" style="width:120px;border-radius:8px;vertical-align:middle;margin-left:12px"> -->
+  </div>
+</footer>
+
+<script>
+  // 按访客系统推荐版本：Windows 访客把 Windows 按钮升为 primary 并排到左侧；
+  // 其余（macOS / 未知）保持默认——macOS 主、Windows 副。Hero 与「带它回家」两份按钮同步处理；无 JS 时两颗都是完整按钮。
+  (function () {
+    var wins = document.querySelectorAll('.btn[data-platform="windows"]');
+    var macs = document.querySelectorAll('.btn[data-platform="mac"]');
+    if (!wins.length || !macs.length || !/win/i.test(navigator.userAgent)) return;
+    macs.forEach(function (mac) { mac.classList.remove("primary"); mac.classList.add("ghost"); });
+    wins.forEach(function (win) { win.classList.remove("ghost"); win.classList.add("primary"); win.style.order = "-1"; });
+  })();
+</script>
+</body>
+</html>

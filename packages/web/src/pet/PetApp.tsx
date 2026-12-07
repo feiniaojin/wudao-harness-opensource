@@ -15,8 +15,11 @@ import { PetSprite } from "./PetSprite.js";
 import { Bubble } from "./Bubble.js";
 import type { PetLayoutMode } from "./Bubble.js";
 import { applyFrame, emptyPetChat, mergeChat, pushTurn } from "./pet-chat.js";
-import { usePetDeliverySignal, usePetHistorySignal, usePetLayoutSync, usePetSelectionSignal, usePetSkinSignal, usePetStateFrames, usePetThemeSignal, usePetToastSignal } from "./signals.js";
+import { usePetBrainSignal, usePetDeliverySignal, usePetHistorySignal, usePetLayoutSync, usePetSelectionSignal, usePetSkinSignal, usePetSpokeSignal, usePetStateFrames, usePetThemeSignal, usePetToastSignal } from "./signals.js";
 import { usePointerInteraction, useWakeNudge } from "./interaction.js";
+import { mountPetFileIngest } from "../pet-drop.js";
+import { appendChips, rejectionNoticeText, removeChip } from "./pet-files.js";
+import type { PetChipState } from "./pet-files.js";
 
 /** The pet app: the machine + the pointer layer + the bubble (ω99-99). The
  *  machine steps on every wudao-pet-state frame the MAIN window's relay
@@ -43,9 +46,59 @@ export function PetApp() {
   // 通路①——不等帧；任何帧到达即清，之后由 livePending 的活格推导接力）。
   const [chat, setChat] = useState(emptyPetChat);
   const [awaiting, setAwaiting] = useState(false);
+  // M-UX —— 说话泡状态（声明随 pet-file-command 接线前移；消费 effect 仍在
+  // turns 之后——块序见彼处注释）。拒绝回执复用这条 30s TTL 通道。
+  const [spoken, setSpoken] = useState<{ text: string } | null>(null);
+  const spokenArmed = useRef(false);
+  const lastSpokenText = useRef<string>("");
+  // pet-file-command v1 —— 拖入文件 chips（图片轨读字节/文档轨进 inbox 的
+  // 呈现面，Bubble 只投影）。chipsRef 与 state 同步（渲染期赋值——
+  // onBatch 闭包读 ref 不读 state，连击拖入各批在最新轨道上累加）。
+  const [chips, setChips] = useState<PetChipState>({ images: [], files: [] });
+  const chipsRef = useRef(chips);
+  chipsRef.current = chips;
+  // 修复环 I-1 —— 拒绝的内联回执（input 态输入面呈现；与说话泡同源——
+  // 文本出自 rejectionNoticeText，两通道共享一个事实源）。生命周期：新批
+  // 全成即清、发送（onChipsCleared）即清；关窗场景 spoken 照旧（形态机
+  // 不动）。终审 F2：图片独走（空文本+仅图片 Enter）的提示同走此通道
+  // （Bubble onRejectNote 上抛——命令是发送单元，图片必须随一句话走）。
+  const [rejectNote, setRejectNote] = useState<string | null>(null);
+
+  // pet-file-command v1 —— 宠物窗自消费 pet-file-drop（Task 7 后唯一消费
+  // 线，主窗旧消费面已退役）：分类 → 图片 read_dropped_file / 文档
+  // import_dropped_file → onBatch。拖入即弹输入框；拒绝回执双通道（修复环
+  // I-1）：input 态内联小字（rejectNote）+ 说话泡 30s TTL（关窗场景）——
+  // 文案同源 rejectionNoticeText（修复环 I-2：kind→文案单一事实源，表驱动
+  // 钉在 pet-files.test.ts）。位置纪律：本 effect 必须声明在信号层之前——
+  // pet-root 的 harness 取最末 transformCallback 注册为 state handler，
+  // ingest 监听序变=该测试面崩（usePetStateFrames「殿后」契约）。接缝纪律
+  // （omega99-291 钉①：PetApp 对 ../tauri-invoke.js 零 import）——invoke/
+  // listen 的生产默认值封在 pet-drop.ts 里，这里只传 onBatch。
+  useEffect(
+    () =>
+      mountPetFileIngest({
+        onBatch: (batch, rejected) => {
+          setInputOpen(true);
+          const r = appendChips(chipsRef.current, batch);
+          chipsRef.current = r.state; // v1.1：同拍连批预同步（setChips 的重渲前，
+          //   下一批 onBatch 读到的 ref 已是本批结果——连击拖入不再后批覆盖前批）
+          setChips(r.state);
+          if (rejected.length > 0 || r.rejected > 0) {
+            const text = rejectionNoticeText(rejected[0]?.kind);
+            setSpoken({ text });
+            setRejectNote(text);
+          } else {
+            setRejectNote(null); // 新批全成——旧回执失效
+          }
+        },
+      }),
+    [],
+  );
 
   // --- 信号层（hook 调用序=总线注册序；state 帧殿后——pet-root 契约） -------
   const { delivery, clearDelivery } = usePetDeliverySignal();
+  // M-Fly L12 —— 脑波（精灵脑光点：唤醒驱动亮度/呼吸速率）。
+  const { brain } = usePetBrainSignal();
   const { selection, clearSelection } = usePetSelectionSignal();
   const skinId = usePetSkinSignal();
   // ω99-196 — 窗口形态机（layoutSync 无总线注册，插位不占信号序）：Bubble
@@ -67,6 +120,15 @@ export function PetApp() {
   });
   const { history, requestHistory, clearHistory } = usePetHistorySignal();
   usePetThemeSignal();
+  // 2026-12-03 §3 — 推送制主路：说话帧直达弹泡，不依赖重拉史（监听住
+  //  signals——omega99-291 缝①，此处只供 handler）。lastSpokenText 与旧拉
+  //  制链共享判重（史回执同文不重弹）；spokenArmed 由推送消费（本轮已弹，
+  //  旧链不再判）。
+  usePetSpokeSignal((text) => {
+    lastSpokenText.current = text;
+    spokenArmed.current = false;
+    setSpoken({ text });
+  });
   usePetStateFrames((f) => {
     setFrame(f);
     setMachine((m) => stepPetMachine(m, petFrameToInput(f), Date.now()));
@@ -103,7 +165,11 @@ export function PetApp() {
   const frameBusy = frame?.busy ?? false;
   const prevFrameBusy = useRef(false);
   useEffect(() => {
-    if (prevFrameBusy.current && !frameBusy) requestHistory();
+    if (prevFrameBusy.current && !frameBusy) {
+      requestHistory();
+      spokenArmed.current = true; // M-UX 说话泡：下降沿置位（见下方消费 effect）
+    }
+    if (frameBusy) spokenArmed.current = false; // 新轮开跑：撤防（旧轮错过就错过）
     prevFrameBusy.current = frameBusy;
   }, [frameBusy]);
 
@@ -129,6 +195,30 @@ export function PetApp() {
     awaiting ||
     (lastTurn !== undefined && lastTurn.live && lastTurn.q !== "" && lastTurn.a === "" && (frame?.busy ?? false) === true);
 
+  // M-UX —— 说话泡消费（用户令「它说话的时候才应该弹出气泡」「额外弹出一个
+  // 气泡，然后再加入到会话流小精灵的信息后面」）：busy 下降沿置位（上方边沿
+  // effect）后，合并史末位若是**说出档**自述轮（q="" 且 spoken=true——史行行首
+  // 曾带 [脉搏]，mergeChat 摄入剥标记留旗；silent 轮旗 false 不弹），弹 30s
+  // 长驻泡（Bubble TTL 关）。armed 保证只在「本轮刚结束」判一次——启动/重放
+  // 的史加载不弹旧话；同一条不重弹（史刷新幂等）。2026-12-03 终审 Minor：
+  // 判重收**前缀**——推送帧的文本被 server 截 500（index.ts truncateSafe），
+  // >500 字的说话行在拉链上拿到全文后 `!==` 截断版会误判新话重弹；全文以截
+  // 断版为前缀即同一条（记空=没记过——空串是一切串的前缀，不作前缀判，否则
+  // 无推送忆记时拉链永不弹）。
+  useEffect(() => {
+    if (!spokenArmed.current) return;
+    const last = turns.length > 0 ? turns[turns.length - 1] : undefined;
+    if (
+      last !== undefined && last.q === "" && last.spoken === true &&
+      last.a !== "" && last.live !== true && last.a !== lastSpokenText.current &&
+      !(lastSpokenText.current !== "" && last.a.startsWith(lastSpokenText.current))
+    ) {
+      lastSpokenText.current = last.a;
+      spokenArmed.current = false; // 消费：本轮已弹
+      setSpoken({ text: last.a });
+    }
+  }, [turns]);
+
   return (
     <>
       <Bubble
@@ -140,6 +230,8 @@ export function PetApp() {
         onInputClose={() => setInputOpen(false)}
         delivery={delivery}
         onDeliveryClose={clearDelivery}
+        spoken={spoken}
+        onSpokenClose={() => setSpoken(null)}
         ask={frame?.ask ?? null}
         selection={selection}
         onSelectionClose={clearSelection}
@@ -167,6 +259,18 @@ export function PetApp() {
           setAwaiting(false);
           clearHistory();
         }}
+        fileChips={chips}
+        onRemoveChip={(id) => setChips((s) => removeChip(s, id))}
+        onClearChips={() => {
+          setChips({ images: [], files: [] });
+          setRejectNote(null); // v1.1 清空钮：回执随 chips 语义终结（与发送清同效）
+        }}
+        onChipsCleared={() => {
+          setChips({ images: [], files: [] });
+          setRejectNote(null); // 发送即清（回执随 chips 语义终结）
+        }}
+        rejectNote={rejectNote}
+        onRejectNote={setRejectNote}
       />
       {/* ω99-274: #3 — skinId 下传 Bubble：聊天记录头像跟随当前肤（换肤事件
           已驱动本组件重渲，头像随新 sheet 即时换图，与精灵同帧生效）。 */}
@@ -179,6 +283,7 @@ export function PetApp() {
         figure={figure}
         pokeEpoch={pokeEpoch}
         poked={pokeFlash}
+        brainArousal={brain?.arousalTint ?? null}
         onPointerDown={onPointerDown}
       />
       {/* ω99-237 — 斜杠早拦 toast（主窗 relay 拒令的回执面）：独立浮层，

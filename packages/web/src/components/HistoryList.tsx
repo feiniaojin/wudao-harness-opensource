@@ -19,6 +19,8 @@ import type { HistoryEntry } from "../protocol.js";
 import { formatDur } from "../protocol.js";
 import { Markdown } from "../markdown.js";
 import { AssistantReply } from "./AssistantReply.js";
+/** 墨玉 §D4 —— 回执（耗时/恢复类机器回执）走安静 meta 行，不是满宽小卡。 */
+import { isReceiptNotice } from "../receipt-shape.js";
 import { ReasoningBlock } from "./LiveArea.js";
 import { TodoBoard } from "./TodoBoard.js";
 import { AttachmentImages, AttachmentFiles } from "./AttachmentImages.js";
@@ -53,7 +55,7 @@ import { useHistoryTailWindow, historyHydrateLabel } from "../use-history-hydrat
 type ToolEntry = Extract<HistoryEntry, { kind: "tool" }>;
 type NoticeEntry = Extract<HistoryEntry, { kind: "notice" }>;
 
-export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, onOpenFile, forkN, fork, onForkTurn, running }: {
+export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, onOpenFile, forkN, fork, onForkTurn, running, showSigName }: {
   entry: HistoryEntry;
   /** statecover B1 — the error entry's recovery lane. When wired (the App
    *  passes its submit seam with a STABLE identity), an actionable recovery
@@ -79,6 +81,8 @@ export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, on
    * streaming frames re-render nothing unless the running-edit set itself
    * changed. */
   running?: boolean;
+  /** 墨玉 §D6：true 才显示署名名（会话首回合；其余回合只留头像）。 */
+  showSigName?: boolean;
 }): React.JSX.Element {
   switch (entry.kind) {
     case "user":
@@ -111,7 +115,7 @@ export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, on
       // （降级）作答」；主模型作答=字段缺席整行省略（零噪音，老 server
       // 不变）。与耗时同款 dim meta 形，不新开视觉语言。
       return (
-        <AssistantReply>
+        <AssistantReply showName={showSigName !== false}>
           {entry.reasoning !== undefined && entry.reasoning !== "" ? <ReasoningBlock text={entry.reasoning} defaultOpen={true} /> : null}
           <Markdown source={entry.text} />
           {entry.durationMs !== undefined ? <div className="reply-meta">{`· ${formatDur(entry.durationMs)}`}</div> : null}
@@ -232,7 +236,12 @@ function NoticeBubble({ entry }: { readonly entry: NoticeEntry }): React.JSX.Ele
   const notice = classifyNotice(entry.text);
   return (
     <div className="entry-notice">
-      <span className="notice-bub" data-variant={notice.variant} data-multiline={notice.text.includes("\n") ? "" : undefined}>
+      <span
+        className="notice-bub"
+        data-variant={notice.variant}
+        data-multiline={notice.text.includes("\n") ? "" : undefined}
+        data-receipt={isReceiptNotice(notice.text) ? "" : undefined}
+      >
         {notice.variant === "warn" ? <Icon name="triangle-alert" size={12} /> : notice.variant === "ok" ? <IconCheck size={12} className="ic" /> : null}
         {notice.text}
         {hasDetail ? (
@@ -510,6 +519,11 @@ export const HistoryList = React.memo(function HistoryList({ history, onAction, 
   // frame that changes no history re-renders zero rows instead of rebuilding
   // the pipeline per delta.
   const rows = useMemo(() => groupToolRuns(history), [history]);
+  // 墨玉 §D6：会话首回合的 assistant historyKey——只有那一轮显示署名名。
+  const firstAssistantKey = useMemo(() => {
+    const first = history.findIndex((e) => e.kind === "assistant");
+    return first < 0 ? null : historyKey(history[first]!, first);
+  }, [history]);
   // ω99-258: grouped rows consume ≥1 history entries each — the user rows'
   // editTargetAt needs the HISTORY index, so carry a per-row offset (computed
   // on the rows identity, zero extra passes on streaming frames).
@@ -577,6 +591,7 @@ export const HistoryList = React.memo(function HistoryList({ history, onAction, 
                       entry={row.entry}
                       onAction={onAction}
                       onOpenFile={onOpenFile}
+                      showSigName={key === firstAssistantKey}
                       /* ω99-258: the fork face rides plain entry rows only — a
                        * group is tool/notice traffic, never a user turn. */
                       forkN={onForkTurn !== undefined && row.entry.kind === "user" ? editTargetAt(history, rowOffsets[i] ?? i) : null}

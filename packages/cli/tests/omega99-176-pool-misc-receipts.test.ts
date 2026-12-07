@@ -12,8 +12,8 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
-const inboundSrc = readFileSync(new URL("../src/peer/inbound.ts", import.meta.url), "utf8") as string;
-const resumeSrc = readFileSync(new URL("../src/tui/resume.ts", import.meta.url), "utf8") as string;
+const inboundSrc = readFileSync(new URL("../../engine/src/peer/inbound.ts", import.meta.url), "utf8") as string;
+const resumeSrc = readFileSync(new URL("../../engine/src/driver/resume.ts", import.meta.url), "utf8") as string; // P4 迁包：tui/resume → engine/driver/resume
 const indexSrc = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8") as string;
 const replSrc = readFileSync(new URL("../src/repl.ts", import.meta.url), "utf8") as string;
 const visualSrc = readFileSync(new URL("./tui-visual.test.tsx", import.meta.url), "utf8") as string;

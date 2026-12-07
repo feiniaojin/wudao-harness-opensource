@@ -1,4 +1,4 @@
-import { buildTool } from "../tool.js";
+import { buildTool } from "./tool.js";
 import { listWorkspaceFiles } from "./workspace.js";
 import { capOutputLines } from "./output-caps.js";
 

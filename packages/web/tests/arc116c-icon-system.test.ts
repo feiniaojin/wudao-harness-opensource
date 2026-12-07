@@ -113,7 +113,15 @@ const WHITELIST: Readonly<Record<string, { readonly glyphs: readonly string[]; r
   "components/PermissionsTab.tsx": { glyphs: ["\u26a0"], why: "notify() 消息串" },
   "notice-variant.ts": { glyphs: ["\u26a0", "\u2705"], why: "P2 §6.4 变体识别器——正则匹配线格式前缀（渲染面剥离，永不上屏）；SettingsPage 的 startsWith 侦测随 P2 收编至此" },
   "attachments.ts": { glyphs: ["\u26a0"], why: "附件 notice 消息构造器" },
-  "pet-drop.ts": { glyphs: ["\u26a0"], why: "宠物投递 notice 消息构造器" },
+  // P5 T5.3 外提族（App.tsx 瘦身弧）——notify() 消息协议串随缝迁入，类目同 App。
+  "use-branch-face.ts": { glyphs: ["\u26a0"], why: "notify() 消息串（岔开守卫/解除回执——App 同类目随 P5 T5.3 外提）" },
+  "use-schedules.ts": { glyphs: ["\u26a0"], why: "notify() 消息串（定时任务动作回执——App 同类目随 P5 T5.3 外提）" },
+  "use-side-lane.ts": { glyphs: ["\u26a0"], why: "notify() 消息串（泊车/旁问守卫——App 同类目随 P5 T5.3 外提）" },
+  "use-workspace-roots.ts": { glyphs: ["\u26a0"], why: "notify() 消息串（工作区切换回执——App 同类目随 P5 T5.3 外提）" },
+  "use-session-panels.ts": { glyphs: ["\u26a0"], why: "notify() 消息串（会话管理族回执——App 同类目随 P5 T5.3 续外提）" },
+  "use-model-defaults.ts": { glyphs: ["\u26a0"], why: "notify() 消息串（模型/持久化族回执——App 同类目随 P5 T5.3 续外提）" },
+  "components/ChatColumn.tsx": { glyphs: ["\u26a0"], why: "notify() 消息串（/effort 回执随共享会话列外提——App 同类目）" },
+  "components/TopBar.tsx": { glyphs: ["\u26a0"], why: "notify() 消息串（+ 钮 busy 拒绝回执随顶栏外提——App 同类目）" },
   "detach-op.ts": { glyphs: ["\u23f3"], why: "notify() 消息串（不可转后台回执）" },
   "components/RecoveryBanner.tsx": { glyphs: ["\u23f8"], why: "OS 系统通知标题（纯文本面，SVG 不可达；R2 逐字单测冻结）" },
   "components/app-panels.tsx": { glyphs: ["\u2705"], why: "FINISH_TITLE——OS 通知 + document.title（纯文本面）" },
@@ -163,7 +171,8 @@ describe("116 弧 C ① — UI chrome 零 emoji（白名单外零命中）", () 
     // pet 域整域豁免的结构钉：门①的扫描集不含 pet 路径，且 pet 域非空
     // （个性面存在——emoji 若回流进 pet 是产品个性决策，不在本门管辖）。
     const scanned = walk(SRC).map((f) => relative(SRC, f));
-    // 首段是 pet 的路径零入册（pet-drop.ts 是 src 根的文件，属主窗口域，照扫）。
+    // 首段是 pet 的路径零入册（pet-drop.ts 是 src 根的文件——宠物窗自消费，
+    // 但不住 pet/ 子树，照扫）。
     expect(scanned.filter((r) => r.split("/")[0] === "pet")).toEqual([]);
     expect(readdirSync(join(SRC, "pet")).length).toBeGreaterThan(0);
     // 消息协议约定仍在役：P2 §6.4 变体识别器读「⚠️/✅」前缀（SettingsPage

@@ -5,8 +5,8 @@ import {
   TURN_RECOVERY_NOTE,
   type LoopEvent,
   type Terminal,
-} from "../src/loop.js";
-import type { ModelClient, ModelInput, ModelStreamEvent } from "../src/model-client.js";
+} from "../src/loop/loop.js";
+import type { ModelClient, ModelInput, ModelStreamEvent } from "../src/ports/model-client.js";
 import type { AgentMessage, AssistantMessage } from "../src/types.js";
 
 // ω99-9（penguin #571 引擎级恢复 + wudao 转录语义）：模型已流出 delta 后的

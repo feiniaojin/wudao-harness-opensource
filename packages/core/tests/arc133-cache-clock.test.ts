@@ -8,7 +8,7 @@ import {
   coldCacheOffer,
   DEFAULT_CACHE_CLOCK_POLICY,
   type CacheIdentity,
-} from "../src/cache-clock.js";
+} from "../src/compaction/cache-clock.js";
 
 const NOW = 1_800_000_000_000;
 const HOUR = 3_600_000;

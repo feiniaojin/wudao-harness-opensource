@@ -8,7 +8,7 @@
 // 次数/均耗时/错误）、回合（次数/均时长/思考与正文字符）、60s 速率
 // sparkline。渲染节流 250ms 一拍（事件高频，不逐条重渲）。
 import React from "react";
-import type { WudaoClient } from "../protocol.js";
+import type { UiClient } from "../protocol.js";
 import type { DriverStatus } from "../protocol.js";
 import { IconClose, IconRefresh } from "./icons.js";
 
@@ -112,7 +112,7 @@ export function sparklinePoints(buckets: readonly number[]): string {
 }
 
 export function Dashboard({ client, status, connected, onClose }: {
-  readonly client: WudaoClient;
+  readonly client: UiClient;
   readonly status: DriverStatus | null;
   /** 断线不开订（sendOp 断线即拒不排队——📎 同规则）；重连带回时效果重挂。 */
   readonly connected: boolean;

@@ -1,6 +1,6 @@
 {
   "name": "wudao-harness",
-  "version": "0.5.11",
+  "version": "0.5.71",
   "type": "module",
   "bin": {
     "wudao": "./dist/index.js"
@@ -307,16 +307,21 @@
     "prepublishOnly": "pnpm run build && pnpm run test && node ../../scripts/publish-assets.mjs"
   },
   "dependencies": {
+    "@wudao-org/browser": "workspace:*",
     "@wudao-org/core": "workspace:*",
+    "@wudao-org/engine": "workspace:*",
     "@wudao-org/providers": "workspace:*",
     "@wudao-org/server": "workspace:*",
-    "@wudao-org/browser": "workspace:*",
     "@wudao-org/web": "workspace:*",
     "cli-highlight": "^2.1.11",
     "grok-mermaid": "0.2.3",
     "ink": "^7.1.1",
     "node-pty": "1.1.0",
     "react": "^19.2.8"
+  },
+  "optionalDependencies": {
+    "@wudao-org/companion": "workspace:*",
+    "@wudao-org/companion-wiring": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "^19.2.18",

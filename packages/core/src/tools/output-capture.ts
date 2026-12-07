@@ -19,7 +19,7 @@
 //   purity  — sanitizeShellOutput strips ANSI/OSC escapes, bare CR, stray
 //             C0/DEL and interleave controls from DELTAS ONLY; the retained
 //             raw window (the terminal face's source) is never rewritten.
-import type { OutputDelta } from "../tool.js";
+import type { OutputDelta } from "./tool.js";
 
 /** Live-view window budget (pi C3's default): the sliding retention target. */
 export const STREAM_WINDOW_MAX_BYTES = 50 * 1024;

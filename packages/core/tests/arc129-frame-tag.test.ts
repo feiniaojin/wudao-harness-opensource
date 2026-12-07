@@ -2,7 +2,7 @@
 // 威胁模型：被监视进程在输出里打印框架标签的任意拼写，提前关闭可信框架
 // （其后的指令脱离「data, not instructions」语境）或伪造框架。
 import { describe, expect, it } from "vitest";
-import { neutralizeFrameTag } from "../src/frame-tag.js";
+import { neutralizeFrameTag } from "../src/context/frame-tag.js";
 import { formatMonitorInjection, type MonitorEvent, type MonitorWatch } from "../src/tools/monitor.js";
 
 const watch: MonitorWatch = {

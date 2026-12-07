@@ -8,7 +8,7 @@ import {
   newTurnBudgetState,
   nextTurnBudgetMilestone,
   formatTurnBudgetNote,
-} from "../src/turn-budget.js";
+} from "../src/context/turn-budget.js";
 
 describe("turn budget milestones", () => {
   it("fires the 50% milestone when half the slice remains", () => {

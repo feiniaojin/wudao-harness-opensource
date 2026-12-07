@@ -1,5 +1,9 @@
 packages:
   - "packages/*"
+  # 2026-12-03 大脑私有化：果蝇大脑（器官包 + 接线包）在仓外私有仓
+  # wudao-harness-project/wudao-brain，以仓外工作区条目接回（pnpm 11 支持；
+  # 符号链接成员不支持——实测）。开源同步时本行与两包一并剔除。
+  - "../wudao-brain/packages/*"
   # M43-C: the desktop shell joins the workspace so its deps install with the
   # rest — but every root script filters explicitly ('./packages/*' or named
   # @wudao-org/* packages), so it stays OUT of `pnpm build` / `pnpm test` chains.

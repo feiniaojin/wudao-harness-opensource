@@ -18,12 +18,12 @@
 //   system.mem/uptime  startSystemProbes —— 定时采样（60s，缺省关，boot 弧接线）
 //   ui.*            不在本弧（web 层后续弧做）。
 
-import type { ModelClient, ModelInput, ModelUsage, TerminalRepairKind } from "./model-client.js";
-import type { Tool } from "./tool.js";
+import type { ModelClient, ModelInput, ModelUsage, TerminalRepairKind } from "./ports/model-client.js";
+import type { Tool } from "./tools/tool.js";
 import type { ToolResult } from "./types.js";
 import type { Terminal } from "./types.js";
 // 仅类型引用（编译期擦除）：loop.ts 运行时反向 import 本模块，无环。
-import type { LoopEvent } from "./loop.js";
+import type { LoopEvent } from "./loop/loop.js";
 
 // ---------------------------------------------------------------------------
 // §1 标准化探针事件格式（所有子系统统一）

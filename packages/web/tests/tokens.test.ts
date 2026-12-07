@@ -37,14 +37,15 @@ afterEach(() => {
 describe("tokens.css (M64-visual §1)", () => {
   it("dark is the default: no data-theme resolves the :root block", () => {
     expect(prop("--accent")).toBe("#12A874");
-    // 116 弧 A: the cool-gray ladder — bg #171716(暖) → #141519(蓝调).
-    expect(prop("--bg")).toBe("#141519");
+    // 墨玉 §A1（2026-11-25）：中性阶梯从 dsh 蓝调冷灰迁到玉灰（青相、G 三通道
+    // 最高；品牌血统=官网已冻结纸色族）。旧冷灰 #141519 退役。
+    expect(prop("--bg")).toBe("#141917");
   });
 
   it("light overrides via [data-theme=\"light\"]", () => {
     applyTheme("light");
-    expect(prop("--bg")).toBe("#F5F6F8");
-    expect(prop("--text-1")).toBe("#1A1A18");
+    expect(prop("--bg")).toBe("#F7F9F7");
+    expect(prop("--text-1")).toBe("#171C1A");
   });
 
   it("[data-accent] variants re-key the accent triad", () => {
@@ -62,14 +63,14 @@ describe("tokens.css (M64-visual §1)", () => {
   it("ω99-303: green/blue accents split per theme (dark lift / light deepen + ink flip)", () => {
     applyAccent("green");
     expect(prop("--accent")).toBe("#12A874"); // dark: :root lift
-    expect(prop("--accent-ink")).toBe("#141519"); // 116 弧 A: tracks the new bg
+    expect(prop("--accent-ink")).toBe("#141917"); // 墨玉 §A1: tracks the new jade bg
     applyTheme("light");
     expect(prop("--accent")).toBe("#0B7A55"); // light: own deeper green
     expect(prop("--accent-ink")).toBe("#FFFFFF"); // …and white ink
     applyTheme("dark");
     applyAccent("blue");
     expect(prop("--accent")).toBe("#6C8CFA"); // dark: lifted indigo
-    expect(prop("--accent-ink")).toBe("#141519"); // near-black ink idiom
+    expect(prop("--accent-ink")).toBe("#141917"); // near-black ink idiom（随墨玉 bg）
     applyTheme("light");
     expect(prop("--accent")).toBe("#2F54EB"); // light: the stock triad
     expect(prop("--accent-ink")).toBe("#FFFFFF");
@@ -102,11 +103,11 @@ describe("theme.ts (M64-visual §1)", () => {
   // --bg resolves on the root through applyTheme, in sequence, so a
   // light→dark session flip can never land on a stale sheet.
   it("both themes' --bg resolves on the root across an applyTheme round-trip", () => {
-    expect(prop("--bg")).toBe("#141519"); // dark (no attribute, 116 弧 A cool ladder)
+    expect(prop("--bg")).toBe("#141917"); // dark (no attribute — 墨玉 玉灰阶梯)
     applyTheme("light");
-    expect(prop("--bg")).toBe("#F5F6F8");
+    expect(prop("--bg")).toBe("#F7F9F7");
     applyTheme("dark");
-    expect(prop("--bg")).toBe("#141519");
+    expect(prop("--bg")).toBe("#141917");
   });
 
   // Final-review F6: the localStorage mirrors — every apply writes them, and
@@ -137,7 +138,7 @@ describe("theme.ts (M64-visual §1)", () => {
       stampPersistedAppearance();
       expect(document.documentElement.dataset.theme).toBe("light");
       expect(document.documentElement.dataset.accent).toBe("black");
-      expect(prop("--bg")).toBe("#F5F6F8"); // the light sheet is live at once
+      expect(prop("--bg")).toBe("#F7F9F7"); // the light sheet is live at once（墨玉纸色）
     });
 
     it("absent or unknown mirrors resolve the factory dark/green", () => {
@@ -277,7 +278,7 @@ describe("M64-visual §5 — activity card token snapshot", () => {
     expect(decl(".act", "border-color")).toBe("var(--hair-1)"); // 116 弧 A: alpha hairline
     expect(decl(".act", "border-radius")).toBe("var(--radius-md)");
     expect(decl('.act-row[data-status="ok"] .act-st', "color")).toBe("var(--ok)");
-    expect(prop("--surface")).toBe("#1C1D21"); // 116 弧 A: cool ladder rung 2
+    expect(prop("--surface")).toBe("#1C2220"); // 墨玉：玉灰阶梯第二级
   });
 });
 
@@ -312,11 +313,11 @@ describe("M64-visual §5 — hero token snapshot", () => {
   it("the 52px 悟 logo rides accent/accent-ink; the ink is the near-black AA pair", () => {
     const c = mount(createElement(EmptyHero)); // ω99-167: hero 零 props（chips 退役）
     expect(c.querySelector(".hero .logo")).toBeNull(); // 品牌弧补丁：欢迎页 logo 整体退役（用户令）
-    expect(decl(".hero p", "color")).toBe("var(--text-3)");
+    expect(decl(".hero p", "color")).toBe("var(--text-2)"); // 墨玉 §C2：首屏副文升 body 档（text-2）
     // ui-review-r1 I2: white on the green accent was 3.39:1 — the near-black
     // ink (the black-accent variant's own idiom) clears AA; 116 弧 A: the
-    // near-black tracks the new cool bg (#141519).
-    expect(prop("--accent-ink")).toBe("#141519");
+    // near-black tracks the new jade bg (#141917).
+    expect(prop("--accent-ink")).toBe("#141917");
   });
 });
 
@@ -345,7 +346,7 @@ describe("M64-visual §5 — statusline token snapshot", () => {
     // the window bg (pinned off the raw sheet; decl() cannot express absence).
     expect(stylesCss).not.toMatch(/\.statusline\s*\{[^}]*background/s);
     expect(decl(".statusline", "border-top")).toContain("var(--hair-1)");
-    expect(decl(".statusline", "font-family")).toBe("var(--mono)");
+    expect(decl(".statusline", "font-family")).toBe("var(--font)"); // 墨玉 §C1
     expect(decl(".statusline", "font-size")).toBe("var(--fs-caption)"); // 墨线五档 caption 档
     expect(decl(".statusline", "color")).toBe("var(--text-3)");
     expect(decl(".statusline .cache", "color")).toBe("var(--ok)");

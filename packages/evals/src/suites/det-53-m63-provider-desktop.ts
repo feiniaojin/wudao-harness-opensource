@@ -185,13 +185,16 @@ interface Det53Evidence {
   readonly carveOut: { readonly builtWithSavedKey: string; readonly appliedNotice: boolean; readonly entry: boolean; readonly firstPromptServedBy: string };
   readonly browseGuard: { readonly refused: boolean; readonly namesWizardPath: boolean; readonly zeroModelCalls: boolean; readonly notBusy: boolean };
   // §B — credentials + settings.
+  // 2026-12-01: ProviderConfig.apiKey is optional now (keyless endpoints), so
+  // the echoed evidence field follows it. These lanes all supply a key, so the
+  // value is a string at runtime; the type just has to admit the absent case.
   readonly credentialsPrecedence: {
-    readonly envWins: string;
-    readonly fileFills: string;
-    readonly fileNeverShadowsEnv: string;
+    readonly envWins: string | undefined;
+    readonly fileFills: string | undefined;
+    readonly fileNeverShadowsEnv: string | undefined;
     readonly noKeyAnywhere: string;
-    readonly runPlanFileKey: string;
-    readonly runPlanRealFileBoot: string;
+    readonly runPlanFileKey: string | undefined;
+    readonly runPlanRealFileBoot: string | undefined;
   };
   readonly credentialsFile: { readonly mode0600: boolean; readonly roundTrip: boolean; readonly countsOnly: boolean; readonly mergePreserves: boolean; readonly saveReplySecretFree: boolean };
   readonly settingsSet: {

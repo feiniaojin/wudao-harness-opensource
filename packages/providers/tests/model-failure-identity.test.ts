@@ -6,7 +6,7 @@
 // null）、retry 分类不受身份干扰、adapter 真错误路径带身份（anthropic
 // 429 一例，openai-engine/responses 同一构造器参数面）。
 import { describe, it, expect } from "vitest";
-import { ProviderHttpError } from "../src/model-failure.js";
+import { ProviderHttpError, MissingRuntimeKeyError, isModelFallbackEligible, isCrossProviderFallbackEligible } from "../src/model-failure.js";
 import { isRetryableProviderError } from "../src/retry-ladder.js";
 import { createAnthropicProvider } from "../src/anthropic.js";
 import { createKeyPool } from "../src/key-pool.js";
@@ -75,5 +75,31 @@ describe("v7 γ4 adapter 错误路径——真构造点带身份（anthropic 例
     expect(caught).toBeInstanceOf(ProviderHttpError);
     expect((caught as ProviderHttpError).provider).toBeUndefined();
     expect((caught as ProviderHttpError).message).toBe("provider request failed: 500 boom");
+  });
+});
+
+// 2026-12-01 provider-page rebuild §4.4 — a key deleted mid-session (keyed
+// config + empty pool) is a deterministic key-class failure: never retried,
+// never same-provider model-fallback (a sibling rides the same empty pool),
+// but cross-provider fallback still runs (a sibling PROVIDER has its own key).
+describe("§4.4 MissingRuntimeKeyError classification", () => {
+  it("名字 + 消息 + 非重试 + 同供应商不 fallback + 跨供应商可 fallback", async () => {
+    const model = createAnthropicProvider(
+      { apiKey: "sk-an", baseURL: "https://api.anthropic.com", model: "claude-sonnet-5", provider: "anthropic" },
+      {
+        fetch: (async () => ({ ok: true, status: 200, json: async () => ({}) })) as unknown as typeof fetch,
+        keyPool: createKeyPool([], { allowEmpty: true }),
+        retry: { maxRetries: 0 },
+      },
+    );
+    const caught = await model
+      .generate({ systemPrompt: "s", messages: [{ role: "user", content: "hi" }], tools: [] } as never)
+      .catch((e: unknown) => e);
+    expect(caught).toBeInstanceOf(MissingRuntimeKeyError);
+    expect((caught as Error).name).toBe("MissingRuntimeKeyError");
+    expect((caught as Error).message).toContain("当前没有可用的 Key");
+    expect(isRetryableProviderError(caught)).toBe(false);
+    expect(isModelFallbackEligible(caught)).toBe(false); // same-provider futile
+    expect(isCrossProviderFallbackEligible(caught)).toBe(true); // sibling provider can recover
   });
 });

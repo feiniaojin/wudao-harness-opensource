@@ -11,8 +11,8 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
-const runtimeSrc = readFileSync(new URL("../src/peer/runtime.ts", import.meta.url), "utf8") as string;
-const inboundSrc = readFileSync(new URL("../src/peer/inbound.ts", import.meta.url), "utf8") as string;
+const runtimeSrc = readFileSync(new URL("../../engine/src/peer/runtime.ts", import.meta.url), "utf8") as string;
+const inboundSrc = readFileSync(new URL("../../engine/src/peer/inbound.ts", import.meta.url), "utf8") as string;
 
 describe("ω99-173 A — peer/runtime.ts 挂起族回执四面中文化", () => {
   it("挂起/等待批准/批准投递/拒绝/过期丢弃回执为中文（正钉；插值结构逐字）", () => {

@@ -1,13 +1,17 @@
 {
-  "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "rootDir": ".",
-    "declaration": false,
-    "declarationMap": false,
-    "sourceMap": false,
-    "types": ["node"]
+    "allowJs": true,
+    "checkJs": false,
+    "strict": true,
+    "skipLibCheck": true,
+    "module": "nodenext",
+    "moduleResolution": "nodenext"
   },
-  "include": ["*.ts"]
+  "include": ["**/*.mjs", "**/*.js", "**/*.ts"],
+  "exclude": [
+    "node_modules",
+    "gaia-runner.js"
+  ]
 }

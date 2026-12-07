@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planCompaction, worthCompacting } from "../src/compaction-plan.js";
+import { planCompaction, worthCompacting } from "../src/compaction/compaction-plan.js";
 import type { AgentMessage } from "../src/types.js";
 
 // 2026-11-06 KV 缓存弧的压缩保留策略。
@@ -91,12 +91,12 @@ describe("digestibleSpan — 工具内容是质量红线", () => {
   ];
 
   it("纯文字薄会话 → 可走确定性摘要", async () => {
-    const { digestibleSpan } = await import("../src/compaction-tier2-static.js");
+    const { digestibleSpan } = await import("../src/compaction/compaction-tier2-static.js");
     expect(digestibleSpan(thin)).toBe(true);
   });
 
   it("工具内容很多 → 必须走 LLM 摘要（工作记忆不能丢成角色统计）", async () => {
-    const { digestibleSpan } = await import("../src/compaction-tier2-static.js");
+    const { digestibleSpan } = await import("../src/compaction/compaction-tier2-static.js");
     expect(digestibleSpan(withHeavyTools)).toBe(false);
   });
 });
@@ -118,7 +118,7 @@ describe("microcompact headKeep — 头部冻结", () => {
   const msgs = Array.from({ length: 6 }, (_, i) => round(i)).flat(); // 24 条
 
   it("headKeep 冻结头部：头部原样保留，只桩化中段", async () => {
-    const { microcompact } = await import("../src/compaction-tiers.js");
+    const { microcompact } = await import("../src/compaction/compaction-tiers.js");
     const out = microcompact(msgs, { keepRecent: 4, headKeep: 4 });
     expect(out.slice(0, 4)).toEqual(msgs.slice(0, 4)); // 头部原样（含第 0 个大结果）
     const stubbed = out.filter((m) => m.role === "tool" && String(m.content).startsWith("[compacted"));
@@ -128,7 +128,7 @@ describe("microcompact headKeep — 头部冻结", () => {
   });
 
   it("headKeep=0/未设 = 历史行为（从最旧可桩处开始，逐字节不变）", async () => {
-    const { microcompact } = await import("../src/compaction-tiers.js");
+    const { microcompact } = await import("../src/compaction/compaction-tiers.js");
     const legacy = microcompact(msgs, { keepRecent: 4 });
     const zero = microcompact(msgs, { keepRecent: 4, headKeep: 0 });
     expect(zero).toEqual(legacy);

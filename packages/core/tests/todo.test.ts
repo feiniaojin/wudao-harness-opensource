@@ -3,7 +3,7 @@ import { readFile, mkdtemp, writeFile, chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createTodoTool, TODO_BOARD_PREFIX, parseTodoBoard } from "../src/tools/todo.js";
-import { validateToolArguments } from "../src/tool.js";
+import { validateToolArguments } from "../src/tools/tool.js";
 
 async function exec(todos: unknown, planFilePath?: string) {
   const tool = createTodoTool(planFilePath ? { planFilePath } : {});

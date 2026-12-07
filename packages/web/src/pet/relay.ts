@@ -7,10 +7,10 @@
 // PURE TS — no React, no CSS import: the main-shell entry pulls this into
 // its index chunk, so it must stay light (type-only imports of protocol).
 import { tauriEmitEvent, tauriListenEvent, tauriPickDirectory } from "../tauri-invoke.js";
-import { IDLE_PET_FRAME, PET_EMIT_MS, WUDAO_PET_ASK_EVENT, WUDAO_PET_ANSWER_EVENT, WUDAO_PET_STATE_EVENT, WUDAO_PET_SESSIONS_REFRESH_EVENT, WUDAO_PET_TOAST_EVENT, WUDAO_PET_TOOLBAR_EVENT, WUDAO_PET_HISTORY_EVENT, WUDAO_PET_HISTORY_REQ_EVENT, derivePetFrame, petFramesEqual, readPetAnswer, readPetToolbarAction } from "./pet-frame.js";
+import { IDLE_PET_FRAME, PET_EMIT_MS, WUDAO_PET_ASK_EVENT, WUDAO_PET_ANSWER_EVENT, WUDAO_PET_STATE_EVENT, WUDAO_PET_SESSIONS_REFRESH_EVENT, WUDAO_PET_SPOKE_EVENT, WUDAO_PET_TOAST_EVENT, WUDAO_PET_TOOLBAR_EVENT, WUDAO_PET_HISTORY_EVENT, WUDAO_PET_HISTORY_REQ_EVENT, derivePetFrame, petFramesEqual, readPetAnswer, readPetAskPayload, readPetToolbarAction } from "./pet-frame.js";
 import { WUDAO_PET_SELECTION_SUBMIT_EVENT } from "./selection.js";
-import type { PetFrame } from "./pet-frame.js";
-import type { SubmitOutcome, WudaoClient } from "../protocol.js";
+import type { PetAskImagesInput, PetFrame } from "./pet-frame.js";
+import type { SubmitOutcome, UiClient } from "../protocol.js";
 
 /** Every transport + clock is injectable — tests run the whole relay with
  *  fakes; production wires tauri-invoke + Date.now + client.submit. */
@@ -123,7 +123,7 @@ export function createFramePump(deps: Pick<RelayDeps, "emit" | "now">, ms = PET_
  *  不调 petSubmit，toast 回宠物窗；主源降级路的斜杠照旧走主 submit）。
  *  Returns the unmount (unsubscribe + unlisten×5 + pump.cancel). A browser
  *  (listen → null) degrades to send-only without crashing. */
-export function mountPetRelay(client: Pick<WudaoClient, "subscribe" | "getSnapshot" | "submit" | "answerPermission" | "petSubmit" | "petAnswerPermission" | "petHistory" | "petNewSession" | "petSetModel" | "petSetEffort" | "petSetWorkspace" | "recentWorkspaces">, deps?: Partial<RelayDeps>): () => void {
+export function mountPetRelay(client: Pick<UiClient, "subscribe" | "getSnapshot" | "onPetSpoke" | "submit" | "answerPermission" | "petSubmit" | "petAnswerPermission" | "petHistory" | "petNewSession" | "petSetModel" | "petSetEffort" | "petSetWorkspace" | "recentWorkspaces">, deps?: Partial<RelayDeps>): () => void {
   const d: RelayDeps = {
     emit: deps?.emit ?? ((e, p) => tauriEmitEvent(e, p)),
     listen: deps?.listen ?? ((e, h) => tauriListenEvent(e, h)),
@@ -133,21 +133,27 @@ export function mountPetRelay(client: Pick<WudaoClient, "subscribe" | "getSnapsh
   };
   /** ω99-235: pet 源判定只看 CURRENT 快照的 pet 字段（事件时点决，不缓存）。 */
   const petLaneLive = (): boolean => client.getSnapshot().pet !== undefined;
-  /** ω99-237: #6 — pet 源文本的提交路由（ask 与划词接单共用的 choke
-   *  point）。斜杠早拦：pet 车道是固定 id 的纯发送面，斜杠命令属主车道——
-   *  trim 后以 / 开头即拦（零 RTT：根本不调 petSubmit），toast 事件回宠物窗
-   *  （文案逐字，brief §二）。早拦在 web 层独立成立——旧服务端（petSubmit
-   *  有求必应、无拒令）也受益，拒令不必等服务端升级；server 的 petSubmit
-   *  拒令是第二层兜底（车道不变量=协议层守卫）。toast 发不出（无桥）= 静默：
-   *  早拦本身已成立（petSubmit 未被调），只是少了回执面。 */
-  const routePetText = (text: string): void => {
+  /** ω99-237: #6 — pet 源文本的提交路由（ask 与划词接单共用）。斜杠早拦
+   *  （零 RTT，不调 petSubmit）→ toast 回宠物窗（文案逐字，brief §二）；
+   *  web 层早拦独立成立，server 拒令只是第二层兜底；toast 无桥=静默（拦
+   *  本身已成立，只少回执面）。pet-file-command v1.2：带图 ask 直接
+   *  petSubmit(text, paths)——图片已复制进 inbox，客户端零 base64，字节
+   *  由服务器从盘读；失败 → toast，不静默；无图逐字节照旧；斜杠拦作用
+   *  于 text 侧。 */
+  const petToast = (text: string): void => {
+    void Promise.resolve(d.emit(WUDAO_PET_TOAST_EVENT, { text })).catch(() => {});
+  };
+  const routePetText = (text: string, images?: readonly PetAskImagesInput[]): void => {
     if (text.startsWith("/")) {
-      void Promise.resolve(
-        d.emit(WUDAO_PET_TOAST_EVENT, { text: "精灵窗口不支持斜杠命令——直接提问，或到主窗口输入命令" }),
-      ).catch(() => {});
+      petToast("精灵窗口不支持斜杠命令——直接提问，或到主窗口输入命令");
       return;
     }
-    void client.petSubmit(text).catch(() => {});
+    if (images === undefined || images.length === 0) {
+      void client.petSubmit(text).catch(() => {});
+      return;
+    }
+    void client.petSubmit(text, images.map((img) => img.path))
+      .catch(() => petToast("图片没送出去（超限或断线）——重试一次"));
   };
   const pump = createFramePump(d);
   let hasSeenStatus = false; // 只在 connected 下推过 status 帧才算“见过”——没见过就不补假帧
@@ -173,6 +179,14 @@ export function mountPetRelay(client: Pick<WudaoClient, "subscribe" | "getSnapsh
     if (hasSeenStatus) pump.push(IDLE_PET_FRAME); // 断线补 idle（等值短路防重复 emit）
   };
   const unsubscribe = client.subscribe(pushSnapshot);
+  // 2026-12-03 §3 — 说话帧转发（推送制主路）：服务端 {t:"pet-spoke"} 帧 →
+  //  WUDAO_PET_SPOKE_EVENT Tauri 事件 → 宠物窗直达弹泡——不依赖重拉史（拉制
+  //  旧链靠史刷新竞态判说话，从未走通）。onPetSpoke 是同步订阅（即回退订，
+  //  无 Promise 中转——与 client.subscribe 同形，异于 d.listen 家族）；emit
+  //  失败静默（P0-accepted，泵同纪律）。
+  const unlistenSpoke = client.onPetSpoke((text) => {
+    void Promise.resolve(d.emit(WUDAO_PET_SPOKE_EVENT, { text })).catch(() => {});
+  });
   void Promise.resolve(client.recentWorkspaces.call(client)).then(
     (r) => {
       const paths = (r.workspaces ?? []).map((w) => w.path).slice(0, 5);
@@ -187,13 +201,14 @@ export function mountPetRelay(client: Pick<WudaoClient, "subscribe" | "getSnapsh
   let dead = false;
   void Promise.resolve(
     d.listen(WUDAO_PET_ASK_EVENT, (p) => {
-      const text = String((p as { text?: unknown })?.text ?? "").trim();
-      // ω99-235: pet 源 → petSubmit（精灵自己的 run/队列/转写）；降级 → 主
-      // submit。ω99-237: pet 源经 routePetText（斜杠早拦在 choke point）。
-      if (text !== "") {
-        if (petLaneLive()) routePetText(text);
-        else void d.submit(text).catch(() => {});
-      }
+      // pet-file-command v1：readPetAskPayload 整收或整丢（坏载荷半信=违
+      // 约）。ω99-235: pet 源 → petSubmit；降级 → 主 submit（纯文本，图
+      // 无载体——已知限制）。ω99-237: 经 routePetText（斜杠早拦见其注）。
+      const ask = readPetAskPayload(p);
+      if (ask === null) return;
+      const text = ask.text.trim();
+      if (petLaneLive()) routePetText(text, ask.images);
+      else void d.submit(text).catch(() => {});
     }),
   ).then((off) => {
     if (dead) off?.();
@@ -307,6 +322,7 @@ export function mountPetRelay(client: Pick<WudaoClient, "subscribe" | "getSnapsh
   return () => {
     dead = true;
     unsubscribe();
+    unlistenSpoke();
     unlistenAsk?.();
     unlistenAnswer?.();
     unlistenSelectionSubmit?.();

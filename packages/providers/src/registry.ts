@@ -78,6 +78,15 @@ export interface UserProviderConfig {
    *  already consults it (selection.wire > env > profile.wire) — so a
    *  custom Anthropic-protocol provider needs NO WUDAO_WIRE once saved. */
   readonly wire?: ProtocolId;
+  /** 2026-12-01 provider-page rebuild — keyless endpoints (Ollama / vLLM
+   *  without --api-key). true = a missing key is a LEGAL state: resolution
+   *  succeeds with apiKey undefined and requests go out without an
+   *  authorization header. A user-supplied key still wins (vLLM --api-key).
+   *  Registry-only: never a compiled-in profile fact. */
+  readonly keyless?: boolean;
+  /** The preset that minted this row ("ollama" | "vllm"), used for the list
+   *  badge and nothing else. Cleared when the user deletes and re-creates. */
+  readonly preset?: "ollama" | "vllm";
   /** P0-4 (96 队列): the row's wallet-balance endpoint. A profile fact like
    *  wire: an explicit overlay value beats the builtin's compiled-in pin,
    *  and a custom's own value rides through — the /cost all wallet face
@@ -127,7 +136,20 @@ export type EffectiveProfile = ProviderProfile & {
   /** The supported-efforts override (see UserProviderConfig.efforts).
    *  Absent on every builtin; present exactly when a registry row declares it. */
   readonly efforts?: readonly ReasoningEffort[];
+  /** Registry-only columns (see UserProviderConfig.keyless / .preset): folded
+   *  through so the CLI list can badge the row; absent on every compiled-in
+   *  profile and on registry rows that never declared them. */
+  readonly keyless?: boolean;
+  readonly preset?: "ollama" | "vllm";
 };
+
+/** The two local-service presets the provider list offers. Each click mints
+ *  a registry row from this table (id base name + label + default endpoint);
+ *  the id gets a numeric suffix when the base is taken. */
+export const PROVIDER_PRESETS = [
+  { preset: "ollama", label: "Ollama", baseUrl: "http://localhost:11434/v1" },
+  { preset: "vllm", label: "vLLM", baseUrl: "http://localhost:8000/v1" },
+] as const satisfies readonly { preset: "ollama" | "vllm"; label: string; baseUrl: string }[];
 
 /** Where the registry lives. Mirrors the CLI's global-home resolution so
  *  tests/CI isolate the whole ~/.wudao tier with one env var. */
@@ -174,6 +196,8 @@ export function validateUserProviderEntry(
     persona?: string | null;
     headers?: Record<string, string>;
     wire?: ProtocolId;
+    keyless?: boolean;
+    preset?: "ollama" | "vllm";
     balanceUrl?: string;
     effort?: string | null;
     efforts?: readonly ReasoningEffort[];
@@ -223,6 +247,20 @@ export function validateUserProviderEntry(
       return { ok: false, reason: `wire "${String(cfg.wire)}" is not one of: ${PROTOCOL_IDS.join(", ")}` };
     }
     value.wire = cfg.wire as ProtocolId;
+  }
+  // 2026-12-01 provider-page rebuild — the keyless / preset columns: same
+  // fail-visible discipline as wire/headers (a junk value refuses the row
+  // rather than being silently dropped — a dropped keyless would masquerade
+  // as "key required", a DIFFERENT resolution behavior).
+  if (cfg.keyless !== undefined) {
+    if (typeof cfg.keyless !== "boolean") return { ok: false, reason: "keyless must be a boolean" };
+    value.keyless = cfg.keyless;
+  }
+  if (cfg.preset !== undefined) {
+    if (cfg.preset !== "ollama" && cfg.preset !== "vllm") {
+      return { ok: false, reason: `preset "${String(cfg.preset)}" must be ollama | vllm` };
+    }
+    value.preset = cfg.preset;
   }
   // P0-4 (96 队列): the wallet-balance endpoint — an http(s) URL or the row
   // refuses fail-visibly (same shape rule as baseUrl; a silently-dropped
@@ -519,6 +557,10 @@ export function effectiveProfiles(
       // plumbing: the existing `providers` map already reaches resolution.
       ...(overlay.headers !== undefined ? { headers: overlay.headers } : {}),
       ...(overlay.defaultContextLength !== undefined ? { defaultContextLength: overlay.defaultContextLength } : {}),
+      // 2026-12-01 provider-page rebuild: the registry-only columns fold
+      // through like the other overlay facts; absent stays absent.
+      ...(overlay.keyless !== undefined ? { keyless: overlay.keyless } : {}),
+      ...(overlay.preset !== undefined ? { preset: overlay.preset } : {}),
       // The catalog-escape column folds onto the effective view
       // (overlay-beats-derived, wholesale).
       ...(overlay.efforts !== undefined ? { efforts: overlay.efforts } : {}),
@@ -561,6 +603,8 @@ export function effectiveProfiles(
       // stays absent (nothing extra on the wire, byte-identical).
       ...(cfg.headers !== undefined ? { headers: cfg.headers } : {}),
       ...(cfg.defaultContextLength !== undefined ? { defaultContextLength: cfg.defaultContextLength } : {}),
+      ...(cfg.keyless !== undefined ? { keyless: cfg.keyless } : {}),
+      ...(cfg.preset !== undefined ? { preset: cfg.preset } : {}),
       // The custom's own catalog override rides the same way.
       ...(cfg.efforts !== undefined ? { efforts: cfg.efforts } : {}),
       models: cfg.models ?? [],

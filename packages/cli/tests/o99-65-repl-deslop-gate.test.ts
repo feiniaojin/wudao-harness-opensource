@@ -282,7 +282,7 @@ describe("ω99-65 — the file-edits approval gate on the REPL lane", () => {
 describe("ω99-65 — one-shot lane: no skill-invocation seam exists (nothing to bypass)", () => {
   const src = (p: string): string => readFileSync(new URL(p, import.meta.url), "utf8");
   const replSrc = (): string => src("../src/repl.ts");
-  const driverSrc = (): string => src("../src/driver/agent-driver.ts");
+  const driverSrc = (): string => src("../../engine/src/driver/agent-driver.ts");
   const oneShotSrc = (): string => src("../src/index.ts");
 
   it("the ONLY skill-invocation seams are the two gated lanes (repl.ts, agent-driver.ts) — one-shot expands no /skill: command", () => {

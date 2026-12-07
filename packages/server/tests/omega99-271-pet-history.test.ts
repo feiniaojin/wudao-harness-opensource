@@ -99,11 +99,14 @@ function op(ws: WebSocket, id: number, o: Record<string, unknown>): void {
 
 describe("ω99-271 petHistory op（读车道 + 配对）", () => {
   it("(a) 路由到 petDriver.getHistory：三轮史配对成 {q,a}（assistant 多段 \\n\\n 连接、tool/notice 跳过）", async () => {
+    // fix-round-1：多段答案之间补 tool 行——真机 pet.jsonl 里多步 run 的后续段
+    // 永远跟在 tool 行后（相邻 assistant-assistant 是不真实形状）。
     const entries: Entry[] = [
       { kind: "user", text: "第一问" },
       { kind: "assistant", text: "" }, // 工具轮的空 assistant——跳过
       { kind: "tool", text: "shell" },
       { kind: "assistant", text: "先看了下目录。" },
+      { kind: "tool", text: "shell2" },
       { kind: "assistant", text: "最终答案一。" },
       { kind: "notice", text: "boot 提示" },
       { kind: "user", text: "第二问" },
@@ -122,7 +125,7 @@ describe("ω99-271 petHistory op（读车道 + 配对）", () => {
     ws.close();
   });
 
-  it("(b) 缺席面：无 petDriver → 干净 unsupported；错误轮（有问无答）a 取 error 文本；悬挂 assistant 丢弃", async () => {
+  it("(b) 缺席面：无 petDriver → 干净 unsupported；错误轮（有问无答）a 取 error 文本；开篇未标记 assistant=说出拍成轮（终审 C1）", async () => {
     const { ws, frames } = await authed();
     op(ws, 11, { op: "petHistory" });
     await until(() => frames.some((f) => f.t === "result" && f.id === 11), "absent result");
@@ -139,7 +142,13 @@ describe("ω99-271 petHistory op（读车道 + 配对）", () => {
     const c2 = await authed(pet2);
     op(c2.ws, 12, { op: "petHistory" });
     await until(() => c2.frames.some((f) => f.t === "result" && f.id === 12), "second result");
+    // 2026-12-03 终审 C1：UI 史脸契约=未标记自述行即拍。旧钉（开篇未标记
+    // 行=沉默拍丢弃，「真机 pet.jsonl 定谳」）校准的是原始 JSONL 脸——不是
+    // 本投影的入参脸（driver.getHistory() 的 UI 史，Plan8.6 生产者剥标记落
+    // 行、沉默拍零落行），旧判把 live 说出拍全丢。开篇行现在是 {q:'',
+    // spoken:true} 的拍轮；错误轮 a 取 error 文本的旧语义不动。
     expect(c2.frames.find((f) => f.t === "result" && f.id === 12)?.ok).toEqual([
+      { q: "", a: "悬挂段（无先导 user）", spoken: true },
       { q: "没答上的问", a: "模型调用失败：超时" },
       { q: "下一个问", a: "答上了。" },
     ]);
@@ -165,6 +174,32 @@ describe("ω99-271 petTurnsFromHistory 纯函数（ω99-272 起全保真）", ()
     expect(turns).toHaveLength(1);
     expect(turns[0]!.a).toBe(long); // 一字不少
     expect(turns[0]!.a).not.toContain("中段省略"); // 271 的显式标注退役
+  });
+
+  it("(g) Plan8.6 — 配额挂起的 ⏸ 提示到窗口（否则它挂住时看起来什么都没做）", () => {
+    const turns = petTurnsFromHistory([
+      { kind: "notice", text: "⏸ 模型配额已用尽（glm-code），将在 20:50 重置——任务已停摆等待" },
+      { kind: "notice", text: "💓 已让位：用户输入中断陪伴轮" },
+    ]);
+    expect(turns).toEqual([
+      { q: "", a: "⏸ 模型配额已用尽（glm-code），将在 20:50 重置——任务已停摆等待" },
+    ]);
+  });
+
+  it("(f) 2026-12-03 终审 C1 — 无提问的未标记自述行=说出拍，自成 q='' 轮；问答配对照常", () => {
+    // 旧钉（fix-round-1「未标记自述=沉默拍丢弃」）校准的是原始 JSONL 脸——
+    // 错的脸（本投影入参是 UI 史脸，生产者剥标记落行、沉默拍零落行）。
+    // 2026-12-03 终审 C1：UI 史脸契约=未标记自述行即拍。归档面同判
+    // （pet-turns.test.ts 终审 describe）。
+    const turns = petTurnsFromHistory([
+      { kind: "assistant", text: "今天有条新闻挺有意思。" },
+      { kind: "user", text: "哦？讲讲" },
+      { kind: "assistant", text: "说的是……" },
+    ]);
+    expect(turns).toEqual([
+      { q: "", a: "今天有条新闻挺有意思。", spoken: true },
+      { q: "哦？讲讲", a: "说的是……" },
+    ]);
   });
 
   it("(e) 空史/无 message 条目 → 空数组（fresh 精灵窗的诚实空态）", () => {

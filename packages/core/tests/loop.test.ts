@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { runAgentLoop, DEFAULT_MAX_TURNS, ABORTED_UNKNOWN_TOOL_RESULT, ABORTED_NOT_STARTED_TOOL_RESULT, TRUNCATED_TOOL_CALL_RESULT, PERSIST_FAILED_TOOL_RESULT, type LoopEvent, type Terminal } from "../src/loop.js";
+import { runAgentLoop, DEFAULT_MAX_TURNS, ABORTED_UNKNOWN_TOOL_RESULT, ABORTED_NOT_STARTED_TOOL_RESULT, TRUNCATED_TOOL_CALL_RESULT, PERSIST_FAILED_TOOL_RESULT, type LoopEvent, type Terminal } from "../src/loop/loop.js";
 import { buildTool } from "../src/index.js";
-import { createScriptedModel, type ModelClient, type ModelInput } from "../src/model-client.js";
+import { createScriptedModel, type ModelClient, type ModelInput } from "../src/ports/model-client.js";
 import type { AgentMessage } from "../src/types.js";
 import { createReadFileTool } from "../src/tools/read-file.js";
 import { createTodoTool } from "../src/tools/todo.js";

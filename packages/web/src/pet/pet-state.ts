@@ -49,12 +49,11 @@ export function initialPetMachineState(): PetMachineState {
  *  2. working — tools in flight beat streaming text;
  *  3. thinking — reasoning beats answer (reasoning precedes the answer);
  *  4. answering; 5. idle. */
+// P5 T5.3：稳态梯的单一事实源已迁 @wudao-org/engine/viewmodel 的
+// projectPetView（twin 拆除——本函数是它的 .steady 投影，语义钉件仍在本包）。
+import { projectPetView } from "@wudao-org/engine/viewmodel";
 export function petSteadyState(input: PetInput): PetSteadyState {
-  if (input.pendingPermission != null) return "waiting-user";
-  if (input.live.busyTools.length > 0) return "working";
-  if (input.live.reasoning !== "") return "thinking";
-  if (input.live.answer !== "") return "answering";
-  return "idle";
+  return projectPetView(input).steady;
 }
 
 /** One pure transition — `now` is injected, never Date.now() (clock-free

@@ -9,8 +9,8 @@
 // （压缩边界）后重述当前余量。语义钉：加权记账 / 阈值计数 / 去重矩阵 /
 // 耗尽粘滞 / 配置 fail-closed。
 import { describe, it, expect } from "vitest";
-import { createSessionBudget } from "../src/session-budget.js";
-import type { ModelUsage } from "../src/model-client.js";
+import { createSessionBudget } from "../src/context/session-budget.js";
+import type { ModelUsage } from "../src/ports/model-client.js";
 
 /** Minimal usage shape: only the fields the budget reads. */
 function usage(output: number, promptTokens = 0, cacheHitTokens = 0): ModelUsage {

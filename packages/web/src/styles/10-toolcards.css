@@ -313,12 +313,20 @@
   padding:  0 var(--sp-4);
   border-top: 1px solid var(--hair-1);
   font-size: var(--fs-caption);
-  font-family: var(--mono);
+  /* 墨玉 §C1（2026-11-25）：人话用人字——状态条里的中文（「工作区」「目标」「思考中」）
+     走比例栈；机器值（路径/分支/会话 id/ctx/cache/bg/sidecar 计数）经 .mono 与
+     各 seg 类钉回 mono。旧形整条 mono 是「终端脸」的最后一块。数字恒等宽。 */
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
   color: var(--text-3);
   user-select: none;
   white-space: nowrap;
   overflow: hidden;
 }
+.statusline .mono,
+.statusline .seg-branch,
+.statusline .seg-ctx,
+.statusline .cache { font-family: var(--mono); }
 .statusline .warn { color: var(--warn); }
 .statusline .board { color: var(--ok); }
 .statusline .cache { color: var(--ok); }
@@ -385,7 +393,7 @@
    ω99-301 (M16): the legacy .overlay/.modal rule pair is RETIRED — every
    rider re-shelled onto the one family (.scrim > .modal-card.pop-in), so
    the sheet has ONE modal vocabulary and ONE width discipline (480px card
-   cap; wide cards override on the .mcm precedent). */
+   cap; wide cards override with their own max-width rule). */
 .btnrow { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
 button.wudao {
   font: inherit;

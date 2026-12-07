@@ -6,6 +6,65 @@ driver plus any number of mounted SIDE lanes — multi-driver via lane
 addressing, see the Lanes section; transport is a single JSON frame per
 WebSocket message.
 
+> **A0 传输改形（spec 2026-12-06-transport-http-sse.md）**：同一 server 进程在
+> 同一 loopback http 实例上并装三条面——WS（下方 v1 契约，改形期保留为逃生
+> 阀 `WUDAO_TRANSPORT=ws`，下一弧退役）、`POST /op` 一问一答、`GET /events`
+> SSE 下行（见下节）。op 的幂等 vault（cid+id+digest）与 sid 车道寻址对两
+> 入口同源同表（`dispatchOp` 单点共用），传输层只差搬运。
+
+## HTTP/SSE transport（A0 H1：`POST /op` + `GET /events`）
+
+- **`POST /op?t=<token>`** — body JSON 信封 `{id, op, cid}`（与 WS 的
+  `{t:"op"}` 帧同形，去掉 `t`）。响应即 result 帧 JSON：`200
+  {"t":"result","id":<id>,"ok":<value>}`；dispatch 的 err → `400
+  {"t":"result","id":<id>,"err":"…"}`；token 不符 → `403`；非 POST →
+  `405`；body 非 JSON → `400 {"t":"result","err":"malformed JSON body"}`；
+  body 为合法 JSON 但非对象（`null`/数字/字符串）→ `400 {"t":"result",
+  "err":"malformed op envelope: body must be a JSON object"}`。
+  **result 永不上 SSE**——POST 的响应即 result（vault 命中缓存同路返回）。
+- **`GET /events?t=<token>`** — SSE（`text/event-stream`）：每帧
+  `id: <seq>\ndata: <frame JSON>\n\n`，`seq` 全局单调递增（Last-Event-ID ↔
+  帧序号）。SSE 只承载 `state`/`history`/`event` 三类帧（`probe` 只走在场
+  直播不补发）。**流首行 `retry: 2000`**——EventSource 重连退避（防热重连
+  循环：写不动 → destroy → 立刻重连 → 再写再杀）。
+- **token 走 query 参数**（EventSource 不能设 header；loopback 单用户，
+  攻击面不变——spec §2.1 裁决 4）。
+- **订阅引导（订阅者私有）**：首订（无 `Last-Event-ID`）→ 无条件首发全量：
+  `state` → `history {reset:true}`（主车道）→ 每条已挂副车道 `history
+  {reset:true, sid}`——WS auth 序列的 SSE 孪生。**引导帧一律直写该订阅者
+  （私有投递）：既不广播给他人，也不进补发环**——全量 reset 是 MB 级的一次
+  性倾倒，进环即放大源（真机 0.5.69 教训：宠物车道 6782 条消息的全量躺在
+  环里，重连重放 + 再判降级 = 逐轮放大，CPU 99.8% / RSS 341MB / 事件循环
+  饿死）。
+- **分类补发**（重连带 `Last-Event-ID: <seq>`；不同帧类缺口语义不同）：
+  - `state`：高频幂等快照，**只补最新一帧**（缺口内陈旧快照回放会让 UI
+    倒退）——实现为现推一帧新鲜 state，且**压轴收尾**（新 seq 恒最高，
+    客户端 lastEventId 永不回退——杜绝回退引发的 history 重复 append）。
+  - `history`：append 日志，缺口按原 seq **全局升序**补发（跨车道交织，
+    不按车道分组——分组写会让低 seq 的副车道帧滞留在高 seq 的主车道帧之后，
+    引导中段断连即永久丢帧）；缺口不可完整恢复时降级为该车道 `reset:true`
+    全量（私有写，不进环），触发条件三选一：增量溢出环（缺口 > 窗口，默认
+    2048 帧）、断线窗口内发生过该车道的 reset、客户端的 Last-Event-ID 落在
+    它收到的最后一份全量之前（它其实缺转录）。客户端按 historyEpoch 语义
+    裁决——reset 即换代。
+  - `event`：缺口补发；溢出丢弃被逐出段并注 gap 帧 `{"t":"gap","channel":
+    "event","after":<lastEventId>,"next":<首个存留 seq>}`，窗口内存留段
+    照补。
+- **补发环只装增量**：`history` 且 `reset !== true` 的增量帧 + `event` 帧。
+  全量 reset（`reset:true`）**永不进环**（一次性局部投递）——环内条目数
+  ≤ 容量、字节数与历史规模无关。
+- **单订阅者顶掉**：新 `GET /events` 即终结旧订阅（全应用恒单连接——宠物
+  窗无 WudaoClient、经主窗 relay；不是拒新，EventSource 重连语义要求新
+  订阅必成）。
+- **注活与清扫**：每 15s（`sse.pingMs` 可调）一条 `: ping` 注释行
+  （EventSource 零感知）；死订阅者（挂起端不读 → 服务端缓冲只涨）按**停滞
+  判据**清扫——连续两拍注活时上一拍仍排不空即断开（取代 WS pong 清扫的
+  SSE 对应物；单次 backpressure 不即杀：MB 级全量的一次大写瞬时 false 是
+  正常的——杀掉即热重连循环）。断线期间的权限询问不丢（`pendingPermission`
+  是 state 帧字段，重连后的最新 state 帧天然恢复）。
+- **诊断面**（`server.sseDiagnostics()`）：补发环的条目数 / reset 条目数
+  （硬不变量 0）/ 字节数 + 当前订阅者的存活与积压——放大缺陷的可观测锚。
+
 ## Connection
 
 - The server binds **loopback only** (`127.0.0.1`; any other bind is refused).
@@ -57,7 +116,10 @@ joining the previous page's ops):
 - vaulted ops: `submit`, `interrupt`, `setMode`, `answerPermission`,
   `resume`, `rewind`, `edit`, `switch` (with `n`), `settingsSaveKey`, `settingsSet`,
   `settingsSaveProvider` (provider management §5 — a registry write is a side
-  effect that must replay exactly once), `recentWorkspaces` (with `add`),
+  effect that must replay exactly once), `settingsCreatePreset` (2026-12-01
+  provider-page rebuild — a preset mint is NOT convergent: each call lands a
+  NEW id, so a mid-flap replay must join the original mint, never create a
+  duplicate instance), `recentWorkspaces` (with `add`),
   `switchWorkspace`, `panelRootSet`,
   `agentRootSwitch`, `attachmentSave`, `fileSave` (ω99-55 — the file lane's
   save writes content-addressed objects, replayed exactly once; a re-uploaded
@@ -141,11 +203,13 @@ drop — the panels re-fetch).
 | improvementFace | `{"op":"improvementFace","action":"list"}` / `{"op":"improvementFace","action":"consent"\|"ignore"\|"activate"\|"reject"\|"undo","id":"p1-a1b2c3d4"}` | 永续 v6 wave2 (reef C1): the gated self-improvement face. `list` replies `{ok, message:"", records:[{id, fingerprint, subject, stage, count, streak, status, attempts, problemSummary?, ruleText?, scope?, paths?, gate?, ruleFile?, lastError?, preview?, createdAt, decidedAt?}, …]}` (`.wudao/proposals/` records — the 设置→偏好→改进提案 cards' data). The five decisions are the TWO human gates + their bookkeeping: `consent` = 第一道 (spawns the detached proposer child, then the paired-replay gate — notices ride history), `ignore` = dismiss the trigger, `activate` = 第二道 (writes `.wudao/rules/auto-<id>.md`, next session), `reject` = archive (same failure mode never re-proposes), `undo` = delete the activated rule file (byte-matched — hand-edited files are never deleted). Reply `{ok, message}`; decisions converge on replay (a replayed second decide answers `ok:false` MISS). VAULTED except `list` (consent spawns a child + model call; activate writes a file — exactly-once). Shape gates: the action enum + non-empty `id` on decisions, refused before the driver is reached. Optional on the driver — absent → err `"improvementFace not supported by this driver"` and the web section hides |
 | settingsStatus | `{"op":"settingsStatus"}` | M63 §B: provider matrix + credentials COUNT + settings values — never key material. Provider management §5: each card adds `baseUrl?` (the registered/compiled URL — `endpoint` stays the resolved one), `custom` (user-registered vs compiled-in), `models:[{name, contextLength?}]`, `defaultContextLength?`, and `invalidReason?` (a registry row that refused to load rides as a grayed minimal id+reason card). persona-settings T5/T7: each card also carries `persona?` (the registry row's THREE-STATE binding column: a string = bound id, `null` = forced none, ABSENT = follow the global default — the edit form's echo source; the row's save REPLACES the card wholesale, so the form must send the binding back). M63 §C: also `readiness` (any provider ready = ready — the first-run wizard's gate) and `settings.wizardCompletedVersion` (the versioned welcome notice). persona-settings T5: `settings.personaId` (the global default persona id — the persona tab picker's current value; `null` = never written / cleared) |
 | settingsSaveKey | `{"op":"settingsSaveKey","provider":"deepseek","key":"…"}` | M63 §B: `{provider, saved, keyCount}` — the key is written server-side and NEVER returned; the server strips any stray secret field from the reply |
+| settingsDeleteKey | `{"op":"settingsDeleteKey","provider":"deepseek"}` | 2026-12-01 provider-page rebuild: `{provider, deleted, keyCount}` — remove ONE provider's key from the credentials file (the symmetric twin of settingsSaveKey: same widened matrix gate, same atomic 0600 read-modify-write; other providers' keys untouched). An absent id is the GOAL STATE — `deleted:false`, nothing written, never an error. Counts only: the reply never carries key material (the server strips stray secret fields like the save op). Optional on the driver — absent → err `"settings ops not supported by this driver"` |
 | settingsTestConnection | `{"op":"settingsTestConnection","provider":"glm","key":"…?","model":"…?"}` | M63 §B: `{ok, state, message}` — one minimal request; `state`: `ok \| auth \| network \| model \| no-key \| no-endpoint \| http` |
 | settingsSet | `{"op":"settingsSet","key":"ui.defaultMode","value":"simple"}` | M63 §B: `{key, saved}` — allowlisted keys only (the 8 writable personal preferences: `ui.defaultMode`, `ui.theme`, `ui.accent`, `memoryEnabled`, `model.defaultModel` `{provider, model}`, `model.defaultEffort`, `wizard.completedVersion` — non-negative integer, and `persona.id` — persona-settings T5: a registry-EXISTING persona id, or `""` to clear; cli's settings-ops `settingsSet` owns the list) |
 | settingsSaveProvider | `{"op":"settingsSaveProvider","id":"my-gw","config":{"baseUrl":"https://gw.example.com/v1", …}}` | provider management §5: `{ok:true, provider}` \| `{ok:false, error}` — register/update one provider in the machine registry (`~/.wudao/providers.json`): a custom (id must match the credentials `ID_RE` charset; a custom NEEDS a baseUrl) or a builtin overlay (field-by-field, the compiled profile stays the base). `config` is REGISTRY config only (`label`/`baseUrl`/`defaultModel`/`reasoningFormat`/`windowMode`/`defaultContextLength`/`models`/… — server shape-gates `id` string + `config` object, the cli handler re-validates via the registry validator and refuses with its reason). persona-settings T5: `config.persona` is the card's THREE-STATE binding (`string` = bound to that persona id; `null` = forced none — the global default never applies; ABSENT = follow the global default) — the save REPLACES the row wholesale, so an edit form that drops the key clears the binding (the web form's full-payload discipline). API keys NEVER ride `config` (a key-bearing config refuses; `settingsSaveKey` owns keys) and the atomic write never touches sibling rows — including invalid ones. A successful write invalidates the cli process's registry memo, so the SAME session's next `settingsStatus` sees it (no restart). |
 | settingsDeleteProvider | `{"op":"settingsDeleteProvider","id":"my-gw"}` | provider management §5: `{ok:true}` \| `{ok:false, error}` — remove one registry entry. BUILTIN ids refuse with `内置 provider 不可删除`; deleting a custom also drops a stored `model.defaultModel` that pointed at the id (the boot's default resolution owns the default again — unrelated picks untouched). NOT vaulted: delete converges (an already-absent row is the goal state), so a mid-flap replay re-executes harmlessly. |
 | settingsListModels | `{"op":"settingsListModels","provider":"glm","key":"…?"}` | provider management §5: `{ok:true, models:[{name, contextLength?}]}` \| `{ok:false, state, message}` — a PROBE (`GET ${endpoint}/models`, `Authorization: Bearer`, 10s abort, via the settings-ops fetch seam — the providers ModelClient gains no GET capability). `key` optional (a pasted key wins; absent → the testConnection ladder: env pool for the SELECTED provider, else the credentials file); `state` reuses the testConnection machine (`ok`/`auth`/`network`/`model`/`no-key`/`no-endpoint`/`http` — a non-array `data` reads as `http`). Parses the OpenAI shape (`data:[{id}]`) and prefills `contextLength` from each row's `context_length` when it is a positive integer (the OpenRouter/models.dev shape). The request key NEVER echoes back. |
+| settingsCreatePreset | `{"op":"settingsCreatePreset","preset":"ollama"}` | 2026-12-01 provider-page rebuild Task 8 (data half): `{ok:true, id}` \| `{ok:false, error}` — mint ONE registry row from a local-service preset (`ollama` \| `vllm`, the `PROVIDER_PRESETS` table). The id is auto-deduplicated against EVERY existing row (valid entries AND invalid rows both occupy their id): base name free → `ollama`, else `ollama-2`, `ollama-3`, … The created row is `keyless:true`, carries `preset`, the preset's `label`/`baseUrl`, `wire:"openai-chat"`, `reasoningFormat:"none"`, `models:[]`, and NO `defaultModel` (a local endpoint must have a model pulled/hand-added first; an empty string is refused by the validator). The read-modify-write touches exactly ONE id — sibling rows, invalid ones included, ride through verbatim. VAULTED (a mint is not convergent — a replay would create a duplicate). Optional on the driver — absent → err "settings ops not supported by this driver"; a preset other than the two words → err before the handler. |
 | recentWorkspaces | `{"op":"recentWorkspaces","add":"/abs/path"?}` | M75-ux1 §2: `{workspaces:[{path, lastUsed}]}` — the workspace switcher's recents, max 5, most-recent-first (`lastUsed` ISO). Read when `add` is absent; with `add` the path is unshifted (deduped by path, trimmed to 5) into `<WUDAO_GLOBAL_HOME>/recent-workspaces.json` first. No separate write op — the switch click adds through this same handler. |
 | fileTree | `{"op":"fileTree","path":""}` | M74-ide §1: `{entries:[{name, type:"file"\|"dir", size?, hidden?}]}` — ONE directory level (`path` = workspace-relative dir, `""` = root), sorted dirs-first alphabetically then files alphabetically (code-unit order). `size` (bytes) is files-only. `hidden:true` marks dotfiles and the hidden list (`.git`, `node_modules`, `.DS_Store`, `__pycache__`, `.env*`, `dist`, `target`) — the SERVER only marks, the CLIENT filters. Errors: `"path escapes workspace: …"`, `"no such directory: …"`, `"not a directory: …"`; a sensitive directory itself (`.git`, `.ssh`, `.env*`, `credentials*`) answers `{entries:[]}` |
 | fileRead | `{"op":"fileRead","path":"src/index.ts"}` | M74-ide §1: `{content, truncated, totalBytes, lines, language, binary?}` — UTF-8 text; `lines` counts the WHOLE file (pre-truncation); `language` from the extension (`typescript`/`tsx`/`javascript`/`jsx`/`python`/`markdown`/`json`/`yaml`/`css`/`html`/`shell`/`rust`/`go`/`java`/`c`/`cpp`/`ruby`/`php`/`sql`/`toml`/`xml`, else `"text"`). Over 1MB → `truncated:true` + only the first 100KB in `content`. Binary (a NUL in the first 100 bytes OR extension `.png .jpg .gif .pdf .woff .ico .exe .bin .zip .tar .gz`) → `binary:true`, `content:""`, `lines:0`. Errors: `"sensitive path"` (anything inside `.git`/`.ssh`, or a `.env*`/`credentials*` basename at any depth — checked BEFORE existence, so probes leak nothing), `"path escapes workspace: …"`, `"no such file: …"`, `"not a file: …"` |

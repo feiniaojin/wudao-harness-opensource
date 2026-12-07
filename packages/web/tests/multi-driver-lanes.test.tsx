@@ -474,9 +474,9 @@ describe("多 driver 弧 C — App 车道化", () => {
     });
     const submitOps = opFrames(h).filter((o) => o.op.op === "submit");
     const last = submitOps.at(-1)?.op;
-    expect(last).toMatchObject({ text: "/provider deepseek", sid });
+    expect(last).toMatchObject({ text: "/provider deepseek deepseek-v3.2", sid }); // 2026-12-03：跨端点点位携带所点模型
     // 主车道（sid 缺省）从未收到过这条命令。
-    expect(submitOps.some((o) => o.op.text === "/provider deepseek" && o.op.sid === undefined)).toBe(false);
+    expect(submitOps.some((o) => o.op.text === "/provider deepseek deepseek-v3.2" && o.op.sid === undefined)).toBe(false);
   });
 
   it("老 server 回归钉：主车道 busy 时侧栏点击仍被拒（无 resume op、中文拒绝回执）", async () => {

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>一朵玫瑰</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    display: flex; align-items: center; justify-content: center;
+    background: #efe6d8;
+    overflow: hidden;
+  }
+  svg {
+    width: min(94vmin, 720px);
+    height: auto;
+    filter: drop-shadow(0 22px 44px rgba(120, 60, 30, .22));
+  }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 600 760" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="36%" r="78%">
+      <stop offset="0" stop-color="#fdf7ec"/>
+      <stop offset="1" stop-color="#eee1cc"/>
+    </radialGradient>
+    <radialGradient id="halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffd9c0" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#ffd9c0" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- 花瓣渐变：顶部受光亮 → 基部深 -->
+    <linearGradient id="gOuter" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0"   stop-color="#ffe4ed"/>
+      <stop offset=".18" stop-color="#ffc2d6"/>
+      <stop offset=".45" stop-color="#ff8fae"/>
+      <stop offset=".75" stop-color="#f4557f"/>
+      <stop offset="1"   stop-color="#c81e52"/>
+    </linearGradient>
+    <linearGradient id="gMid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0"   stop-color="#ffd0e0"/>
+      <stop offset=".22" stop-color="#fba3c0"/>
+      <stop offset=".55" stop-color="#ee4d7e"/>
+      <stop offset=".8"  stop-color="#c31b52"/>
+      <stop offset="1"   stop-color="#8c0e3a"/>
+    </linearGradient>
+    <linearGradient id="gInner" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0"   stop-color="#f6a8c6"/>
+      <stop offset=".35" stop-color="#dd2a66"/>
+      <stop offset=".7"  stop-color="#a81046"/>
+      <stop offset="1"   stop-color="#630a2c"/>
+    </linearGradient>
+    <linearGradient id="gCore" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0"   stop-color="#d8588f"/>
+      <stop offset=".5"  stop-color="#a3164a"/>
+      <stop offset="1"   stop-color="#4d0722"/>
+    </linearGradient>
+
+    <linearGradient id="gStem" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0"   stop-color="#4aa65e"/>
+      <stop offset=".55" stop-color="#2c7a3d"/>
+      <stop offset="1"   stop-color="#154e28"/>
+    </linearGradient>
+    <linearGradient id="gLeaf" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0"   stop-color="#5cb96a"/>
+      <stop offset="1"   stop-color="#1f6a36"/>
+    </linearGradient>
+
+    <filter id="ps" x="-45%" y="-45%" width="190%" height="190%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="#a01038" flood-opacity=".28"/>
+    </filter>
+
+    <!-- 花瓣形状（基部在原点，向上生长） -->
+    <path id="petalOuter" d="M 0 0 C -48 -14, -74 -48, -66 -92 C -62 -114, -46 -130, -20 -132 C -8 -133, -2 -126, 0 -118 C 2 -126, 8 -133, 20 -132 C 46 -130, 62 -114, 66 -92 C 74 -48, 48 -14, 0 0 Z"/>
+    <path id="petalMid"   d="M 0 0 C -38 -10, -56 -40, -52 -78 C -49 -96, -36 -110, -15 -111 C -6 -111, -1 -105, 0 -98 C 1 -105, 6 -111, 15 -111 C 36 -110, 49 -96, 52 -78 C 56 -40, 38 -10, 0 0 Z"/>
+    <path id="petalInner" d="M 0 0 C -26 -12, -34 -48, -28 -80 C -24 -94, -12 -103, 0 -101 C 12 -103, 24 -94, 28 -80 C 34 -48, 26 -12, 0 0 Z"/>
+    <path id="petalCore"  d="M 0 0 C -18 -8, -22 -36, -18 -60 C -15 -70, -8 -76, 0 -74 C 8 -76, 15 -70, 18 -60 C 22 -36, 18 -8, 0 0 Z"/>
+  </defs>
+
+  <rect width="600" height="760" fill="url(#bg)"/>
+  <circle cx="300" cy="250" r="245" fill="url(#halo)"/>
+
+  <!-- 茎 -->
+  <path d="M 300 418 C 302 512, 296 612, 292 742" fill="none" stroke="url(#gStem)" stroke-width="10" stroke-linecap="round"/>
+  <!-- 刺 -->
+  <path d="M 291 545 L 262 559 L 291 563 Z" fill="#2c7a3d"/>
+  <path d="M 297 620 L 326 636 L 297 639 Z" fill="#2c7a3d"/>
+
+  <!-- 左叶 -->
+  <g transform="translate(301,505) rotate(-155)">
+    <path d="M 0 0 C 35 -13, 80 -17, 110 -8 C 114 -2, 110 6, 94 9 C 58 16, 18 14, 0 0 Z" fill="url(#gLeaf)"/>
+    <path d="M 0 0 Q 55 -7, 104 -7" stroke="#17522b" stroke-width="1.8" fill="none"/>
+    <path d="M 30 -5 Q 48 -16, 72 -15" stroke="#17522b" stroke-width="1.1" fill="none"/>
+    <path d="M 56 -7 Q 74 -17, 92 -13" stroke="#17522b" stroke-width="1.1" fill="none"/>
+    <path d="M 30 -5 Q 46 5, 62 8" stroke="#17522b" stroke-width="1.1" fill="none"/>
+    <path d="M 56 -7 Q 70 3, 86 5" stroke="#17522b" stroke-width="1.1" fill="none"/>
+  </g>
+
+  <!-- 右叶 -->
+  <g transform="translate(297,608) rotate(-25)">
+    <path d="M 0 0 C 35 -13, 80 -17, 110 -8 C 114 -2, 110 6, 94 9 C 58 16, 18 14, 0 0 Z" fill="url(#gLeaf)"/>
+    <path d="M 0 0 Q 55 -7, 104 -7" stroke="#17522b" stroke-width="1.8" fill="none"/>
+    <path d="M 30 -5 Q 48 -16, 72 -15" stroke="#17522b" stroke-width="1.1" fill="none"/>
+    <path d="M 56 -7 Q 74 -17, 92 -13" stroke="#17522b" stroke-width="1.1" fill="none"/>
+    <path d="M 30 -5 Q 46 5, 62 8" stroke="#17522b" stroke-width="1.1" fill="none"/>
+    <path d="M 56 -7 Q 70 3, 86 5" stroke="#17522b" stroke-width="1.1" fill="none"/>
+  </g>
+
+  <!-- 外层花瓣 -->
+  <g transform="translate(300,320)">
+    <use href="#petalOuter" transform="rotate(0) translate(0,-95)" fill="url(#gOuter)" filter="url(#ps)" stroke="#b01545" stroke-opacity=".22" stroke-width="1"/>
+    <use href="#petalOuter" transform="rotate(36) translate(0,-95)" fill="url(#gOuter)" filter="url(#ps)" stroke="#b01545" stroke-opacity=".22" stroke-width="1"/>
+    <use href="#petalOuter" transform="rotate(72) translate(0,-95)" fill="url(#gOuter)" filter="url(#ps)" stroke="#b01545" stroke-opacity=".22" stroke-width="1"/>
+    <use href="#petalOuter" transform="rotate(108) translate(0,-95)" fill="url(#gOuter)" filter="url(#ps)" stroke="#b01545" stroke-opacity=".22" stroke-width="1"/>
+    <use href="#petalOuter" transform="rotate(144) translate(0,-95)" fill="url(#gOuter)" filter="url(#ps)" stroke="#b01545" stroke-opacity=".22" stroke-width="1"/>
+    <use href="#petalOuter" transform="rotate(180) translate(0,-95)" fill="url(#gOuter)" filter="url(#ps)" stroke="#b01545" stroke-opacity=".22" stroke-width="1"/>
+    <use href="#petalOuter" transform="rotate(216) translate(0,-95)" fill="url(#gOuter)" filter="url(#ps)" stroke="#b01545" stroke-opacity=".22" stroke-width="1"/>
+    <use href="#petalOuter" transform="rotate(252) translate(0,-95)" fill="url(#gOuter)" filter="url(#ps)" stroke="#b01545" stroke-opacity=".22" stroke-width="1"/>
+    <use href="#petalOuter" transform="rotate(288) translate(0,-95)" fill="url(#gOuter)" filter="url(#ps)" stroke="#b01545" stroke-opacity=".22" stroke-width="1"/>
+    <use href="#petalOuter" transform="rotate(324) translate(0,-95)" fill="url(#gOuter)" filter="url(#ps)" stroke="#b01545" stroke-opacity=".22" stroke-width="1"/>
+  </g>
+
+  <!-- 中层花瓣 -->
+  <g transform="translate(300,320)">
+    <use href="#petalMid" transform="rotate(22.5) translate(0,-60)" fill="url(#gMid)" filter="url(#ps)" stroke="#8c0e3a" stroke-opacity=".2" stroke-width="1"/>
+    <use href="#petalMid" transform="rotate(67.5) translate(0,-60)" fill="url(#gMid)" filter="url(#ps)" stroke="#8c0e3a" stroke-opacity=".2" stroke-width="1"/>
+    <use href="#petalMid" transform="rotate(112.5) translate(0,-60)" fill="url(#gMid)" filter="url(#ps)" stroke="#8c0e3a" stroke-opacity=".2" stroke-width="1"/>
+    <use href="#petalMid" transform="rotate(157.5) translate(0,-60)" fill="url(#gMid)" filter="url(#ps)" stroke="#8c0e3a" stroke-opacity=".2" stroke-width="1"/>
+    <use href="#petalMid" transform="rotate(202.5) translate(0,-60)" fill="url(#gMid)" filter="url(#ps)" stroke="#8c0e3a" stroke-opacity=".2" stroke-width="1"/>
+    <use href="#petalMid" transform="rotate(247.5) translate(0,-60)" fill="url(#gMid)" filter="url(#ps)" stroke="#8c0e3a" stroke-opacity=".2" stroke-width="1"/>
+    <use href="#petalMid" transform="rotate(292.5) translate(0,-60)" fill="url(#gMid)" filter="url(#ps)" stroke="#8c0e3a" stroke-opacity=".2" stroke-width="1"/>
+    <use href="#petalMid" transform="rotate(337.5) translate(0,-60)" fill="url(#gMid)" filter="url(#ps)" stroke="#8c0e3a" stroke-opacity=".2" stroke-width="1"/>
+  </g>
+
+  <!-- 内层花苞 -->
+  <g transform="translate(300,320)">
+    <use href="#petalInner" transform="rotate(30) translate(0,-28)" fill="url(#gInner)"/>
+    <use href="#petalInner" transform="rotate(90) translate(0,-28)" fill="url(#gInner)"/>
+    <use href="#petalInner" transform="rotate(150) translate(0,-28)" fill="url(#gInner)"/>
+    <use href="#petalInner" transform="rotate(210) translate(0,-28)" fill="url(#gInner)"/>
+    <use href="#petalInner" transform="rotate(270) translate(0,-28)" fill="url(#gInner)"/>
+    <use href="#petalInner" transform="rotate(330) translate(0,-28)" fill="url(#gInner)"/>
+  </g>
+
+  <!-- 中心螺旋花苞 -->
+  <g transform="translate(300,320)">
+    <use href="#petalCore" transform="rotate(15) translate(0,-12)" fill="url(#gCore)"/>
+    <use href="#petalCore" transform="rotate(135) translate(0,-12)" fill="url(#gCore)"/>
+    <use href="#petalCore" transform="rotate(255) translate(0,-12)" fill="url(#gCore)"/>
+    <ellipse cx="0" cy="-78" rx="6" ry="3.4" fill="#4d0722"/>
+  </g>
+</svg>
+</body>
+</html>

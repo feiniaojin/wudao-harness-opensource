@@ -14,7 +14,7 @@ import {
   NO_PROGRESS_CLEAN,
   type NoProgressTurn,
   type NoProgressState,
-} from "../src/loop-safety.js";
+} from "../src/loop/loop-safety.js";
 import { runAgentLoop } from "../src/index.js";
 import type { AgentState, AssistantMessage, LoopEvent, ModelClient, ModelInput, Terminal, Tool } from "../src/index.js";
 

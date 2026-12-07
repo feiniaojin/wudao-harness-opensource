@@ -1,0 +1,140 @@
+diff --git a/src/_pytest/assertion/rewrite.py b/src/_pytest/assertion/rewrite.py
+index 2903b8995..0459b25f7 100644
+--- a/src/_pytest/assertion/rewrite.py
++++ b/src/_pytest/assertion/rewrite.py
+@@ -731,6 +731,32 @@ class AssertionRewriter(ast.NodeVisitor):
+     def is_rewrite_disabled(docstring):
+         return "PYTEST_DONT_REWRITE" in docstring
+ 
++    @staticmethod
++    def _is_all_call(node):
++        """Return True if *node* is a plain call to the builtin ``all``."""
++        return (
++            isinstance(node, ast.Call)
++            and isinstance(node.func, ast.Name)
++            and node.func.id == "all"
++        )
++
++    def _collect_unrollable_all(self, test):
++        """Collect the ``all()`` calls in *test* which are safe to unroll.
++
++        Unrolling ``all(genexp)`` into a for-loop with an ``assert`` on each
++        element only preserves the assertion outcome when the truthiness of
++        ``all()`` directly decides the assertion, i.e. when the call is the
++        whole test expression of the ``assert`` (#5062).  It must not happen
++        in any other position (under ``not``, ``and``/``or`` chains,
++        comparisons, function arguments, ...): there the first falsy element
++        would raise an AssertionError even though the original assertion may
++        well pass.  The root position is also the only one where the nested
++        rewrite's temporary variables cannot clash with the enclosing one's.
++        """
++        if self._is_all_call(test):
++            return {test}
++        return set()
++
+     def variable(self):
+         """Get a new variable."""
+         # Use a character invalid in python identifiers to avoid clashing.
+@@ -838,11 +864,17 @@ class AssertionRewriter(ast.NodeVisitor):
+         self.variable_counter = itertools.count()
+         self.stack = []
+         self.on_failure = []
++        # The all() calls which are safe to unroll into a for-loop, computed
++        # by _collect_unrollable_all() before rewriting the test expression.
++        self.unrollable_all_calls = self._collect_unrollable_all(assert_.test)
+         self.push_format_context()
+         # Rewrite assert into a bunch of statements.
+         top_condition, explanation = self.visit(assert_.test)
+         # If in a test module, check if directly asserting None, in order to warn [Issue #3191]
+-        if self.module_path is not None:
++        # Numeric literals can never be None, so skip them: this also avoids
++        # generating code like "1 is None" for unrolled all() calls, which
++        # raises a SyntaxWarning on Python 3.8+.
++        if self.module_path is not None and not isinstance(top_condition, ast.Num):
+             self.statements.append(
+                 self.warn_about_none_ast(
+                     top_condition, module_path=self.module_path, lineno=assert_.lineno
+@@ -968,6 +1000,10 @@ warn_explicit(
+         """
+         visit `ast.Call` nodes on Python3.5 and after
+         """
++        if isinstance(call.func, ast.Name) and call.func.id == "all":
++            res, expl = self._visit_all(call)
++            if res:
++                return res, expl
+         new_func, func_expl = self.visit(call.func)
+         arg_expls = []
+         new_args = []
+@@ -991,6 +1027,52 @@ warn_explicit(
+         outer_expl = "%s\n{%s = %s\n}" % (res_expl, res_expl, expl)
+         return res, outer_expl
+ 
++    def _visit_all(self, call):
++        """Special rewrite for the builtin all function, see #5062"""
++        if call not in self.unrollable_all_calls:
++            # Not in a position where unrolling preserves semantics.
++            return None, ""
++        if not len(call.args) == 1:
++            return None, ""
++        if not isinstance(call.args[0], (ast.GeneratorExp, ast.ListComp)):
++            return None, ""
++        if call.keywords:
++            return None, ""
++        gen = call.args[0]
++        # Only unroll the simple case: a single "for" clause without "if"
++        # filters.  Anything more complex (multiple "for"s, conditions, or an
++        # element expression referring to an inner loop variable) would not
++        # survive the rewrite, so it falls back to the normal explanation.
++        if len(gen.generators) != 1 or gen.generators[0].ifs:
++            return None, ""
++        # Rewrite "assert all(...)" to a for-loop with "assert" on the element.
++        assertion_module = ast.Module(
++            body=[ast.Assert(test=gen.elt, msg="", lineno=1, col_offset=1)]
++        )
++        AssertionRewriter(module_path=None, config=None).run(assertion_module)
++        # Drop the "@py_builtins"/"@pytest_ar" imports the nested rewrite
++        # inserted: the module-level rewrite already provides them, and an
++        # import inside the loop body would make the names local to the
++        # function, breaking the loop's helper calls (e.g. when the loop
++        # never runs or the import is skipped by short-circuiting).
++        assertion_module.body = [
++            stmt
++            for stmt in assertion_module.body
++            if not isinstance(stmt, ast.Import)
++        ]
++        for_loop = ast.For(
++            iter=gen.generators[0].iter,
++            target=gen.generators[0].target,
++            body=assertion_module.body,
++            orelse=[],
++        )
++        self.statements.append(for_loop)
++        # Return an empty expression, all the asserts are in the for_loop
++        return (
++            ast.Num(n=1),
++            "",
++        )
++
+     def visit_Starred(self, starred):
+         # From Python 3.5, a Starred node can appear in a function call
+         res, expl = self.visit(starred.value)
+@@ -1001,6 +1083,10 @@ warn_explicit(
+         """
+         visit `ast.Call nodes on 3.4 and below`
+         """
++        if isinstance(call.func, ast.Name) and call.func.id == "all":
++            res, expl = self._visit_all(call)
++            if res:
++                return res, expl
+         new_func, func_expl = self.visit(call.func)
+         arg_expls = []
+         new_args = []
+@@ -1021,7 +1107,7 @@ warn_explicit(
+             new_kwarg, expl = self.visit(call.kwargs)
+             arg_expls.append("**" + expl)
+         expl = "%s(%s)" % (func_expl, ", ".join(arg_expls))
+-        new_call = ast.Call(new_func, new_args, new_kwargs, new_star, new_kwarg)
++        new_call = ast_Call(new_func, new_args, new_kwargs, new_star, new_kwarg)
+         res = self.assign(new_call)
+         res_expl = self.explanation_param(self.display(res))
+         outer_expl = "%s\n{%s = %s\n}" % (res_expl, res_expl, expl)

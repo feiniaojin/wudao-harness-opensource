@@ -8,8 +8,8 @@ import {
   parseTodoBoard,
   type AgentMessage,
 } from "../src/index.js";
-import { digestSummary, DIGEST_ASSISTANT_TEXT_CAP_CHARS, DIGEST_USER_TEXT_CAP_CHARS } from "../src/compaction.js";
-import { createScriptedModel } from "../src/model-client.js";
+import { digestSummary, DIGEST_ASSISTANT_TEXT_CAP_CHARS, DIGEST_USER_TEXT_CAP_CHARS } from "../src/compaction/compaction.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
 
 // 波次 7 #38 (OH C2): the zero-LLM digest front stage of tier-2 compaction.
 // OH's deterministic on-disk digest lets a compaction skip the LLM summary

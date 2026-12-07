@@ -1,0 +1,1822 @@
+# Review package — cc-plugins Task B1
+## Range: 76815c0..HEAD
+
+61cca13 feat(cli): /plugin 斜杠与 wudao plugin CLI 全子命令（同引擎，--json）
+
+ packages/cli/tests/plugins.test.ts                |  24 +-
+ packages/cli/tests/slash-commands.test.ts         |   2 +
+ 11 files changed, 1337 insertions(+), 53 deletions(-)
+
+diff --git a/docs/superpowers/sdd/cc-plugins/progress.md b/docs/superpowers/sdd/cc-plugins/progress.md
+index 4d556d6..2cbde12 100644
+--- a/docs/superpowers/sdd/cc-plugins/progress.md
++++ b/docs/superpowers/sdd/cc-plugins/progress.md
+@@ -5,10 +5,14 @@ Base: aa8e876
+ - A1 复审修复轮 1 ✅（QUALITY 4 项）：暂存泄漏断言移入清理域；localDir 更新改 stage+swap；rename 竞态映射 `already-exists`；坏 installed.json 走 `deps.warn`（默认 stderr）。+5 测试共 27，零 `.staging-*` 残留逐路径钉死。
+ 
+ Task A1: complete (commits aa8e876..436e799, fix round 1 ALL ADDRESSED, review clean)
+ - A2 ✅ `marketplace.ts` 安装引擎（pluginInstall 复制/克隆+installed.json 登记+InstallDetail 预览、pluginUninstall/pluginEnable(enabledPlugins)/pluginListInstalled）+ `plugins.ts` 用户级发现根与 enabledPlugins 过滤 + 级联清理（双作用域+root 记录+启停键清理）；107 测试绿（含 settings-layer）；唯一全量失败为并发任务在 src/index.ts 的未完成 hookTranscriptRoot 改动（非本任务文件，HEAD 复核对通过）。
+ Task A2: complete (commits 436e799..3a3e48f, review clean)
+ Task A2: minor (deferred→A3 piggyback): uninstall rootless-record cwd guess → mirror cascade refusal; root compare realpath-normalize
+ - A2 搭车修复 ✅（随 A3 落地）：pluginUninstall rootless project 记录改为 warn+保留+零删除（原 cwd 兜底链可删错工作区）；project root 写入/比较两侧 realpath 归一（symlink//var 别名不再 fail-open enabledPlugins 过滤）。
+ - A3 ✅ `extension-state.ts`（buildExtensionState 重入装配 + rescanExtensions 热重扫 + swap sink 注册表）+ `agent-driver.ts` replaceExtensions（busy 停靠 run settle）+ core `replaceSystemPrompt`（唯一受准的 prompt 重写缝）+ REPL/TUI/ui 三前端 sink 接线 + boot 装配抽函数（index.ts）。缓存不变量钉死：rescan 前后提示去掉 <available_skills> 尾段字节相等，新增技能只出现在尾部（rescan.test.ts 12 测试）。边界：MCP 只热换 merged config，不重生已 spawn 的工具集（工具前缀缓存敏感）。
+ Task A3: complete (piggyback fix commit + feat commit, 见 task-A3-report.md)
+ Task A3 review fix round 1 ✅ (QUALITY 3 项)：TUI useAgent opts 改喂 LIVE 技能表（setOptions 每渲染回写不再把换入列表打回 boot——app.test.tsx 全渲染流测试钉死，回退验证过红）；REPL 权限层换 livePermissionRequestHook（按引用变化重建层，rescan 换 onPermissionRequest 立即生效）；缓存测试加 no-skills 基线对照 + 报告记录 loadHooksSettings 告警改走 boot warn（⚠️ 前缀，外观性）。
++Task A3: complete (commits 3a3e48f..1e7d2a8, fix round 1 ALL ADDRESSED)
++--- Batch A closed: merging to main ---
++- B1 ✅ `commands/plugins-command.ts`（新，命令面模块：pluginMain 全子命令 list/install/uninstall/enable/disable + marketplace add|list|update|remove，--json 单对象，exit 0/1/2；runPluginSlashCommand 中文 notice + busy 守卫 + 装置后 rescan 回执）+ REPL parse/loop 接线 + driver case "plugin"（TUI 走 fall-through 无需改）+ slash-commands 注册 + plugins.ts BUILTIN_COMMAND_NAMES 增 "plugin"。pluginMain 移出 plugins.ts（marketplace/extension-state 都 import plugins.ts——就地长引擎子命令会闭 plugins⇄marketplace 环；图保持无环，Tarjan 0 SCC）。折入：A3 遗留文案（装 MCP 插件时 notice 注明服务器重启后生效，仅 detail.mcp>0 时）；busy 守卫=删目录的两 op（uninstall、marketplace remove 级联）「⚠️ 运行中无法 /plugin …（任务进行中）」，其余 busy 安全；安装类成功调 rescanExtensions（spy 断言；add/update 不调）。plugin-cli.test.ts 40 测试；cli 全量 136 文件/2112 绿；pnpm test 绿；dist/index.js 实机全子命令冒烟过。
++Task B1: complete (见 task-B1-report.md)
+diff --git a/docs/superpowers/sdd/cc-plugins/task-B1-report.md b/docs/superpowers/sdd/cc-plugins/task-B1-report.md
+new file mode 100644
+index 0000000..ef63116
+--- /dev/null
++++ b/docs/superpowers/sdd/cc-plugins/task-B1-report.md
+@@ -0,0 +1,59 @@
++# Task B1 Report — `/plugin` 斜杠 + `wudao plugin` CLI 全子命令（同引擎，--json）
++
++Status: **complete** (no review round yet). Commit: `feat(cli): /plugin 斜杠与 wudao plugin CLI 全子命令（同引擎，--json）`. Tests: `packages/cli/tests/plugin-cli.test.ts` **40/40**; adjacent suites green (plugins/repl/slash-commands/marketplace/rescan/driver/app/tui-ux/ui/input); full `packages/cli` suite **136 files / 2112 tests green**; `pnpm test` monorepo green; `tsc --noEmit` clean; live CLI smoke through `dist/index.js` verified every subcommand end-to-end.
++
++## What was built
++
++### 1. `packages/cli/src/commands/plugins-command.ts` (new) — one grammar, two faces
++
++- **`parsePluginArgs(argv)`** — the shared grammar parser (CLI argv without the leading `plugin`, or slash args tokenized on whitespace): `list · install <name>@<market> [--scope user|project] · uninstall|enable|disable <name>[@<market>] · marketplace add <source> [--name <name>] · marketplace list · marketplace update [<name>] · marketplace remove <name>`. Flags may appear anywhere; `--scope=`/`--name=` both spellings; unknown flag / misplaced flag (`--scope` off install, `--name` off add) / wrong arity → typed usage reason. `marketplace add` joins the rest of the line as the source so a local path with spaces survives both faces.
++- **`pluginMain(argv, deps)` → `Promise<number>`** — the CLI face: exit **0** ok · **1** engine failure · **2** usage; `--json` prints one JSON object (`{error:{code,message}}` for failures, `{…,rescan}` receipts for mutating successes); `--help`/`-h` prints usage exit 0. Now async (the engine is).
++- **`runPluginSlashCommand({args, cwd, env?, rescan?, busy?}) → Promise<string>`** — the slash face for the driver/REPL notice channels: Chinese notices, the busy guard, never throws. `--json` inside slash args is accepted and ignored (no JSON consumer on a notice channel; documented).
++- **Ops through the engine** (`marketplace.ts`, no reimplementation): `list` = `pluginListInstalled` + `loadPlugins` (registry view + discovery view, both sections); install/uninstall/enable/disable = the A2 engine verbatim; marketplace add/list/update/remove = the A1 engine verbatim; bare `marketplace update` = every registered market (per-line ⚠️ on failures, exit 1 if any failed, partial success preserved).
++- **Notices 中文**: `✅ 已安装 x@m（user 作用域）→ <dir>` + `将映射：技能 N · 命令 N · agents N · hooks N · MCP N` + rescan receipt `已热重扫：技能 N · 插件 N · hooks N`; `已卸载` / `已启用` / `已停用`（停用注明「从当前映射隐藏，登记保留」）/ `市场已添加：m（源 s）— N 个插件可安装` / `市场清单：` / `市场已更新` / `市场已移除：m` + `连带卸载：x、y`. Engine warnings ride every receipt as `⚠️` lines; failures return `⚠️ <engine message>` (typed code in `--json`).
++
++### 2. The folded requirements
++
++- **A3's deferred copy note** — the install notice adds `插件的 MCP 服务器在重启后生效（热重扫只换合并配置，不换已生成的工具集）` **only when the plugin declares MCP servers** (`detail.mcp > 0`; a plugin without servers gets no noise). Tests pin both directions.
++- **Busy guard** — `uninstall` and `marketplace remove` (the cascade deletes plugin dirs a run's hooks may be executing from) refuse while a run is in flight with the exact family text `⚠️ 运行中无法 /plugin uninstall（任务进行中）` / `⚠️ 运行中无法 /plugin marketplace remove（任务进行中）`, **before any engine call** (asserted: registry and dirs untouched). `install`/`enable`/`disable`/`list` are busy-safe config-only ops and proceed mid-run (asserted). The guard lives in the runner (not the frontends) so the rule exists once; the CLI face never passes `busy` (headless has no run).
++- **rescan on install-class success** — every op that changes what discovery would map (install / uninstall / enable / disable / marketplace remove's cascade) awaits `rescanExtensions()` and prints the fresh counts; `marketplace add`/`update` never do (no discovery input moves — spy-asserted 0 calls). A rescan failure is isolated: the op already succeeded, so the receipt degrades to `⚠️ 热重扫失败：…（安装已生效；重启后完全一致）` and never fails the exit code. The `rescan` seam is injectable; tests (and only tests) never read the developer's real global home through it.
++
++### 3. Routing
++
++- **`repl.ts`** — `ReplCommand` gains `{kind:"plugin", args}`; `parseReplCommand` parses `/plugin` / `/plugin <args>` (`/pluginx` and `/plugins` stay prompts); the loop calls the runner with `busy: activeGen !== null`. The A3 swap sink already hot-swaps this REPL's surfaces after the rescan.
++- **`agent-driver.ts`** — `case "plugin"` in `routedSubmit` (after `case "agents"`): fire-and-notice through the runner with `cwd: o.workspaceRoot ?? process.cwd()` and the live `busy`. Because routing runs before the steering queue, config-only `/plugin` ops execute even mid-run — matching the immediate-command family's behavior for read-only ops.
++- **TUI needs no change** — non-intercepted kinds fall through to `a.submit(text)` (app.tsx's final line), which lands in `routedSubmit`.
++- **`slash-commands.ts`** — the builtin `/plugin` entry (menu + `/help`, rendered from the same table).
++- **`plugins.ts`** — `"plugin"` joins `BUILTIN_COMMAND_NAMES` (defense in depth: a plugin shipping `commands/plugin.md` is warned + skipped; `parseReplCommand`'s guard also wins).
++- **`index.ts`** — the `wudao plugin` dispatch awaits the now-async `pluginMain`.
++
++## The one deliberate deviation from the brief (and why)
++
++The brief said to grow `pluginMain` **inside `plugins.ts`**. It moved instead to `commands/plugins-command.ts` (the repo's command-face pattern; `commands/` is where every other slash/CLI command face lives). Reason: `marketplace.ts` (the engine) and `extension-state.ts` (the rescan seam) **both import `plugins.ts`** — `inspectPluginDir`/`loadPlugins`/`normalizeWorkspaceRoot`. Growing engine subcommands inside `plugins.ts` would close a `plugins ⇄ marketplace` import cycle, and this repo's import graph is verifiably acyclic (Tarjan over `packages/cli/src`: **0 SCCs** before and after this change; A1 even wrote the "plugins.ts never imports its own importer" note for exactly this reason). The move keeps that law intact; `plugins.ts` carries a pointer comment where `pluginMain` used to live, and its `list`-era tests moved with the import (`plugins.test.ts` — same assertions, `await`ed).
++
++## Tests — `packages/cli/tests/plugin-cli.test.ts` (40)
++
++All deterministic, tmpdirs + `WUDAO_GLOBAL_HOME` isolation, local-dir market fixtures (the copier path — no git child process, no network):
++
++- **usage (6)**: bare / unknown subcommand / `list extra` / `install` without `@` / bad `--scope` / unknown flag + `--help` exit 0 — exit codes 2/0 + reason + usage text.
++- **marketplace (9)**: add (registry materialized, `N 个插件可安装`), `add --json` shape, unparseable source → 1 + ⚠️, missing source → 2, list text + `--json` array, empty state, update named / bare / unknown, remove unregisters, **add never rescans (spy 0)**.
++- **install/uninstall/enable/disable (10)**: default user scope (dir + registry record + notice counts + rescan spy 1), **MCP-restart line present for a plugin with MCP servers and absent without**, project scope (workspace dir + `root` = realpath — the A2 normalization), `install --json` `{id, scope, dir, detail, rescan}` exact, duplicate/unknown-market/unknown-plugin → 1, uninstall (dir + record gone, rescan), disable→`list --json` `enabled:false`→enable round-trip, unknown id → 1, **marketplace remove cascades both installs + rescan**.
++- **list (2)**: empty home (`{installed:[], loaded:[]}` + both empty-state lines); after install both sections show it, and disable keeps the registry row while the loaded view empties (the enabledPlugins filter).
++- **slash face (8)**: bare → usage notice; `list` (+`--json` degrades to text); `marketplace add <本地夹具>`; `install x@m --scope user` receipt (中文 + rescan spy + restart note); no-MCP plugin gets no restart note; **busy refusals exact-text for both dir-deleting ops with engine-untouched assertions**; busy-safe install/list/enable/disable proceed (spy 2); engine failures → ⚠️ never throws.
++- **routing (5)**: `parseReplCommand` arm (+ `/pluginx`//`plugins` stay prompts, builtin wins over a registered plugin command of the same name, `isBuiltinCommandName("plugin")`); `listSlashCommands` builtin entry; **driver-level** — mid-run `/plugin marketplace remove` and `/plugin uninstall` land the refusal notices in history; idle `/plugin` → usage notice and `/plugin list` → inventory notice.
++
++Also updated: `plugins.test.ts` (import moved + 6 calls awaited — the old `list`-era assertions all still pass unchanged), `slash-commands.test.ts` (the pinned builtin name list gains `plugin`).
++
++## Live verification (beyond the suite)
++
++Built `packages/cli` and drove `node dist/index.js plugin …` through an isolated home: bare usage exit 2 → `marketplace add` (count in notice) → `marketplace list --json` → `install` (receipt with rescan counts) → `list` (both sections, aligned columns) → `disable` + `list --json` (`enabled:false`, `loaded:[]`) → `uninstall` → `marketplace remove`. All exit codes and notices as specified.
++
++## Decisions worth flagging
++
++- **`uninstall` receipt honesty**: a rootless project record makes the engine warn + delete nothing (A2's stance); the notice claims `（目录与登记已删除）` **only when the engine had nothing to warn about** — the ⚠️ lines carry the nuance instead of a false ✅.
++- **Bare `marketplace update` = all markets, partial-success preserving** (one bad market gets a per-line ⚠️, exit 1, the others' updates still reported). The engine API is per-name; the loop is 8 lines.
++- **`marketplace add` count** comes from re-reading the just-materialized market (`readMarketplaceFile`), so the notice's `N 个插件可安装` is the same reader install will use; a failed count read silently drops the count (never fails the add).
++- **`list` shows both views** — the registry (ids/scopes/enable state — what install/uninstall/enable/disable operate on) AND the loaded mapping (what discovery actually projects, warnings included). A disabled plugin staying visible as a registry row while vanishing from the loaded view is the enable/disable round-trip made observable; pinned by tests.
++- **Slash `--json` accepted-and-ignored** rather than rejected: the grammar is shared; the rendering choice belongs to the face. A script wanting JSON has the CLI.
++
++Not done (on purpose, per plan): C1 server op group + C2 web tab (they call `marketplace.ts` directly, not this module), D/E batches.
+diff --git a/packages/cli/src/commands/plugins-command.ts b/packages/cli/src/commands/plugins-command.ts
+new file mode 100644
+index 0000000..8a6f9fc
+--- /dev/null
++++ b/packages/cli/src/commands/plugins-command.ts
+@@ -0,0 +1,430 @@
++// cc-plugins B1 — the /plugin slash face and the `wudao plugin` CLI over the
++// A1/A2 marketplace engine. ONE grammar, two frontends:
++//   • pluginMain(argv) — exit codes (0 ok · 1 engine failure · 2 usage) +
++//     human text, or a single JSON object with --json;
++//   • runPluginSlashCommand(args) — the same engine + Chinese notices for the
++//     REPL/driver notice channels, the busy guard, and the post-mutation
++//     rescan receipt.
++// It lives in commands/ (the command-face pattern), NOT next to the loader in
++// plugins.ts: the engine (marketplace.ts) and the hot-rescan seam
++// (extension-state.ts) both import plugins.ts, so growing engine subcommands
++// inside plugins.ts would close plugins ⇄ marketplace — the repo's import
++// graph is acyclic and stays that way.
++//
++// Busy law (the 「⚠️ 运行中无法 …（任务进行中）」 family): every op here is
++// CONFIG-only and busy-safe — install/enable/disable/list touch files and
++// settings a run never mutates, and the rescan swap is turn-safe by design —
++// EXCEPT the two ops that DELETE plugin directories a run's hooks may be
++// executing from: `uninstall` and `marketplace remove` (whose cascade
++// uninstalls). Those refuse while a run is in flight; the refusal lands
++// before any engine call, so nothing is touched.
++//
++// A3's deferred copy boundary rides the install notice: a plugin's MCP
++// servers apply after RESTART — rescan hot-swaps the merged config, never an
++// already-spawned tool set (the tool-list prefix is cache-sensitive). The
++// line appears only when the plugin actually declares MCP servers.
++import {
++  MarketplaceError,
++  marketplaceAdd,
++  marketplaceList,
++  marketplaceRemove,
++  marketplaceUpdate,
++  marketplacesDir,
++  pluginEnable,
++  pluginInstall,
++  pluginListInstalled,
++  pluginUninstall,
++  readMarketplaceFile,
++  type MarketplaceInfo,
++} from "../marketplace.js";
++import { rescanExtensions } from "../extension-state.js";
++import { countHookCommands, formatPluginList, loadPlugins } from "../plugins.js";
++import type { LoadedPlugin } from "../plugins.js";
++import { join } from "node:path";
++
++/** The rescan seam's shape (extension-state.rescanExtensions); injectable so
++ * tests (and only tests) never read the process's real global home. */
++export type PluginRescanFn = () => Promise<{ readonly skills: number; readonly plugins: number; readonly hooks: number }>;
++
++// ---------------------------------------------------------------------------
++// Grammar
++// ---------------------------------------------------------------------------
++
++export type PluginOp =
++  | { readonly t: "list" }
++  | { readonly t: "install"; readonly name: string; readonly market: string; readonly scope: "user" | "project" }
++  | { readonly t: "uninstall"; readonly id: string }
++  | { readonly t: "enable"; readonly id: string }
++  | { readonly t: "disable"; readonly id: string }
++  | { readonly t: "market-add"; readonly source: string; readonly name?: string }
++  | { readonly t: "market-list" }
++  | { readonly t: "market-update"; readonly name?: string } // undefined = every registered market
++  | { readonly t: "market-remove"; readonly name: string };
++
++/** Parse one command line (CLI argv without the leading `plugin`, or the
++ * slash args tokenized on whitespace). Flags may appear anywhere; `--json`
++ * is accepted in both faces (the slash face renders prose regardless — the
++ * notice channel has no JSON consumer). */
++export function parsePluginArgs(argv: readonly string[]): { kind: "op"; op: PluginOp; json: boolean } | { kind: "help" } | { kind: "usage"; reason?: string } {
++  let json = false;
++  let scope: string | undefined;
++  let nameFlag: string | undefined;
++  const positionals: string[] = [];
++  for (let i = 0; i < argv.length; i += 1) {
++    const a = argv[i] ?? "";
++    if (a === "--json") {
++      json = true;
++      continue;
++    }
++    if (a === "--help" || a === "-h") return { kind: "help" };
++    if (a === "--scope" || a.startsWith("--scope=")) {
++      const v = a === "--scope" ? argv[++i] : a.slice("--scope=".length);
++      if (v === undefined || v === "") return { kind: "usage", reason: "--scope expects user|project" };
++      scope = v;
++      continue;
++    }
++    if (a === "--name" || a.startsWith("--name=")) {
++      const v = a === "--name" ? argv[++i] : a.slice("--name=".length);
++      if (v === undefined || v === "") return { kind: "usage", reason: "--name expects a marketplace name" };
++      nameFlag = v;
++      continue;
++    }
++    if (a.startsWith("--")) return { kind: "usage", reason: `unknown flag "${a}"` };
++    positionals.push(a);
++  }
++
++  const [head, second, ...rest] = positionals;
++  if (head === undefined) return { kind: "usage" }; // bare /plugin — usage, no reason line
++  if (head === "list") {
++    if (second !== undefined) return { kind: "usage", reason: `list takes no arguments (got "${second}")` };
++    if (scope !== undefined) return { kind: "usage", reason: "--scope is only valid with install" };
++    if (nameFlag !== undefined) return { kind: "usage", reason: "--name is only valid with marketplace add" };
++    return { kind: "op", op: { t: "list" }, json };
++  }
++  if (head === "install") {
++    if (second === undefined) return { kind: "usage", reason: "install expects <name>@<market>" };
++    if (rest.length > 0) return { kind: "usage", reason: `install takes one <name>@<market> (unexpected "${rest[0]}")` };
++    const at = second.indexOf("@");
++    if (at <= 0 || at === second.length - 1) {
++      return { kind: "usage", reason: `install expects <name>@<market> — got "${second}"` };
++    }
++    if (scope !== undefined && scope !== "user" && scope !== "project") {
++      return { kind: "usage", reason: `--scope expects user|project — got "${scope}"` };
++    }
++    if (nameFlag !== undefined) return { kind: "usage", reason: "--name is only valid with marketplace add" };
++    return {
++      kind: "op",
++      op: { t: "install", name: second.slice(0, at), market: second.slice(at + 1), scope: (scope as "user" | "project") ?? "user" },
++      json,
++    };
++  }
++  if (head === "uninstall" || head === "enable" || head === "disable") {
++    if (second === undefined) return { kind: "usage", reason: `${head} expects <name>[@<market>]` };
++    if (rest.length > 0) return { kind: "usage", reason: `${head} takes one <name>[@<market>] (unexpected "${rest[0]}")` };
++    if (scope !== undefined) return { kind: "usage", reason: "--scope is only valid with install" };
++    if (nameFlag !== undefined) return { kind: "usage", reason: "--name is only valid with marketplace add" };
++    const op: PluginOp =
++      head === "uninstall" ? { t: "uninstall", id: second } : head === "enable" ? { t: "enable", id: second } : { t: "disable", id: second };
++    return { kind: "op", op, json };
++  }
++  if (head === "marketplace") {
++    if (second === undefined) return { kind: "usage", reason: "marketplace expects add|list|update|remove" };
++    if (scope !== undefined) return { kind: "usage", reason: "--scope is only valid with install" };
++    if (second === "add") {
++      if (rest.length === 0) return { kind: "usage", reason: "marketplace add expects a <source> (owner/repo · git URL#ref · 本地目录 · marketplace.json 路径)" };
++      // rest-of-line join: a local path with spaces survives both faces
++      return { kind: "op", op: { t: "market-add", source: rest.join(" "), ...(nameFlag !== undefined ? { name: nameFlag } : {}) }, json };
++    }
++    if (nameFlag !== undefined) return { kind: "usage", reason: "--name is only valid with marketplace add" };
++    if (second === "list") {
++      if (rest.length > 0) return { kind: "usage", reason: `marketplace list takes no arguments (got "${rest[0]}")` };
++      return { kind: "op", op: { t: "market-list" }, json };
++    }
++    if (second === "update") {
++      if (rest.length > 1) return { kind: "usage", reason: `marketplace update takes at most one <name> (unexpected "${rest[1]}")` };
++      return { kind: "op", op: { t: "market-update", ...(rest[0] !== undefined ? { name: rest[0] } : {}) }, json };
++    }
++    if (second === "remove") {
++      if (rest.length === 0) return { kind: "usage", reason: "marketplace remove expects a <name>" };
++      if (rest.length > 1) return { kind: "usage", reason: `marketplace remove takes one <name> (unexpected "${rest[1]}")` };
++      return { kind: "op", op: { t: "market-remove", name: rest[0] as string }, json };
++    }
++    return { kind: "usage", reason: `unknown marketplace subcommand "${second}"` };
++  }
++  return { kind: "usage", reason: `unknown subcommand "${head}"` };
++}
++
++const USAGE_BODY = `插件管理（插件是配置包：技能/命令/MCP/hooks 只读映射到 wudao 机制，插件代码永不执行）
++
++  list                                              已装登记 + 已加载映射清单
++  install <name>@<market> [--scope user|project]    安装（默认 user 作用域）
++  uninstall <name>[@<market>]                       卸载（删目录 + 注销登记）
++  enable|disable <name>[@<market>]                  启用 / 停用（停用即从映射隐藏）
++  marketplace add <source> [--name <name>]          添加市场（owner/repo · git URL#ref · 本地目录 · marketplace.json 路径）
++  marketplace list                                  市场清单
++  marketplace update [<name>]                       更新市场（缺省 = 全部）
++  marketplace remove <name>                         移除市场（连带卸载它安装的插件）`;
++
++const USAGE_CLI = `usage: wudao plugin <command> [args] [--json]\n\n${USAGE_BODY}`;
++const USAGE_SLASH = `usage: /plugin <sub> [args]\n\n${USAGE_BODY}`;
++
++function usageText(reason: string | undefined, face: "cli" | "slash"): string {
++  const base = face === "cli" ? USAGE_CLI : USAGE_SLASH;
++  return reason === undefined ? base : `${reason}\n${base}`;
++}
++
++// ---------------------------------------------------------------------------
++// Execution — one op through the engine
++// ---------------------------------------------------------------------------
++
++interface RunContext {
++  readonly cwd: string;
++  readonly env?: NodeJS.ProcessEnv;
++  readonly rescan?: PluginRescanFn;
++}
++
++interface OpResult {
++  readonly code: number; // 0 ok · 1 engine failure
++  readonly text: string;
++  readonly json: unknown;
++}
++
++/** The install-class ops' rescan receipt — one fragment for text + JSON so
++ * the two faces can never disagree about whether a rescan ran. */
++interface RescanReceipt {
++  readonly text: string;
++  readonly json: { readonly rescan?: { readonly skills: number; readonly plugins: number; readonly hooks: number } };
++}
++
++async function rescanReceipt(ctx: RunContext): Promise<RescanReceipt> {
++  try {
++    const counts = await (ctx.rescan ?? rescanExtensions)();
++    return { text: `   已热重扫：技能 ${counts.skills} · 插件 ${counts.plugins} · hooks ${counts.hooks}`, json: { rescan: counts } };
++  } catch (err) {
++    // The op already succeeded — an isolated rescan failure must not look
++    // like a failed install. Say what stands (config on disk) and what waits.
++    return {
++      text: `⚠️ 热重扫失败：${err instanceof Error ? err.message : String(err)}（安装已生效；重启后完全一致）`,
++      json: {},
++    };
++  }
++}
++
++/** One op through the engine. Every mutating op that changes what discovery
++ *  would map — install/uninstall/enable/disable + the remove cascade —
++ *  awaits a rescan receipt on success; marketplace add/update never do (no
++ *  discovery input moves). Engine warnings ride the receipt as ⚠️ lines;
++ *  failures surface as ⚠️ + exit 1 (never a throw). */
++async function runPluginOp(op: PluginOp, ctx: RunContext): Promise<OpResult> {
++  const warns: string[] = [];
++  const engDeps = {
++    workspaceRoot: ctx.cwd,
++    warn: (m: string) => warns.push(m),
++    ...(ctx.env !== undefined ? { env: ctx.env } : {}),
++  };
++  const env = ctx.env ?? process.env;
++  const finish = (code: number, text: string, json: unknown): OpResult => ({
++    code,
++    text: warns.length > 0 ? `${text}\n${warns.map((w) => `⚠️ ${w}`).join("\n")}` : text,
++    json,
++  });
++
++  try {
++    switch (op.t) {
++      case "list": {
++        const installed = await pluginListInstalled(engDeps);
++        const plugins = loadPlugins(ctx.cwd, [], (m) => warns.push(m), ctx.env !== undefined ? { env: ctx.env } : {});
++        const rows =
++          installed.length === 0
++            ? "  （无已安装插件）"
++            : installed
++                .map((r) => `  ${r.id.padEnd(34)}${(r.scope === "adhoc" ? "adhoc" : r.scope).padEnd(8)}${r.enabled ? "启用" : "停用"}  ${r.version ?? ""}`)
++                .join("\n");
++        return finish(
++          0,
++          `已安装（登记 + 启停状态）：\n${rows}\n已加载（当前映射，含警告）：\n${formatPluginList(plugins)}`,
++          { installed, loaded: plugins.map(loadedJson) },
++        );
++      }
++      case "install": {
++        const { dir, detail } = await pluginInstall(op.name, op.market, op.scope, engDeps);
++        const receipt = await rescanReceipt(ctx);
++        const id = `${op.name}@${op.market}`;
++        const lines = [
++          `✅ 已安装 ${id}（${op.scope} 作用域）→ ${dir}`,
++          `   将映射：技能 ${detail.skills} · 命令 ${detail.commands} · agents ${detail.agents} · hooks ${detail.hooks} · MCP ${detail.mcp}`,
++          ...(detail.mcp > 0 ? ["   插件的 MCP 服务器在重启后生效（热重扫只换合并配置，不换已生成的工具集）"] : []),
++          receipt.text,
++        ];
++        return finish(0, lines.join("\n"), { id, scope: op.scope, dir, detail, ...receipt.json });
++      }
++      case "uninstall": {
++        await pluginUninstall(op.id, engDeps);
++        const receipt = await rescanReceipt(ctx);
++        // The engine warns + keeps everything for a rootless project record
++        // (it refuses to guess deletions) — claim the deletion only when the
++        // engine had nothing to warn about; the ⚠️ lines carry the nuance.
++        return finish(0, [`✅ 已卸载 ${op.id}${warns.length === 0 ? "（目录与登记已删除）" : ""}`, receipt.text].join("\n"), { id: op.id, ...receipt.json });
++      }
++      case "enable":
++      case "disable": {
++        const on = op.t === "enable";
++        await pluginEnable(op.id, on, engDeps);
++        const receipt = await rescanReceipt(ctx);
++        return finish(0, [`✅ 已${on ? "启用" : "停用"} ${op.id}${on ? "" : "（从当前映射隐藏，登记保留）"}`, receipt.text].join("\n"), { id: op.id, enabled: on, ...receipt.json });
++      }
++      case "market-add": {
++        const info = await marketplaceAdd(op.source, op.name !== undefined ? { name: op.name } : {}, engDeps);
++        const counted = marketPluginCount(info.name, env);
++        const suffix = counted === undefined ? "" : `— ${counted.plugins} 个插件可安装${counted.skipped > 0 ? `（跳过 ${counted.skipped} 条坏条目）` : ""}`;
++        return finish(0, `✅ 市场已添加：${info.name}（源 ${info.source}）${suffix === "" ? "" : ` ${suffix}`}`, {
++          market: info,
++          ...(counted !== undefined ? { plugins: counted.plugins, skipped: counted.skipped } : {}),
++        });
++      }
++      case "market-list": {
++        const markets = await marketplaceList(engDeps);
++        if (markets.length === 0) return finish(0, "市场清单：（无已注册市场）", { marketplaces: [] });
++        const rows = markets
++          .map((m) => `  ${m.name} — ${m.description ?? ""}（源 ${m.source} · 添加于 ${m.addedAt.slice(0, 10)}）`)
++          .join("\n");
++        return finish(0, `市场清单：\n${rows}`, { marketplaces: markets });
++      }
++      case "market-update": {
++        if (op.name !== undefined) {
++          const info = await marketplaceUpdate(op.name, engDeps);
++          const counted = marketPluginCount(info.name, env);
++          return finish(
++            0,
++            `✅ 市场已更新：${info.name}${counted !== undefined ? `（${counted.plugins} 个插件）` : ""}`,
++            { updated: [info] },
++          );
++        }
++        // bare update = every registered market; one bad market must not
++        // hide the others' results (per-line ⚠️, exit 1 if any failed)
++        const all = await marketplaceList(engDeps);
++        if (all.length === 0) return finish(0, "市场清单：（无已注册市场）", { updated: [] });
++        const updated: MarketplaceInfo[] = [];
++        const failed: { name: string; error: string }[] = [];
++        for (const m of all) {
++          try {
++            updated.push(await marketplaceUpdate(m.name, engDeps));
++          } catch (err) {
++            failed.push({ name: m.name, error: err instanceof Error ? err.message : String(err) });
++          }
++        }
++        const lines = [
++          `✅ 已更新 ${updated.length}/${all.length} 个市场：`,
++          ...updated.map((m) => `  ${m.name} — ${(marketPluginCount(m.name, env)?.plugins ?? "?")} 个插件`),
++          ...failed.map((f) => `⚠️ ${f.name} 更新失败：${f.error}`),
++        ];
++        return finish(failed.length > 0 ? 1 : 0, lines.join("\n"), { updated, ...(failed.length > 0 ? { failed } : {}) });
++      }
++      case "market-remove": {
++        const { removedPlugins } = await marketplaceRemove(op.name, engDeps);
++        const receipt = await rescanReceipt(ctx);
++        const lines = [
++          `✅ 市场已移除：${op.name}`,
++          ...(removedPlugins.length > 0 ? [`   连带卸载：${removedPlugins.join("、")}`] : []),
++          receipt.text,
++        ];
++        return finish(0, lines.join("\n"), { market: op.name, removedPlugins, ...receipt.json });
++      }
++    }
++  } catch (err) {
++    const message = err instanceof Error ? err.message : String(err);
++    const code = err instanceof MarketplaceError ? err.code : "error";
++    return finish(1, `⚠️ ${message}`, { error: { code, message } });
++  }
++}
++
++/** The materialized market's plugin count (for add/update receipts). The
++ * engine just materialized/validated the tree, so a read here cannot fail
++ * for reasons the caller could act on — undefined just drops the count. */
++function marketPluginCount(name: string, env: NodeJS.ProcessEnv): { plugins: number; skipped: number } | undefined {
++  try {
++    const file = readMarketplaceFile(join(marketplacesDir(env), name));
++    return { plugins: file.plugins.length, skipped: file.skipped };
++  } catch {
++    return undefined;
++  }
++}
++
++function loadedJson(p: LoadedPlugin): Record<string, unknown> {
++  return {
++    name: p.name,
++    ...(p.version !== undefined ? { version: p.version } : {}),
++    ...(p.description !== undefined ? { description: p.description } : {}),
++    dir: p.dir,
++    source: p.source,
++    skills: p.skills.length,
++    commands: p.commands.length,
++    agents: p.agents.length,
++    mcp: Object.keys(p.mcpServers).length,
++    hooks: countHookCommands(p.hooks),
++    warnings: [...p.warnings],
++  };
++}
++
++// ---------------------------------------------------------------------------
++// The two faces
++// ---------------------------------------------------------------------------
++
++/** Shared injection seams (the settings-ops pattern): `env` points the global
++ *  home at a test tmpdir; `rescan` replaces the hot-rescan (tests only — the
++ *  default reads the real home through the process env). */
++export interface PluginCliDeps {
++  readonly cwd?: string;
++  readonly out?: (s: string) => void;
++  readonly env?: NodeJS.ProcessEnv;
++  readonly rescan?: PluginRescanFn;
++}
++
++/** `wudao plugin <command> [args] [--json]` — exit codes: 0 ok, 1 engine
++ *  failure, 2 usage. Mirrors the workflow subcommand dispatch (index.ts). */
++export async function pluginMain(argv: readonly string[], deps: PluginCliDeps = {}): Promise<number> {
++  const out = deps.out ?? ((s: string) => {
++    process.stdout.write(s);
++  });
++  const parsed = parsePluginArgs(argv);
++  if (parsed.kind === "help") {
++    out(`${USAGE_CLI}\n`);
++    return 0;
++  }
++  if (parsed.kind === "usage") {
++    out(`${usageText(parsed.reason, "cli")}\n`);
++    return 2;
++  }
++  const r = await runPluginOp(parsed.op, { cwd: deps.cwd ?? process.cwd(), ...(deps.env !== undefined ? { env: deps.env } : {}), ...(deps.rescan !== undefined ? { rescan: deps.rescan } : {}) });
++  if (parsed.json) out(`${JSON.stringify(r.json, null, 2)}\n`);
++  else out(`${r.text}\n`);
++  return r.code;
++}
++
++/** `/plugin <sub> [args]` — the same engine, prose output for the notice
++ *  channels. Busy (a run in flight): the directory-deleting ops — uninstall
++ *  and marketplace remove (cascade) — refuse with the /clear family notice
++ *  BEFORE any engine call; everything else is config-only and proceeds.
++ *  `--json` in the args is accepted and ignored (the notice channel has no
++ *  JSON consumer). Never throws: failures return ⚠️ notices. */
++export async function runPluginSlashCommand(opts: {
++  readonly args: string;
++  readonly cwd?: string;
++  readonly env?: NodeJS.ProcessEnv;
++  readonly rescan?: PluginRescanFn;
++  readonly busy?: boolean;
++}): Promise<string> {
++  const tokens = opts.args.trim() === "" ? [] : opts.args.trim().split(/\s+/);
++  const parsed = parsePluginArgs(tokens);
++  if (parsed.kind === "help") return USAGE_SLASH;
++  if (parsed.kind === "usage") return usageText(parsed.reason, "slash");
++  if (opts.busy === true && (parsed.op.t === "uninstall" || parsed.op.t === "market-remove")) {
++    return `⚠️ 运行中无法 /plugin ${parsed.op.t === "uninstall" ? "uninstall" : "marketplace remove"}（任务进行中）`;
++  }
++  const r = await runPluginOp(parsed.op, {
++    cwd: opts.cwd ?? process.cwd(),
++    ...(opts.env !== undefined ? { env: opts.env } : {}),
++    ...(opts.rescan !== undefined ? { rescan: opts.rescan } : {}),
++  });
++  return r.text;
++}
+diff --git a/packages/cli/src/driver/agent-driver.ts b/packages/cli/src/driver/agent-driver.ts
+index 0b33451..b7246dd 100644
+--- a/packages/cli/src/driver/agent-driver.ts
++++ b/packages/cli/src/driver/agent-driver.ts
+@@ -49,20 +49,22 @@ import { renameSession, validateSessionName } from "../commands/rename.js";
+ import { runDiffCommand } from "../commands/diff.js";
+ import { runConfigCommand } from "../commands/config.js";
+ import { buildInitPrompt, extractInitDraft, formatInitPreview, applyInitDraft, hasExistingAgentsMd } from "../commands/init.js";
+ import { availableModels, formatModelList, formatEffortList, resolveModelArgument, resolveEffortArgument, recordModelSwitch, applyModelSelection, asMutableConfig, sameProviderModels, MODEL_SWITCH_CACHE_NOTE } from "../commands/model.js";
+ import type { ModelChoice, ModelSelection } from "../commands/model.js";
+ // M63 §A: the /provider command's shared machinery (pure halves; the client
+ // rebuild reaches the frontend through the onProviderSwitch seam below).
+ import { validateProviderName, providerRows, formatProviderList, recordProviderChange, envOnlyProviderResolver, PROVIDER_SWITCH_CACHE_NOTE } from "../commands/provider.js";
+ import type { ProviderName } from "@wudao-org/providers";
+ import { runPermissionsCommand } from "../commands/permissions.js";
++// cc-plugins B1: the /plugin command face (same engine as `wudao plugin`).
++import { runPluginSlashCommand } from "../commands/plugins-command.js";
+ import { exportEntriesFromHistory, prepareExport, writeExportFile } from "../commands/export.js";
+ import { collectUncommittedDiff, buildReviewPrompt, hasReviewableContent, formatNoDiffNotice, createGitFn } from "../commands/review.js";
+ import { runMcpStatusCommand } from "../commands/mcp-status.js";
+ import { runAgentsCommand } from "../commands/agents-roster.js";
+ import { validateAddDirPath, buildAddedDirEntry, formatAddDirNotice, ADDED_DIR_TYPE } from "../commands/add-dir.js";
+ import { formatDoctorReport, type DoctorInput } from "../commands/doctor.js";
+ import { buildTaskRows, formatTasksReport } from "../commands/tasks.js";
+ import type { RosterPluginAgent } from "@wudao-org/core";
+ import { VERSION } from "../version.js";
+ import { getCompactInstructionsRider } from "../project-context.js";
+@@ -2814,20 +2816,36 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
+           appendHistory({ kind: "notice", text: "(agents unavailable — no workspace)" });
+           return "notice";
+         }
+         void runAgentsCommand({ workspaceRoot: o.workspaceRoot, pluginAgents: o.pluginAgents })
+           .then((text) => appendHistory({ kind: "notice", text }))
+           .catch((err) => {
+             appendHistory({ kind: "notice", text: `⚠️ agents listing failed: ${err instanceof Error ? err.message : String(err)}` });
+           });
+         return "notice";
+       }
++      // cc-plugins B1: /plugin — the plugin/marketplace command face over the
++      // A1/A2 engine (the same one `wudao plugin` drives; notices 中文).
++      // Config-only ops run even while busy; the two directory-deleting ops
++      // (uninstall, marketplace remove — cascade) refuse with the /clear
++      // family notice inside the runner, BEFORE any engine call. A successful
++      // mutating op hot-rescans (A3): skills/commands/agents/hooks swap in at
++      // the turn boundary; plugin MCP servers stay boot-static (restart
++      // applies them — the install notice says so).
++      case "plugin": {
++        void runPluginSlashCommand({ args: cmd.args, cwd: o.workspaceRoot ?? process.cwd(), busy })
++          .then((text) => appendHistory({ kind: "notice", text }))
++          .catch((err) => {
++            appendHistory({ kind: "notice", text: `⚠️ /plugin failed: ${err instanceof Error ? err.message : String(err)}` });
++          });
++        return "notice";
++      }
+       // M55 §C1: /add-dir <path> — add a workspace directory.
+       case "addDir": {
+         const input = cmd.path.trim();
+         if (input === "") {
+           appendHistory({ kind: "notice", text: "usage: /add-dir <path>" });
+           return "notice";
+         }
+         const validation = validateAddDirPath({
+           input,
+           cwd: o.workspaceRoot ?? process.cwd(),
+diff --git a/packages/cli/src/index.ts b/packages/cli/src/index.ts
+index ea7d192..d683838 100644
+--- a/packages/cli/src/index.ts
++++ b/packages/cli/src/index.ts
+@@ -53,21 +53,22 @@ import { appendSessionEntry, buildDeferredLoadedEntry, buildCompactBoundaryEntry
+ import { createMemoryRuntime, surfacePendingReview } from "./memory/index.js";
+ import { spawnBackgroundReview, REVIEW_MIN_TOOL_CALLS } from "./memory/review.js";
+ import { createSessionSearchIndex, runSessionSearch } from "./session-search.js";
+ import { metaMain } from "./meta/journal.js";
+ import { formatStatuslineLine, statuslineFromWorkspace } from "./statusline.js";
+ import { createTaintTracker, argsCarryTaint } from "./taint.js";
+ import { loadMcpConfig } from "./mcp/config.js";
+ import { loadMcpTools, closeMcpTools, bestEffortCloseMcpTools } from "./mcp/tools.js";
+ import { createSkillReadClassifier } from "./skills.js";
+ import type { LoadedSkill } from "./skills.js";
+-import { collectPluginAgents, mergeMcpConfigs, pluginMain } from "./plugins.js";
++import { collectPluginAgents, mergeMcpConfigs } from "./plugins.js";
++import { pluginMain } from "./commands/plugins-command.js";
+ import type { LoadedPlugin } from "./plugins.js";
+ import { buildExtensionState, attachBootExtensions, initExtensionRuntime, getExtensionState } from "./extension-state.js";
+ import { loadExtensions } from "./extensions/loader.js";
+ import type { ExtensionRuntime } from "./extensions/api.js";
+ import { SESSION_END_BUDGET_MS } from "./hooks-config.js";
+ import { getContextRules, createContextRuleMatcher } from "./rules.js";
+ import { setSessionOutputStyle } from "./output-styles.js";
+ import { setProjectContextExcludes } from "./project-context.js";
+ import {
+   parseClaudeMdExcludes,
+@@ -314,24 +315,26 @@ async function main(): Promise<void> {
+   }
+ 
+   // `wudao workflow …` — deterministic workflow scripts, before prompt parsing
+   // (a workflow file path would otherwise be swallowed into the prompt).
+   if (argv[2] === "workflow") {
+     const code = await workflowMain(argv.slice(3));
+     if (code !== 0) process.exit(code);
+     return;
+   }
+ 
+-  // `wudao plugin list` — installed-plugin inventory (read-only; mirrors the
+-  // workflow subcommand dispatch).
++  // `wudao plugin …` — the plugin/marketplace command face (B1: list /
++  // install / uninstall / enable / disable + marketplace add|list|update|
++  // remove, --json for scripts; the /plugin slash command shares the engine).
++  // Mirrors the workflow subcommand dispatch.
+   if (argv[2] === "plugin") {
+-    const code = pluginMain(argv.slice(3));
++    const code = await pluginMain(argv.slice(3));
+     if (code !== 0) process.exit(code);
+     return;
+   }
+ 
+   // M52 §2: `wudao perms lint` — pure lint of the settings permissions node:
+   // unreachable rules (shadowed by an earlier same-layer rule, killed by the
+   // deny-first layering, or neutralized by a matching ask). Report-only — no
+   // auto-fix; findings exit 1 so CI can gate on them. M58-C: linted over the
+   // two-tier UNION with per-rule tier attribution — a finding names the file
+   // that actually contains the rule (global ~/.wudao vs project .wudao).
+diff --git a/packages/cli/src/plugins.ts b/packages/cli/src/plugins.ts
+index 1707a31..3ff0020 100644
+--- a/packages/cli/src/plugins.ts
++++ b/packages/cli/src/plugins.ts
+@@ -80,22 +80,24 @@ export interface LoadedPlugin {
+    *  by collectPluginAgents (builtin < plugin < workspace). */
+   readonly agents: readonly PluginAgent[];
+   readonly mcpServers: Readonly<Record<string, McpServerConfig>>;
+   readonly hooks: HooksSettings;
+   /** Everything warn-worthy found while loading this plugin (shown by
+    *  `wudao plugin list`). */
+   readonly warnings: readonly string[];
+ }
+ 
+ /** Builtin slash commands a plugin command must not shadow (warn + skip).
+- *  `skill:` is a prefix — the whole /skill: namespace is builtin. */
+-const BUILTIN_COMMAND_NAMES: readonly string[] = ["exit", "quit", "clear", "help", "resume", "plan", "rewind", "skill", "compact", "context", "edit", "tree", "switch", "memory", "search", "status", "cost", "rename", "diff", "config", "init", "model", "effort", "permissions", "export", "review", "security-review", "mcp", "agents", "?", "loop", "goal", "schedule"];
++ *  `skill:` is a prefix — the whole /skill: namespace is builtin. B1 added
++ *  `plugin` (the /plugin command face); provider/add-dir/doctor/tasks predate
++ *  this list and are routed by parseReplCommand before plugin names anyway. */
++const BUILTIN_COMMAND_NAMES: readonly string[] = ["exit", "quit", "clear", "help", "resume", "plan", "rewind", "skill", "compact", "context", "edit", "tree", "switch", "memory", "search", "status", "cost", "rename", "diff", "config", "init", "model", "effort", "permissions", "export", "review", "security-review", "mcp", "agents", "?", "loop", "goal", "schedule", "plugin"];
+ 
+ function isBuiltinCommandName(name: string): boolean {
+   return BUILTIN_COMMAND_NAMES.includes(name) || name.startsWith("skill:");
+ }
+ 
+ /** Parse-time guard for the same rule (defense in depth: even if a caller
+  *  registers a builtin-named plugin command, the REPL/TUI parser refuses to
+  *  route it — builtins always win). */
+ export { isBuiltinCommandName };
+ 
+@@ -918,23 +920,31 @@ export function buildPluginCommandMessage(cmd: PluginCommand, args: string): str
+ 
+ /** Error text for a plugin command name that no longer resolves (defensive —
+  *  parseReplCommand only matches loaded names). */
+ export function formatPluginCommandError(name: string, commands: readonly PluginCommand[]): string {
+   if (commands.length === 0) return `⚠️ no plugin command "/${name}" (no plugins loaded)`;
+   const list = commands.map((c) => `  - /${c.name}${c.description ? ` — ${c.description}` : ""} (plugin: ${c.plugin})`).join("\n");
+   return `⚠️ no plugin command "/${name}". Available plugin commands:\n${list}`;
+ }
+ 
+ // ---------------------------------------------------------------------------
+-// `wudao plugin list`
++// `wudao plugin` CLI face
+ // ---------------------------------------------------------------------------
+ 
++// B1: pluginMain (the `wudao plugin` / `/plugin` command face over the A1/A2
++// marketplace engine) lives in commands/plugins-command.ts — NOT here. The
++// engine (marketplace.ts) and the hot-rescan seam (extension-state.ts) both
++// import this module (inspectPluginDir / loadPlugins), so growing engine
++// subcommands inside pluginMain here would close a plugins ⇄ marketplace
++// import cycle; the repo's import graph is acyclic and stays that way.
++// formatPluginList below stays: it is the loader's table that face renders.
++
+ /** Total hook commands across every canonical event — A3's rescan count face
+  *  (shared with formatPluginList so a widened event set moves both). */
+ export function countHookCommands(hooks: HooksSettings): number {
+   // THE shared event enumeration (hooks-config.CANONICAL_HOOK_EVENTS) — a
+   // fixed 4-event list here would silently stop counting when E1 widens the
+   // plugin hook map to the full canonical set.
+   let count = 0;
+   for (const event of CANONICAL_HOOK_EVENTS) count += hooks[event]?.length ?? 0;
+   return count;
+ }
+@@ -949,44 +959,10 @@ export function formatPluginList(plugins: readonly LoadedPlugin[]): string {
+   const lines = [header];
+   for (const p of plugins) {
+     lines.push(
+       `${p.name.padEnd(24)} ${(p.version ?? "-").padEnd(9)} ${String(p.skills.length).padStart(6)} ${String(p.commands.length).padStart(4)} ${String(p.agents.length).padStart(6)} ${String(Object.keys(p.mcpServers).length).padStart(3)} ${String(countHookCommands(p.hooks)).padStart(5)} ${String(p.warnings.length).padStart(4)}  ${p.description ?? ""}`,
+     );
+     for (const w of p.warnings) lines.push(`  ⚠️ ${w}`);
+   }
+   return `${lines.join("\n")}\n`;
+ }
+ 
+-const PLUGIN_USAGE = `usage: wudao plugin <command>
+-
+-  list   list installed plugins (.wudao/plugins/*) — name, version, asset
+-         counts, warnings
+-plugins are CONFIG packages: skills, slash commands, MCP servers and hooks are
+-mapped read-only onto wudao mechanisms; plugin code is never executed`;
+-
+-export interface PluginCliDeps {
+-  readonly cwd?: string;
+-  readonly out?: (s: string) => void;
+-  /** Points discovery's global home (user plugins root + enabledPlugins) at a
+-   *  test tmpdir; default = the real environment. */
+-  readonly env?: NodeJS.ProcessEnv;
+-}
+-
+-/** `wudao plugin list` — mirrors the workflow subcommand dispatch. Exit codes:
+- *  0 ok, 2 usage. */
+-export function pluginMain(argv: readonly string[], deps: PluginCliDeps = {}): number {
+-  const out = deps.out ?? ((s: string) => {
+-    process.stdout.write(s);
+-  });
+-  const cwd = deps.cwd ?? process.cwd();
+-  const [cmd, ...rest] = argv;
+-  if (cmd === "list") {
+-    if (rest.length > 0) {
+-      out(`unexpected argument "${rest[0] ?? ""}"\n${PLUGIN_USAGE}\n`);
+-      return 2;
+-    }
+-    out(formatPluginList(loadPlugins(cwd, [], defaultWarn, { env: deps.env })));
+-    return 0;
+-  }
+-  out(`${cmd === undefined ? "" : `unknown subcommand "${cmd}"\n`}${PLUGIN_USAGE}\n`);
+-  return 2;
+-}
+diff --git a/packages/cli/src/repl.ts b/packages/cli/src/repl.ts
+index f872fa4..c716bdc 100644
+--- a/packages/cli/src/repl.ts
++++ b/packages/cli/src/repl.ts
+@@ -58,20 +58,22 @@ import { isFeatureAblated, parseSessionNameFlag, parseSandboxFlags } from "./arg
+ import { appendPromptHistory, loadPromptHistory } from "./prompt-history.js";
+ import { parseBangCommand, runBangCommand, formatBangEcho, buildBangContextPrefix } from "./bang.js";
+ import { createGitStatusProber } from "./git-status-note.js";
+ import { getCompactInstructionsRider } from "./project-context.js";
+ // M61 §1: the in-session scheduler runtime (fire-on-idle via steering).
+ import { createCronRuntime, type CronRuntime } from "./cron.js";
+ // M64-A §A: peer messaging (list_agents/send_message over the UDS inbox).
+ import { createPeerTools } from "./peer/tools.js";
+ import { createPeerRuntime, readPeerDialogExpiry, sidecarMessageReview, type PeerRuntime } from "./peer/runtime.js";
+ import { createLoopController, createScheduleWakeupTool, type LoopController } from "./commands/loop.js";
++// cc-plugins B1: the /plugin command face (same engine as `wudao plugin`).
++import { runPluginSlashCommand } from "./commands/plugins-command.js";
+ import { createGoalController, parseGoalCommand, buildEvaluatorModel } from "./goal.js";
+ import { parseScheduleCommand, loadSchedulesStore, formatDurableList } from "./schedules.js";
+ 
+ export type ReplCommand =
+   | { kind: "prompt"; text: string }
+   | { kind: "skill"; name: string; args: string }
+   | { kind: "pluginCommand"; name: string; args: string }
+   | { kind: "extensionCommand"; name: string; args: string }
+   | { kind: "exit" }
+   | { kind: "clear" }
+@@ -113,20 +115,23 @@ export type ReplCommand =
+   | { kind: "permissions"; args: string }
+   | { kind: "export"; file: string }
+   | { kind: "review"; focus: string }
+   | { kind: "securityReview"; focus: string }
+   | { kind: "mcp" }
+   | { kind: "agents" }
+   // M55 §C: the command-parity finale pack.
+   | { kind: "addDir"; path: string }
+   | { kind: "doctor" }
+   | { kind: "tasks" }
++  // cc-plugins B1: /plugin <sub> [args] — the plugin/marketplace command
++  // face (same engine as `wudao plugin`; raw args — the runner parses).
++  | { kind: "plugin"; args: string }
+   | { kind: "noop" };
+ 
+ /** Parse one REPL input line. `pluginCommandNames` (M36) lists the loaded
+  *  plugin commands and `extensionCommandNames` (M39) the extension-registered
+  *  ones: a line `/<name> args` whose name is registered routes to the owning
+  *  surface — plugins are checked FIRST (builtin > plugin > extension); every
+  *  OTHER slash-looking line keeps its old behavior (builtin → command,
+  *  unknown → plain prompt to the model). The loaders already refuse to
+  *  register builtin/colliding names; the isBuiltinCommandName guard here is
+  *  defense in depth. */
+@@ -241,20 +246,26 @@ export function parseReplCommand(
+     return { kind: "securityReview", focus: trimmed.slice("/security-review".length).trim() };
+   }
+   if (trimmed === "/mcp") return { kind: "mcp" };
+   if (trimmed === "/agents") return { kind: "agents" };
+   // M55 §C: the command-parity finale pack.
+   if (trimmed === "/add-dir" || trimmed.startsWith("/add-dir ")) {
+     return { kind: "addDir", path: trimmed.slice("/add-dir".length).trim() };
+   }
+   if (trimmed === "/doctor") return { kind: "doctor" };
+   if (trimmed === "/tasks") return { kind: "tasks" };
++  // cc-plugins B1: /plugin <sub> [args] — the plugin/marketplace command
++  // face. "/pluginx" and "/plugins" must stay plain prompts (or a registered
++  // plugin command of their own name).
++  if (trimmed === "/plugin" || trimmed.startsWith("/plugin ")) {
++    return { kind: "plugin", args: trimmed.slice("/plugin".length).trim() };
++  }
+   // M27 `/skill:name [args]`: the name runs to the first whitespace; the rest
+   // (trimmed) is the args. Bare `/skill` / `/skill:` yield an empty name so
+   // the runtime answers with the available-skills listing.
+   if (trimmed === "/skill" || trimmed.startsWith("/skill:")) {
+     const body = trimmed.startsWith("/skill:") ? trimmed.slice("/skill:".length) : "";
+     const ws = body.search(/\s/);
+     return {
+       kind: "skill",
+       name: ws === -1 ? body : body.slice(0, ws),
+       args: ws === -1 ? "" : body.slice(ws + 1).trim(),
+@@ -1569,20 +1580,33 @@ export async function runRepl(opts: {
+       }
+       // M55 §B12: /agents — the roster listing with provenance + pins.
+       if (cmd.kind === "agents") {
+         try {
+           stdout.write(`${await runAgentsCommand({ workspaceRoot: opts.workspaceRoot, pluginAgents: opts.pluginAgents })}\n\n`);
+         } catch (err) {
+           stdout.write(`⚠️ agents listing failed: ${err instanceof Error ? err.message : String(err)}\n\n`);
+         }
+         continue;
+       }
++      // cc-plugins B1: /plugin — the plugin/marketplace command face (the
++      // same engine `wudao plugin` drives; notices 中文). Busy: only the two
++      // directory-deleting ops refuse (the runner's guard); a successful
++      // mutating op hot-rescans this REPL's extension surfaces (A3 swap sink).
++      if (cmd.kind === "plugin") {
++        try {
++          const text = await runPluginSlashCommand({ args: cmd.args, cwd: opts.workspaceRoot, busy: activeGen !== null });
++          stdout.write(`${text}\n\n`);
++        } catch (err) {
++          stdout.write(`⚠️ /plugin failed: ${err instanceof Error ? err.message : String(err)}\n\n`);
++        }
++        continue;
++      }
+       // M55 §C1: /add-dir <path> — add a workspace directory.
+       if (cmd.kind === "addDir") {
+         const input = cmd.path.trim();
+         if (input === "") {
+           stdout.write("usage: /add-dir <path>\n\n");
+           continue;
+         }
+         const validation = validateAddDirPath({
+           input,
+           cwd: process.cwd(),
+diff --git a/packages/cli/src/slash-commands.ts b/packages/cli/src/slash-commands.ts
+index 985daf4..279897d 100644
+--- a/packages/cli/src/slash-commands.ts
++++ b/packages/cli/src/slash-commands.ts
+@@ -76,20 +76,24 @@ const BUILTIN_COMMANDS: readonly SlashCommandInfo[] = [
+   { name: "agents", description: "list the agent roster (builtin/plugin/workspace, pins + write scopes)", source: "builtin", sources: ["builtin"] },
+   // M55 §C: the command-parity finale pack.
+   { name: "add-dir", description: "add a workspace directory for the session", args: "<path>", source: "builtin", sources: ["builtin"] },
+   { name: "doctor", description: "health check: node, provider, keys, settings, disk, evals", source: "builtin", sources: ["builtin"] },
+   { name: "tasks", description: "list background agents (registry snapshot)", source: "builtin", sources: ["builtin"] },
+   { name: "skill:", description: "invoke a loaded skill (bare /skill: lists them)", args: "name [args]", source: "builtin", sources: ["builtin"] },
+   // M61: scheduling & goal commands.
+   { name: "loop", description: "recurring loop: /loop 30m [prompt] fixed · /loop [prompt] dynamic · /loop stop", args: "[interval] [prompt]", source: "builtin", sources: ["builtin"] },
+   { name: "goal", description: "condition-driven run: /goal <condition> · bare = status · clear to drop", args: "<condition>", source: "builtin", sources: ["builtin"] },
+   { name: "schedule", description: "durable tasks (hosted by wudao ui): list | add \"<cron>\" <prompt> | rm <id>", args: "[list|add|rm]", source: "builtin", sources: ["builtin"] },
++  // cc-plugins B1: /plugin — the plugin/marketplace command face over the
++  // A1/A2 engine (same one `wudao plugin` drives; notices 中文). Busy-safe
++  // except the two directory-deleting ops (uninstall, marketplace remove).
++  { name: "plugin", description: "plugin management: list · install <name>@<market> · uninstall/enable/disable · marketplace add/list/update/remove", args: "<sub> [args]", source: "builtin", sources: ["builtin"] },
+ ];
+ 
+ /** Aggregate every slash command this run knows about. */
+ export function listSlashCommands(args: {
+   readonly skills?: readonly LoadedSkill[];
+   readonly pluginCommands?: readonly PluginCommand[];
+   /** Structural: ExtensionCommand (name + extension) fits without importing
+    *  the extension API here. */
+   readonly extensionCommands?: readonly { readonly name: string; readonly extension?: string }[];
+ }): readonly SlashCommandInfo[] {
+diff --git a/packages/cli/tests/plugin-cli.test.ts b/packages/cli/tests/plugin-cli.test.ts
+new file mode 100644
+index 0000000..432d251
+--- /dev/null
++++ b/packages/cli/tests/plugin-cli.test.ts
+@@ -0,0 +1,764 @@
++// cc-plugins B1 — the /plugin slash face and `wudao plugin` CLI over the A1/A2
++// marketplace engine. One grammar, two frontends: pluginMain (exit codes +
++// text or --json) and runPluginSlashCommand (Chinese notices, the busy guard,
++// the post-install rescan). Fixtures are LOCAL market directories (the copier
++// path — no git, no network); every op runs against an isolated global home.
++import { describe, it, expect } from "vitest";
++import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { pluginMain, runPluginSlashCommand } from "../src/commands/plugins-command.js";
++import { isBuiltinCommandName } from "../src/plugins.js";
++import { parseReplCommand } from "../src/repl.js";
++import { listSlashCommands } from "../src/slash-commands.js";
++import { buildTool, createScriptedModel } from "@wudao-org/core";
++import { createAgentDriver } from "../src/driver/agent-driver.js";
++import { summarizeToolCall } from "../src/log.js";
++
++// ---------------------------------------------------------------------------
++// Harness
++// ---------------------------------------------------------------------------
++
++function tmpDir(prefix: string): { dir: string; cleanup: () => void } {
++  const dir = mkdtempSync(join(tmpdir(), prefix));
++  return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
++}
++
++function homeEnv(home: string): NodeJS.ProcessEnv {
++  return { ...process.env, WUDAO_GLOBAL_HOME: home };
++}
++
++/** A no-op rescan seam that RECORDS its calls (the spy the brief asks for —
++ * the real rescanExtensions reads the process's real global home, which a
++ * test must never do). */
++function rescanRecorder(): { rescan: () => Promise<{ skills: number; plugins: number; hooks: number }>; count: () => number } {
++  let calls = 0;
++  return {
++    rescan: async () => {
++      calls += 1;
++      return { skills: 7, plugins: 3, hooks: 2 };
++    },
++    count: () => calls,
++  };
++}
++
++const SKILL_MD = "---\nname: greet\ndescription: Greet a user warmly\n---\n\n# Greet\n\nAlways say hello.\n";
++const COMMAND_MD = "---\ndescription: Say hello to someone\n---\n\nSay hello to $ARGUMENTS (first token: $1).";
++
++function writePlugin(dir: string, manifest: Record<string, unknown>): string {
++  mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
++  writeFileSync(join(dir, ".claude-plugin", "plugin.json"), JSON.stringify(manifest), "utf8");
++  return dir;
++}
++
++/** A local-dir market fixture: `alpha` carries every asset class (skills 1 ·
++ * commands 1 · hooks 1 · MCP 1 — the install notice's numbers and its
++ * MCP-restart line), `beta` is a bare manifest (no MCP → no restart line). */
++function makeLocalMarket(dir: string, name = "m"): string {
++  mkdirSync(dir, { recursive: true });
++  mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
++  writeFileSync(
++    join(dir, ".claude-plugin", "marketplace.json"),
++    JSON.stringify({
++      name,
++      description: `the ${name} market`,
++      plugins: [
++        { name: "alpha", source: "./plugins/alpha", description: "full fixture", version: "1.0.0" },
++        { name: "beta", source: "./plugins/beta" },
++      ],
++    }),
++    "utf8",
++  );
++  const alpha = join(dir, "plugins", "alpha");
++  writePlugin(alpha, { name: "alpha", version: "1.0.0", description: "full fixture" });
++  mkdirSync(join(alpha, "skills", "greet"), { recursive: true });
++  writeFileSync(join(alpha, "skills", "greet", "SKILL.md"), SKILL_MD, "utf8");
++  mkdirSync(join(alpha, "commands"), { recursive: true });
++  writeFileSync(join(alpha, "commands", "hello.md"), COMMAND_MD, "utf8");
++  writeFileSync(join(alpha, ".mcp.json"), JSON.stringify({ mcpServers: { "alpha-srv": { command: "echo" } } }), "utf8");
++  mkdirSync(join(alpha, "hooks"), { recursive: true });
++  writeFileSync(join(alpha, "hooks", "hooks.json"), JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "echo hook" }] }] } }), "utf8");
++  writePlugin(join(dir, "plugins", "beta"), { name: "beta" });
++  return dir;
++}
++
++/** Isolated home + workspace + the added market — the standard B1 test bed. */
++function bed(): {
++  home: string;
++  ws: string;
++  env: NodeJS.ProcessEnv;
++  market: string;
++  cleanup: () => void;
++} {
++  const home = mkdtempSync(join(tmpdir(), "plugin-cli-home-"));
++  const ws = mkdtempSync(join(tmpdir(), "plugin-cli-ws-"));
++  const market = makeLocalMarket(mkdtempSync(join(tmpdir(), "plugin-cli-market-")));
++  const env = homeEnv(home);
++  const cleanup = (): void => {
++    rmSync(home, { recursive: true, force: true });
++    rmSync(ws, { recursive: true, force: true });
++    rmSync(market, { recursive: true, force: true });
++  };
++  return { home, ws, env, market, cleanup };
++}
++
++/** pluginMain with the isolated env + an out collector + the rescan spy. */
++function cli(b: { env: NodeJS.ProcessEnv; ws: string }, argv: readonly string[], rescan?: () => Promise<{ skills: number; plugins: number; hooks: number }>): Promise<{ code: number; text: string; json: () => unknown }> {
++  const out: string[] = [];
++  const p = pluginMain(argv, { cwd: b.ws, env: b.env, out: (s) => out.push(s), ...(rescan !== undefined ? { rescan } : {}) });
++  return p.then((code) => ({
++    code,
++    text: out.join(""),
++    json: () => JSON.parse(out.join("")),
++  }));
++}
++
++/** The slash face over the same bed. */
++function slash(
++  b: { env: NodeJS.ProcessEnv; ws: string },
++  args: string,
++  opts: { busy?: boolean; rescan?: () => Promise<{ skills: number; plugins: number; hooks: number }> } = {},
++): Promise<string> {
++  return runPluginSlashCommand({ args, cwd: b.ws, env: b.env, ...(opts.busy !== undefined ? { busy: opts.busy } : {}), ...(opts.rescan !== undefined ? { rescan: opts.rescan } : {}) });
++}
++
++/** Installed-registry rows (the engine's own reader — the independent eye). */
++function installedRows(b: { env: NodeJS.ProcessEnv }): unknown[] {
++  const path = join(b.env["WUDAO_GLOBAL_HOME"] as string, "plugins", "installed.json");
++  if (!existsSync(path)) return [];
++  return JSON.parse(readFileSync(path, "utf8")) as unknown[];
++}
++
++// ---------------------------------------------------------------------------
++// CLI — usage
++// ---------------------------------------------------------------------------
++
++describe("wudao plugin — usage", () => {
++  it("bare / no subcommand → usage, exit 2", async () => {
++    const b = bed();
++    try {
++      const r = await cli(b, []);
++      expect(r.code).toBe(2);
++      expect(r.text).toContain("usage");
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("unknown subcommand → usage naming it, exit 2", async () => {
++    const b = bed();
++    try {
++      const r = await cli(b, ["frobnicate"]);
++      expect(r.code).toBe(2);
++      expect(r.text).toContain("usage");
++      expect(r.text).toContain("frobnicate");
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("list with extra positional → usage, exit 2", async () => {
++    const b = bed();
++    try {
++      expect((await cli(b, ["list", "extra"])).code).toBe(2);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("install without <name>@<market> → usage, exit 2", async () => {
++    const b = bed();
++    try {
++      const r = await cli(b, ["install", "alpha"]);
++      expect(r.code).toBe(2);
++      expect(r.text).toContain("<name>@<market>");
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("install with a bad --scope → usage, exit 2", async () => {
++    const b = bed();
++    try {
++      expect((await cli(b, ["install", "alpha@m", "--scope", "bogus"])).code).toBe(2);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("unknown flag → usage naming it, exit 2; --help prints usage with exit 0", async () => {
++    const b = bed();
++    try {
++      const bad = await cli(b, ["list", "--wat"]);
++      expect(bad.code).toBe(2);
++      expect(bad.text).toContain("--wat");
++      const help = await cli(b, ["--help"]);
++      expect(help.code).toBe(0);
++      expect(help.text).toContain("usage");
++    } finally {
++      b.cleanup();
++    }
++  });
++});
++
++// ---------------------------------------------------------------------------
++// CLI — marketplace add / list / update / remove
++// ---------------------------------------------------------------------------
++
++describe("wudao plugin marketplace — add / list / update / remove", () => {
++  it("add <local dir> → exit 0, 中文 notice, registry materialized", async () => {
++    const b = bed();
++    try {
++      const r = await cli(b, ["marketplace", "add", b.market]);
++      expect(r.code).toBe(0);
++      expect(r.text).toContain("市场已添加");
++      expect(r.text).toContain("m");
++      expect(r.text).toContain("2 个插件可安装");
++      const registry = JSON.parse(readFileSync(join(b.home, "marketplaces.json"), "utf8")) as { name: string }[];
++      expect(registry.map((e) => e.name)).toEqual(["m"]);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("add --json → the MarketplaceInfo + plugin counts as one JSON object", async () => {
++    const b = bed();
++    try {
++      const r = await cli(b, ["marketplace", "add", b.market, "--json"]);
++      expect(r.code).toBe(0);
++      const payload = r.json() as { market: { name: string; addedAt: string }; plugins: number };
++      expect(payload.market.name).toBe("m");
++      expect(typeof payload.market.addedAt).toBe("string");
++      expect(payload.plugins).toBe(2);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("add with an unparseable source → exit 1, ⚠️ text", async () => {
++    const b = bed();
++    try {
++      const r = await cli(b, ["marketplace", "add", join(b.ws, "no-such-dir")]);
++      expect(r.code).toBe(1);
++      expect(r.text).toContain("⚠️");
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("add without a source → usage, exit 2", async () => {
++    const b = bed();
++    try {
++      expect((await cli(b, ["marketplace", "add"])).code).toBe(2);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("list shows the added market; --json carries the array", async () => {
++    const b = bed();
++    try {
++      await cli(b, ["marketplace", "add", b.market]);
++      const r = await cli(b, ["marketplace", "list"]);
++      expect(r.code).toBe(0);
++      expect(r.text).toContain("m");
++      expect(r.text).toContain("the m market");
++      const j = await cli(b, ["marketplace", "list", "--json"]);
++      const payload = j.json() as { marketplaces: { name: string; source: string }[] };
++      expect(payload.marketplaces.map((e) => e.name)).toEqual(["m"]);
++      expect(payload.marketplaces[0]?.source).toBe(b.market);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("bare list with no markets → friendly empty line, exit 0", async () => {
++    const b = bed();
++    try {
++      const r = await cli(b, ["marketplace", "list"]);
++      expect(r.code).toBe(0);
++      expect(r.text).toContain("无已注册市场");
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("update <name> refreshes; bare update does every market; unknown → exit 1", async () => {
++    const b = bed();
++    try {
++      await cli(b, ["marketplace", "add", b.market]);
++      const one = await cli(b, ["marketplace", "update", "m"]);
++      expect(one.code).toBe(0);
++      expect(one.text).toContain("市场已更新");
++      expect(one.text).toContain("m");
++      const all = await cli(b, ["marketplace", "update"]);
++      expect(all.code).toBe(0);
++      expect(all.text).toContain("m");
++      const none = await cli(b, ["marketplace", "update", "nope"]);
++      expect(none.code).toBe(1);
++      expect(none.text).toContain("⚠️");
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("remove unregisters (no installed plugins → no cascade)", async () => {
++    const b = bed();
++    try {
++      await cli(b, ["marketplace", "add", b.market]);
++      const r = await cli(b, ["marketplace", "remove", "m"]);
++      expect(r.code).toBe(0);
++      expect(r.text).toContain("市场已移除");
++      const registry = JSON.parse(readFileSync(join(b.home, "marketplaces.json"), "utf8")) as unknown[];
++      expect(registry).toEqual([]);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("add never rescans (config-only op)", async () => {
++    const b = bed();
++    try {
++      const rec = rescanRecorder();
++      await cli(b, ["marketplace", "add", b.market], rec.rescan);
++      expect(rec.count()).toBe(0);
++    } finally {
++      b.cleanup();
++    }
++  });
++});
++
++// ---------------------------------------------------------------------------
++// CLI — install / uninstall / enable / disable
++// ---------------------------------------------------------------------------
++
++describe("wudao plugin — install / uninstall / enable / disable", () => {
++  it("install <name>@<market> (default user) → dir + registry + 中文 notice with counts + rescan", async () => {
++    const b = bed();
++    try {
++      await cli(b, ["marketplace", "add", b.market]);
++      const rec = rescanRecorder();
++      const r = await cli(b, ["install", "alpha@m"], rec.rescan);
++      expect(r.code).toBe(0);
++      expect(existsSync(join(b.home, "plugins", "alpha", ".claude-plugin", "plugin.json"))).toBe(true);
++      expect(installedRows(b)).toEqual([
++        expect.objectContaining({ name: "alpha", market: "m", scope: "user", version: "1.0.0" }),
++      ]);
++      expect(r.text).toContain("已安装 alpha@m");
++      expect(r.text).toContain("user 作用域");
++      expect(r.text).toContain("技能 1");
++      expect(r.text).toContain("命令 1");
++      expect(r.text).toContain("MCP 1");
++      expect(rec.count()).toBe(1);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("the install notice carries A3's deferred copy: MCP servers apply after restart (only when the plugin declares some)", async () => {
++    const b = bed();
++    try {
++      await cli(b, ["marketplace", "add", b.market]);
++      const alpha = await cli(b, ["install", "alpha@m"]);
++      expect(alpha.text).toContain("重启");
++      expect(alpha.text).toContain("MCP");
++      const beta = await cli(b, ["install", "beta@m"]);
++      expect(beta.code).toBe(0);
++      expect(beta.text).not.toContain("重启");
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("install --scope project → the workspace root, root recorded", async () => {
++    const b = bed();
++    try {
++      await cli(b, ["marketplace", "add", b.market]);
++      const r = await cli(b, ["install", "alpha@m", "--scope", "project"]);
++      expect(r.code).toBe(0);
++      expect(r.text).toContain("project 作用域");
++      expect(existsSync(join(b.ws, ".wudao", "plugins", "alpha", ".claude-plugin", "plugin.json"))).toBe(true);
++      expect(installedRows(b)).toEqual([
++        expect.objectContaining({ name: "alpha", market: "m", scope: "project", root: realpathSync(b.ws) }),
++      ]);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("install --json → {id, scope, dir, detail, rescan}", async () => {
++    const b = bed();
++    try {
++      await cli(b, ["marketplace", "add", b.market]);
++      const rec = rescanRecorder();
++      const r = await cli(b, ["install", "alpha@m", "--json"], rec.rescan);
++      expect(r.code).toBe(0);
++      const payload = r.json() as {
++        id: string;
++        scope: string;
++        dir: string;
++        detail: { skills: number; commands: number; agents: number; hooks: number; mcp: number };
++        rescan: { skills: number };
++      };
++      expect(payload.id).toBe("alpha@m");
++      expect(payload.scope).toBe("user");
++      expect(payload.dir).toBe(join(b.home, "plugins", "alpha"));
++      expect(payload.detail).toEqual({ skills: 1, commands: 1, agents: 0, hooks: 1, mcp:1 });
++      expect(payload.rescan).toEqual({ skills: 7, plugins: 3, hooks: 2 });
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("duplicate install → exit 1 (already-exists); unknown market/plugin → exit 1", async () => {
++    const b = bed();
++    try {
++      await cli(b, ["marketplace", "add", b.market]);
++      await cli(b, ["install", "alpha@m"]);
++      const dup = await cli(b, ["install", "alpha@m"]);
++      expect(dup.code).toBe(1);
++      expect(dup.text).toContain("⚠️");
++      const noMarket = await cli(b, ["install", "alpha@nosuch"]);
++      expect(noMarket.code).toBe(1);
++      expect(noMarket.text).toContain("⚠️");
++      await cli(b, ["install", "beta@m"]);
++      const noPlugin = await cli(b, ["install", "gamma@m"]);
++      expect(noPlugin.code).toBe(1);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("uninstall removes dir + record + rescans", async () => {
++    const b = bed();
++    try {
++      await cli(b, ["marketplace", "add", b.market]);
++      await cli(b, ["install", "alpha@m"]);
++      const rec = rescanRecorder();
++      const r = await cli(b, ["uninstall", "alpha@m"], rec.rescan);
++      expect(r.code).toBe(0);
++      expect(r.text).toContain("已卸载 alpha@m");
++      expect(existsSync(join(b.home, "plugins", "alpha"))).toBe(false);
++      expect(installedRows(b)).toEqual([]);
++      expect(rec.count()).toBe(1);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("disable → registry row off + rescan; enable → back on; both notices 中文", async () => {
++    const b = bed();
++    try {
++      await cli(b, ["marketplace", "add", b.market]);
++      await cli(b, ["install", "alpha@m"]);
++      const rec = rescanRecorder();
++      const off = await cli(b, ["disable", "alpha@m"], rec.rescan);
++      expect(off.code).toBe(0);
++      expect(off.text).toContain("已停用 alpha@m");
++      expect(rec.count()).toBe(1);
++      const listOff = await cli(b, ["list", "--json"]);
++      expect((listOff.json() as { installed: { id: string; enabled: boolean }[] }).installed).toEqual([
++        expect.objectContaining({ id: "alpha@m", enabled: false }),
++      ]);
++      const on = await cli(b, ["enable", "alpha@m"], rec.rescan);
++      expect(on.code).toBe(0);
++      expect(on.text).toContain("已启用 alpha@m");
++      expect(rec.count()).toBe(2);
++      const listOn = await cli(b, ["list", "--json"]);
++      expect((listOn.json() as { installed: { enabled: boolean }[] }).installed[0]?.enabled).toBe(true);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("enable of an unknown id → exit 1 with the engine's typed error", async () => {
++    const b = bed();
++    try {
++      const r = await cli(b, ["enable", "alpha@nope"]);
++      expect(r.code).toBe(1);
++      expect(r.text).toContain("⚠️");
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("marketplace remove cascades: uninstalls the plugins it installed", async () => {
++    const b = bed();
++    try {
++      await cli(b, ["marketplace", "add", b.market]);
++      await cli(b, ["install", "alpha@m"]);
++      await cli(b, ["install", "beta@m"]);
++      const rec = rescanRecorder();
++      const r = await cli(b, ["marketplace", "remove", "m"], rec.rescan);
++      expect(r.code).toBe(0);
++      expect(r.text).toContain("市场已移除");
++      expect(r.text).toContain("连带卸载");
++      expect(r.text).toContain("alpha");
++      expect(existsSync(join(b.home, "plugins", "alpha"))).toBe(false);
++      expect(existsSync(join(b.home, "plugins", "beta"))).toBe(false);
++      expect(installedRows(b)).toEqual([]);
++      expect(rec.count()).toBe(1);
++    } finally {
++      b.cleanup();
++    }
++  });
++});
++
++// ---------------------------------------------------------------------------
++// CLI — list (installed registry + the loaded/discovery view)
++// ---------------------------------------------------------------------------
++
++describe("wudao plugin list — installed + loaded", () => {
++  it("empty home → exit 0, empty-state text in both sections", async () => {
++    const b = bed();
++    try {
++      const r = await cli(b, ["list"]);
++      expect(r.code).toBe(0);
++      expect(r.text).toContain("无已安装插件");
++      expect(r.text).toContain("no plugins");
++      const j = await cli(b, ["list", "--json"]);
++      expect(j.json()).toEqual({ installed: [], loaded: [] });
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("after install: the installed row AND the loaded mapping both show it; disable hides it from the loaded view only", async () => {
++    const b = bed();
++    try {
++      await cli(b, ["marketplace", "add", b.market]);
++      await cli(b, ["install", "alpha@m"]);
++      const r = await cli(b, ["list"]);
++      expect(r.text).toContain("alpha@m");
++      expect(r.text).toContain("alpha");
++      const j = await cli(b, ["list", "--json"]) as unknown as { json: () => { installed: unknown[]; loaded: { name: string; skills: number; commands: number; mcp: number; hooks: number }[] } };
++      const payload = j.json();
++      expect(payload.installed.length).toBe(1);
++      expect(payload.loaded.map((p) => p.name)).toEqual(["alpha"]);
++      expect(payload.loaded[0]).toEqual(expect.objectContaining({ name: "alpha", skills: 1, commands: 1, mcp: 1, hooks: 1 }));
++      await cli(b, ["disable", "alpha@m"]);
++      const off = await cli(b, ["list"]);
++      expect(off.text).toContain("alpha@m"); // the registry row stays
++      const offJ = (await cli(b, ["list", "--json"])).json() as { installed: unknown[]; loaded: { name: string }[] };
++      expect(offJ.installed.length).toBe(1);
++      expect(offJ.loaded).toEqual([]); // discovery filters the disabled plugin
++    } finally {
++      b.cleanup();
++    }
++  });
++});
++
++// ---------------------------------------------------------------------------
++// Slash face — notices, busy guard, rescan
++// ---------------------------------------------------------------------------
++
++describe("/plugin — runPluginSlashCommand", () => {
++  it("bare /plugin → the usage notice", async () => {
++    const b = bed();
++    try {
++      const text = await slash(b, "");
++      expect(text).toContain("usage");
++      expect(text).toContain("install");
++      expect(text).toContain("marketplace");
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("/plugin list → 中文 sections; --json in-session degrades to the text list", async () => {
++    const b = bed();
++    try {
++      const text = await slash(b, "list");
++      expect(text).toContain("已安装");
++      expect(text).toContain("已加载");
++      const flagged = await slash(b, "list --json");
++      expect(flagged).toContain("已安装");
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("/plugin marketplace add <本地夹具> → 中文 notice, engine ran", async () => {
++    const b = bed();
++    try {
++      const text = await slash(b, `marketplace add ${b.market}`);
++      expect(text).toContain("市场已添加");
++      expect(text).toContain("m");
++      expect(existsSync(join(b.home, "marketplaces.json"))).toBe(true);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("/plugin install x@m --scope user → 中文 receipt + rescan + MCP-restart note", async () => {
++    const b = bed();
++    try {
++      await slash(b, `marketplace add ${b.market}`);
++      const rec = rescanRecorder();
++      const text = await slash(b, "install alpha@m --scope user", { rescan: rec.rescan });
++      expect(text).toContain("已安装 alpha@m");
++      expect(text).toContain("user 作用域");
++      expect(text).toContain("技能 1");
++      expect(text).toContain("重启");
++      expect(text).toContain("已热重扫");
++      expect(rec.count()).toBe(1);
++      expect(existsSync(join(b.home, "plugins", "alpha"))).toBe(true);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("a plugin without MCP servers gets no restart note", async () => {
++    const b = bed();
++    try {
++      await slash(b, `marketplace add ${b.market}`);
++      const text = await slash(b, "install beta@m");
++      expect(text).toContain("已安装 beta@m");
++      expect(text).not.toContain("重启");
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("busy: marketplace remove refuses with the 「运行中无法」family and touches nothing", async () => {
++    const b = bed();
++    try {
++      await slash(b, `marketplace add ${b.market}`);
++      await slash(b, "install alpha@m");
++      const text = await slash(b, "marketplace remove m", { busy: true });
++      expect(text).toBe("⚠️ 运行中无法 /plugin marketplace remove（任务进行中）");
++      expect(existsSync(join(b.home, "marketplaces.json"))).toBe(true);
++      expect(existsSync(join(b.home, "plugins", "alpha"))).toBe(true);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("busy: uninstall refuses the same way", async () => {
++    const b = bed();
++    try {
++      await slash(b, `marketplace add ${b.market}`);
++      await slash(b, "install alpha@m");
++      const text = await slash(b, "uninstall alpha@m", { busy: true });
++      expect(text).toBe("⚠️ 运行中无法 /plugin uninstall（任务进行中）");
++      expect(existsSync(join(b.home, "plugins", "alpha"))).toBe(true);
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("busy: install / list / enable / disable are busy-safe (config-only) and still run", async () => {
++    const b = bed();
++    try {
++      await slash(b, `marketplace add ${b.market}`);
++      await slash(b, "install alpha@m");
++      const listed = await slash(b, "list", { busy: true });
++      expect(listed).toContain("已安装");
++      const rec = rescanRecorder();
++      const off = await slash(b, "disable alpha@m", { busy: true, rescan: rec.rescan });
++      expect(off).toContain("已停用 alpha@m");
++      const on = await slash(b, "enable alpha@m", { busy: true, rescan: rec.rescan });
++      expect(on).toContain("已启用 alpha@m");
++      expect(rec.count()).toBe(2);
++      const installed = await slash(b, "install beta@m", { busy: true });
++      expect(installed).toContain("已安装 beta@m");
++    } finally {
++      b.cleanup();
++    }
++  });
++
++  it("engine failures surface as ⚠️ notices, never throws", async () => {
++    const b = bed();
++    try {
++      const text = await slash(b, "install alpha@nosuch");
++      expect(text).toContain("⚠️");
++      const usage = await slash(b, "install alpha");
++      expect(usage).toContain("usage");
++    } finally {
++      b.cleanup();
++    }
++  });
++});
++
++// ---------------------------------------------------------------------------
++// Routing — parse, registry listing, driver wiring
++// ---------------------------------------------------------------------------
++
++describe("/plugin routing", () => {
++  it("parseReplCommand: /plugin and /plugin <args> → {kind:'plugin'}; /pluginx and /plugins stay prompts", () => {
++    expect(parseReplCommand("/plugin")).toEqual({ kind: "plugin", args: "" });
++    expect(parseReplCommand("/plugin install alpha@m --scope user")).toEqual({ kind: "plugin", args: "install alpha@m --scope user" });
++    expect(parseReplCommand("  /plugin   marketplace list  ")).toEqual({ kind: "plugin", args: "marketplace list" });
++    expect(parseReplCommand("/pluginx")).toEqual({ kind: "prompt", text: "/pluginx" });
++    expect(parseReplCommand("/plugins")).toEqual({ kind: "prompt", text: "/plugins" });
++  });
++
++  it("builtins win: /plugin routes builtin even when a plugin registers a command of that name", () => {
++    expect(parseReplCommand("/plugin list", ["plugin"])).toEqual({ kind: "plugin", args: "list" });
++    expect(isBuiltinCommandName("plugin")).toBe(true);
++  });
++
++  it("listSlashCommands carries the builtin /plugin entry", () => {
++    const cmd = listSlashCommands({}).find((c) => c.name === "plugin");
++    expect(cmd).toBeDefined();
++    expect(cmd?.source).toBe("builtin");
++    expect(cmd?.description).toContain("install");
++  });
++
++  it("the driver routes /plugin to the notice channel (busy refusal mid-run)", async () => {
++    const ws = mkdtempSync(join(tmpdir(), "plugin-cli-drv-"));
++    try {
++      let release!: () => void;
++      const gate = new Promise<void>((r) => {
++        release = r;
++      });
++      const gated = buildTool({
++        name: "read_file",
++        description: "gated read",
++        parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false },
++        execute: async () => {
++          await gate;
++          return { content: "GATED" };
++        },
++      });
++      const model = createScriptedModel([
++        { role: "assistant", content: "", toolCalls: [{ id: "c1", name: "read_file", arguments: { path: "a" } }] },
++        { role: "assistant", content: "DONE" },
++      ]);
++      const driver = createAgentDriver({ model, tools: [gated], systemPrompt: "s", summarize: summarizeToolCall, workspaceRoot: ws });
++      driver.submit("go");
++      await new Promise((r) => setTimeout(r, 30));
++      expect(driver.getStatus().busy).toBe(true);
++
++      driver.submit("/plugin marketplace remove m");
++      await new Promise((r) => setTimeout(r, 30));
++      const refusal = driver.getHistory().find((e) => e.kind === "notice");
++      expect(refusal).toMatchObject({ kind: "notice", text: "⚠️ 运行中无法 /plugin marketplace remove（任务进行中）" });
++
++      driver.submit("/plugin uninstall alpha@m");
++      await new Promise((r) => setTimeout(r, 30));
++      expect(driver.getHistory().some((e) => e.kind === "notice" && e.text === "⚠️ 运行中无法 /plugin uninstall（任务进行中）")).toBe(true);
++
++      release();
++      await new Promise((r) => setTimeout(r, 30));
++    } finally {
++      rmSync(ws, { recursive: true, force: true });
++    }
++  });
++
++  it("the driver routes idle /plugin to the usage notice, /plugin list to the inventory notice", async () => {
++    const ws = mkdtempSync(join(tmpdir(), "plugin-cli-drv2-"));
++    try {
++      const model = createScriptedModel([{ role: "assistant", content: "DONE" }]);
++      const driver = createAgentDriver({ model, tools: [], systemPrompt: "s", summarize: summarizeToolCall, workspaceRoot: ws });
++      driver.submit("/plugin");
++      await new Promise((r) => setTimeout(r, 30));
++      expect(driver.getHistory().some((e) => e.kind === "notice" && e.text.includes("usage"))).toBe(true);
++      driver.submit("/plugin list");
++      await new Promise((r) => setTimeout(r, 60));
++      expect(driver.getHistory().some((e) => e.kind === "notice" && e.text.includes("已安装"))).toBe(true);
++    } finally {
++      rmSync(ws, { recursive: true, force: true });
++    }
++  });
++});
+diff --git a/packages/cli/tests/plugins.test.ts b/packages/cli/tests/plugins.test.ts
+index e63ec1b..71dab90 100644
+--- a/packages/cli/tests/plugins.test.ts
++++ b/packages/cli/tests/plugins.test.ts
+@@ -11,23 +11,23 @@ import {
+   loadPlugins,
+   appendPluginSkills,
+   collectPluginCommands,
+   collectPluginAgents,
+   parseAgentFrontmatter,
+   mergeMcpConfigs,
+   mergeHooksSettings,
+   expandCommandTemplate,
+   buildPluginCommandMessage,
+   formatPluginList,
+-  pluginMain,
+   type PluginLoadDeps,
+ } from "../src/plugins.js";
++import { pluginMain } from "../src/commands/plugins-command.js";
+ import { loadSkills } from "../src/skills.js";
+ import { loadMcpConfig } from "../src/mcp/config.js";
+ 
+ function tmpWs(): { ws: string; cleanup: () => void } {
+   const ws = mkdtempSync(join(tmpdir(), "plugins-"));
+   return { ws, cleanup: () => rmSync(ws, { recursive: true, force: true }) };
+ }
+ 
+ // A2: discovery now also reads the USER root `<globalHome>/plugins/` and the
+ // global enabledPlugins filter — every legacy call below is pinned to an
+@@ -497,83 +497,83 @@ describe("plugin hooks", () => {
+       cleanup();
+     }
+   });
+ });
+ 
+ // ---------------------------------------------------------------------------
+ // `wudao plugin list`
+ // ---------------------------------------------------------------------------
+ 
+ describe("formatPluginList / pluginMain", () => {
+-  it("no plugins → friendly empty line, exit 0", () => {
++  it("no plugins → friendly empty line, exit 0", async () => {
+     const { ws, cleanup } = tmpWs();
+     const out: string[] = [];
+     try {
+-      expect(pluginMain(["list"], { cwd: ws, env: ISOLATED_ENV, out: (s) => out.push(s) })).toBe(0);
++      expect(await pluginMain(["list"], { cwd: ws, env: ISOLATED_ENV, out: (s) => out.push(s) })).toBe(0);
+       expect(out.join("")).toContain("no plugins");
+     } finally {
+       cleanup();
+     }
+   });
+ 
+-  it("lists name / version / asset counts / warnings", () => {
++  it("lists name / version / asset counts / warnings", async () => {
+     const { ws, cleanup } = tmpWs();
+     const out: string[] = [];
+     try {
+       const dir = writePlugin(ws, "fixture", { name: "fixture", version: "1.2.3", description: "d" });
+       writeAsset(dir, "skills/greet/SKILL.md", SKILL_MD);
+       writeAsset(dir, "commands/hello.md", COMMAND_MD);
+       writeAsset(dir, "mcp.json", JSON.stringify({ mcpServers: { srv: { command: "echo" } } }));
+       writeAsset(dir, "agents/reviewer.md", AGENT_MD("name: reviewer\ndescription: plugin reviewer"));
+-      expect(pluginMain(["list"], { cwd: ws, env: ISOLATED_ENV, out: (s) => out.push(s) })).toBe(0);
++      expect(await pluginMain(["list"], { cwd: ws, env: ISOLATED_ENV, out: (s) => out.push(s) })).toBe(0);
+       const text = out.join("");
+       expect(text).toContain("fixture");
+       expect(text).toContain("1.2.3");
+       expect(text).toContain("agents"); // M40: the agents asset column
+       // and the pure formatter agrees
+       const plugins = load(ws);
+       expect(formatPluginList(plugins)).toContain("fixture");
+       expect(formatPluginList(plugins)).toContain("1.2.3");
+     } finally {
+       cleanup();
+     }
+   });
+ 
+-  it("unknown subcommand / missing subcommand → usage, exit 2", () => {
++  it("unknown subcommand / missing subcommand → usage, exit 2", async () => {
+     const { ws, cleanup } = tmpWs();
+     const out: string[] = [];
+     try {
+-      expect(pluginMain(["frobnicate"], { cwd: ws, env: ISOLATED_ENV, out: (s) => out.push(s) })).toBe(2);
++      expect(await pluginMain(["frobnicate"], { cwd: ws, env: ISOLATED_ENV, out: (s) => out.push(s) })).toBe(2);
+       expect(out.join("")).toContain("usage");
+       out.length = 0;
+-      expect(pluginMain([], { cwd: ws, env: ISOLATED_ENV, out: (s) => out.push(s) })).toBe(2);
++      expect(await pluginMain([], { cwd: ws, env: ISOLATED_ENV, out: (s) => out.push(s) })).toBe(2);
+       expect(out.join("")).toContain("usage");
+     } finally {
+       cleanup();
+     }
+   });
+ 
+-  it("list ignores extra arguments (usage error)", () => {
++  it("list ignores extra arguments (usage error)", async () => {
+     const { ws, cleanup } = tmpWs();
+     const out: string[] = [];
+     try {
+-      expect(pluginMain(["list", "extra"], { cwd: ws, env: ISOLATED_ENV, out: (s) => out.push(s) })).toBe(2);
++      expect(await pluginMain(["list", "extra"], { cwd: ws, env: ISOLATED_ENV, out: (s) => out.push(s) })).toBe(2);
+     } finally {
+       cleanup();
+     }
+   });
+ 
+-  it("the fixture leaves nothing behind: listing is read-only", () => {
++  it("the fixture leaves nothing behind: listing is read-only", async () => {
+     const { ws, cleanup } = tmpWs();
+     try {
+       const dir = writePlugin(ws, "fixture", { name: "fixture" });
+-      pluginMain(["list"], { cwd: ws, env: ISOLATED_ENV, out: () => {} });
++      await pluginMain(["list"], { cwd: ws, env: ISOLATED_ENV, out: () => {} });
+       expect(existsSync(join(dir, ".claude-plugin", "plugin.json"))).toBe(true);
+     } finally {
+       cleanup();
+     }
+   });
+ });
+ 
+ // ---------------------------------------------------------------------------
+ // M40 §2 — CC plugin agents/*.md translation. Frontmatter name/description/
+ // tools?/model? + body → AgentRoleProfile; tools map through the CC alias
+diff --git a/packages/cli/tests/slash-commands.test.ts b/packages/cli/tests/slash-commands.test.ts
+index 9831ab7..7ae8f79 100644
+--- a/packages/cli/tests/slash-commands.test.ts
++++ b/packages/cli/tests/slash-commands.test.ts
+@@ -36,20 +36,22 @@ describe("listSlashCommands", () => {
+     expect(names).toEqual([
+       "exit", "clear", "help", "resume", "plan", "rewind", "memory", "search", "compact", "context",
+       "edit", "tree", "switch",
+       // M55 §A: the command-parity pack.
+       "init", "status", "cost", "rename", "diff", "config",
+       // M55 §B: the medium-command pack. M63 §A: /provider joins after /effort.
+       "model", "effort", "provider", "permissions", "export", "review", "security-review", "mcp", "agents",
+       // M55 §C: the command-parity finale pack.
+       "add-dir", "doctor", "tasks",
+       "skill:", "loop", "goal", "schedule",
++      // cc-plugins B1: /plugin (the plugin/marketplace command face).
++      "plugin",
+     ]);
+   });
+ 
+   it("skills join as skill:<name> entries with their descriptions", () => {
+     const cmds = listSlashCommands({ skills: [skill("alpha", "Alpha rules"), skill("beta", "Beta rules")] });
+     const alpha = cmds.find((c) => c.name === "skill:alpha");
+     expect(alpha?.description).toBe("Alpha rules");
+     expect(alpha?.source).toBe("skill");
+     expect(cmds.map((c) => c.name)).toContain("skill:beta");
+   });

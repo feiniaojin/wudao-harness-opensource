@@ -12,31 +12,11 @@
 import React from "react";
 import { Box, Text } from "ink";
 import { T } from "./theme.js";
+import { fileIconOf, formatKb, type FileCardFile } from "@wudao-org/engine/viewmodel";
 
-/** The deliverable the driver extracts (file-receipt.ts ToolFileReceipt) —
- *  path=absolute, name=basename, bytes=positive finite. */
-export interface FileCardFile {
-  readonly path: string;
-  readonly name: string;
-  readonly bytes: number;
-}
-
-/** ω99-131: the deliverable's type mark, derived in the RENDER layer from
- *  the name's extension (the same derivation rule as the web card — the
- *  driver lands only path/name/bytes on the wire). Exported for tests. */
-export function fileIconOf(name: string): string {
-  const n = name.toLowerCase();
-  if (n.endsWith(".xlsx")) return "📊";
-  if (n.endsWith(".docx")) return "📄";
-  if (n.endsWith(".pptx")) return "📽️";
-  return "📦";
-}
-
-/** ω99-131: one decimal KB, the receipt's own size format — the card and
- *  the receipt sentence must never disagree about the same file. */
-export function formatKb(bytes: number): string {
-  return `${(bytes / 1024).toFixed(1)} KB`;
-}
+// P4：fileIconOf/formatKb/FileCardFile 纯面已迁 @wudao-org/engine/viewmodel
+// （engine 的 repl-commands 需要；组件留 tui）——此处保面 re-export。
+export { fileIconOf, formatKb, type FileCardFile };
 
 /** The card: three lines under the tool row —
  *  1. `▣ <icon> <name>（<KB>）` in the accent color (the deliverable IS the

@@ -3,13 +3,13 @@
 // iterationLimitContextBlock 文案 + loop 接线（scripted model）+ C2 JSONL
 // 打标通道。夹具只写 tmpdir。
 import { describe, it, expect } from "vitest";
-import { runAgentLoop, type LoopEvent, type Terminal } from "../src/loop.js";
+import { runAgentLoop, type LoopEvent, type Terminal } from "../src/loop/loop.js";
 import {
   shouldFinalizeOnLimit, lastStopReasonOf, internalContinuationMessage, isInternalContinuation,
   iterationLimitContextBlock, continuationMarkerEntry, CONTINUATION_SLICE_CAP,
   type ContinuationMarkerEntry,
-} from "../src/turn-slicing.js";
-import { createScriptedModel, type ModelClient, type ModelInput } from "../src/model-client.js";
+} from "../src/loop/turn-slicing.js";
+import { createScriptedModel, type ModelClient, type ModelInput } from "../src/ports/model-client.js";
 import { createReadFileTool } from "../src/tools/read-file.js";
 import { buildTool } from "../src/index.js";
 import type { AgentMessage } from "../src/types.js";

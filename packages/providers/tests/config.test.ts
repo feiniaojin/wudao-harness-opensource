@@ -4,6 +4,7 @@ import {
   resolveProviderConfig,
   resolveProviderConfigResult,
   effectiveProfiles,
+  NO_KEY_REASON,
 } from "../src/index.js";
 
 describe("PROVIDER_PROFILES", () => {
@@ -347,6 +348,57 @@ describe("resolveProviderConfig — provider selection", () => {
     if (r.ok) expect(r.config.model).toBe("totally-custom");
   });
 
+  it("2026-12-02: a custom with catalog + NO defaultModel resolves to the FIRST catalog entry", () => {
+    // The ＋Ollama / ＋vLLM preset shape after the user adds models (spec §3.3
+    // mints with no defaultModel on purpose). Before the fix this THREW
+    // "no model to run — add a models list" while the list was right there;
+    // the preset flow was a dead end and a ★ default pointing at it crashed
+    // the boot.
+    const profiles = new Map([
+      ["local-preset", {
+        label: "Ollama",
+        defaultBaseUrl: "http://localhost:11434/v1",
+        defaultModel: "",
+        models: [{ name: "qwen3:8b", contextLength: 131072 }, { name: "llama3.3:70b" }],
+        keyless: true,
+        preset: "ollama",
+        custom: true,
+      }],
+    ]);
+    const r = resolveProviderConfigResult({ WUDAO_PROVIDER: "local-preset" }, undefined, undefined, profiles);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.config.model).toBe("qwen3:8b");
+      expect(r.config.apiKey).toBeUndefined(); // keyless: no key required
+    }
+  });
+
+  it("2026-12-02: an explicit model still outranks the catalog leg (defaultModel > catalog[0])", () => {
+    const profiles = new Map([
+      ["local-preset", {
+        label: "Ollama",
+        defaultBaseUrl: "http://localhost:11434/v1",
+        defaultModel: "llama3.3:70b",
+        models: [{ name: "qwen3:8b" }, { name: "llama3.3:70b" }],
+        keyless: true,
+        custom: true,
+      }],
+    ]);
+    const r = resolveProviderConfigResult({ WUDAO_PROVIDER: "local-preset" }, undefined, undefined, profiles);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.config.model).toBe("llama3.3:70b");
+  });
+
+  it("2026-12-02: a custom with NEITHER defaultModel NOR catalog still throws (the genuinely empty shape)", () => {
+    const profiles = new Map([
+      ["empty-gw", { label: "empty", defaultBaseUrl: "https://e.example/v1", defaultModel: "", models: [], custom: true }],
+    ]);
+    // A key is needed so the no-key refusal doesn't pre-empt the model guard.
+    expect(() => resolveProviderConfigResult({ WUDAO_API_KEY: "k", WUDAO_PROVIDER: "empty-gw" }, undefined, undefined, profiles)).toThrow(
+      /no model to run/,
+    );
+  });
+
   it("throws on an unknown provider name", () => {
     expect(() => resolveProviderConfig({ WUDAO_API_KEY: "k" }, { provider: "claude" })).toThrow(
       /unknown provider "claude".*deepseek, glm, qwen, wudao/,
@@ -485,5 +537,51 @@ describe("balanceUrl (P0-4 wallet face)", () => {
     const r = resolveProviderConfigResult({ WUDAO_API_KEY: "k" }, { provider: "acme" }, undefined, providers);
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.config.balanceUrl).toBe("https://acme.example/balance");
+  });
+});
+
+describe("keyless 解析：无 Key 是合法状态", () => {
+  const keylessProfiles = new Map([["ollama", {
+    label: "Ollama", defaultBaseUrl: "http://localhost:11434/v1", defaultModel: "qwen3:8b",
+    reasoningFormat: "none" as const, custom: true, models: [], keyless: true,
+  }]]);
+
+  it("keyless + 无 Key → ok:true，apiKey undefined", () => {
+    const r = resolveProviderConfigResult({}, { provider: "ollama" }, {}, keylessProfiles);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.config.apiKey).toBeUndefined();
+      expect(r.config.baseURL).toBe("http://localhost:11434/v1");
+      expect(r.config.model).toBe("qwen3:8b");
+    }
+  });
+
+  it("keyless + 无 Key → 不写出显式 apiKey / apiKeys 键（absent 不物化）", () => {
+    const r = resolveProviderConfigResult({}, { provider: "ollama" }, {}, keylessProfiles);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect("apiKey" in r.config).toBe(false);
+      expect("apiKeys" in r.config).toBe(false);
+    }
+  });
+
+  it("keyless + 有 env Key → apiKey 仍取到 env（用户显式给的 Key 照常用）", () => {
+    const r = resolveProviderConfigResult({ WUDAO_API_KEY: "sk-a" }, { provider: "ollama" }, {}, keylessProfiles);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.config.apiKey).toBe("sk-a");
+  });
+
+  it("非 keyless + 无 Key → 仍是 ok:false / NO_KEY_REASON（回归红线）", () => {
+    const r = resolveProviderConfigResult({}, { provider: "deepseek" }, {});
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason).toBe(NO_KEY_REASON);
+  });
+
+  it("keyless + 无端点 → 仍拒绝（keyless 不免除端点要求）", () => {
+    const noEndpoint = new Map([["bare", {
+      label: "Bare", defaultModel: "m", custom: true, models: [], keyless: true,
+    }]]);
+    const r = resolveProviderConfigResult({}, { provider: "bare" }, {}, noEndpoint as never);
+    expect(r.ok).toBe(false);
   });
 });

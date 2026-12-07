@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const adSrc = (): string =>
-  readFileSync(fileURLToPath(new URL("../src/driver/agent-driver.ts", import.meta.url)), "utf8");
+  readFileSync(fileURLToPath(new URL("../../engine/src/driver/agent-driver.ts", import.meta.url)), "utf8");
 const appSrc = (): string =>
   readFileSync(fileURLToPath(new URL("../src/tui/app.tsx", import.meta.url)), "utf8");
 

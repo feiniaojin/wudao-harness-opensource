@@ -12,7 +12,7 @@
 //   · 未识别的事件类型一律忽略（additive-only 契约；新事件不破旧消费者）。
 
 import { createHash } from "node:crypto";
-import type { LoopEvent } from "../loop.js";
+import type { LoopEvent } from "../loop/loop.js";
 import type { Terminal } from "../types.js";
 import {
   ATTR, WD_TRACE_SCHEMA_VERSION,

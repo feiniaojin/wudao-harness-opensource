@@ -9,12 +9,14 @@
 // delivery digests stay plain text; bottom-aligned stays so the newest
 // text is always on screen.
 import { Fragment, useEffect, useRef, useState } from "react";
-import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, ReactElement } from "react";
 import { tauriEmitEvent, tauriInvokeCommand } from "../tauri-invoke.js";
 import { WUDAO_PET_ANSWER_EVENT, WUDAO_PET_ASK_EVENT, WUDAO_PET_TOOLBAR_EVENT } from "./pet-frame.js";
 import { WUDAO_PET_OPEN_MAIN_EVENT } from "./delivery.js";
 import { WUDAO_PET_SELECTION_SUBMIT_EVENT, explainPrompt, genericPrompt, isUrlSelection, questionPrompt, translatePrompt, urlPrompt } from "./selection.js";
 import { digest } from "./pet-chat.js";
+import { anchorLine } from "./pet-files.js";
+import type { PetFileChip, PetImageChip } from "./pet-files.js";
 import { PET_SKIN_SHEETS } from "./skins/index.js";
 // M85-pet §2 — 工具栏的图标与档位常量（icons/provider-detail-fields 都是叶子
 // 模块：零 App 依赖，ime-guard 同款先例——ω99-97 隔离钉的是主壳 App/styles.css，
@@ -67,6 +69,13 @@ export interface BubbleProps {
   delivery: PetDelivery | null;
   /** 送达关闭回调（TTL 到点 / Esc / 点击）。 */
   onDeliveryClose: () => void;
+  /** M-UX —— 说话泡槽（用户令「额外弹出一个气泡，然后再加入到会话流」）：
+   *  它说出档的话（[脉搏] 行）在落会话流的同时弹一只 30s 长驻泡——人不在屏前
+   *  也看得见；null=无。新轮开跑被 busy 形态自然让位（优先序在 stream 后）。
+   *  可选面（附加式）：缺席 = 无说话泡（旧装配点/夹具零改动）。 */
+  spoken?: { readonly text: string } | null;
+  /** 说话泡关闭回调（TTL 到点 / Esc）。可选同 spoken。 */
+  onSpokenClose?: () => void;
   /** ω99-109 权限确认卡（null=无）：决策最小集（toolName+summary+
    *  canAlways），来自状态帧的 ask 字段；有卡时压过一切形态。 */
   ask: PetFrameAsk | null;
@@ -123,6 +132,30 @@ export interface BubbleProps {
    *  本地清合法」同据；op 失败时下一拉取沿带回真值，诚实收敛）。缺省
    *  undefined=测试零触。 */
   onNewSession?: () => void;
+  // pet-file-command v1 —— 拖入文件 chips（可选面：缺席/空轨=无 chip 行，
+  //  旧装配点/夹具零改动）。images=图片轨（提交随事件 images 字段——只在
+  //  非空时带键）；files=文档轨（提交时锚行进文本尾——格式出自 pet-files.ts
+  //  的 anchorLine，Bubble 不重拼）。
+  /** 拖入文件 chips（PetApp 持有，Bubble 只投影）。 */
+  fileChips?: { readonly images: readonly PetImageChip[]; readonly files: readonly PetFileChip[] } | null;
+  /** chip ✕ 回调（PetApp removeChip 归约）。 */
+  onRemoveChip?: (id: string) => void;
+  /** v1.1 —— 「清空」回调：拖错了的一键撤（PetApp 整组清空 + 回执随灭）。
+   *  与发送后的 onChipsCleared 分开：发送清是提交流程的一部分，清空钮是
+   *  用户反悔的显式撤除——语义不同名不同（但归约同效）。 */
+  onClearChips?: () => void;
+  /** 发送后清 chips 回调（PetApp 整组清空）。 */
+  onChipsCleared?: () => void;
+  /** 修复环 I-1 —— 拖入拒绝的内联回执（仅 input 形态渲染：chip 行下方一行
+   *  小字）。文本与 PetApp 说话泡同源（pet-files.ts 的 rejectionNoticeText
+   *  单一事实源）；null=无。不动形态机——input>spoken 的优先序保持，关窗
+   *  场景照旧走 spoken 通道。 */
+  rejectNote?: string | null;
+  /** 终审 F2 —— 图片独走提示回调：send 判「空文本+仅图片」no-op 时上抛固定
+   *  文案，入口接 setRejectNote（与拖入拒绝同一 rejectNote 通道与生命周期：
+   *  新批全成即清、成功发送即清）。缺省 undefined=测试/旧装配零触（静默
+   *  no-op 兼容）。 */
+  onRejectNote?: (text: string) => void;
 }
 
 type BubbleContent =
@@ -133,6 +166,7 @@ type BubbleContent =
   | { kind: "narration"; text: string }
   | { kind: "thinking" }
   | { kind: "stream"; text: string }
+  | { kind: "spoken"; text: string }
   | { kind: "delivery"; delivery: PetDelivery };
 
 /** What the bubble shows right now — ω99-109: the ask card wins outright
@@ -160,12 +194,17 @@ function activeContent(p: BubbleProps, dismissedTail: string): BubbleContent | n
   if (selection !== null) return { kind: "selection", selection };
   if (p.inputOpen) return { kind: "input" };
   if (p.waitingUser) return { kind: "hint" };
-  const narration = p.busyNarration ?? null; // 同 ask/selection 的缺省归一
-  if (narration !== null && narration !== "") return { kind: "narration", text: narration };
+  // M-UX（用户令 2026-11-19「实际上它说话的时候才应该弹出气泡」）——工具
+  // 旁白不再开气泡：busy 期间窗保持 compact，气泡只为说话开（ask/selection/
+  // input/hint/thinking/stream/delivery 都是「它在对你说」的形态）。
+  // busyNarration 仍随帧入 props（主窗 distill 面照用；宠物窗不再消费）。
   if (p.livePending) return { kind: "thinking" }; // ω99-201: 宠物源轮在飞
   // ω99-196: 用户已 ✕ 关闭且 tail 未变 → 不再显示 stream（活流中 tail 续变
   // 即自动复现；held 后 tail 稳定即永关）。空 tail 本就不进本支。
   if (p.answerTail !== "" && p.answerTail !== dismissedTail) return { kind: "stream", text: p.answerTail };
+  // M-UX —— 说话泡：说出档的话长驻（用户可能不在屏前——流式 2.5s 淡出不够）。
+  const spoken = p.spoken ?? null;
+  if (spoken !== null && spoken.text !== "") return { kind: "spoken", text: spoken.text };
   if (p.delivery !== null) return { kind: "delivery", delivery: p.delivery };
   return null;
 }
@@ -198,6 +237,7 @@ export function bubbleLayoutMode(
   const shown = visible(content) ?? visible(held);
   if (shown === null) return "compact";
   if (shown.kind === "stream" || shown.kind === "thinking" || shown.kind === "input") return "answer";
+  // spoken/delivery/ask/selection/hint → bubble（220 常态泡——说话不需要 360 阅读窗）。
   return prev === "answer" ? "answer" : "bubble";
 }
 
@@ -216,7 +256,10 @@ export function bubbleLayoutMode(
 // 零演进）。hook 数恒定（q/a 各一枚折叠态）。
 function TranscriptTurn(props: { turn: ChatTurn; thinking: boolean; avatarSheet: string }) {
   const [qFolded, setQFolded] = useState(true);
-  const [aFolded, setAFolded] = useState(true);
+  // M-UX（用户报障「消息不断叠加，都被收起来了」）：它自己说出的话默认展开
+  // ——那是它想让你读的内容（一句分享/心里话），不该被折叠钮压成一行；
+  // 用户问答轮的長回答照旧默认折（100 字阈值与折叠钮语义不变）。
+  const [aFolded, setAFolded] = useState(props.turn.spoken !== true);
   const qFoldable = props.turn.q.length > TRANSCRIPT_FOLD_CHARS;
   const aFoldable = !props.turn.live && props.turn.a.length > TRANSCRIPT_FOLD_CHARS;
   return (
@@ -348,6 +391,16 @@ export function Bubble(props: BubbleProps) {
     return () => clearTimeout(t);
   }, [delivery]);
 
+  // M-UX —— 说话泡 TTL：与送达同窗（30s——面向「不在屏幕前」的量级；人回来
+  // 点开宠物能看到它刚刚说了什么）。回调走 ref 同款纪律（防父渲染重开窗）。
+  const spokenCloseRef = useRef(props.onSpokenClose);
+  spokenCloseRef.current = props.onSpokenClose;
+  useEffect(() => {
+    if (props.spoken == null) return;
+    const t = setTimeout(() => spokenCloseRef.current?.(), PET_DELIVERY_MS);
+    return () => clearTimeout(t);
+  }, [props.spoken]);
+
   // ω99-105 Esc 关送达（inputOpen 时让位给 textarea 自身的 Esc，不双关）。
   // ω99-109: 权限卡在场时同样不挂——权限门不让 Esc 逃逸（主窗 modal 同款
   // 语义），卡只随 ask=null 的状态帧消失。ω99-110: 接单卡在场时也抑制
@@ -438,12 +491,34 @@ export function Bubble(props: BubbleProps) {
   // ω99-201 — 发送不再收起：onPetTurn(digest) 进 transcript（q 行 +
   // 思考中格立即出现——「思考中…」的第一条通路，本地即时不等帧），聊天窗
   // 保持开（回答与输入同窗，用户令 09-08）。关法仍 Esc/✕/取消/失焦（143）。
+  // pet-file-command v1 — send 组装：文档轨锚行拼文本尾（空文本时锚行独走
+  // 也允许发送），图片轨只在非空时带 images 键（键缺席，非 undefined——
+  // relay 侧零改兼容旧 {text} 载荷）；发后 onChipsCleared（chips 是 PetApp
+  // 的状态，本地不私清）。终审 F2（裁决 b 收紧）：图片不能独走——命令是
+  // 发送单元，空文本+仅图片不再发送（relay readPetAskPayload 把空 text 判
+  // null 整丢，独走=chips 已清+transcript 进空问句的静默丢失）；no-op 收紧
+  // 为「无文本且无文档」，仅图片时经 onRejectNote 给内联提示（Enter 无反
+  // 应是哑失败，不可接受），全空保持静默。
   const send = (): void => {
     const t = text.trim();
-    if (t === "") return; // 空输入 no-op
+    const fc = props.fileChips ?? null;
+    const docs = fc?.files ?? [];
+    const imgs = fc?.images ?? [];
+    if (t === "" && docs.length === 0) {
+      // 图片独走 no-op：回执走 rejectNote 通道（与拖入拒绝同源——input 态
+      // chip 行下方一行小字；文案给出可直接模仿的例句）。
+      if (imgs.length > 0) props.onRejectNote?.("配一句话再发（比如：看看这个）");
+      return;
+    }
     setText("");
-    props.onPetTurn(digest(t));
-    void tauriEmitEvent(WUDAO_PET_ASK_EVENT, { text: t }); // 主窗 relay 负责提交
+    const anchor = anchorLine(docs.map((c) => c.relPath));
+    const composed = anchor === "" ? t : t === "" ? anchor : `${t}\n${anchor}`;
+    props.onPetTurn(digest(composed));
+    props.onChipsCleared?.();
+    void tauriEmitEvent(WUDAO_PET_ASK_EVENT, {
+      text: composed,
+      ...(imgs.length > 0 ? { images: imgs.map((c) => ({ path: c.relPath, mediaType: c.mediaType })) } : {}),
+    }); // 主窗 relay 负责提交
   };
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>): void => {
@@ -832,6 +907,67 @@ export function Bubble(props: BubbleProps) {
             })}
           </div>
           <div className="pet-bubble-input">
+            {/* pet-file-command v1 — 拖入文件 chip 行（textarea 上方）：图片 🖼 /
+                文档 📄 + 各自 ✕（onRemoveChip→PetApp removeChip 归约）。两轨
+                皆空时整行不渲染（旧装配零演进）。 */}
+            {((): null | ReactElement => {
+              const fc = props.fileChips ?? null;
+              if (fc === null || (fc.images.length === 0 && fc.files.length === 0)) return null;
+              return (
+                <div className="pet-bubble-chips" data-bubble-chips="">
+                  {fc.images.map((c) => (
+                    <span className="pet-bubble-chip" data-bubble-chip="image" key={c.id}>
+                      {"🖼 "}
+                      <span className="pet-bubble-chip-name" data-chip-name="">
+                        {c.name}
+                      </span>
+                      <button
+                        type="button"
+                        data-chip-remove={c.id}
+                        aria-label={`移除 ${c.name}`}
+                        onClick={() => props.onRemoveChip?.(c.id)}
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  ))}
+                  {fc.files.map((c) => (
+                    <span className="pet-bubble-chip" data-bubble-chip="file" key={c.id}>
+                      {"📄 "}
+                      <span className="pet-bubble-chip-name" data-chip-name="">
+                        {c.name}
+                      </span>
+                      <button
+                        type="button"
+                        data-chip-remove={c.id}
+                        aria-label={`移除 ${c.name}`}
+                        onClick={() => props.onRemoveChip?.(c.id)}
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  ))}
+                  {/* v1.1 —— 「清空」：拖错了的一键撤（真机反馈「有地方能消除，
+                      然后重新拖拽」）。文字钮（a11y 名=文本），行尾常驻（有
+                      chip 即有）；PetApp 整组清空。 */}
+                  <button
+                    type="button"
+                    className="pet-bubble-chip-clear"
+                    data-chip-clear=""
+                    onClick={() => props.onClearChips?.()}
+                  >
+                    清空
+                  </button>
+                </div>
+              );
+            })()}
+            {/* 修复环 I-1 —— 拒绝的内联回执：input 态下 chip 行与 textarea
+                之间的一行小字（用户正看着输入框时拒绝文案不再被形态优先序
+                遮蔽）。文本来自 rejectionNoticeText（与说话泡同源）；空/null
+                不渲染；仅本 input 块内——其余形态照旧走 spoken。 */}
+            {(props.rejectNote ?? "") !== "" && (
+              <div className="pet-bubble-reject-note" data-bubble-reject-note="">{props.rejectNote}</div>
+            )}
             <textarea
               data-bubble-input=""
               placeholder="问点什么…"
@@ -926,11 +1062,8 @@ export function Bubble(props: BubbleProps) {
       {/* ω99-113 旁白行：复用 hint 行样式（同一族状态行，不新开视觉语言）。
           v7 γ1：data-work-kind 锚随行（种类→形态差异的将来缝；无 CSS 消费
           =零视觉变化，DOM 键名钉死供后续弧接）。 */}
-      {held.kind === "narration" && (
-        <div className="pet-bubble-hint" data-bubble-narration="" data-work-kind={props.workKind ?? undefined}>
-          {held.text}
-        </div>
-      )}
+      {/* narration 渲染退役（M-UX：旁白不开气泡）；kind 保留在联合里供
+          held 旧帧兼容判定——不再有新产出。 */}
       {/* ω99-201 — 独立 thinking 形态（关窗后宠物源轮在飞）：复用 hint
           行样式 + data-bubble-thinking 锚；词面逐字「思考中…」（用户原词）。 */}
       {held.kind === "thinking" && (
@@ -960,6 +1093,12 @@ export function Bubble(props: BubbleProps) {
               {streamExpanded ? "收起" : "展开全文"}
             </button>
           )}
+        </>
+      )}
+      {held.kind === "spoken" && (
+        <>
+          <div className="pet-bubble-hint" data-spoken-hint="">小精灵刚刚说</div>
+          <div className="pet-bubble-stream" data-spoken-text="">{held.text}</div>
         </>
       )}
       {held.kind === "delivery" && (

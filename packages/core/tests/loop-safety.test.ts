@@ -7,7 +7,7 @@ import {
   detectLoop, callFingerprint,
   LOOP_WINDOW, LOOP_MIN_FREQUENCY, FAILURE_STREAK_LIMIT, EDIT_STREAK_LIMIT, NO_ANSWER_RUNS,
   type LoopSafetyTurn, type LoopVerdict,
-} from "../src/loop-safety.js";
+} from "../src/loop/loop-safety.js";
 import { runAgentLoop } from "../src/index.js";
 import type { AgentState, AssistantMessage, LoopEvent, ModelClient, ModelInput, Terminal, Tool } from "../src/index.js";
 

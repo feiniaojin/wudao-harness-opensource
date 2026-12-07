@@ -340,8 +340,8 @@ describe("ω99-262 R5 — 比对键=role+title（验证行绝不印 [eN] 编号�
 // R6 — 复用钉（hit 缝零改动：exec 纯层 + helper 源 + tools 共享缝）
 // ---------------------------------------------------------------------------
 describe("ω99-262 R6 — hit 缝复用零改动（源级直证）", () => {
-  const execSrc = () => readFile(fileURLToPath(new URL("../src/computer/exec.ts", import.meta.url)), "utf8");
-  const toolsSrc = () => readFile(fileURLToPath(new URL("../src/computer/tools.ts", import.meta.url)), "utf8");
+  const execSrc = () => readFile(fileURLToPath(new URL("../../engine/src/computer/exec.ts", import.meta.url)), "utf8");
+  const toolsSrc = () => readFile(fileURLToPath(new URL("../../engine/src/computer/tools.ts", import.meta.url)), "utf8");
   const swiftSrc = () => readFile(fileURLToPath(new URL("../../../apps/desktop/src-tauri/helper/wudao-click.swift", import.meta.url)), "utf8");
 
   it("exec.ts 纯层零漂移：HIT_LINE 六段严格正则 + runHit argv 形一字不动（261 落地面原样）", async () => {
@@ -372,7 +372,7 @@ describe("ω99-262 R6 — hit 缝复用零改动（源级直证）", () => {
 // R7 — census 邻接零演进（源级直证；行为直证=solo 全绿）
 // ---------------------------------------------------------------------------
 describe("ω99-262 R7 — 邻接零演进（源级直证）", () => {
-  const toolsSrc = () => readFile(fileURLToPath(new URL("../src/computer/tools.ts", import.meta.url)), "utf8");
+  const toolsSrc = () => readFile(fileURLToPath(new URL("../../engine/src/computer/tools.ts", import.meta.url)), "utf8");
 
   it("247/212 click 回执模板零演进：两路基线模板一字不动（验证=纯追加行）", async () => {
     const src = await toolsSrc();

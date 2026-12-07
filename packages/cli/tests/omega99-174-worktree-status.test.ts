@@ -10,7 +10,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
-const src = readFileSync(new URL("../src/commands/worktree.ts", import.meta.url), "utf8") as string;
+const src = readFileSync(new URL("../../engine/src/commands/worktree.ts", import.meta.url), "utf8") as string;
 
 describe("ω99-174 A — worktree.ts 六面中文化（正钉）", () => {
   it("git 拒因两条 + status 块四行为中文（git 命令字面保留）", () => {

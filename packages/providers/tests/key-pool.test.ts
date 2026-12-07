@@ -488,3 +488,42 @@ describe("createLiveKeyPool — wire pin: the explicit pool follows the config a
     expect(seen).toEqual(["sk-boot-provider-a", "sk-switched-provider-b"]);
   });
 });
+
+describe("allowEmpty — keyless 端点的空池是一条合法状态", () => {
+  it("缺省 allowEmpty:false：空池构造 throw（现状不变）", () => {
+    expect(() => createKeyPool([])).toThrow("key pool needs at least one API key");
+  });
+
+  it("allowEmpty:true：空池可构造，select() 返回 null", () => {
+    const pool = createKeyPool([], { allowEmpty: true });
+    expect(pool.size).toBe(0);
+    expect(pool.select()).toBeNull();
+    expect(pool.snapshot()).toEqual({ total: 0, available: 0, cooling: 0 });
+  });
+
+  it("allowEmpty:true 但池非空：select() 照常返回 key（不是 null）", () => {
+    const pool = createKeyPool(["sk-a"], { allowEmpty: true });
+    expect(pool.select()).toBe("sk-a");
+  });
+
+  it("live 池：getter 从有 key 变空，allowEmpty:true 时 select() 转 null", () => {
+    let keys: string[] = ["sk-a"];
+    const pool = createLiveKeyPool(() => keys, { allowEmpty: true });
+    expect(pool.select()).toBe("sk-a");
+    keys = [];
+    expect(pool.select()).toBeNull();
+    expect(pool.snapshot().total).toBe(0);
+  });
+
+  it("live 池：缺省 allowEmpty:false 时，清空后 select() 仍 throw（现状不变）", () => {
+    let keys: string[] = ["sk-a"];
+    const pool = createLiveKeyPool(() => keys);
+    keys = [];
+    expect(() => pool.select()).toThrow("key pool needs at least one API key");
+  });
+
+  it("markCooldown 在空池上是 no-op，不抛", () => {
+    const pool = createKeyPool([], { allowEmpty: true });
+    expect(() => pool.markCooldown("sk-x")).not.toThrow();
+  });
+});

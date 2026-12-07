@@ -5,7 +5,7 @@
   "type": "module",
   "description": "A production-grade agent harness (wudao-harness).",
   "scripts": {
-    "build": "pnpm --filter @wudao-org/core build && pnpm --filter @wudao-org/providers build && pnpm --filter @wudao-org/browser build && pnpm --filter @wudao-org/server build && pnpm --filter @wudao-org/web build && pnpm --filter wudao-harness build && pnpm --filter @wudao-org/slack build && pnpm --filter @wudao-org/evals build",
+    "build": "pnpm --filter @wudao-org/core build && pnpm --filter @wudao-org/providers build && pnpm --filter @wudao-org/browser build && pnpm --filter @wudao-org/engine build && pnpm --filter @wudao-org/server build && pnpm --filter @wudao-org/web build && pnpm --filter @wudao-org/companion build && pnpm --filter @wudao-org/companion-wiring build && pnpm --filter wudao-harness build && pnpm --filter @wudao-org/slack build && pnpm --filter @wudao-org/evals build",
     "test": "pnpm -r --filter './packages/*' run test",
     "check": "pnpm -r --filter './packages/*' exec tsc --noEmit && pnpm run check:scripts",
     "release:gate": "bash scripts/release-gate.sh",
@@ -19,14 +19,28 @@
     "desktop:sea": "pnpm --filter @wudao-org/desktop run desktop:sea",
     "desktop:smoke": "pnpm --filter @wudao-org/desktop run desktop:smoke",
     "desktop:dev": "pnpm --filter @wudao-org/desktop run desktop:dev",
-    "release": "pnpm -r --filter './packages/*' build && pnpm -r --filter './packages/*' test && pnpm -r --filter './packages/*' publish --access public"
+    "release": "pnpm -r --filter './packages/*' build && pnpm -r --filter './packages/*' test && pnpm -r --filter './packages/*' publish --access public",
+    "lint": "node scripts/lint-all.mjs",
+    "lint:layers": "depcruise packages apps/desktop/scripts scripts --config .dependency-cruiser.cjs",
+    "lint:rust": "cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings -W clippy::too_many_lines",
+    "lint:all": "pnpm lint && pnpm lint:rust",
+    "lint:ratchet": "node scripts/lint-all.mjs --ratchet"
   },
   "dependencies": {
     "@wudao-org/slack": "workspace:*"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "22.20.1",
-    "typescript": "5.6.3"
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
+    "dependency-cruiser": "^18.9.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-import": "^2.32.0",
+    "eslint-plugin-sonarjs": "^3.0.7",
+    "globals": "^14.0.0",
+    "typescript": "5.6.3",
+    "typescript-eslint": "^8.74.0"
   },
   "packageManager": "pnpm@11.21.0",
   "engines": {

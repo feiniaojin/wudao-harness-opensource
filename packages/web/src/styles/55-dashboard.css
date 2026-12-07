@@ -133,5 +133,5 @@ table.dash-tools th { color: var(--text-2); position: sticky; top: 0; background
 .dash-msg-head .err { font-size: var(--fs-caption); color: var(--danger); }
 .dash-detail { margin-block: var(--sp-1); margin-inline: 0 var(--sp-3); }
 .dash-detail summary { cursor: pointer; font-size: var(--fs-caption); color: var(--text-2); user-select: none; padding: 1px 0; }
-.dash-detail pre { margin-block: var(--sp-1) var(--sp-1); white-space: pre-wrap; word-break: break-word; font-size: var(--fs-caption); line-height: 1.6; max-height: 260px; overflow-y: auto; background: color-mix(in srgb, var(--hair-1) 30%, transparent); padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-sm); }
+.dash-detail pre { margin-block: var(--sp-1) var(--sp-1); white-space: pre-wrap; word-break: break-word; font-size: var(--fs-caption); line-height: 1.6; max-height: 260px; overflow-y: auto; background: var(--wash-1); /* 墨玉：color-mix 退役（WKWebView 红线）→ 通道令牌 */ padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-sm); }
 .dash-row .dash-detail { flex: 1; min-width: 0; }

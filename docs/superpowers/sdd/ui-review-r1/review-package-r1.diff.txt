@@ -1,0 +1,2415 @@
+# Review package — UI Review R1 fixes
+## Range: 328bb55..ui-review-r1-fixes
+
+## Commits
+6f65363 docs(ui-review-r1): round-1 fix report + brief
+35a6778 fix(ui): I1/I3/I4/I5/I7 + P3/P5/P6/P8 — focus return, keyboard activation, ctrl-only chords, empty states, icons, Enter-safe confirm
+2ef6e28 fix(ui): I2/I6 tokens — AA text-3 + accent-ink, --shade scrim token; css polish P1/P2/P4/P7/P9; contrast + hex-guard gates
+
+## Stat
+ .../superpowers/sdd/ui-review-r1/brief-r1-fixes.md | 95 +++++++++++++++++++++
+ .../sdd/ui-review-r1/report-r1-fixes.md            | 99 ++++++++++++++++++++++
+ packages/web/src/components/App.tsx                | 57 +++++++++++--
+ packages/web/src/components/ContextMenu.tsx        |  4 +
+ packages/web/src/components/ContextMeter.tsx       | 21 ++++-
+ packages/web/src/components/FileTree.tsx           | 47 ++++++++--
+ packages/web/src/components/FileViewer.tsx         |  9 ++
+ packages/web/src/components/InputBox.tsx           |  3 +-
+ packages/web/src/components/SessionSidebar.tsx     | 25 ++++--
+ packages/web/src/components/icons.tsx              | 30 +++++++
+ packages/web/src/styles.css                        | 66 +++++++++++----
+ packages/web/src/tokens.css                        | 15 +++-
+ packages/web/src/use-focus-return.ts               | 17 ++++
+ packages/web/tests/buddy-mode.test.tsx             | 36 ++++++++
+ packages/web/tests/composer-visual.test.tsx        | 11 +--
+ packages/web/tests/context-menu.test.tsx           | 17 ++++
+ packages/web/tests/file-search.test.tsx            | 17 ++++
+ packages/web/tests/file-tree.test.tsx              | 56 ++++++++++++
+ packages/web/tests/file-viewer.test.tsx            | 24 ++++++
+ packages/web/tests/flow-visual.test.tsx            | 44 +++++++++-
+ packages/web/tests/ide-layout.test.tsx             | 13 +++
+ packages/web/tests/new-chat.test.tsx               | 28 ++++--
+ packages/web/tests/session-picker.test.tsx         | 23 ++++-
+ packages/web/tests/shell-visual.test.tsx           | 13 ++-
+ packages/web/tests/simple-mode.test.tsx            | 24 ++++++
+ packages/web/tests/tabs.test.tsx                   | 39 +++++++++
+ packages/web/tests/tokens-contrast.test.ts         | 86 +++++++++++++++++++
+ packages/web/tests/tokens.test.ts                  |  6 +-
+ 28 files changed, 861 insertions(+), 64 deletions(-)
+
+## Diff (-U10)
+diff --git a/docs/superpowers/sdd/ui-review-r1/brief-r1-fixes.md b/docs/superpowers/sdd/ui-review-r1/brief-r1-fixes.md
+new file mode 100644
+index 0000000..3b294ba
+--- /dev/null
++++ b/docs/superpowers/sdd/ui-review-r1/brief-r1-fixes.md
+@@ -0,0 +1,95 @@
++# UI Review Round 1 — Fix Brief (2026-08-21)
++
++Repo: `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness` (work on branch `ui-review-r1-fixes`, cut from `main`).
++Package: `packages/web`. Run `pnpm --filter @wudao-org/web test` (baseline 377/377) — must stay green, and you will ADD tests where noted.
++
++All colors must come from `packages/web/src/tokens.css` tokens (`var(--t-*)`). No new raw hex/rgba/named-color keywords in styles.css (the hex-guard test matches `#hex` and `rgba(` and — after your I6 fix — named colors/hsl inside color-mix too).
++
++---
++
++## Important (fix all 7)
++
++### I1 — Overlays never return focus to trigger
++FileSearch focuses its input on open (App.tsx:141-143), SessionPicker its pop (App.tsx:270-272), but on close (Esc / scrim / pick) focus drops to `<body>`. ContextMenu (pointer-opened) never manages focus.
++**Fix:** capture `document.activeElement` on mount and refocus it on unmount, for all three overlays (FileSearch, SessionPicker, ContextMenu in components/ContextMenu.tsx). Small `useEffect(() => { const prev = document.activeElement as HTMLElement | null; return () => prev?.focus?.(); }, [])` per component (or one shared hook `useFocusReturn()` in a new `hooks.ts` if cleaner).
++
++### I2 — text-3 fails AA contrast
++tokens.css:5,28 — computed 3.60:1 on dark bg, 3.27 on surface, 2.89 on surface-2, 3.24 on light bg. Used by entire StatusBar at 11.5px, hints, `.s-time`, `viewer-empty`, tree `.note`.
++**Fix:** darken/raise text-3 to reach ≥4.5:1 on all four backgrounds in BOTH themes (dark default + light override). Pick a value ≈ #8A8A84-equivalent luminance for dark and an equivalent for light; verify ratio by computing relative luminance (you can do the math in a scratch node script, don't ship it). Also bump `accent-ink` so the 14px user bubble text on accent green reaches 4.5:1.
++**Test:** add a unit test (tests file of your choice, e.g. `tests/tokens-contrast.test.ts`) computing WCAG ratios from the token hex values for: text-1/text-2/text-3 × (bg, surface, surface-2) in both themes, asserting ≥4.5:1; accent-ink on accent ≥4.5:1. Parse tokens.css with a regex in the test. This makes contrast a permanent gate.
++
++### I3 — File-tree rows and tab-strip tabs are mouse-only
++- FileTree.tsx:282-309 rows are plain divs with onClick, no tabIndex/keydown.
++- App.tsx:1366-1390 tab-strip tabs same.
++- FileViewer.tsx:220-227 breadcrumb dir crumbs and FileTree.tsx:84 TreeError use `role="button"` without `tabIndex={0}`.
++**Fix:** add `tabIndex={0}`, `role="button"` (rows/tabs), `onKeyDown` handling Enter and Space (preventDefault on Space to avoid scroll) that triggers the same handler as onClick. For TreeError and breadcrumbs add `tabIndex={0}` + keydown. Keep it minimal — roving tabindex / arrow-key nav is out of scope.
++
++### I4 — Cmd/Ctrl+W hijack
++App.tsx:671-676 accepts `metaKey`, so with ≥1 viewer tab it preventDefaults Cmd+W — blocks native close-window on macOS desktop shell and close-tab in browser.
++**Fix:** restrict to ctrl-only (`e.ctrlKey && !e.metaKey`), leave Cmd+W to the OS. Update any test asserting metaKey behavior.
++
++### I5 — Empty-state gaps + cross-mode divergence
++- SessionSidebar.tsx:84,101-115 — blank list on 0 sessions or load failure. Add a centered empty state (reuse existing empty-state pattern; text like「暂无会话」and on load failure「加载失败」with a retry button if the prop exists, else plain text).
++- EmptyHero renders only in SimpleMode (SimpleMode.tsx:145) — fresh advanced/buddy session shows a blank chat column. Hoist EmptyHero rendering into the shared chatColumn in App.tsx so all three modes show it when history is empty (keep per-mode sizing sane; if SimpleMode already renders it, avoid double render — render it once in the shared column and remove the SimpleMode-local copy).
++- Use the existing `.tree-empty` CSS class for the sidebar empty state if it fits (also fixes P7 below).
++**Test:** extend flow tests: SessionSidebar with 0 sessions shows the empty text; empty history in buddy/advanced renders EmptyHero.
++
++### I6 — Hex-guard gap
++tests/flow-visual.test.tsx:249-252 only matches `#hex`/`rgba(`. styles.css:883 escapes via `color-mix(in srgb, var(--bg) 86%, black)` — raw keyword `black`.
++**Fix:** (a) replace the `black` keyword with a token-based formulation (e.g. a dedicated `--t-shade` token in tokens.css, or `color-mix(in srgb, var(--t-bg) 86%, var(--t-black))` where `--t-black` is a token) — no bare color keywords in styles.css; (b) extend the guard test to also reject bare named-color keywords and `hsl(`/`hwb(` literals in styles.css (allow them inside tokens.css only — the guard only scans styles.css today, keep that scope).
++
++### I7 — Inverted Enter semantics between sibling confirm dialogs
++NewChatConfirm autofocuses 确认 so Enter CLEARS (App.tsx:1624); ClearConfirm's handler preventDefaults Enter so Enter KEEPS (ClearConfirm.tsx:30). Same idiom, opposite destructive default.
++**Fix:** unify to cancel-first for both destructive confirms: NewChatConfirm should focus 取消 (or not autofocus the confirm button) so Enter does NOT immediately destroy; ClearConfirm already keeps. Make both dialogs behave identically for Enter (Enter = safe/cancel path, explicit click or Tab+Enter for the destructive button).
++**Test:** one flow test asserting Enter on the open NewChatConfirm does not clear the chat.
++
++---
++
++## Polish (fix P1, P2, P3, P5, P6, P7, P8; P4 and P9 partially — see notes)
++
++### P1 — Hover gaps
++`.ctxmeter-btn` (styles.css:769-776), `.wizard-provider-card` (styles.css:918-934), `details.reasoning > summary` — add `:hover` states (existing pattern: background bump to surface token or border-color to line-2).
++
++### P2 — jump-bottom hover drops elevation
++styles.css:1733 — `.jump-bottom:hover` goes shadow-2 → shadow-1, reads as press-in. Invert: keep shadow-2 and brighten border/bg instead.
++
++### P3 — Icon adoption incomplete (replace ALL remaining emoji glyphs with existing SVG icons)
++- 📋 topbar (App.tsx:1205) → IconSessions or a suitable existing icon (add to icons.tsx if none fits, following the currentColor/1.75/24-viewBox convention)
++- 📁 tab prefix (App.tsx:1376) → IconFolder size 12
++- 📎 chip (InputBox.tsx:328) → new IconPaperclip (same convention)
++- ⚙ (App.tsx:1208,1211) → IconSettings (defined, never rendered)
++- ◐ (SessionSidebar.tsx:119) → IconTheme (defined, never rendered)
++- ☰ (FileTree.tsx:348) → new IconMenu (three horizontal lines, same convention)
++- ⟳ (FileTree.tsx:359) → IconRefresh (imported at FileTree.tsx:34 but unused — use it)
++Update any tests asserting those emoji glyphs (prefer `toContain("...")` on names over emoji equality).
++**Do NOT let visual tests regress:** run the full web suite.
++
++### P4 — Spacing outliers (PARTIAL: only fix the two-unit-system conflict)
++Leave the 9px/14px, 7px/10px etc. bubbles alone (deliberate micro-rhythm, changing them reshuffles snapshots). ONLY unify the settings/wizard `.35/.45/.55/.6rem` family to px equivalents (5.6→6px is NOT wanted — use the nearest 4/8 scale: 4px/8px where it reads the same, else keep px but convert rem→px so one unit system holds). If a conversion visibly changes layout, keep the exact value in px (e.g. `6px`, `7px`) — the goal is one unit system, not rescaling.
++
++### P5 — Decorative SVGs lack aria-hidden
++icons.tsx:6-16 — every icon component's `<svg>` gets `aria-hidden={true}` (callers pass aria-label where an icon is the only content).
++
++### P6 — Reconnecting banner missing role="status"
++App.tsx:1225-1230 — siblings have it (1218, 1232). Add `role="status"`.
++
++### P7 — `.tree-empty` CSS is dead
++styles.css:1343 — wire it up via I5's SessionSidebar empty state (or the tree's own empty root listing: when root listing loads with 0 entries show「空目录」using .tree-empty).
++
++### P8 — ContextMeter legend no outside dismissal
++ContextMeter.tsx:45-52 — add the same backdrop pattern ws-menu/ctx-menu use (transparent fixed layer closing on click; Esc if trivial).
++
++### P9 — Zero transitions (PARTIAL: add only these three)
++- panel collapse width (`.panel` / column transition on `width` 0.18s ease — check grid layout still works at 0px; if the layout uses grid-template-columns transitions instead, transition that)
++- tab underline (if any) and `.chip`/menu pop opacity/transform 0.12s ease
++- do NOT add transitions anywhere else; no keyframe animations
++Verify no test depends on instantaneous collapse (jsdom doesn't run transitions, so tests should be unaffected).
++
++---
++
++## Definition of done
++- All 7 Important + listed Polish fixed.
++- `pnpm --filter @wudao-org/web test` green including new tests (focus-return, contrast gate, keyboard activation, Enter-safe confirm, empty states, extended hex-guard).
++- `pnpm --filter @wudao-org/web build` (tsc) clean.
++- One or more commits on `ui-review-r1-fixes` with clear messages (`fix(ui): ...`). NEVER `git add -A` — stage explicitly.
++- Report file: write full report to `docs/superpowers/sdd/ui-review-r1/report-r1-fixes.md`; your final message returns only: status (DONE / DONE_WITH_CONCERNS / NEEDS_CONTEXT / BLOCKED), commit list, one-line test summary, concerns.
+diff --git a/docs/superpowers/sdd/ui-review-r1/report-r1-fixes.md b/docs/superpowers/sdd/ui-review-r1/report-r1-fixes.md
+new file mode 100644
+index 0000000..aba64b6
+--- /dev/null
++++ b/docs/superpowers/sdd/ui-review-r1/report-r1-fixes.md
+@@ -0,0 +1,99 @@
++# UI Review Round 1 — Fix Report (2026-08-21)
++
++Branch `ui-review-r1-fixes`, package `packages/web`. Brief: `brief-r1-fixes.md`.
++Result: **all 7 Important + all listed Polish findings fixed**; `pnpm --filter @wudao-org/web test` **393/393 green** (baseline 377, +16 new), `pnpm --filter @wudao-org/web build` clean.
++
++## Deviations from the brief (read first)
++
++1. **Branch base.** The brief says "cut from `main`", but `main` (`fc4c178`) does not contain the files the findings reference (`ContextMenu.tsx`, `SessionSidebar.tsx`, `icons.tsx` all arrive in commits after the merge-base). The review was taken against the current integration tree, so the branch is cut from `fix/ux3-apply` (`328bb55`) — which contains `main` in full. No other option implements the brief.
++2. **I5 hero hoist.** "Render it once in the shared column and remove the SimpleMode-local copy" — taken literally this would leave 简洁模式 with NO hero (SimpleMode renders its own column and never mounts `chatColumn`). Implemented the goal instead: the hero rides the shared `chatColumn` (advanced + buddy) AND SimpleMode keeps its local copy — exactly one render site per mode, all three modes covered, zero double render. The comment at the render site says so.
++3. **I7 autofocus.** The 取消-`autoFocus` the brief suggests is dead weight: the modal's own `ref.current?.focus()` effect (passive) runs after React applies `autoFocus` (commit phase), so the dialog — not either button — ends up focused in a real browser. Fixed by semantics instead: modal-level `Enter → choose(false)` (ClearConfirm's exact idiom) and NO button autofocus. Net behavior is the brief's goal ("Enter = safe path") and holds regardless of where focus sits.
++4. **P3 SessionSidebar glyph.** The brief maps "◐ (SessionSidebar.tsx:119) → IconTheme", but that line is the footer's `⚙ 设置` button — the sidebar has no ◐. Replaced the actual glyph (`⚙` → `IconSettings size 14`); `IconTheme` went to the real ◐ in App's topbar.
++5. **P4 rem→px mapping.** Used the brief's "nearest 4/8 scale" rule: `.35rem→4px`, `.45rem→8px`, `.55rem→8px`, `.6rem→8px` (all gaps/paddings/card-padding in the settings+wizard sections; Δ ≤ 1.6px, imperceptible). Where a shorthand mixed an in-family with an out-of-family coordinate, the sibling was converted to whole px too (`.25rem→4px`, `.5rem→8px`, `.7rem→11px`, `1rem→16px`) — leaving `8px 1rem` would have defeated the "one unit system" goal inside a single declaration. Full table below.
++
++## Important findings
++
++### I1 — Overlays never return focus to trigger
++- New `packages/web/src/use-focus-return.ts` (`useFocusReturn()`): captures `document.activeElement` on mount, `prev?.focus?.()` on unmount.
++- Applied in `FileSearch`, `SessionPicker` (App.tsx) and `ContextMenu.tsx`.
++- **Subtlety caught while testing:** the hook must be declared BEFORE the overlay's own focus-stealing `useEffect` (hooks fire in declaration order — declared after, it captures the overlay's own input/pop). Initial edit had it after; the new focus-return tests failed and forced the reorder.
++- Tests: file-search (unmount → trigger refocused), session-picker (App-level: 📋 focused → open → Esc → refocused), context-menu (unmount → trigger refocused).
++
++### I2 — text-3 fails AA contrast
++- `tokens.css`: dark `--text-3` `#70706A`→`#94948E`; light `#8A8A84`→`#6B6B65`; green `--accent-ink` `#FFFFFF`→`#171716` (mirrors the black-accent-dark ink idiom).
++- Computed ratios (WCAG relative luminance, scratch node script — not shipped):
++
++  | pair | dark | light |
++  |---|---|---|
++  | text-3 / bg | 5.88 | 5.00 |
++  | text-3 / surface | 5.34 | 5.36 |
++  | text-3 / surface-2 | 4.72 | 4.74 |
++  | accent-ink / accent (green) | 5.30 | 5.30 |
++
++  text-1/text-2 were already ≥5.8 everywhere (now pinned). Blue/black accent variants: 5.85 / 14.60 / 18.88.
++- New permanent gate `tests/tokens-contrast.test.ts`: parses tokens.css with regex, asserts text-1/2/3 × (bg, surface, surface-2) ≥ 4.5:1 in BOTH themes, every accent variant's ink-on-accent ≥ 4.5:1, and that the ladder stays a ladder (contrast ordering text-1 > text-2 > text-3 against the theme bg — direction-agnostic, so it holds in both themes).
++- Updated `tests/tokens.test.ts` (hero snapshot: ink now `#171716`).
++
++### I3 — File-tree rows / tabs / crumbs mouse-only
++- FileTree rows: `tabIndex={0}`, `role="button"`, `onKeyDown` Enter+Space (Space preventDefault) → the same `activate()` the click uses.
++- App tab-strip tabs: same treatment (`role="tab"` was already there).
++- FileViewer dir crumbs + FileTree `TreeError`: `tabIndex={0}` + Enter/Space keydown.
++- Tests: file-tree (Enter selects file, Space expands dir + suppresses default, Enter retries the error row), tabs (Enter activates a focused tab), file-viewer (Enter/Space on a crumb → `onOpenPath(path, true)`).
++
++### I4 — Cmd/Ctrl+W hijack
++- The tab-gesture handler's guard is now `if (!e.ctrlKey || e.metaKey) return;` — the whole chord family (W / Tab / 1~9) is ctrl-only, leaving Cmd+W (close window / browser tab) and Cmd+1~9 (browser tab jump) to the platform. Comment in situ explains why.
++- Test: tabs — metaKey+W dispatch is NOT prevented and closes nothing; Ctrl+W still closes.
++
++### I5 — Empty-state gaps + cross-mode divergence
++- `SessionSidebar`: a `failed` flag distinguishes a rejected `sessions()` from an empty list; the list renders a centered `.tree-empty` — 「暂无会话」 / 「加载失败」 (`role="status"`). No retry button: no prop carries one and the next mount re-fetches (existing contract).
++- `.session-list` became a flex column so the empty state centers; `.session-sidebar .tree-empty` rule added (P7).
++- EmptyHero hoisted into the shared `chatColumn` (App) — advanced + buddy now show the hero on an empty conversation (see Deviation 2).
++- Tests: buddy-mode (sidebar 0 rows → 暂无会话; rejecting client → 加载失败; buddy App empty history → hero, real turn flips it off), ide-layout (advanced App empty history → hero, flips off).
++
++### I6 — Hex-guard gap
++- `tokens.css`: new `--shade: #000000` token; `styles.css` wizard scrim is now `color-mix(in srgb, var(--bg) 86%, var(--shade))` — no bare `black`.
++- Guard extended in `flow-visual.test.tsx`: rejects `hsla?(`, `hwb(`, and the full 148-keyword CSS named-color roster (minus `transparent`/`currentcolor`, the sanctioned idioms). Scans declaration VALUES only (`:\s*[^;{}]+`), comments stripped — `white-space` (property) and prose in comments can't false-positive. Scope stays styles.css-only per the brief. Also pins the scrim's `var(--shade)` formulation.
++
++### I7 — Inverted Enter semantics between sibling confirms
++- `NewChatConfirm`: modal `onKeyDown` now maps `Enter` and `Escape` → `choose(false)`; the 确认 `autoFocus` is gone (see Deviation 3). Both destructive confirms now behave identically: Enter = keep, explicit click (or Tab+Enter) for the destructive path.
++- Test: new-chat — bare Enter on the open confirm closes via cancel with zero submit ops on the wire.
++
++## Polish findings
++
++- **P1 hover gaps**: `.ctxmeter-btn:hover { background: var(--surface-2) }` (+ 4px radius on the base); `.wizard-provider-card:hover { border-color: var(--line-2) }`; `details.reasoning > summary:hover { color: var(--text-1) }`.
++- **P2**: `.jump-bottom:hover` keeps shadow-2 and brightens (`filter: brightness(1.08)` — the `.send`/`.new-chat-btn` idiom) instead of dropping to shadow-1.
++- **P3 icon adoption**: new `IconSessions` (list), `IconPaperclip`, `IconMenu` (same currentColor/1.75/24 convention); 📋→IconSessions (topbar), 📁→IconFolder size 12 (tab prefix, as a flex sibling of `.tname` so the ellipsis chain is untouched), 📎→IconPaperclip 14 (attach chip), ⚙→IconSettings (topbar + sidebar footer), ◐→IconTheme (topbar), ☰→IconMenu 14 + ⟳→IconRefresh 14 (tree-top, with `aria-label`s added — the glyphs were the buttons' only content).
++- **P4 (partial)**: settings/wizard `.35/.45/.55/.6rem` family → px, table:
++
++  | selector | was | now |
++  |---|---|---|
++  | .settings-page | padding .6rem 1rem | 8px 16px |
++  | .settings-section | padding .55rem .7rem / gap .45rem | 8px 11px / 8px |
++  | .provider-card | padding .5rem .6rem / gap .35rem | 8px / 4px |
++  | .provider-card .card-models, .effort-row | gap .35rem | 4px |
++  | .dot | .55rem square | 8px square |
++  | .keyrow .key-input, input.wudao-input.key-input | padding .25rem .45rem | 4px 8px |
++  | .no-key-banner | gap .6rem | 8px |
++  | .wizard-provider-card | padding .45rem .6rem | 8px |
++  | .wizard-actions | gap/padding-top .6rem | 8px / 8px |
++
++  Everything outside settings/wizard (chat rhythm, bubbles, ctxmeter legend, viewer gutters) untouched, per the brief.
++- **P5**: `aria-hidden={true}` in icons' `base()` — every glyph gets it for free; icon-only buttons carry their name via `aria-label`.
++- **P6**: reconnecting banner gets `role="status"` (its two siblings already had roles).
++- **P7**: `.tree-empty` wired twice — the sidebar empty state (I5) and FileTree's own loaded-but-empty root listing (`<div class="tree-empty" role="status">空目录</div>`), + tests for both.
++- **P8**: ContextMeter legend gets the ws-menu/ctx-menu dismissal pattern — a `.ctxmeter-backdrop` (fixed, z 19, under the legend's z 20) closing on click, plus Esc on window while open. Test in simple-mode (backdrop click closes; Esc closes).
++- **P9 (partial)**: exactly three transitions — `.ide`/`.buddy` `grid-template-columns 0.18s ease` (the collapse rides the track list, the layout's actual mechanism), `.tabbar .tab::after` underline `opacity 0.12s ease` (every tab carries the invisible underline; `.active` fades it in), `.chip` + `.pop .menu` `opacity/transform 0.12s ease` (the chip's enabled↔disabled opacity step now eases). No keyframes; nothing else touched.
++
++## Test evidence
++
++- `pnpm --filter @wudao-org/web test` → **28 files, 393/393 passed** (baseline 377; +16 new: 4 contrast-gate, the extended hex-guard case inside an existing test, 3 focus-return, 2 keyboard rows/err/empty (file-tree), 1 tabs I3/I4, 1 crumb keyboard, 1 Enter-safe confirm, 2 sidebar empty, 2 hero (buddy+advanced), 1 legend backdrop).
++- `pnpm --filter @wudao-org/web build` → clean (76 modules, CSS 38.05 kB).
++- Updated (not new) assertions: 5 emoji-glyph assertions (new-chat, session-picker, shell-visual, composer-visual) now match by `aria-label`/`svg` per the brief's "prefer names over emoji equality"; tokens.test hero ink.
++
++## Commits
++
++1. `fix(ui): I2/I6 tokens — AA text-3 + accent-ink, --shade scrim token; css polish P1/P2/P4/P7/P9; contrast + hex-guard gates` — tokens.css, styles.css, tokens-contrast.test.ts, tokens.test.ts, flow-visual.test.tsx.
++2. `fix(ui): I1/I3/I4/I5/I7 + P3/P5/P6/P8 — focus return, keyboard activation, ctrl-only chords, empty states, icons, Enter-safe confirm` — all components + the behavior suites.
++3. `docs(ui-review-r1): round-1 fix report + brief` — this file and the brief.
++
++(App.tsx carries changes for I1/I3/I4/I5/I7/P3/P6 at once; per-finding commits would have needed hunk-level staging across a shared file, so the split is tokens/styles vs components — each commit is self-consistent.)
+diff --git a/packages/web/src/components/App.tsx b/packages/web/src/components/App.tsx
+index e18216f..37e4557 100644
+--- a/packages/web/src/components/App.tsx
++++ b/packages/web/src/components/App.tsx
+@@ -32,20 +32,26 @@ import { Wizard } from "./Wizard.js";
+ import { SimpleMode } from "./SimpleMode.js";
+ import type { ShieldMode } from "./ShieldSelector.js";
+ // M74-ide §3: the advanced shell's data panels — the lazy file tree (left)
+ // and the read-only viewer (center). The structural FileOpsClient port means
+ // the WudaoClient satisfies both with zero adapter code.
+ import { FileTree } from "./FileTree.js";
+ import { FileViewer } from "./FileViewer.js";
+ // M78-buddy §2: the Buddy 模式 left panel — the sessions op's rows as a
+ // switchable conversation list (structural SessionsClient port).
+ import { SessionSidebar } from "./SessionSidebar.js";
++// ui-review-r1: I1 focus return, I5 the shared empty hero, P3 the topbar /
++// tab-strip icon glyphs.
++import { useFocusReturn } from "../use-focus-return.js";
++import { EmptyHero } from "./EmptyHero.js";
++import { isConversationEmpty } from "./SimpleMode.js";
++import { IconSessions, IconSettings, IconTheme, IconFolder } from "./icons.js";
+ 
+ const FALLBACK_FRONTEND_NOTE =
+   "(that command is plugin/extension-owned — WS protocol v1 cannot expand it here; use the TUI or /help)";
+ 
+ /** M74-ide §3: the tree-top's workspace label. WS protocol v1's state frame
+  *  carries no workspace root and every panel path is already relative, so
+  *  the root is DISPLAY-only — the generic 工作区 stands in until the
+  *  protocol grows the field. */
+ const WORKSPACE_LABEL = "工作区";
+ 
+@@ -131,20 +137,25 @@ function subsequenceIndices(query: string, target: string): readonly number[] |
+ export function FileSearch({ getAllKnownPaths, onOpenPath, onClose }: {
+   /** Read the tree's loaded-path index at compute time (a ref read, so a
+    *  background refresh between queries is picked up on the next key). */
+   getAllKnownPaths(): readonly string[];
+   onOpenPath(path: string): void;
+   onClose(): void;
+ }): React.JSX.Element {
+   const [query, setQuery] = useState("");
+   const [sel, setSel] = useState(0);
+   const inputRef = useRef<HTMLInputElement>(null);
++  // ui-review-r1 I1: capture the trigger BEFORE this component's own focus
++  // effect runs (hooks fire in declaration order — declared after, it would
++  // capture the palette's own input). Esc / scrim / pick land focus back on
++  // the trigger; the palette never strands keyboard users at <body>.
++  useFocusReturn();
+   useEffect(() => {
+     inputRef.current?.focus();
+   }, []);
+   const results = useMemo(() => {
+     const q = query.trim().toLowerCase();
+     if (q === "") {
+       return getAllKnownPaths().slice(0, SEARCH_RESULTS_CAP).map((path) => ({ path, hits: new Set<number>() }));
+     }
+     const hits: { readonly path: string; readonly hits: ReadonlySet<number> }[] = [];
+     for (const path of getAllKnownPaths()) {
+@@ -260,20 +271,23 @@ function relTime(iso: string): string {
+  *  message preview + the relative mtime; ↑/↓ walk, Enter resumes through
+  *  the caller's pick seam (the App routes it onto client.resume), Esc or
+  *  a scrim click closes. Rows arrive ASYNC (null while loading). */
+ export function SessionPicker({ rows, onPick, onClose }: {
+   rows: readonly SessionRow[] | null;
+   onPick(id: string): void;
+   onClose(): void;
+ }): React.JSX.Element {
+   const [sel, setSel] = useState(0);
+   const popRef = useRef<HTMLDivElement>(null);
++  // ui-review-r1 I1: BEFORE the pop's focus effect (same declaration-order
++  // rule as FileSearch) — the 📋 trigger gets its focus back on close.
++  useFocusReturn();
+   useEffect(() => {
+     popRef.current?.focus();
+   }, []);
+   useEffect(() => {
+     setSel(0); // every (re)load of the rows resets the cursor to the top row
+   }, [rows]);
+   const shown = rows?.slice(0, SESSION_PICKER_CAP) ?? null;
+   const onKeyDown = (e: React.KeyboardEvent): void => {
+     if (shown === null) return;
+     if (e.key === "Escape") {
+@@ -659,23 +673,27 @@ export function App({ client }: { client: WudaoClient }): React.JSX.Element {
+     setSearchOpen(false);
+     openTab(path, false);
+   };
+ 
+   // M75-ux2 §3: the tab gestures are APP-level keys (registered here, not in
+   // the composer): Ctrl+W closes the active tab, Ctrl+Tab / Ctrl+Shift+Tab
+   // cycle (wrapping), Ctrl+1~9 jump to the Nth. Inert while the strip is
+   // empty — the simple shell and a fresh mount share that no-op. The focus
+   // refinements (§13: which keys the composer keeps) land with the global
+   // shortcut registry; these three never collide with its set.
++  // ui-review-r1 I4: CTRL-ONLY. The old ctrl||meta guard preventDefaulted
++  // Cmd+W with a tab open — hijacking close-window on the macOS shell and
++  // close-tab in browsers (Cmd+1~9 is the browser's own tab jump too); the
++  // Cmd-combos stay the platform's.
+   useEffect(() => {
+     const onKey = (e: KeyboardEvent): void => {
+-      if (!(e.ctrlKey || e.metaKey)) return;
++      if (!e.ctrlKey || e.metaKey) return;
+       if (e.key === "w" || e.key === "W") {
+         if (tabs.length === 0) return;
+         e.preventDefault();
+         closeTab(activeTabIndex);
+         return;
+       }
+       if (e.key === "Tab") {
+         if (tabs.length < 2) return;
+         e.preventDefault();
+         setActiveTabIndex((cur) => (cur + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length);
+@@ -1104,20 +1122,25 @@ export function App({ client }: { client: WudaoClient }): React.JSX.Element {
+   const ask = status?.pendingPermission ?? null;
+   const connected = snap.connection === "connected";
+ 
+   // M78-buddy §3: the conversation column — the advanced shell's chat cell,
+   // extracted so the Buddy 模式 right panel renders the SAME stack (spec §3:
+   // HistoryList + InputBox; the IDE panels are what buddy drops, not the
+   // chat). One element, two render sites, never both mounted at once.
+   const chatColumn = (
+     <>
+       <div className="chat" ref={chatRef} onScroll={onChatScroll}>
++        {/* ui-review-r1 I5: the empty hero rides the SHARED column so a
++            fresh advanced/buddy session no longer shows a blank chat —
++            exactly one render site per mode (SimpleMode keeps its own copy:
++            it renders its own column and never mounts this one). */}
++        {isConversationEmpty(history) ? <EmptyHero onPrefill={onPrefill} /> : null}
+         <HistoryList history={history} />
+         {status?.planBoard != null ? (
+           <PlanReview plan={status.planBoard} busy={busy} onSubmit={onSubmit} />
+         ) : null}
+         {status !== null && busy && ask === null ? (
+           <LiveArea live={status.live} queued={status.queued} />
+         ) : null}
+       </div>
+       {showJumpBottom ? (
+         <button type="button" className="jump-bottom" aria-label="回到底部" title="回到底部" onClick={jumpToBottom}>
+@@ -1195,42 +1218,42 @@ export function App({ client }: { client: WudaoClient }): React.JSX.Element {
+           aria-label="会话列表"
+           title="切换会话"
+           onClick={() => {
+             if (busy) {
+               notify("⚠️ cannot switch sessions while a run is in flight");
+               return;
+             }
+             setSessionPickerOpen(true);
+           }}
+         >
+-          📋
++          <IconSessions />
+         </button>
+         <button type="button" className="icobtn" aria-label="切换主题" title="切换主题(浅色/暗色)" onClick={onToggleTheme}>
+-          ◐
++          <IconTheme />
+         </button>
+         <button type="button" className="icobtn" aria-label="设置" title="设置" onClick={() => setSettingsOpen(true)}>
+-          ⚙
++          <IconSettings />
+         </button>
+       </div>
+       {/* M63 §C: the browse-only banner — the wizard was skipped (or its key
+        *  removed) while the matrix stays not-ready. 去配置 re-opens the
+        *  wizard manually (the version gate does not apply to a user click). */}
+       {wizardGate !== "show" && gateStatus !== null && !matrixReady(gateStatus.providers) ? (
+         <div className="no-key-banner" role="status">
+           {"未配置任何模型 Key —— 当前为只读浏览模式"}
+           <button type="button" className="wudao action" onClick={() => setWizardGate("show")}>
+             去配置
+           </button>
+         </div>
+       ) : null}
+       {snap.connection === "reconnecting" ? (
+-        <div className="banner">
++        <div className="banner" role="status">
+           disconnected{snap.lastClose !== null ? ` (close ${snap.lastClose.code})` : ""} — reconnecting
+           {snap.reconnectAttempt > 1 ? ` (attempt ${snap.reconnectAttempt}/${MAX_RECONNECT_ATTEMPTS})` : ""}… history replays on reconnect
+         </div>
+       ) : null}
+       {snap.connection === "gave-up" ? (
+         <div className="banner" role="alert">
+           连接已断开 — server 可能已退出，重启 `wudao ui` 后点击重连
+           <button type="button" className="wudao action" onClick={() => client.reconnect()}>
+             重连
+           </button>
+@@ -1364,23 +1387,35 @@ export function App({ client }: { client: WudaoClient }): React.JSX.Element {
+                   </span>
+                 ) : (
+                   tabs.map((t, i) => (
+                     <div
+                       key={t.path}
+                       className={`tab${i === activeTabIndex ? " active" : ""}`}
+                       data-path={t.path}
+                       role="tab"
+                       aria-selected={i === activeTabIndex}
+                       title={t.path}
++                      tabIndex={0}
++                      // ui-review-r1 I3: the tab is a plain div with onClick —
++                      // keyboard users could not reach it. Enter/Space (and
++                      // Space's scroll default suppressed) ride the same
++                      // activate path the click does.
++                      onKeyDown={(e) => {
++                        if (e.key === "Enter" || e.key === " ") {
++                          e.preventDefault();
++                          setActiveTabIndex(i);
++                        }
++                      }}
+                       onClick={() => setActiveTabIndex(i)}
+                     >
+-                      <span className="tname">{`${t.isDir ? "📁 " : ""}${t.name}`}</span>
++                      {t.isDir ? <IconFolder size={12} /> : null}
++                      <span className="tname">{t.name}</span>
+                       <button
+                         type="button"
+                         className="tclose"
+                         aria-label={`关闭 ${t.name}`}
+                         title={`关闭 ${t.name}`}
+                         onClick={(ev) => {
+                           ev.stopPropagation(); // close, not activate
+                           closeTab(i);
+                         }}
+                       >
+@@ -1584,51 +1619,55 @@ export function App({ client }: { client: WudaoClient }): React.JSX.Element {
+           }}
+         />
+       ) : null}
+     </div>
+   );
+ }
+ 
+ /** M75-ux3 §10 — the new-chat confirm: the ClearConfirm idiom (single-shot,
+  *  Esc cancels) with the round's 确认/取消 wording — the caller owns what a
+  *  确认 actually does (the + button rides client.submit("/clear"); the
+- *  typed /clear keeps its own clearView modal). */
++ *  typed /clear keeps its own clearView modal).
++ *  ui-review-r1 I7: Enter takes the SAFE path, like ClearConfirm — the old
++ *  确认-autofocus made a bare Enter immediately destroy the conversation
++ *  (and no autoFocus at all now: the modal's own focus effect wins anyway,
++ *  so the dialog keeps focus and the modal-level keys own the semantics). */
+ function NewChatConfirm({ onChoose }: { onChoose: (yes: boolean) => void }): React.JSX.Element {
+   const resolved = useRef(false);
+   const ref = useRef<HTMLDivElement>(null);
+   useEffect(() => {
+     ref.current?.focus();
+   }, []);
+   const choose = (yes: boolean): void => {
+     if (resolved.current) return;
+     resolved.current = true;
+     onChoose(yes);
+   };
+   return (
+     <div className="overlay">
+       <div
+         className="modal"
+         role="dialog"
+         aria-label="新对话"
+         ref={ref}
+         tabIndex={-1}
+         onKeyDown={(e) => {
+-          if (e.key === "Escape") {
++          if (e.key === "Escape" || e.key === "Enter") {
+             e.preventDefault();
+             choose(false);
+           }
+         }}
+       >
+         <h3>清空当前对话？</h3>
+         <div className="muted">未保存的工作保留在磁盘</div>
+         <div className="btnrow">
+-          <button type="button" className="wudao danger" autoFocus onClick={() => choose(true)}>
++          <button type="button" className="wudao danger" onClick={() => choose(true)}>
+             确认
+           </button>
+           <button type="button" className="wudao" onClick={() => choose(false)}>
+             取消
+           </button>
+         </div>
+       </div>
+     </div>
+   );
+ }
+diff --git a/packages/web/src/components/ContextMenu.tsx b/packages/web/src/components/ContextMenu.tsx
+index d9d944f..06fbad1 100644
+--- a/packages/web/src/components/ContextMenu.tsx
++++ b/packages/web/src/components/ContextMenu.tsx
+@@ -2,20 +2,21 @@
+ // the browser's native menu and Tauri's differ (and neither takes an items
+ // array), so the surface is a fixed-position div at the pointer's viewport
+ // coordinates — the ws-menu's scrim pattern generalized: a transparent fixed
+ // backdrop catches click-outside, a window keydown catches Esc, and an item
+ // click closes FIRST then dispatches (the owner unmounts the overlay, so the
+ // action must never depend on the menu still being mounted). Position is
+ // `fixed`, not `absolute`: the contextmenu event's clientX/Y are viewport
+ // coordinates, and no panel in this shell carries a transform that would
+ // re-anchor them.
+ import React, { useEffect } from "react";
++import { useFocusReturn } from "../use-focus-return.js";
+ 
+ /** One menu row. `onSelect` runs AFTER onClose — keep actions self-contained. */
+ export interface ContextMenuItem {
+   readonly label: string;
+   onSelect(): void;
+ }
+ 
+ /** Copy text through the async clipboard API, never surfacing a rejection
+  *  (a non-secure context or a denied permission degrades to a no-op — the
+  *  menu item's promise stays fire-and-forget by contract, not by accident). */
+@@ -27,20 +28,23 @@ export function copyToClipboard(text: string): void {
+     /* clipboard unavailable (older jsdom/embedded webviews) — nothing to do */
+   }
+ }
+ 
+ export function ContextMenu({ x, y, items, onClose }: {
+   readonly x: number;
+   readonly y: number;
+   readonly items: readonly ContextMenuItem[];
+   readonly onClose: () => void;
+ }): React.JSX.Element {
++  // ui-review-r1 I1: a pointer-opened menu manages no focus of its own, but
++  // its close must still return focus to the trigger (a row, a message).
++  useFocusReturn();
+   // Esc closes — on window, so focus sitting anywhere (the tree, the
+   // composer) still dismisses the overlay.
+   useEffect(() => {
+     const onKey = (ev: KeyboardEvent): void => {
+       if (ev.key === "Escape") onClose();
+     };
+     window.addEventListener("keydown", onKey);
+     return () => window.removeEventListener("keydown", onKey);
+   }, [onClose]);
+ 
+diff --git a/packages/web/src/components/ContextMeter.tsx b/packages/web/src/components/ContextMeter.tsx
+index a50ed3c..6130d47 100644
+--- a/packages/web/src/components/ContextMeter.tsx
++++ b/packages/web/src/components/ContextMeter.tsx
+@@ -1,28 +1,39 @@
+ // ContextMeter — M63 §D: the 14px context ring beside the send button; a
+ // click opens the legend. The spec's 系统/工具/消息 SEGMENT legend needs a
+ // per-segment token breakdown the protocol does not carry yet — ctxTokens is
+ // an aggregate (used/window/nearLimit) only. Rather than fabricate segments,
+ // the legend renders the honest aggregate; when a future protocol version
+ // adds segments, they slot into the same legend (the note in the popover
+ // says exactly what is shown). Null ctx (before the first usage frame)
+ // renders nothing — the widget only exists when the data does.
+-import { useState } from "react";
++import { useEffect, useState } from "react";
+ import type { DriverStatus } from "../protocol.js";
+ import { formatTokensK } from "../log.js";
+ 
+ const SIZE = 14;
+ const R = 5.5;
+ const C = 2 * Math.PI * R;
+ 
+ export function ContextMeter({ ctx }: { ctx: DriverStatus["ctxTokens"] }): React.JSX.Element | null {
+   const [open, setOpen] = useState(false);
++  // ui-review-r1 P8: the open legend dismisses from OUTSIDE too — the
++  // ws-menu/ctx-menu contract (a transparent fixed click-away + Esc on
++  // window), instead of only the toggle button.
++  useEffect(() => {
++    if (!open) return;
++    const onKey = (ev: KeyboardEvent): void => {
++      if (ev.key === "Escape") setOpen(false);
++    };
++    window.addEventListener("keydown", onKey);
++    return () => window.removeEventListener("keydown", onKey);
++  }, [open]);
+   if (ctx === null) return null;
+   const frac = ctx.used === null ? 0 : Math.max(0, Math.min(1, ctx.used / ctx.window));
+   return (
+     <span className="ctxmeter">
+       <button
+         type="button"
+         className="ctxmeter-btn"
+         aria-label="上下文用量"
+         aria-expanded={open}
+         title="上下文用量(点击查看)"
+@@ -36,20 +47,24 @@ export function ContextMeter({ ctx }: { ctx: DriverStatus["ctxTokens"] }): React
+             r={R}
+             fill="none"
+             stroke={ctx.nearLimit ? "var(--warn)" : "var(--accent)"}
+             strokeWidth="2"
+             strokeDasharray={`${frac * C} ${C}`}
+             transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`}
+           />
+         </svg>
+       </button>
+       {open ? (
+-        <span className="ctxmeter-legend" role="note">
++        <>
++          {/* P8: the click-away sits UNDER the legend (z 19 vs 20). */}
++          <span className="ctxmeter-backdrop" onClick={() => setOpen(false)} />
++          <span className="ctxmeter-legend" role="note">
+           <span className="row">{ctx.used === null ? "已用 …(本轮未回报)" : `已用 ${formatTokensK(ctx.used)}`}</span>
+           <span className="row">{`窗口 ${formatTokensK(ctx.window)}`}</span>
+           <span className="row">{ctx.used === null ? "占比 …" : `占比 ${Math.round(frac * 100)}%`}</span>
+           {ctx.nearLimit ? <span className="row warn">⚠ 接近上限——过长时历史会自动压缩</span> : null}
+-        </span>
++          </span>
++        </>
+       ) : null}
+     </span>
+   );
+ }
+diff --git a/packages/web/src/components/FileTree.tsx b/packages/web/src/components/FileTree.tsx
+index ef4db9c..4d6287b 100644
+--- a/packages/web/src/components/FileTree.tsx
++++ b/packages/web/src/components/FileTree.tsx
+@@ -24,21 +24,21 @@
+ //
+ // M75-ux3 §7 — the filter: a small input under the tree-top live-filters
+ // the LOADED nodes (pure frontend, no ops): a file hides unless its name
+ // matches (case-insensitive substring), a dir stays while its own name OR
+ // any loaded descendant matches, and clearing restores the full listing.
+ // Unloaded dirs have nothing to match but their own names — the same
+ // "已展开+已缓存" boundary the Ctrl+P palette (§6) indexes.
+ import React, { useEffect, useRef, useState } from "react";
+ import type { FileOpsClient, FileTreeEntry, RecentWorkspace } from "../file-ops.js";
+ import { sortTreeEntries } from "../file-ops.js";
+-import { IconFolder, IconFolderOpen, IconFile, IconChevronRight, IconChevronDown, IconRefresh } from "./icons.js";
++import { IconFolder, IconFolderOpen, IconFile, IconChevronRight, IconChevronDown, IconRefresh, IconMenu } from "./icons.js";
+ import { ContextMenu, copyToClipboard } from "./ContextMenu.js";
+ import type { ContextMenuItem } from "./ContextMenu.js";
+ 
+ /** The spec §2 default-hidden set beyond dotfiles (the server's hidden flag
+  *  is trusted but re-derived — a stale or lenient reply stays filtered). */
+ const HIDDEN_NAMES = new Set(["node_modules", "__pycache__", "dist", "target"]);
+ 
+ /** An entry stays out of the tree until the ☰ toggle opts in. */
+ function isHiddenEntry(e: { readonly name: string; readonly hidden?: boolean }): boolean {
+   return e.hidden === true || e.name.startsWith(".") || HIDDEN_NAMES.has(e.name);
+@@ -71,24 +71,38 @@ function joinRel(parent: string, name: string): string {
+ function TreeLoading(): React.JSX.Element {
+   return (
+     <div className="tree-loading" role="status">
+       <span className="tree-spin" aria-hidden={true} />
+       加载中…
+     </div>
+   );
+ }
+ 
+ /** M75-ux2 §5: the failed-load row — the raw message in the tooltip, the
+- *  retry affordance in the row itself (one click re-fetches just this dir). */
++ *  retry affordance in the row itself (one click re-fetches just this dir).
++ *  ui-review-r1 I3: role="button" without tabIndex/keys was mouse-only —
++ *  Enter/Space now retry too. */
+ function TreeError({ message, onRetry }: { message: string; onRetry: () => void }): React.JSX.Element {
+   return (
+-    <div className="tree-err" role="button" title={message} onClick={onRetry}>
++    <div
++      className="tree-err"
++      role="button"
++      tabIndex={0}
++      title={message}
++      onClick={onRetry}
++      onKeyDown={(e) => {
++        if (e.key === "Enter" || e.key === " ") {
++          e.preventDefault();
++          onRetry();
++        }
++      }}
++    >
+       加载失败 · 点击重试
+     </div>
+   );
+ }
+ 
+ export function FileTree({ client, workspaceRoot, selectedPath, onSelect, onAtMention, refreshKey, onSwitchWorkspace, onOpenOtherWorkspace, onPathsChange, modifiedPaths, modifiedKey, onManualRefresh }: {
+   client: FileOpsClient;
+   workspaceRoot: string;
+   selectedPath: string | null;
+   /** The selected RELATIVE path (plus isDir so the App can route the middle
+@@ -266,30 +280,45 @@ export function FileTree({ client, workspaceRoot, selectedPath, onSelect, onAtMe
+       .filter((e) => showHidden || !isHiddenEntry(e))
+       .filter((e) => filterQuery === "" || matchesFilter(e, joinRel(parentRel, e.name)))
+       .map((e) => {
+         const rel = joinRel(parentRel, e.name);
+         const isDir = e.type === "dir";
+         const isOpen = isDir && expanded.has(rel);
+         const kids = isDir && isOpen ? tree.get(rel) : undefined;
+         // M76-ux2 §1: the agent-modified marker — files the agent wrote/edited
+         // this epoch (dirs never carry it).
+         const modified = !isDir && (modifiedPaths?.has(rel) ?? false);
++        // ui-review-r1 I3: the row's gesture, shared by click and keys.
++        const activate = (): void => {
++          if (isDir) toggleDir(rel);
++          else onSelect(rel, false);
++        };
+         return (
+           <div
+             key={e.name}
+             className={`tree-node ${e.type}${selectedPath === rel ? " selected" : ""}${modified ? " modified" : ""}`}
+             data-path={rel}
+           >
+             <div
+               className="row"
+               style={{ paddingLeft: 8 + depth * 14 }}
+-              onClick={() => (isDir ? toggleDir(rel) : onSelect(rel, false))}
++              role="button"
++              tabIndex={0}
++              // I3: plain divs with onClick were mouse-only — Enter/Space
++              // (Space's scroll default suppressed) ride the same handler.
++              onKeyDown={(e) => {
++                if (e.key === "Enter" || e.key === " ") {
++                  e.preventDefault();
++                  activate();
++                }
++              }}
++              onClick={activate}
+               // M76-ux2 §6: right-click opens the node's self-drawn menu at
+               // the pointer (preventDefault keeps the native one hidden).
+               onContextMenu={(ev) => {
+                 ev.preventDefault();
+                 setCtxMenu({ x: ev.clientX, y: ev.clientY, path: rel, isDir });
+               }}
+             >
+               <span className="caret">{isDir ? (isOpen ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />) : null}</span>
+               <span className="ico">{isDir ? (isOpen ? <IconFolderOpen size={14} /> : <IconFolder size={14} />) : <IconFile size={14} />}</span>
+               <span className="name">{e.name}</span>
+@@ -335,35 +364,37 @@ export function FileTree({ client, workspaceRoot, selectedPath, onSelect, onAtMe
+           aria-haspopup="menu"
+           aria-expanded={wsMenu}
+           onClick={() => setWsMenu((v) => !v)}
+         >
+           <span className="tree-root"><IconFolder size={14} /> {baseName(workspaceRoot)} <IconChevronDown size={12} /></span>
+         </button>
+         <button
+           type="button"
+           className="tree-toggle"
+           aria-pressed={showHidden}
++          aria-label={showHidden ? "隐藏隐藏项" : "显示隐藏项"}
+           title={showHidden ? "隐藏隐藏项" : "显示隐藏项"}
+           onClick={() => setShowHidden((v) => !v)}
+         >
+-          ☰
++          <IconMenu size={14} />
+         </button>
+         <button
+           type="button"
+           className="tree-refresh"
++          aria-label="刷新"
+           title="刷新"
+           onClick={() => {
+             setManualRefresh((k) => k + 1);
+             onManualRefresh?.(); // M76-ux2 §1: the user's ⟳ clears the agent-modified marks
+           }}
+         >
+-          ⟳
++          <IconRefresh size={14} />
+         </button>
+         {wsMenu ? (
+           <>
+             {/* The click-away surface: a transparent fixed layer under the
+                 menu closes it on any outside click. */}
+             <div className="ws-backdrop" onClick={() => setWsMenu(false)} />
+             <div className="ws-menu" role="menu">
+               {(recents ?? []).map((w) => (
+                 <button
+                   key={w.path}
+@@ -407,20 +438,24 @@ export function FileTree({ client, workspaceRoot, selectedPath, onSelect, onAtMe
+           placeholder="过滤…"
+           aria-label="过滤文件树"
+           onChange={(e) => setFilter(e.target.value)}
+         />
+       </div>
+       <div className="tree-body">
+         {rootState === undefined ? (
+           <TreeLoading />
+         ) : rootState.error !== null ? (
+           <TreeError message={rootState.error} onRetry={() => loadDir("")} />
++        ) : rootState.entries.length === 0 ? (
++          // ui-review-r1 P7: a loaded-but-empty root gets its empty state —
++          // the previously dead .tree-empty class's own home.
++          <div className="tree-empty" role="status">空目录</div>
+         ) : (
+           renderNodes(rootState.entries, "", 0)
+         )}
+       </div>
+       {/* M76-ux2 §6: the node's right-click menu — files get 复制路径 /
+           @-mention 到输入 / 在 viewer 打开; dirs get 复制路径 / 在 viewer 打开
+           目录列表 (the middle panel's dir mode through the same onSelect
+           (path, true) the click gesture uses). */}
+       {ctxMenu !== null ? (
+         <ContextMenu
+diff --git a/packages/web/src/components/FileViewer.tsx b/packages/web/src/components/FileViewer.tsx
+index 83668df..7fa1fc2 100644
+--- a/packages/web/src/components/FileViewer.tsx
++++ b/packages/web/src/components/FileViewer.tsx
+@@ -213,21 +213,30 @@ export function FileViewer({ client, path, isDir, onOpenPath }: {
+               <React.Fragment key={dirPath}>
+                 {i > 0 ? <span className="crumb-sep">/</span> : null}
+                 {current ? (
+                   <span className="crumb current" aria-current="page">
+                     {seg}
+                   </span>
+                 ) : (
+                   <span
+                     className="crumb"
+                     role="button"
++                    tabIndex={0}
+                     title={dirPath}
++                    // ui-review-r1 I3: role="button" without tabIndex/keys was
++                    // mouse-only — Enter/Space open the dir tab too.
++                    onKeyDown={(e) => {
++                      if (e.key === "Enter" || e.key === " ") {
++                        e.preventDefault();
++                        onOpenPath?.(dirPath, true);
++                      }
++                    }}
+                     onClick={() => onOpenPath?.(dirPath, true)}
+                   >
+                     {seg}
+                   </span>
+                 )}
+               </React.Fragment>
+             );
+           })}
+           {showMdToggle ? (
+             <span className="md-toggle">
+diff --git a/packages/web/src/components/InputBox.tsx b/packages/web/src/components/InputBox.tsx
+index 4c3ce30..527ca60 100644
+--- a/packages/web/src/components/InputBox.tsx
++++ b/packages/web/src/components/InputBox.tsx
+@@ -15,20 +15,21 @@ import {
+   caretLine,
+   caretPos,
+   createInputHistory,
+   enterAction,
+   recallNewer,
+   recallOlder,
+   recalledText,
+   submitToHistory,
+ } from "../input-state.js";
+ import type { InputHistory } from "../input-state.js";
++import { IconPaperclip } from "./icons.js";
+ 
+ export interface InputBoxProps {
+   readonly busy: boolean;
+   readonly mode: Mode;
+   readonly commands: readonly SlashCommandInfo[];
+   /** False while reconnecting/gave-up: submit is disabled (steering a dead
+    *  socket is meaningless), the draft stays editable, and mode clicks queue
+    *  client-side and flush on reconnect. */
+   readonly connected: boolean;
+   readonly onSubmit: (text: string) => void;
+@@ -318,21 +319,21 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
+           spellCheck={false}
+           onChange={(e) => setValue(e.target.value)}
+           onKeyDown={onKeyDown}
+         />
+         <div className="row">
+           <div className="left">
+             {/* F2: the mockup's 📎 attachment PLACEHOLDER — disabled with a
+                 tooltip (spec §2: 占位,不实现功能); it leads the left slot in
+                 both shells. */}
+             <button type="button" className="chip attach" disabled title="附件(即将支持)" aria-label="附件(即将支持)">
+-              📎
++              <IconPaperclip size={14} />
+             </button>
+             {controlsPrefix}
+             {slashChip === true ? (
+               <button type="button" className="chip slash" onClick={onSlashChip} title="命令菜单">
+                 /
+               </button>
+             ) : null}
+             <button type="button" className="chip modechip" onClick={onCycleMode} title="shift+tab">
+               {`mode ${modeLabel(mode)} ⇄`}
+             </button>
+diff --git a/packages/web/src/components/SessionSidebar.tsx b/packages/web/src/components/SessionSidebar.tsx
+index 68ebf9f..e1d8d05 100644
+--- a/packages/web/src/components/SessionSidebar.tsx
++++ b/packages/web/src/components/SessionSidebar.tsx
+@@ -7,20 +7,21 @@
+ // upward too — App routes it through the SAME /clear confirm flow the
+ // command uses. The footer carries the ⚙ 设置 link and the mode label.
+ //
+ // The client is a STRUCTURAL slice (the FileOpsClient pattern): any object
+ // with sessions() satisfies it, the tests' mocks included — the WudaoClient
+ // plugs in with zero adapter code. The list loads ON MOUNT, sorts mtime-desc
+ // client-side (defensive — the server order is trusted but re-derived), and
+ // caps at 50 rows (spec §2).
+ import { useEffect, useState } from "react";
+ import type { SessionRow } from "../protocol.js";
++import { IconSettings } from "./icons.js";
+ 
+ /** The structural slice of WudaoClient this panel consumes. */
+ export interface SessionsClient {
+   sessions(): Promise<readonly SessionRow[]>;
+ }
+ 
+ /** Spec §2: at most 50 rows in the list. */
+ export const MAX_SESSION_ROWS = 50;
+ 
+ /** Spec §2: the preview truncates at 40 chars (+ the ellipsis). */
+@@ -63,63 +64,77 @@ export function sessionPreview(r: SessionRow): string {
+ 
+ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, onOpenSettings }: {
+   client: SessionsClient;
+   /** The live driver session (status.sessionId) — its row highlights. */
+   activeSessionId: string | null;
+   onResume: (id: string) => void;
+   onNewChat: () => void;
+   onOpenSettings: () => void;
+ }): React.JSX.Element {
+   const [rows, setRows] = useState<readonly SessionRow[]>([]);
++  // ui-review-r1 I5: an empty list alone cannot tell 暂无会话 from a failed
++  // load — the flag picks the empty state's wording.
++  const [failed, setFailed] = useState(false);
+ 
+   // Load once on mount (spec §2). A failure keeps the empty list — the
+   // panel stays usable as the [+ 新对话] / 设置 surface; the next mount
+   // (a mode flip back) retries.
+   useEffect(() => {
+     let cancelled = false;
+     client
+       .sessions()
+       .then((r) => {
+-        if (!cancelled) setRows(r);
++        if (!cancelled) {
++          setRows(r);
++          setFailed(false);
++        }
+       })
+-      .catch(() => { /* the empty list stands in */ });
++      .catch(() => { /* the empty list stands in; the flag carries the why */ if (!cancelled) setFailed(true); });
+     return () => {
+       cancelled = true;
+     };
+   }, [client]);
+ 
+   const sorted = [...rows]
+     .sort((a, b) => (a.mtime < b.mtime ? 1 : a.mtime > b.mtime ? -1 : 0))
+     .slice(0, MAX_SESSION_ROWS);
+ 
+   return (
+     <div className="session-sidebar">
+       <div className="sidebar-top">
+         <button type="button" className="new-chat-btn" onClick={onNewChat}>
+           + 新对话
+         </button>
+       </div>
+       <div className="session-list" role="list">
+-        {sorted.map((r) => (
++        {/* ui-review-r1 I5: 0 sessions (or a failed load) gets a centered
++            empty state — the tree-empty idiom — instead of a blank column.
++            No retry button: no prop carries one, and the next mount (a mode
++            flip back) already re-fetches. */}
++        {sorted.length === 0 ? (
++          <div className="tree-empty" role="status">{failed ? "加载失败" : "暂无会话"}</div>
++        ) : (
++          sorted.map((r) => (
+           <button
+             key={r.id}
+             type="button"
+             role="listitem"
+             className={`session-item${r.id === activeSessionId ? " active" : ""}`}
+             title={sessionTitle(r)}
+             onClick={() => onResume(r.id)}
+           >
+             <span className="s-name">{sessionTitle(r)}</span>
+             <span className="s-preview">{sessionPreview(r)}</span>
+             <span className="s-time">{relativeTime(r.mtime)}</span>
+           </button>
+-        ))}
++          ))
++        )}
+       </div>
+       <div className="sidebar-footer">
+         <button type="button" className="settings-link" onClick={onOpenSettings}>
+-          ⚙ 设置
++          <IconSettings size={14} /> 设置
+         </button>
+         <span className="mode-note">Buddy 模式</span>
+       </div>
+     </div>
+   );
+ }
+diff --git a/packages/web/src/components/icons.tsx b/packages/web/src/components/icons.tsx
+index 88e8f96..8ce2084 100644
+--- a/packages/web/src/components/icons.tsx
++++ b/packages/web/src/components/icons.tsx
+@@ -5,20 +5,23 @@ import React from "react";
+ 
+ const base = (props: { size?: number; className?: string }): React.SVGProps<SVGSVGElement> => ({
+   width: props.size ?? 16,
+   height: props.size ?? 16,
+   viewBox: "0 0 24 24",
+   fill: "none",
+   stroke: "currentColor",
+   strokeWidth: 1.75,
+   strokeLinecap: "round" as const,
+   strokeLinejoin: "round" as const,
++  // ui-review-r1 P5: every glyph is decorative by default — callers put the
++  // accessible name on the BUTTON (aria-label) when the icon is its content.
++  "aria-hidden": true,
+   ...(props.className !== undefined ? { className: props.className } : {}),
+ });
+ 
+ export function IconFolder(props: { size?: number; className?: string }): React.JSX.Element {
+   return (
+     <svg {...base(props)}>
+       <path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+     </svg>
+   );
+ }
+@@ -102,10 +105,37 @@ export function IconSettings(props: { size?: number; className?: string }): Reac
+ }
+ 
+ export function IconTheme(props: { size?: number; className?: string }): React.JSX.Element {
+   return (
+     <svg {...base(props)}>
+       <circle cx="12" cy="12" r="9" />
+       <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none" />
+     </svg>
+   );
+ }
++
++// ui-review-r1 P3: the remaining emoji glyphs' counterparts — session list,
++// paperclip, hamburger menu (same stroke convention, zero dependencies).
++export function IconSessions(props: { size?: number; className?: string }): React.JSX.Element {
++  return (
++    <svg {...base(props)}>
++      <path d="M9 6h12M9 12h12M9 18h12" />
++      <path d="M4 6h.01M4 12h.01M4 18h.01" />
++    </svg>
++  );
++}
++
++export function IconPaperclip(props: { size?: number; className?: string }): React.JSX.Element {
++  return (
++    <svg {...base(props)}>
++      <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.2-9.19a4 4 0 0 1 5.65 5.66l-9.2 9.19a2 2 0 0 1-2.82-2.83l8.49-8.48" />
++    </svg>
++  );
++}
++
++export function IconMenu(props: { size?: number; className?: string }): React.JSX.Element {
++  return (
++    <svg {...base(props)}>
++      <path d="M4 6h16M4 12h16M4 18h16" />
++    </svg>
++  );
++}
+diff --git a/packages/web/src/styles.css b/packages/web/src/styles.css
+index 0c2822e..22ec8c0 100644
+--- a/packages/web/src/styles.css
++++ b/packages/web/src/styles.css
+@@ -192,20 +192,21 @@ pre.codeblock .lang { color: var(--text-2); display: block; margin-bottom: .2rem
+ .board .head { color: var(--text-2); margin-bottom: .15rem; }
+ .board .done { color: var(--ok); }
+ .board .wip { color: var(--warn); }
+ .board .todo { color: var(--text-2); }
+ 
+ /* --- live area --- */
+ .live { display: flex; flex-direction: column; gap: .3rem; padding: .2rem 0; }
+ .live-answer { white-space: pre-wrap; }
+ details.reasoning { color: var(--text-2); }
+ details.reasoning > summary { cursor: pointer; user-select: none; list-style: none; }
++details.reasoning > summary:hover { color: var(--text-1); }
+ details.reasoning > summary::before { content: "▸ "; }
+ details.reasoning[open] > summary::before { content: "▾ "; }
+ details.reasoning .body { white-space: pre-wrap; border-left: 2px solid var(--line); padding-left: .6rem; margin-top: .2rem; }
+ .busytool { white-space: pre-wrap; font-family: var(--mono); }
+ .busytool .spin { color: var(--accent); }
+ .busytool .args { color: var(--text-2); }
+ .busytool .gating { color: var(--warn); }
+ .steer { color: var(--text-2); }
+ 
+ /* --- M64-visual §4: the statusline (mockup .statusline) — a 28px surface
+@@ -391,20 +392,23 @@ button.wudao:disabled { opacity: .45; cursor: default; }
+   border-radius: 999px;
+   border: 1px solid transparent;
+   background: transparent;
+   /* M64-visual §4: chips are UI labels — the prose stack (mockup .chip). */
+   font-family: var(--font);
+   font-weight: 600;
+   font-size: 11.5px;
+   color: var(--text-3);
+   cursor: pointer;
+   white-space: nowrap;
++  /* ui-review-r1 P9: the enabled↔disabled opacity step (and any future
++     transform) eases — the only chip transition, per the round's scope. */
++  transition: opacity 0.12s ease, transform 0.12s ease;
+ }
+ .chip:hover:not(:disabled) { background: var(--surface-2); color: var(--text-1); }
+ .chip.sel {
+   background: var(--accent-weak);
+   color: var(--accent);
+   border-color: color-mix(in srgb, var(--accent) 25%, transparent);
+ }
+ .chip:disabled { opacity: .5; cursor: default; }
+ .composer .chip.interrupt { color: var(--danger); }
+ .composer .chip.interrupt:hover:not(:disabled) {
+@@ -441,20 +445,21 @@ button.wudao:disabled { opacity: .45; cursor: default; }
+   background: var(--surface);
+   border: 1px solid var(--line);
+   border-radius: var(--radius-card);
+   box-shadow: var(--shadow-2);
+   padding: 6px;
+   min-width: 224px;
+   display: flex;
+   flex-direction: column;
+   gap: 2px;
+   z-index: 5;
++  transition: opacity 0.12s ease, transform 0.12s ease; /* P9 */
+ }
+ .pop .mi {
+   display: flex;
+   gap: 8px;
+   align-items: center;
+   padding: 8px 10px;
+   border-radius: var(--radius-chip);
+   font-family: var(--font);
+   font-size: 12.5px;
+   color: var(--text-2);
+@@ -759,28 +764,33 @@ textarea.wudao-input:focus { border-color: var(--accent); }
+   color: var(--text-3);
+   background: transparent;
+   border: none;
+   padding: 0;
+   cursor: pointer;
+ }
+ .parked-chip .drop:hover { color: var(--danger); }
+ 
+ /* --- M63 §D: context ring + legend --- */
+ .ctxmeter { position: relative; display: inline-flex; }
++/* ui-review-r1 P8: the legend's click-away — the ws-menu/ctx-menu backdrop
++   pattern; z sits UNDER the legend (20) so the pop stays clickable. */
++.ctxmeter-backdrop { position: fixed; inset: 0; z-index: 19; }
+ .ctxmeter-btn {
+   font: inherit;
+   background: transparent;
+   border: none;
++  border-radius: 4px;
+   padding: .1rem .2rem;
+   cursor: pointer;
+   display: inline-flex;
+ }
++.ctxmeter-btn:hover { background: var(--surface-2); }
+ .ctxmeter-legend {
+   position: absolute;
+   bottom: calc(100% + .35rem);
+   right: 0;
+   z-index: 20;
+   display: flex;
+   flex-direction: column;
+   gap: .1rem;
+   background: var(--surface);
+   border: 1px solid var(--line);
+@@ -792,102 +802,105 @@ textarea.wudao-input:focus { border-color: var(--accent); }
+   white-space: nowrap;
+ }
+ .ctxmeter-legend .warn { color: var(--warn); }
+ .settings-page {
+   flex: 1;
+   min-height: 0;
+   overflow-y: auto;
+   display: flex;
+   flex-direction: column;
+   gap: .8rem;
+-  padding: .6rem 1rem;
++  /* ui-review-r1 P4: the .35/.45/.55/.6rem family snaps to the 4/8px scale
++     (4px/8px/8px/8px) — one unit system with the sheet's px rhythm, no
++     rescaling (all gaps/paddings, imperceptible deltas ≤1.6px). */
++  padding: 8px 16px;
+ }
+ .settings-head { display: flex; align-items: center; justify-content: space-between; }
+ .settings-head h3 { margin: 0; font-size: 1rem; }
+ .settings-receipts { color: var(--warn); display: flex; flex-direction: column; gap: .15rem; white-space: pre-wrap; }
+-.settings-section { border: 1px solid var(--line); border-radius: 6px; padding: .55rem .7rem; display: flex; flex-direction: column; gap: .45rem; }
++.settings-section { border: 1px solid var(--line); border-radius: 6px; padding: 8px 11px; display: flex; flex-direction: column; gap: 8px; }
+ .section-title { font-weight: 700; }
+ .provider-cards { display: flex; flex-direction: column; gap: .5rem; }
+-.provider-card { border: 1px solid var(--line); border-radius: 6px; padding: .5rem .6rem; display: flex; flex-direction: column; gap: .35rem; }
++.provider-card { border: 1px solid var(--line); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+ .provider-card .card-head { display: flex; align-items: baseline; gap: .5rem; }
+ .provider-card .card-name { font-weight: 700; }
+ .provider-card .meta { color: var(--text-2); font-size: 12px; }
+ .provider-card .card-endpoint { color: var(--text-2); font-size: 12px; overflow-wrap: anywhere; font-family: var(--mono); }
+-.provider-card .card-models { display: flex; gap: .35rem; flex-wrap: wrap; }
+-.dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; }
++.provider-card .card-models { display: flex; gap: 4px; flex-wrap: wrap; }
++.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+ .dot.ready { background: var(--ok); }
+ .dot.missing-key { background: var(--danger); }
+ .dot.missing-endpoint { background: var(--warn); }
+ .card-status { font-size: 12px; color: var(--text-2); }
+ .model-chip, .effort-chip {
+   font-family: var(--mono); /* M64-visual §4: model/effort ids = code */
+   font-size: 12px;
+   color: var(--text-1);
+   background: var(--surface);
+   border: 1px solid var(--line);
+   border-radius: 4px;
+   padding: .12rem .5rem;
+   cursor: pointer;
+ }
+ .model-chip:hover:not(:disabled), .effort-chip:hover { border-color: var(--accent); }
+ .model-chip:disabled { opacity: .5; cursor: not-allowed; }
+ .keyrow { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+-.keyrow .key-input { flex: 1; min-width: 14rem; font-size: 12px; padding: .25rem .45rem; }
++.keyrow .key-input { flex: 1; min-width: 14rem; font-size: 12px; padding: 4px 8px; }
+ input.wudao-input.key-input {
+   font-family: var(--mono); /* M64-visual §4: pasted API keys = code */
+   font-size: 12px;
+   color: var(--text-1);
+   background: var(--surface);
+   border: 1px solid var(--line);
+   border-radius: 4px;
+-  padding: .25rem .45rem;
++  padding: 4px 8px;
+   outline: none;
+ }
+ input.wudao-input.key-input:focus { border-color: var(--accent); }
+ .test-result { font-size: 12px; }
+ .test-result.ok { color: var(--ok); }
+ .test-result.fail { color: var(--danger); }
+ .test-result.fail.network, .test-result.fail.no-endpoint { color: var(--warn); }
+-.effort-row { display: flex; gap: .35rem; flex-wrap: wrap; }
++.effort-row { display: flex; gap: 4px; flex-wrap: wrap; }
+ .prefrow { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+ .pref-label { color: var(--text-2); }
+ 
+ /* M63 §B's three-shield selector styles were removed in M64-visual §2 — the
+    selector now renders the shared .chip + .pop .menu styles above. */
+ 
+ .hint .short { display: none; }
+ @media (max-width: 640px) {
+   .hint .long { display: none; }
+   .hint .short { display: inline; }
+   /* M64-visual §4: the statusline is already mono 11.5px + nowrap-hidden. */
+ }
+ 
+ /* --- M63 §C: first-run wizard + the browse-only banner --- */
+ .no-key-banner {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+-  gap: .6rem;
++  gap: 8px;
+   padding: .25rem 1rem;
+   color: var(--warn);
+   background: color-mix(in srgb, var(--warn) 10%, var(--bg));
+   border-bottom: 1px solid var(--line);
+   font-size: 12.5px;
+ }
+ .wizard-overlay {
+   position: fixed;
+   inset: 0;
+   z-index: 60;
+   display: flex;
+   align-items: center;
+   justify-content: center;
+-  background: color-mix(in srgb, var(--bg) 86%, black);
++  background: color-mix(in srgb, var(--bg) 86%, var(--shade));
+   backdrop-filter: blur(2px);
+ }
+ .wizard-card {
+   width: min(40rem, calc(100vw - 2rem));
+   max-height: calc(100vh - 2rem);
+   overflow-y: auto;
+   display: flex;
+   flex-direction: column;
+   gap: .8rem;
+   background: var(--surface);
+@@ -918,34 +931,35 @@ input.wudao-input.key-input:focus { border-color: var(--accent); }
+ .wizard-provider-card {
+   display: flex;
+   align-items: baseline;
+   gap: .5rem;
+   text-align: left;
+   font: inherit;
+   color: var(--text-1);
+   background: var(--bg);
+   border: 1px solid var(--line);
+   border-radius: 6px;
+-  padding: .45rem .6rem;
++  padding: 8px;
+   cursor: pointer;
+ }
+ .wizard-provider-card .card-name { font-weight: 700; }
+ .wizard-provider-card .meta { color: var(--text-2); font-size: 12px; font-family: var(--mono); }
++.wizard-provider-card:hover { border-color: var(--line-2); }
+ .wizard-provider-card.sel { border-color: var(--accent); }
+ .wizard-provider-card.sel .card-name { color: var(--accent); }
+ .wizard-actions {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+-  gap: .6rem;
++  gap: 8px;
+   border-top: 1px solid var(--line);
+-  padding-top: .6rem;
++  padding-top: 8px;
+ }
+ .wizard-skip {
+   font: inherit;
+   font-size: 12.5px;
+   color: var(--text-2);
+   background: none;
+   border: none;
+   cursor: pointer;
+   text-decoration: underline;
+   padding: .2rem .3rem;
+@@ -964,20 +978,23 @@ input.wudao-input.key-input:focus { border-color: var(--accent); }
+    leftover grid space, so space-between never fires; once the center is 0px
+    it packs the freed space BETWEEN the two sides (tree pinned left, chat
+    pinned right — the two-panel layout) instead of trailing off the end. */
+ .ide {
+   flex: 1;
+   min-height: 0;
+   display: grid;
+   grid-template-columns: var(--tree-w, 240px) var(--mid-w, 1fr) var(--chat-w, 400px);
+   justify-content: space-between;
+   position: relative;
++  /* ui-review-r1 P9: the collapse rides the track list itself (the widths
++     are grid vars, not box widths) — browsers interpolate same-shape lists. */
++  transition: grid-template-columns 0.18s ease;
+ }
+ /* The three cells: columns of their own — the panels (height:100%) fill
+    them; overflow stays INSIDE each panel's scroller, never the cell. */
+ .ide-cell {
+   min-width: 0;
+   min-height: 0;
+   display: flex;
+   flex-direction: column;
+   overflow: hidden;
+ }
+@@ -1032,20 +1049,21 @@ input.wudao-input.key-input:focus { border-color: var(--accent); }
+    260px session sidebar beside the SAME conversation column the advanced
+    shell renders. No IDE panels, no drag handles (a one-line-row list has
+    no reflow to protect); the ◂ collapse toggle rides the grid like the
+    IDE's, positioning off --buddy-w instead of --tree-w. --- */
+ .buddy {
+   flex: 1;
+   min-height: 0;
+   display: grid;
+   grid-template-columns: var(--buddy-w, 260px) 1fr;
+   position: relative;
++  transition: grid-template-columns 0.18s ease; /* P9: the ide grid's twin */
+ }
+ .buddy-cell {
+   min-width: 0;
+   min-height: 0;
+   display: flex;
+   flex-direction: column;
+   overflow: hidden;
+ }
+ /* The sidebar's border-right IS the panel seam — a 0px left column renders
+    no sidebar, so a collapsed shell keeps a clean window edge. */
+@@ -1075,20 +1093,22 @@ input.wudao-input.key-input:focus { border-color: var(--accent); }
+   cursor: pointer;
+   padding: 0;
+ }
+ .new-chat-btn:hover { filter: brightness(1.1); }
+ 
+ .session-list {
+   flex: 1;
+   min-height: 0;
+   overflow-y: auto;
+   padding: 2px 8px 8px;
++  display: flex;
++  flex-direction: column;
+ }
+ /* The transparent 2px left border reserves the active seam so activation
+    never shifts the text (spec §2: accent-weak bg + accent left border). */
+ .session-item {
+   display: flex;
+   flex-direction: column;
+   gap: 2px;
+   width: 100%;
+   text-align: left;
+   padding: 10px 14px;
+@@ -1335,20 +1355,28 @@ input.wudao-input.key-input:focus { border-color: var(--accent); }
+   line-height: 1;
+   padding: 0;
+   cursor: pointer;
+ }
+ .filetree .tree-node:hover > .row .at-btn,
+ .filetree .at-btn:focus-visible { visibility: visible; }
+ .filetree .at-btn:hover { color: var(--accent); background: var(--surface-2); }
+ .filetree .tree-loading,
+ .filetree .tree-empty,
+ .filetree .tree-err { color: var(--text-3); padding: 1px 8px; }
++/* ui-review-r1 I5/P7: the sidebar's 暂无会话/加载失败 empty state reuses the
++   tree-empty idiom, centered in the empty list column. */
++.session-sidebar .tree-empty {
++  flex: 1;
++  display: grid;
++  place-items: center;
++  text-align: center;
++}
+ /* M75-ux2 §5: the CSS-animated loading dot (one token color, opacity pulse
+    — no spinner font, no new hex) + the clickable retry row. */
+ .filetree .tree-spin {
+   display: inline-block;
+   width: 7px;
+   height: 7px;
+   margin-right: 6px;
+   border-radius: 50%;
+   background: var(--text-3);
+   vertical-align: middle;
+@@ -1389,31 +1417,35 @@ input.wudao-input.key-input:focus { border-color: var(--accent); }
+   padding: 0 6px 0 12px;
+   border-right: 1px solid var(--line);
+   color: var(--text-2);
+   cursor: pointer;
+   position: relative;
+   user-select: none;
+ }
+ .tabbar .tab:hover { background: var(--surface-2); color: var(--text-1); }
+ .tabbar .tab .tname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+ /* The active tab: full-strength text on the viewer's bg + the 2px accent
+-   underline (spec: 当前标签 accent 下划线). */
++   underline (spec: 当前标签 accent 下划线). ui-review-r1 P9: every tab
++   carries the (invisible) underline so activation FADES it in/out. */
+ .tabbar .tab.active { color: var(--text-1); background: var(--bg); }
+-.tabbar .tab.active::after {
++.tabbar .tab::after {
+   content: "";
+   position: absolute;
+   left: 0;
+   right: 0;
+   bottom: 0;
+   height: 2px;
+   background: var(--accent);
++  opacity: 0;
++  transition: opacity 0.12s ease;
+ }
++.tabbar .tab.active::after { opacity: 1; }
+ /* The × close button — the @-btn idiom: hover-revealed, layout-stable. */
+ .tabbar .tab .tclose {
+   flex: none;
+   visibility: hidden;
+   width: 16px;
+   height: 16px;
+   border: 0;
+   border-radius: 4px;
+   background: transparent;
+   color: var(--text-3);
+@@ -1723,11 +1755,13 @@ input.wudao-input.key-input:focus { border-color: var(--accent); }
+   color: var(--accent-ink);
+   box-shadow: var(--shadow-2);
+   font-size: 17px;
+   line-height: 1;
+   padding: 0;
+   cursor: pointer;
+   display: flex;
+   align-items: center;
+   justify-content: center;
+ }
+-.jump-bottom:hover { box-shadow: var(--shadow-1); }
++/* ui-review-r1 P2: hover BRIGHTENS (the .send idiom), never drops the
++   elevation — shadow-2 → shadow-1 read as a press-in. */
++.jump-bottom:hover { filter: brightness(1.08); }
+diff --git a/packages/web/src/tokens.css b/packages/web/src/tokens.css
+index 129d2f8..f87d918 100644
+--- a/packages/web/src/tokens.css
++++ b/packages/web/src/tokens.css
+@@ -1,41 +1,48 @@
+ /* packages/web/src/tokens.css — M64-visual §1. 暗色默认;light 覆写。
+    红色律:--danger 只用于错误卡/diff 删除/需确认徽标/拒绝。 */
+ :root, [data-theme="dark"] {
+   --bg: #171716; --surface: #202020; --surface-2: #2A2A28;
+-  --text-1: #EAEAE6; --text-2: #A6A6A0; --text-3: #70706A;
++  /* ui-review-r1 I2: text-3 must clear 4.5:1 on bg/surface/surface-2 in BOTH
++     themes (tokens-contrast.test.ts gates it) — #70706A was 2.89~3.60. */
++  --text-1: #EAEAE6; --text-2: #A6A6A0; --text-3: #94948E;
+   --line: #2E2E2C; --line-2: #3A3A37;
+-  --accent: #0E9F6E; --accent-ink: #FFFFFF; --accent-weak: #0E9F6E1A;
++  /* I2: the 14px user-bubble text on the green accent — white was 3.39:1;
++     the near-black ink (the black-accent dark variant's own idiom) is 5.30. */
++  --accent: #0E9F6E; --accent-ink: #171716; --accent-weak: #0E9F6E1A;
+   --ok: #4ADE80; --warn: #FBBF24; --danger: #F87171;
+   --radius-card: 12px; --radius-pill: 22px; --radius-chip: 8px;
+   --shadow-1: 0 1px 2px rgba(0,0,0,.3);
+   --shadow-2: 0 6px 20px rgba(0,0,0,.45);
+   --content-max: 720px;
++  /* I6: the mix-to-black operand (wizard scrim) as a token — no bare color
++     keywords in styles.css; black mixes identically in both themes. */
++  --shade: #000000;
+   /* M64-visual §4: the proportional prose stack (mockup --font). Code/tool
+      surfaces pin --mono explicitly (styles.css mono audit) — the body font is
+      NO longer mono, so nothing mono may rely on inheritance. */
+   --font: -apple-system, "PingFang SC", "SF Pro Text", sans-serif;
+   /* M65-space §1: the traffic-light color tokens are GONE — the desktop
+      shell's lights are the NATIVE macOS ones (tauri.conf titleBarStyle
+      Overlay + trafficLightPosition), never web-drawn dots. */
+   /* M64-visual §3: the syntax-highlight palette (per-theme — the old sheet
+      baked the dark-only One Dark literals); --overlay is the modal scrim. */
+   --tok-key: #c678dd; --tok-str: #98c379; --tok-com: #7d8894;
+   --tok-num: #d19a66; --tok-fn: #61afef;
+   --overlay: rgba(4, 6, 9, .72);
+ }
+ [data-theme="light"] {
+   --bg: #F7F7F5; --surface: #FFFFFF; --surface-2: #F1F1EF;
+-  --text-1: #1A1A18; --text-2: #52524E; --text-3: #8A8A84;
++  --text-1: #1A1A18; --text-2: #52524E; --text-3: #6B6B65;
+   --line: #E6E6E2; --line-2: #D9D9D4;
+   --ok: #15803D; --warn: #92600A; --danger: #DC2626;
+   --shadow-1: 0 1px 2px rgba(0,0,0,.05);
+   --shadow-2: 0 4px 16px rgba(0,0,0,.09);
+   /* One Light counterparts — same roles, readable on #F7F7F5. */
+   --tok-key: #a626a4; --tok-str: #50a14f; --tok-com: #a0a1a7;
+   --tok-num: #986801; --tok-fn: #4078f2;
+   --overlay: rgba(23, 23, 22, .5);
+ }
+ [data-accent="black"][data-theme="dark"]  { --accent: #E8E8E4; --accent-ink: #171716; --accent-weak: #E8E8E41A; }
+ [data-accent="black"][data-theme="light"] { --accent: #111111; --accent-ink: #FFFFFF; --accent-weak: #11111114; }
+ [data-accent="blue"]  { --accent: #2F54EB; --accent-ink: #FFFFFF; --accent-weak: #2F54EB1A; }
+-[data-accent="green"] { --accent: #0E9F6E; --accent-ink: #FFFFFF; --accent-weak: #0E9F6E1A; }
++[data-accent="green"] { --accent: #0E9F6E; --accent-ink: #171716; --accent-weak: #0E9F6E1A; }
+diff --git a/packages/web/src/use-focus-return.ts b/packages/web/src/use-focus-return.ts
+new file mode 100644
+index 0000000..e446d88
+--- /dev/null
++++ b/packages/web/src/use-focus-return.ts
+@@ -0,0 +1,17 @@
++// use-focus-return — ui-review-r1 I1: overlays must hand focus BACK to the
++// element that opened them. Every overlay (FileSearch, SessionPicker,
++// ContextMenu) steals focus on open (its input/pop autofocus); before this,
++// closing dropped focus to <body>, stranding keyboard users at the document
++// root. The trigger is captured on MOUNT (before the overlay's own focus
++// effect can move it); the optional chains keep a detached or unfocusable
++// trigger a no-op — the drop degrades to the old behavior, never a crash.
++import { useEffect } from "react";
++
++export function useFocusReturn(): void {
++  useEffect(() => {
++    const prev = document.activeElement as HTMLElement | null;
++    return () => {
++      prev?.focus?.();
++    };
++  }, []);
++}
+diff --git a/packages/web/tests/buddy-mode.test.tsx b/packages/web/tests/buddy-mode.test.tsx
+index b3e6c80..3e6dbf0 100644
+--- a/packages/web/tests/buddy-mode.test.tsx
++++ b/packages/web/tests/buddy-mode.test.tsx
+@@ -135,20 +135,37 @@ describe("M78-buddy §2 — SessionSidebar", () => {
+     expect(relativeTime("not-a-date", now)).toBe("");
+   });
+ 
+   it("sessionTitle/sessionPreview derive the row's two text lines", () => {
+     expect(sessionTitle({ id: "abcdefgh-1234", firstUser: "", messages: 0, model: "m", mtime: "" })).toBe("abcdefgh");
+     expect(sessionTitle({ id: "x", name: "", firstUser: "", messages: 0, model: "m", mtime: "" })).toBe("x");
+     expect(sessionPreview({ id: "x", name: "n", firstUser: "y".repeat(45), messages: 0, model: "m", mtime: "" })).toBe(`${"y".repeat(40)}…`);
+     expect(sessionPreview({ id: "x", firstUser: "短的", messages: 0, model: "m", mtime: "" })).toBe("短的");
+     expect(sessionPreview({ id: "x", firstUser: "", messages: 0, model: "m", mtime: "" })).toBe("(新会话)");
+   });
++
++  // ui-review-r1 I5: 0 sessions and a FAILED load get their own centered
++  // empty states (the tree-empty idiom) — not a blank column.
++  it("0 sessions shows 暂无会话; a failed sessions() shows 加载失败", async () => {
++    const empty = mount(
++      <SessionSidebar client={sessionsClient([])} activeSessionId={null} onResume={() => {}} onNewChat={() => {}} onOpenSettings={() => {}} />,
++    );
++    await act(async () => {});
++    expect(empty.querySelector(".session-list .tree-empty")?.textContent).toBe("暂无会话");
++
++    const failing = { sessions: vi.fn(() => Promise.reject(new Error("boom"))) };
++    const fail = mount(
++      <SessionSidebar client={failing} activeSessionId={null} onResume={() => {}} onNewChat={() => {}} onOpenSettings={() => {}} />,
++    );
++    await act(async () => {});
++    expect(fail.querySelector(".session-list .tree-empty")?.textContent).toBe("加载失败");
++  });
+ });
+ 
+ // ---------------------------------------------------------------------------
+ // Slice 2 — the App's buddy branch.
+ // ---------------------------------------------------------------------------
+ interface AppHarness {
+   container: HTMLElement;
+   client: WudaoClient;
+   server: FakeServer;
+ }
+@@ -270,20 +287,39 @@ describe("M78-buddy §1/§3 — the App's buddy branch", () => {
+ 
+     const advanced = mountedApp();
+     await act(async () => {
+       authOk(advanced.server.socket);
+     });
+     await replySettings(advanced, null);
+     expect(advanced.container.querySelector(".session-sidebar")).toBeNull();
+     expect(advanced.container.querySelector(".buddy")).toBeNull();
+     expect(advanced.container.querySelector(".ide")).not.toBeNull();
+   });
++
++  // ui-review-r1 I5: a fresh BUDDY session shows the empty hero in the chat
++  // column (the shared chatColumn renders it), not a blank column.
++  it("empty history in the buddy shell renders the EmptyHero", async () => {
++    const h = mountedApp();
++    await act(async () => {
++      authOk(h.server.socket);
++    });
++    await replySettings(h, "buddy");
++    await replySessions(h, [row({ id: "wudao-test-0001" })]);
++    const hero = h.container.querySelector(".buddy-main .hero");
++    expect(hero).not.toBeNull();
++    expect(hero?.querySelector("h1")?.textContent).toContain("今天想做点什么");
++    // A real turn flips it off.
++    await act(async () => {
++      h.server.socket.serverSend({ t: "history", entries: [{ kind: "user", text: "hi" }], reset: false });
++    });
++    expect(h.container.querySelector(".hero")).toBeNull();
++  });
+ });
+ 
+ // ---------------------------------------------------------------------------
+ // Slice 3 — the settings channel: the third chip.
+ // ---------------------------------------------------------------------------
+ describe("M78-buddy §4 — the settings channel", () => {
+   it("the 偏好 section shows the third 「Buddy 模式」 chip; clicking it writes ui.defaultMode=buddy", async () => {
+     const h = mountedApp();
+     await act(async () => {
+       authOk(h.server.socket);
+diff --git a/packages/web/tests/composer-visual.test.tsx b/packages/web/tests/composer-visual.test.tsx
+index 0371262..04848c2 100644
+--- a/packages/web/tests/composer-visual.test.tsx
++++ b/packages/web/tests/composer-visual.test.tsx
+@@ -81,28 +81,29 @@ describe("M64-visual §2 — InputBox: the pill composer card", () => {
+       />,
+     );
+     // F2 note: 📎 leads the left slot now, so the prefix chip is matched by
+     // its text, not by position.
+     const leftChips = [...c.querySelectorAll(".composer .row .left .chip")] as HTMLButtonElement[];
+     expect(leftChips.map((b) => b.textContent)).toContain("左");
+     expect(c.querySelector(".composer .row .right .mark-suffix")).not.toBeNull();
+     expect(c.querySelector(".composer .row .right button.send")).not.toBeNull();
+   });
+ 
+-  // Final-review F2: the mockup's two dropped toolbar chips — 📎 (always, a
+-  // disabled placeholder per spec §2 占位) and the `/` command chip
+-  // (advanced-only via slashChip; click focuses + prefixes the draft).
+-  it("📎 renders in BOTH shells as a disabled placeholder with its tooltip", () => {
++  // Final-review F2: the mockup's two dropped toolbar chips — the paperclip
++  // (always, a disabled placeholder per spec §2 占位; ui-review-r1 P3 made it
++  // the IconPaperclip glyph) and the `/` command chip (advanced-only via
++  // slashChip; click focuses + prefixes the draft).
++  it("the attach chip renders in BOTH shells as a disabled placeholder with its tooltip", () => {
+     const c = mount(<InputBox {...INPUT_PROPS} />);
+     const clip = c.querySelector(".composer .row .left button.chip.attach") as HTMLButtonElement;
+     expect(clip).not.toBeNull();
+-    expect(clip.textContent).toBe("📎");
++    expect(clip.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true"); // P5: decorative
+     expect(clip.disabled).toBe(true); // 占位,不实现功能 (spec §2)
+     expect(clip.title).toBe("附件(即将支持)");
+   });
+ 
+   it("the `/` chip is advanced-only (slashChip); clicking focuses the textarea and starts the draft with /", async () => {
+     const bare = mount(<InputBox {...INPUT_PROPS} />);
+     expect(bare.querySelector(".composer .row .left button.slash")).toBeNull();
+     const c = mount(<InputBox {...INPUT_PROPS} slashChip={true} />);
+     const chip = c.querySelector(".composer .row .left button.slash") as HTMLButtonElement;
+     expect(chip).not.toBeNull();
+diff --git a/packages/web/tests/context-menu.test.tsx b/packages/web/tests/context-menu.test.tsx
+index a43f717..e014a18 100644
+--- a/packages/web/tests/context-menu.test.tsx
++++ b/packages/web/tests/context-menu.test.tsx
+@@ -111,20 +111,37 @@ describe("ContextMenu overlay (M76-ux2 §6)", () => {
+     expect(onClose).toHaveBeenCalledTimes(1);
+     expect(onSelect).not.toHaveBeenCalled();
+     expect(c.querySelector(".ctx-menu")).toBeNull();
+ 
+     const c2 = mount(<MenuHost items={[{ label: "复制路径", onSelect }]} onClose={onClose} />);
+     pressEsc();
+     expect(onClose).toHaveBeenCalledTimes(2);
+     expect(c2.querySelector(".ctx-menu")).toBeNull();
+     expect(onSelect).not.toHaveBeenCalled();
+   });
++
++  // ui-review-r1 I1: a pointer-opened menu manages no focus of its own, but
++  // its close must still return focus to the trigger (the right-clicked row).
++  it("unmounting returns focus to the element the menu opened on", () => {
++    const trigger = document.createElement("div");
++    trigger.tabIndex = 0;
++    document.body.appendChild(trigger);
++    trigger.focus();
++    const c = mount(<MenuHost items={[{ label: "复制路径", onSelect: vi.fn() }]} onClose={vi.fn()} />);
++    expect(c.querySelector(".ctx-menu")).not.toBeNull();
++    act(() => {
++      root?.unmount();
++    });
++    root = null;
++    expect(document.activeElement).toBe(trigger);
++    trigger.remove();
++  });
+ });
+ 
+ describe("FileTree context menus (M76-ux2 §6)", () => {
+   it("a FILE row opens the 3-item menu at the pointer; 复制路径 writes the workspace-relative path", async () => {
+     const onSelect = vi.fn();
+     const onAtMention = vi.fn();
+     const c = mount(
+       <FileTree client={treeClient({ "": [{ name: "src", type: "dir" }, { name: "README.md", type: "file" }] })}
+         workspaceRoot={ROOT} selectedPath={null} onSelect={onSelect} onAtMention={onAtMention} refreshKey={0} />,
+     );
+diff --git a/packages/web/tests/file-search.test.tsx b/packages/web/tests/file-search.test.tsx
+index 8a9c798..bad3327 100644
+--- a/packages/web/tests/file-search.test.tsx
++++ b/packages/web/tests/file-search.test.tsx
+@@ -168,20 +168,37 @@ async function connectedApp(listing: Record<string, readonly Entry[]>): Promise<
+   await drain(h);
+   return h;
+ }
+ 
+ const PATHS = ["README.md", "src/App.tsx", "src/main.ts", "docs/guide.md"];
+ 
+ const searchRows = (c: HTMLElement): string[] =>
+   [...c.querySelectorAll(".search-item")].map((r) => r.getAttribute("data-path") ?? "");
+ 
+ describe("FileSearch palette component (M75-ux3 §6)", () => {
++  // ui-review-r1 I1: the palette steals focus on open; closing (any path —
++  // Esc, scrim, pick) must hand it BACK to the trigger, not drop it to
++  // <body>.
++  it("unmounting the palette returns focus to the element that opened it", () => {
++    const trigger = document.createElement("button");
++    document.body.appendChild(trigger);
++    trigger.focus();
++    mount(<FileSearch getAllKnownPaths={() => PATHS} onOpenPath={vi.fn()} onClose={vi.fn()} />);
++    expect(document.activeElement?.classList.contains("search-input")).toBe(true); // focus stolen on open
++    act(() => {
++      root?.unmount();
++    });
++    root = null;
++    expect(document.activeElement).toBe(trigger);
++    trigger.remove();
++  });
++
+   it("lists the known paths on open; a subsequence query filters and highlights the matched characters", () => {
+     const c = mount(<FileSearch getAllKnownPaths={() => PATHS} onOpenPath={vi.fn()} onClose={vi.fn()} />);
+     const input = c.querySelector<HTMLInputElement>(".search-input");
+     expect(input).not.toBeNull();
+     expect(searchRows(c)).toEqual(PATHS);
+     // "ap" is a subsequence of src/App.tsx (A..p) but of nothing else listed.
+     type(input!, "ap");
+     expect(searchRows(c)).toEqual(["src/App.tsx"]);
+     const hits = [...c.querySelectorAll(".search-item .hit")].map((s) => s.textContent ?? "");
+     expect(hits.join("")).toBe("Ap"); // the original casing, chars 4-5 highlighted
+diff --git a/packages/web/tests/file-tree.test.tsx b/packages/web/tests/file-tree.test.tsx
+index 9c57f42..8b317e3 100644
+--- a/packages/web/tests/file-tree.test.tsx
++++ b/packages/web/tests/file-tree.test.tsx
+@@ -423,11 +423,67 @@ describe("FileTree dir-click + loading feedback (M75-ux2 §4/§5)", () => {
+     await flush();
+     const err = c.querySelector('.tree-node[data-path="src"] .kids .tree-err');
+     expect(err?.textContent).toContain("加载失败 · 点击重试");
+     expect(err?.getAttribute("title")).toBe("EACCES");
+     fail = false;
+     click(err);
+     await flush();
+     expect(callsFor(fileTree, "src")).toBe(2);
+     expect(c.textContent).toContain("App.tsx");
+   });
++
++  // ui-review-r1 I3: the rows (and the retry row) are divs with onClick —
++  // Enter/Space must ride the same handlers so keyboard users can drive the
++  // tree. Space's page-scroll default is suppressed.
++  it("Enter selects a file row; Space toggles a dir (and suppresses the scroll default); Enter retries the error row", async () => {
++    let fail = true;
++    const fileTree = vi.fn((path: string): Promise<TreeResult> => {
++      if (path === "") return Promise.resolve({ entries: [{ name: "src", type: "dir" }, { name: "a.ts", type: "file" }] });
++      return fail ? Promise.reject(new Error("EACCES")) : Promise.resolve({ entries: [{ name: "App.tsx", type: "file" }] });
++    });
++    const client: FileOpsClient = { fileTree, fileRead: () => Promise.reject(new Error("never")) };
++    const onSelect = vi.fn();
++    const c = mount(
++      <FileTree client={client} workspaceRoot={ROOT} selectedPath={null} onSelect={onSelect} onAtMention={vi.fn()} refreshKey={0} />,
++    );
++    await flush();
++    const fileRow = c.querySelector('.tree-node[data-path="a.ts"] > .row') as HTMLElement;
++    expect(fileRow.getAttribute("role")).toBe("button");
++    expect(fileRow.tabIndex).toBe(0);
++    let prevented = false;
++    act(() => {
++      prevented = !fileRow.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
++    });
++    expect(prevented).toBe(true);
++    expect(onSelect).toHaveBeenCalledWith("a.ts", false);
++
++    const dirRow = c.querySelector('.tree-node[data-path="src"] > .row') as HTMLElement;
++    act(() => {
++      prevented = !dirRow.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
++    });
++    expect(prevented).toBe(true); // Space never scrolls the page
++    expect(onSelect).toHaveBeenCalledWith("src", true);
++    await flush();
++    const err = c.querySelector('.tree-node[data-path="src"] .kids .tree-err') as HTMLElement;
++    expect(err.tabIndex).toBe(0);
++    fail = false;
++    act(() => {
++      err.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
++    });
++    await flush();
++    expect(callsFor(fileTree, "src")).toBe(2);
++    expect(c.textContent).toContain("App.tsx");
++  });
++
++  // ui-review-r1 P7: a loaded-but-empty root gets its empty state — the
++  // formerly dead .tree-empty class's own home.
++  it("an empty root listing renders the 空目录 empty state", async () => {
++    const h = treeHarness({ "": [] });
++    const c = mount(
++      <FileTree client={h.client} workspaceRoot={ROOT} selectedPath={null} onSelect={vi.fn()} onAtMention={vi.fn()} refreshKey={0} />,
++    );
++    await flush();
++    const empty = c.querySelector(".tree-body .tree-empty");
++    expect(empty?.textContent).toBe("空目录");
++    expect(empty?.getAttribute("role")).toBe("status");
++  });
+ });
+diff --git a/packages/web/tests/file-viewer.test.tsx b/packages/web/tests/file-viewer.test.tsx
+index 2e3e298..47d4559 100644
+--- a/packages/web/tests/file-viewer.test.tsx
++++ b/packages/web/tests/file-viewer.test.tsx
+@@ -232,20 +232,44 @@ describe("FileViewer breadcrumb (M75-ux2 §8)", () => {
+     expect(onOpenPath).toHaveBeenCalledWith("src", true);
+     expect(crumbs[1]?.className).toContain("current");
+   });
+ 
+   it("a null path renders no breadcrumb", async () => {
+     const h = viewerHarness({});
+     const c = mount(<FileViewer client={h.client} path={null} isDir={false} />);
+     await flush();
+     expect(c.querySelector(".breadcrumb")).toBeNull();
+   });
++
++  // ui-review-r1 I3: the dir crumbs carried role="button" without
++  // tabIndex/keys — mouse-only. Enter/Space open the dir tab now.
++  it("Enter/Space on a dir crumb opens it (keyboard-drivable)", async () => {
++    const h = viewerHarness({
++      fileRead: () => Promise.resolve(read("// x")),
++    });
++    const onOpenPath = vi.fn();
++    const c = mount(<FileViewer client={h.client} path="src/pages/Login.tsx" isDir={false} onOpenPath={onOpenPath} />);
++    await flush();
++    const crumb = c.querySelector(".breadcrumb .crumb:not(.current)") as HTMLElement;
++    expect(crumb.tabIndex).toBe(0);
++    let prevented = false;
++    act(() => {
++      prevented = !crumb.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
++    });
++    expect(prevented).toBe(true);
++    expect(onOpenPath).toHaveBeenCalledWith("src", true);
++    act(() => {
++      prevented = !crumb.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
++    });
++    expect(prevented).toBe(true); // Space never scrolls
++    expect(onOpenPath).toHaveBeenCalledTimes(2);
++  });
+ });
+ 
+ // M75-ux2 §11 — .md files render through the Markdown component (预览,
+ // the default) with a「源码/预览」toggle riding the breadcrumb bar; 源码 is
+ // the plain numbered-line rendering; every path switch resets to 预览.
+ describe("FileViewer markdown preview (M75-ux2 §11)", () => {
+   it(".md renders through Markdown by default; 源码 swaps to the plain lines and back", async () => {
+     const h = viewerHarness({
+       fileRead: () => Promise.resolve(read("# Title\n\nplain **bold** text\n", { language: "md" })),
+     });
+diff --git a/packages/web/tests/flow-visual.test.tsx b/packages/web/tests/flow-visual.test.tsx
+index 8d731a6..1ec63be 100644
+--- a/packages/web/tests/flow-visual.test.tsx
++++ b/packages/web/tests/flow-visual.test.tsx
+@@ -239,23 +239,65 @@ describe("M64-visual §3 — EmptyHero", () => {
+ });
+ 
+ // ---------------------------------------------------------------------------
+ // §3.6 — Task 1's deferred raw-color migration: styles.css carries NO raw
+ // hex/rgba (everything is token-derived or color-mix on tokens), the syntax
+ // palette + overlay live as per-theme tokens, and the red-discipline sweep
+ // holds: --danger on INTERACTIVE HOVER only at the three enumerated
+ // destructive sites.
+ // ---------------------------------------------------------------------------
+ describe("M64-visual §3 — deferred hex migration + red-discipline sweep", () => {
+-  it("styles.css declares no raw hex or rgba() literals (tokens only)", () => {
++  // ui-review-r1 I6: the full CSS named-color roster. transparent and
++  // currentcolor are DELIBERATELY absent — they are the sheet's sanctioned
++  // alpha/inheriting idioms, not raw-color escapes.
++  const NAMED_COLORS = [
++    "aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige", "bisque", "black", "blanchedalmond",
++    "blue", "blueviolet", "brown", "burlywood", "cadetblue", "chartreuse", "chocolate", "coral", "cornflowerblue",
++    "cornsilk", "crimson", "cyan", "darkblue", "darkcyan", "darkgoldenrod", "darkgray", "darkgreen", "darkgrey",
++    "darkkhaki", "darkmagenta", "darkolivegreen", "darkorange", "darkorchid", "darkred", "darksalmon",
++    "darkseagreen", "darkslateblue", "darkslategray", "darkslategrey", "darkturquoise", "darkviolet", "deeppink",
++    "deepskyblue", "dimgray", "dimgrey", "dodgerblue", "firebrick", "floralwhite", "forestgreen", "fuchsia",
++    "gainsboro", "ghostwhite", "gold", "goldenrod", "gray", "green", "greenyellow", "grey", "honeydew", "hotpink",
++    "indianred", "indigo", "ivory", "khaki", "lavender", "lavenderblush", "lawngreen", "lemonchiffon",
++    "lightblue", "lightcoral", "lightcyan", "lightgoldenrodyellow", "lightgray", "lightgreen", "lightgrey",
++    "lightpink", "lightsalmon", "lightseagreen", "lightskyblue", "lightslategray", "lightslategrey",
++    "lightsteelblue", "lightyellow", "lime", "limegreen", "linen", "magenta", "maroon", "mediumaquamarine",
++    "mediumblue", "mediumorchid", "mediumpurple", "mediumseagreen", "mediumslateblue", "mediumspringgreen",
++    "mediumturquoise", "mediumvioletred", "midnightblue", "mintcream", "mistyrose", "moccasin", "navajowhite",
++    "navy", "oldlace", "olive", "olivedrab", "orange", "orangered", "orchid", "palegoldenrod", "palegreen",
++    "paleturquoise", "palevioletred", "papayawhip", "peachpuff", "peru", "pink", "plum", "powderblue",
++    "purple", "rebeccapurple", "red", "rosybrown", "royalblue", "saddlebrown", "salmon", "sandybrown",
++    "seagreen", "seashell", "sienna", "silver", "skyblue", "slateblue", "slategray", "slategrey", "snow",
++    "springgreen", "steelblue", "tan", "teal", "thistle", "tomato", "turquoise", "violet", "wheat", "white",
++    "whitesmoke", "yellow", "yellowgreen",
++  ];
++
++  it("styles.css declares no raw hex, rgb()/hsl()/hwb() literals, or bare named-color keywords (tokens only)", () => {
+     expect(STYLES_CSS).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+     expect(STYLES_CSS).not.toMatch(/rgba?\(/);
++    expect(STYLES_CSS).not.toMatch(/\bhsla?\(/);
++    expect(STYLES_CSS).not.toMatch(/\bhwb\(/);
++    // I6: the keyword sweep scans DECLARATION VALUES only — a color word in
++    // a comment or a property name (white-space) is not a color — with the
++    // comments stripped first.
++    const noComments = STYLES_CSS.replace(/\/\*[\s\S]*?\*\//g, "");
++    const declarations = [...noComments.matchAll(/:\s*[^;{}]+/g)].map((m) => m[0] as string);
++    const used = new Set<string>();
++    for (const d of declarations) {
++      for (const k of NAMED_COLORS) {
++        if (new RegExp(`\\b${k}\\b`, "i").test(d)) used.add(k);
++      }
++    }
++    expect([...used].sort(), "bare named-color keywords leaked into styles.css").toEqual([]);
++    // The wizard scrim's mix operand is a TOKEN now (I6's own escape hatch).
++    expect(decl(".wizard-overlay", "background")).toBe("color-mix(in srgb, var(--bg) 86%, var(--shade))");
++    expect(TOKENS_CSS).toMatch(/--shade\s*:\s*#/);
+   });
+ 
+   it("the .tok-* syntax palette rides per-theme tokens", () => {
+     expect(decl(".tok-key", "color")).toBe("var(--tok-key)");
+     expect(decl(".tok-str", "color")).toBe("var(--tok-str)");
+     expect(decl(".tok-com", "color")).toBe("var(--tok-com)");
+     expect(decl(".tok-num", "color")).toBe("var(--tok-num)");
+     expect(decl(".tok-fn", "color")).toBe("var(--tok-fn)");
+     // Dark default resolves; light overrides with its own readable palette.
+     expect(prop("--tok-key")).toBe("#c678dd");
+diff --git a/packages/web/tests/ide-layout.test.tsx b/packages/web/tests/ide-layout.test.tsx
+index 83bcf9e..150aaee 100644
+--- a/packages/web/tests/ide-layout.test.tsx
++++ b/packages/web/tests/ide-layout.test.tsx
+@@ -463,11 +463,24 @@ describe("App three-panel IDE layout (M74-ide §3)", () => {
+     await act(async () => {
+       h.server.socket.serverSend({
+         t: "history",
+         entries: [{ kind: "tool", name: "run_command", summary: "npm t", resultPreview: "" }],
+         reset: false,
+       });
+     });
+     await drain(h);
+     expect(h.container.querySelector('.tree-node[data-path="src/old.ts"]')?.className).toBe("tree-node file");
+   });
++
++  // ui-review-r1 I5: a fresh ADVANCED session shows the empty hero in the
++  // chat column (the shared chatColumn renders it), not a blank column.
++  it("empty history in the advanced shell renders the EmptyHero; a real turn flips it off", async () => {
++    const h = await connectedApp({ "": [{ name: "a.ts", type: "file" }] });
++    const hero = h.container.querySelector(".ide-cell.ide-right .hero");
++    expect(hero).not.toBeNull();
++    expect(hero?.querySelector("h1")?.textContent).toContain("今天想做点什么");
++    await act(async () => {
++      h.server.socket.serverSend({ t: "history", entries: [{ kind: "user", text: "hi" }], reset: false });
++    });
++    expect(h.container.querySelector(".hero")).toBeNull();
++  });
+ });
+diff --git a/packages/web/tests/new-chat.test.tsx b/packages/web/tests/new-chat.test.tsx
+index 7632870..3fd8dec 100644
+--- a/packages/web/tests/new-chat.test.tsx
++++ b/packages/web/tests/new-chat.test.tsx
+@@ -119,27 +119,29 @@ async function connectedApp(listing: Record<string, readonly Entry[]>): Promise<
+   return h;
+ }
+ 
+ describe("new-chat button (M75-ux3 §10)", () => {
+   it("renders + between the drag space and the ◐/⚙ pair; opens the confirm; 取消/Esc close without a submit; 确认 submits /clear", async () => {
+     const h = await connectedApp({ "": [{ name: "a.ts", type: "file" }] });
+     const plus = h.container.querySelector<HTMLButtonElement>(".topbar .new-chat");
+     expect(plus).not.toBeNull();
+     expect(plus?.textContent).toBe("+");
+     expect(plus?.getAttribute("aria-label")).toBe("新对话");
+-    // §10 placement: after the empty drag space (.sp), before 📋/◐/⚙.
++    // §10 placement: after the empty drag space (.sp), before the picker /
++    // theme / settings trio (ui-review-r1 P3: SVG glyphs, so the slots are
++    // named by aria-label, not by emoji equality).
+     const topbar = [...h.container.querySelectorAll(".topbar > *")];
+-    expect(topbar.indexOf(plus!)).toBe(1); // [sp, +, 📋, ◐, ⚙]
++    expect(topbar.indexOf(plus!)).toBe(1); // [sp, +, sessions, theme, settings]
+     expect(topbar[0]?.classList.contains("sp")).toBe(true);
+-    expect(topbar[2]?.textContent).toBe("📋");
+-    expect(topbar[3]?.textContent).toBe("◐");
+-    expect(topbar[4]?.textContent).toBe("⚙");
++    expect(topbar[2]?.getAttribute("aria-label")).toBe("会话列表");
++    expect(topbar[3]?.getAttribute("aria-label")).toBe("切换主题");
++    expect(topbar[4]?.getAttribute("aria-label")).toBe("设置");
+ 
+     // The confirm dialog — the round's wording + 确认/取消.
+     click(plus);
+     const modal = h.container.querySelector(".modal");
+     expect(modal?.textContent).toContain("清空当前对话");
+     expect(modal?.textContent).toContain("未保存的工作保留在磁盘");
+     const confirmBtn = modal?.querySelector<HTMLButtonElement>(".wudao.danger");
+     const cancelBtn = modal?.querySelector<HTMLButtonElement>(".btnrow .wudao:not(.danger)");
+     expect(confirmBtn?.textContent).toContain("确认");
+     expect(cancelBtn?.textContent).toContain("取消");
+@@ -160,11 +162,27 @@ describe("new-chat button (M75-ux3 §10)", () => {
+     expect(opFrames(h).filter((f) => f.op.op === "submit")).toHaveLength(0);
+ 
+     // 确认 — /clear rides the existing client.submit path.
+     click(plus);
+     click(h.container.querySelector(".modal .wudao.danger"));
+     expect(h.container.querySelector(".modal")).toBeNull();
+     const submits = opFrames(h).filter((f) => f.op.op === "submit");
+     expect(submits).toHaveLength(1);
+     expect(submits[0]?.op.text).toBe("/clear");
+   });
++
++  // ui-review-r1 I7: the sibling confirms must agree on Enter — the SAFE
++  // path. The dialog keeps focus (no button autofocus at all), and the
++  // modal's Enter resolves to CANCEL (ClearConfirm's own idiom); the
++  // destructive button needs an explicit click or Tab+Enter.
++  it("a bare Enter on the open confirm does NOT clear — Enter resolves to cancel", async () => {
++    const h = await connectedApp({ "": [{ name: "a.ts", type: "file" }] });
++    click(h.container.querySelector(".topbar .new-chat"));
++    const modal = h.container.querySelector(".modal") as HTMLElement;
++    expect(document.activeElement).toBe(modal); // the dialog owns focus, no button autofocus
++    act(() => {
++      modal.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
++    });
++    expect(h.container.querySelector(".modal")).toBeNull(); // closed via cancel
++    expect(opFrames(h).filter((f) => f.op.op === "submit")).toHaveLength(0); // nothing cleared
++  });
+ });
+diff --git a/packages/web/tests/session-picker.test.tsx b/packages/web/tests/session-picker.test.tsx
+index 719266a..0e365f3 100644
+--- a/packages/web/tests/session-picker.test.tsx
++++ b/packages/web/tests/session-picker.test.tsx
+@@ -157,25 +157,26 @@ function rows(): SessionRowLike[] {
+     },
+   ];
+ }
+ 
+ describe("session picker (M76-ux2 §3)", () => {
+   it("renders 📋 between + and ◐; clicking fetches sessions and shows the FileSearch-shaped overlay with id8/preview/relative time", async () => {
+     const h = await connectedApp({ "": [{ name: "a.ts", type: "file" }] });
+     h.sessionRows = rows();
+     const btn = h.container.querySelector<HTMLButtonElement>(".topbar .sessions");
+     expect(btn).not.toBeNull();
+-    expect(btn?.textContent).toBe("📋");
++    expect(btn?.querySelector("svg")).not.toBeNull(); // ui-review-r1 P3: the IconSessions glyph
+     expect(btn?.getAttribute("aria-label")).toBe("会话列表");
+-    // §3 placement: between the + new-chat and the ◐/⚙ pair.
++    // §3 placement: between the + new-chat and the ◐/⚙ pair (P3: named by
++    // aria-label — the glyphs are SVG now).
+     const topbar = [...h.container.querySelectorAll(".topbar > *")];
+-    expect(topbar.map((t) => t.textContent)).toEqual(["", "+", "📋", "◐", "⚙"]);
++    expect(topbar.map((t) => t.getAttribute("aria-label") ?? "")).toEqual(["", "新对话", "会话列表", "切换主题", "设置"]);
+ 
+     click(btn);
+     await drain(h, {});
+     const scrim = h.container.querySelector(".search-scrim");
+     expect(scrim).not.toBeNull();
+     expect(h.container.querySelector(".search-pop")?.getAttribute("aria-label")).toBe("会话列表");
+     const items = [...h.container.querySelectorAll(".search-item")];
+     expect(items).toHaveLength(2);
+     // Row shape: id8 · preview (50-char cap + …) · relative time.
+     expect(items[0]?.getAttribute("data-id")).toBe("aaaaaaaa-1111-2222-3333-444444444444");
+@@ -226,11 +227,27 @@ describe("session picker (M76-ux2 §3)", () => {
+     expect(resumes[0]?.op.id).toBe("bbbbbbbb-1111-2222-3333-444444444444");
+     expect(h.container.querySelector(".search-scrim")).toBeNull();
+ 
+     // Esc — closes, nothing further on the wire.
+     click(h.container.querySelector(".topbar .sessions"));
+     await drain(h, {});
+     key(h.container.querySelector(".search-pop"), "Escape");
+     expect(h.container.querySelector(".search-scrim")).toBeNull();
+     expect(opFrames(h).filter((f) => f.op.op === "resume")).toHaveLength(1);
+   });
++
++  // ui-review-r1 I1: the picker steals focus on open; closing returns it to
++  // the 📋 trigger (jsdom's click moves no focus, so the test focuses the
++  // trigger the way a real browser's click would have).
++  it("closing the picker returns focus to the sessions trigger", async () => {
++    const h = await connectedApp({});
++    const btn = h.container.querySelector<HTMLButtonElement>(".topbar .sessions");
++    btn?.focus();
++    expect(document.activeElement).toBe(btn);
++    click(btn);
++    await drain(h, {});
++    expect(h.container.querySelector(".search-pop")).not.toBeNull();
++    key(h.container.querySelector(".search-pop"), "Escape");
++    expect(h.container.querySelector(".search-scrim")).toBeNull();
++    expect(document.activeElement).toBe(btn);
++  });
+ });
+diff --git a/packages/web/tests/shell-visual.test.tsx b/packages/web/tests/shell-visual.test.tsx
+index de0a67a..0b4a823 100644
+--- a/packages/web/tests/shell-visual.test.tsx
++++ b/packages/web/tests/shell-visual.test.tsx
+@@ -108,26 +108,31 @@ const themeBtn = (c: HTMLElement): HTMLButtonElement => c.querySelector(".topbar
+ // ---------------------------------------------------------------------------
+ describe("M64-visual §4 — topbar (36px shell)", () => {
+   it("M65-space §1: empty left + ◐ + ⚙ right — no dots, no .title, no mode pill, no .header chrome", async () => {
+     const h = await mountedApp();
+     const bar = h.container.querySelector(".topbar") as HTMLElement;
+     expect(bar).not.toBeNull();
+     expect(bar.querySelector(".tdots")).toBeNull(); // the fake traffic lights are gone
+     expect(bar.querySelectorAll(".tdot").length).toBe(0);
+     expect(bar.querySelector(".title")).toBeNull(); // the session title → document.title
+     expect(bar.querySelector(".mode-toggle")).toBeNull(); // settings-page-only now
+-    expect(themeBtn(h.container)?.textContent).toBe("◐");
+-    expect(bar.querySelector("button[aria-label='设置']")?.textContent).toBe("⚙");
++    expect(themeBtn(h.container)?.querySelector("svg")).not.toBeNull(); // P3: the ◐ glyph is IconTheme now
++    expect(bar.querySelector("button[aria-label='设置']")?.querySelector("svg")).not.toBeNull();
+     // The bar's button set is EXACTLY the right-edge icon buttons — the
+     // M65 pair ◐/⚙, the M75-ux3 §10 + new-chat, and the M76-ux2 §3 📋
+-    // session picker in between.
+-    expect([...bar.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["+", "📋", "◐", "⚙"]);
++    // session picker in between (P3: named by aria-label, the glyphs are SVG).
++    expect([...bar.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"))).toEqual([
++      "新对话",
++      "会话列表",
++      "切换主题",
++      "设置",
++    ]);
+     expect(h.container.querySelector(".header")).toBeNull();
+     expect(h.container.querySelector(".header-btn")).toBeNull();
+   });
+ 
+   it("M65-space §1: the session title rides document.title (悟道 (clean title))", async () => {
+     await mountedApp();
+     expect(document.title).toContain("悟道");
+     expect(document.title).toContain("悟道"); // the id8 prefix of wudao-test-0001
+   });
+ 
+diff --git a/packages/web/tests/simple-mode.test.tsx b/packages/web/tests/simple-mode.test.tsx
+index f1b61d5..ad7d535 100644
+--- a/packages/web/tests/simple-mode.test.tsx
++++ b/packages/web/tests/simple-mode.test.tsx
+@@ -582,20 +582,44 @@ describe("M63 §D slice 3 — ContextMeter", () => {
+   });
+ 
+   it("sits in the simple composer's controls row (beside send) when ctx data flows", async () => {
+     const h = mountedApp();
+     await act(async () => {
+       authOk(h.server.socket, { ctxTokens: { used: 500, window: 1000, nearLimit: false } });
+     });
+     await replySettings(h, "simple");
+     expect(h.container.querySelector(".controls .ctxmeter")).not.toBeNull();
+   });
++
++  // ui-review-r1 P8: the legend dismisses from OUTSIDE — a transparent fixed
++  // click-away layer (the ws-menu/ctx-menu pattern) and Esc on window.
++  it("the open legend closes on a backdrop click and on Esc", async () => {
++    const c = mount(<ContextMeter ctx={{ used: 12345, window: 131072, nearLimit: false }} />);
++    await act(async () => {
++      (c.querySelector(".ctxmeter-btn") as HTMLButtonElement).click();
++    });
++    expect(c.querySelector(".ctxmeter-legend")).not.toBeNull();
++    const backdrop = c.querySelector(".ctxmeter-backdrop") as HTMLElement;
++    expect(backdrop).not.toBeNull();
++    await act(async () => {
++      backdrop.dispatchEvent(new Event("click", { bubbles: true }));
++    });
++    expect(c.querySelector(".ctxmeter-legend")).toBeNull();
++
++    await act(async () => {
++      (c.querySelector(".ctxmeter-btn") as HTMLButtonElement).click();
++    });
++    await act(async () => {
++      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
++    });
++    expect(c.querySelector(".ctxmeter-legend")).toBeNull();
++  });
+ });
+ 
+ // ---------------------------------------------------------------------------
+ // Slice 3 — the 排队/注入当前轮 lanes (research 35 #7) + the shield selector
+ // riding the input area (research 35 #4).
+ // ---------------------------------------------------------------------------
+ describe("M63 §D slice 3 — queue vs steer + shield row", () => {
+   const BUSY_LIVE = { live: { reasoning: "思考中", answer: "", busyTools: [] }, busy: true };
+ 
+   it("DEFAULT lane while busy parks locally (no submit op); the run ending flushes it", async () => {
+diff --git a/packages/web/tests/tabs.test.tsx b/packages/web/tests/tabs.test.tsx
+index 99301d4..2b6fdd4 100644
+--- a/packages/web/tests/tabs.test.tsx
++++ b/packages/web/tests/tabs.test.tsx
+@@ -307,20 +307,59 @@ describe("App center-panel tabs (M75-ux2 §3)", () => {
+     key("2"); // jump to the 2nd tab
+     expect(activePath(h)).toBe("b.ts");
+     key("9"); // beyond the strip — inert
+     expect(activePath(h)).toBe("b.ts");
+ 
+     key("w"); // close the active b.ts → neighbor
+     expect(tabPaths(h)).toEqual(["a.ts", "c.ts"]);
+     expect(activePath(h)).toBe("c.ts");
+   });
+ 
++  it("Ctrl+W closes the active tab; Cmd+W NEVER does (the OS keeps its close-window); Enter activates a focused tab", async () => {
++    const h = await connectedApp({
++      "": [
++        { name: "a.ts", type: "file" },
++        { name: "b.ts", type: "file" },
++      ],
++    });
++    for (const name of ["a.ts", "b.ts"]) {
++      click(h.container.querySelector(`.tree-node[data-path="${name}"] > .row`));
++      await drain(h);
++    }
++    expect(activePath(h)).toBe("b.ts");
++
++    // ui-review-r1 I4: the chord guard is ctrl-ONLY — a metaKey W must pass
++    // through to the platform (no preventDefault, no close).
++    let prevented = false;
++    act(() => {
++      prevented = !window.dispatchEvent(
++        new KeyboardEvent("keydown", { key: "w", metaKey: true, cancelable: true, bubbles: true }),
++      );
++    });
++    expect(prevented).toBe(false);
++    expect(tabPaths(h)).toEqual(["a.ts", "b.ts"]);
++
++    // ui-review-r1 I3: the tab strip is keyboard-drivable — Enter on a
++    // focused tab activates it (Space suppressed its scroll default too).
++    const firstTab = h.container.querySelector('.tabbar .tab[data-path="a.ts"]') as HTMLElement;
++    expect(firstTab.getAttribute("role")).toBe("tab");
++    expect(firstTab.tabIndex).toBe(0);
++    act(() => {
++      prevented = !firstTab.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
++    });
++    expect(prevented).toBe(true);
++    expect(activePath(h)).toBe("a.ts");
++
++    key("w"); // Ctrl+W still closes the active tab
++    expect(tabPaths(h)).toEqual(["b.ts"]);
++  });
++
+   it("a breadcrumb dir click opens/activates that dir's tab (§8 wiring)", async () => {
+     const h = await connectedApp({
+       "": [{ name: "src", type: "dir" }],
+       src: [{ name: "pages", type: "dir" }],
+       "src/pages": [{ name: "a.ts", type: "file" }],
+     });
+     click(h.container.querySelector('.tree-node[data-path="src"] > .row'));
+     await drain(h);
+     click(h.container.querySelector('.tree-node[data-path="src/pages"] > .row'));
+     await drain(h);
+diff --git a/packages/web/tests/tokens-contrast.test.ts b/packages/web/tests/tokens-contrast.test.ts
+new file mode 100644
+index 0000000..de57885
+--- /dev/null
++++ b/packages/web/tests/tokens-contrast.test.ts
+@@ -0,0 +1,86 @@
++// tokens-contrast — ui-review-r1 I2: WCAG AA as a permanent gate. The ratios
++// are computed from the hex literals in tokens.css (parsed with a regex — no
++// CSSOM round trip, the sheet's text IS the source of truth), so a future
++// token edit that drops any text pair below 4.5:1 fails HERE, not in a review
++// pass. Scope: the text ladder (text-1/2/3) on the three surfaces it actually
++// renders over (bg / surface / surface-2) in BOTH themes, plus every accent
++// variant's ink-on-accent pair (the 14px user bubble is small text — AA
++// normal, 4.5:1, not the 3:1 large-text relax).
++import { describe, expect, it } from "vitest";
++import tokensCss from "../src/tokens.css?raw";
++
++/** `--name: #AABBCC;` → name→hex for ONE rule block's body. */
++function blockVars(block: string): Map<string, string> {
++  const out = new Map<string, string>();
++  for (const m of block.matchAll(/--([a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\b/g)) {
++    out.set(m[1] as string, m[2] as string);
++  }
++  return out;
++}
++
++/** The sheet's blocks by selector prefix — the FIRST match wins, mirroring
++ *  the cascade for the :root defaults the later blocks override. */
++function ruleBlock(selectorPrefix: string): string {
++  const m = tokensCss.match(new RegExp(`${selectorPrefix}[^{]*\\{([\\s\\S]*?)\\}`, "m"));
++  if (m === null) throw new Error(`no block for ${selectorPrefix}`);
++  return m[1] as string;
++}
++
++const dark = blockVars(ruleBlock(":root,"));
++const light = blockVars(ruleBlock('\\[data-theme="light"\\]'));
++const accents = new Map<string, Map<string, string>>([
++  ["green (default)", dark], // :root carries the factory green triad
++  ["black/dark", blockVars(ruleBlock('\\[data-accent="black"\\]\\[data-theme="dark"\\]'))],
++  ["black/light", blockVars(ruleBlock('\\[data-accent="black"\\]\\[data-theme="light"\\]'))],
++  ["blue", blockVars(ruleBlock('\\[data-accent="blue"\\]'))],
++]);
++
++// WCAG 2.x relative luminance over sRGB.
++const channel = (c: number): number => {
++  const s = c / 255;
++  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
++};
++const luminance = (hex: string): number => {
++  const n = Number.parseInt(hex.slice(1), 16);
++  return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
++};
++/** Contrast ratio, always ≥1 (the divisor is the darker side). */
++export const contrast = (fg: string, bg: string): number => {
++  const [hi, lo] = [luminance(fg), luminance(bg)].sort((a, b) => b - a);
++  return (hi + 0.05) / (lo + 0.05);
++};
++
++describe("ui-review-r1 I2 — WCAG AA contrast gate (tokens.css)", () => {
++  for (const [theme, vars] of [["dark", dark], ["light", light]] as const) {
++    it(`${theme}: text-1/2/3 clear 4.5:1 on bg, surface AND surface-2`, () => {
++      const misses: string[] = [];
++      for (const fg of ["text-1", "text-2", "text-3"]) {
++        for (const bg of ["bg", "surface", "surface-2"]) {
++          const r = contrast(vars.get(fg) as string, vars.get(bg) as string);
++          if (r < 4.5) misses.push(`${fg} on ${bg}: ${r.toFixed(2)}`);
++        }
++      }
++      expect(misses, misses.join("; ")).toEqual([]);
++    });
++  }
++
++  it("every accent variant's ink-on-accent clears 4.5:1 (the 14px user bubble)", () => {
++    const misses: string[] = [];
++    for (const [name, vars] of accents) {
++      const r = contrast(vars.get("accent-ink") as string, vars.get("accent") as string);
++      if (r < 4.5) misses.push(`${name}: ${r.toFixed(2)}`);
++    }
++    expect(misses, misses.join("; ")).toEqual([]);
++  });
++
++  it("the text ladder stays a LADDER — text-1 > text-2 > text-3 in contrast against the theme bg", () => {
++    // Direction-agnostic on purpose: dark dims DOWN the ladder, light dims
++    // UP it — what must hold in both is the CONTRAST ORDER (text-1 the
++    // strongest, text-3 the quietest).
++    for (const [theme, vars] of [["dark", dark], ["light", light]] as const) {
++      const bg = vars.get("bg") as string;
++      expect(contrast(vars.get("text-1") as string, bg)).toBeGreaterThan(contrast(vars.get("text-2") as string, bg));
++      expect(contrast(vars.get("text-2") as string, bg)).toBeGreaterThan(contrast(vars.get("text-3") as string, bg));
++    }
++  });
++});
+diff --git a/packages/web/tests/tokens.test.ts b/packages/web/tests/tokens.test.ts
+index adc541c..052fa2f 100644
+--- a/packages/web/tests/tokens.test.ts
++++ b/packages/web/tests/tokens.test.ts
+@@ -242,28 +242,30 @@ describe("M64-visual §5 — approval card token snapshot", () => {
+     expect(decl(".dot.missing-key", "background")).toBe("var(--danger)");
+     expect(decl(".test-result.fail", "color")).toBe("var(--danger)");
+     expect(decl(".approval .allow", "background")).toBe("var(--accent)");
+     expect(decl(".approval .deny", "background")).toBe("var(--surface)");
+     expect(decl(".approval .deny:hover:not(:disabled)", "color")).toBe("var(--danger)");
+     expect(prop("--warn")).toBe("#FBBF24");
+   });
+ });
+ 
+ describe("M64-visual §5 — hero token snapshot", () => {
+-  it("the 52px 悟 logo rides accent/accent-ink; the resolved ink is pure white", () => {
++  it("the 52px 悟 logo rides accent/accent-ink; the ink is the near-black AA pair", () => {
+     const c = mount(createElement(EmptyHero, { onPrefill: () => {} }));
+     expect((c.querySelector(".hero .logo") as HTMLElement)?.textContent).toBe("悟");
+     expect(decl(".hero .logo", "background")).toBe("var(--accent)");
+     expect(decl(".hero .logo", "color")).toBe("var(--accent-ink)");
+     expect(decl(".hero .logo", "width")).toBe("52px");
+     expect(decl(".hero p", "color")).toBe("var(--text-3)");
+-    expect(prop("--accent-ink")).toBe("#FFFFFF");
++    // ui-review-r1 I2: white on the green accent was 3.39:1 — the near-black
++    // ink (the black-accent variant's own idiom) clears AA at 5.30:1.
++    expect(prop("--accent-ink")).toBe("#171716");
+   });
+ });
+ 
+ describe("M64-visual §5 — statusline token snapshot", () => {
+   it("the 28px strip rides surface/mono/text-3; cache% + board read on --ok; the single-line clip holds", () => {
+     const status: DriverStatus = {
+       live: { reasoning: "", answer: "", busyTools: [] },
+       busy: false,
+       queued: [],
+       boardProgress: { done: 2, total: 3 },

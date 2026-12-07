@@ -10,7 +10,7 @@
 //   · 关闭（未传 opts 或 sink）时返回**原 generator**（同一引用）——构造层面零开销，
 //     与 probe.ts 的纪律一致。
 
-import type { LoopEvent } from "../loop.js";
+import type { LoopEvent } from "../loop/loop.js";
 import type { Terminal } from "../types.js";
 import { projectTrace, type TimedLoopEvent, type TraceRun } from "./projection.js";
 import type { ContentMode } from "./attrs.js";

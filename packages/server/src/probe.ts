@@ -13,30 +13,11 @@
 // 门在 relay 内，emit 永不主动上链）。UI 主车道消费：probe 帧走既有单连接（单
 // 连接车道寻址先例），绝不另开 WS。
 
-/** 探针类别（PB-1 的 cat 域，单一来源）。 */
-export const PROBE_CATS = ["model", "tool", "ui", "system", "agent"] as const;
-export type ProbeCat = (typeof PROBE_CATS)[number];
-
-/** 一条探针事件（PB-1 ProbeEvent 的 wire 镜像——结构端口，不 import core）。
- *  `data` 是探针自带的自由负载（JSON 可序列化），server 原样中继。 */
-export interface ProbeEventWire {
-  readonly ts: number;
-  readonly cat: ProbeCat;
-  readonly name: string;
-  readonly sessionId?: string;
-  readonly lane?: string;
-  readonly data: Record<string, unknown>;
-  readonly dur?: number;
-}
-
-/** 宿主挂载的探针 bus 面（PB-1 ProbeBus 的结构镜像；stats 按 name 计数——
- *  {count, lastTs}，与探针名一对一）。 */
-export interface UiProbeBusPort {
-  emit(e: ProbeEventWire): void;
-  subscribe(cat: ProbeCat | "*", cb: (e: ProbeEventWire) => void): () => void;
-  recent(cat?: string, limit?: number): readonly ProbeEventWire[];
-  stats(): Record<string, { count: number; lastTs: number }>;
-}
+// P5 T5.2：PROBE_CATS/ProbeCat/ProbeEventWire/UiProbeBusPort 的单一事实源
+// 已迁 @wudao-org/engine/protocol（engine 侧消费迫使下沉；本包 re-export 保面）。
+import { PROBE_CATS, type ProbeCat, type UiProbeBusPort } from "@wudao-org/engine/protocol";
+export { PROBE_CATS };
+export type { ProbeCat, ProbeEventWire, UiProbeBusPort } from "@wudao-org/engine/protocol";
 
 /** probeRecent 的 limit 帽（环形缓冲同量级；防一帧拉 O(∞) 的形状门）。 */
 export const PROBE_RECENT_LIMIT_CAP = 1000;

@@ -4,7 +4,7 @@
 // ② applyLaneHistory 重建不丢 model（带 sid 的 history 帧曾把状态帧刚带
 //    来的模型面静默抹掉——副车道 chip 因此永远空）。
 import { describe, it, expect } from "vitest";
-import { applyLaneHistory, mergeLaneStatuses } from "../src/protocol-wire.js";
+import { applyLaneHistory, mergeLaneStatuses } from "../src/protocol.js";
 
 const model = {
   label: "glm-5.3",

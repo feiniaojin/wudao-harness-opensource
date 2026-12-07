@@ -121,6 +121,30 @@ describe("settings ops over the protocol (M63 §B)", () => {
     expect(JSON.stringify(r.ok)).not.toContain("sk-live");
   });
 
+  it("settingsDeleteKey: shape gates + the reply is stripped at the protocol boundary", async () => {
+    let called = 0;
+    const driver = {
+      ...baseDriver(),
+      // A misbehaving handler echoing a key — the server must strip it.
+      settingsDeleteKey: async (provider: string) => {
+        called += 1;
+        return { provider, deleted: true, keyCount: 0, key: "sk-leak", apiKey: "sk-leak" };
+      },
+    };
+    const server = await createUiServer({ driver, token: "t" });
+    servers.push(server);
+    const r = await opRoundTrip(server.port, "t", { op: "settingsDeleteKey", provider: "deepseek" });
+    expect(r.err).toBeUndefined();
+    expect(r.ok).toEqual({ provider: "deepseek", deleted: true, keyCount: 0 });
+    expect(JSON.stringify(r.ok)).not.toContain("sk-leak");
+    // Missing/blank provider → refused BEFORE the handler is reached.
+    const noProvider = await opRoundTrip(server.port, "t", { op: "settingsDeleteKey" });
+    expect(noProvider.err).toContain("provider");
+    const blank = await opRoundTrip(server.port, "t", { op: "settingsDeleteKey", provider: "  " });
+    expect(blank.err).toContain("provider");
+    expect(called).toBe(1);
+  });
+
   it("settingsTestConnection: same strip on the test reply", async () => {
     const driver = {
       ...baseDriver(),
@@ -487,10 +511,37 @@ describe("provider-registry ops over the protocol (provider management §5)", ()
       { op: "settingsSaveProvider", id: "my-gw", config: {} },
       { op: "settingsDeleteProvider", id: "my-gw" },
       { op: "settingsListModels", provider: "my-gw" },
+      { op: "settingsCreatePreset", preset: "ollama" },
     ]) {
       const r = await opRoundTrip(server.port, "t", op);
       expect(r.err, op.op).toContain("settings ops not supported");
     }
+  });
+
+  // 2026-12-01 provider-page rebuild Task 8 — the preset mint over the wire:
+  // the preset is shape-gated to the two words BEFORE the handler, the reply
+  // (the minted id) relays verbatim, and an absent handler degrades above.
+  it("settingsCreatePreset: preset gate (ollama|vllm only), id reply relayed verbatim", async () => {
+    const seen: unknown[] = [];
+    const driver = {
+      ...baseDriver(),
+      settingsCreatePreset: async (preset: "ollama" | "vllm") => {
+        seen.push(preset);
+        return { ok: true, id: `${preset}-2` };
+      },
+    };
+    const server = await createUiServer({ driver, token: "t" });
+    servers.push(server);
+    const ok = await opRoundTrip(server.port, "t", { op: "settingsCreatePreset", preset: "vllm" });
+    expect(ok.err).toBeUndefined();
+    expect(ok.ok).toEqual({ ok: true, id: "vllm-2" });
+    expect(seen).toEqual(["vllm"]);
+    // shape gate: an unknown/missing preset errors WITHOUT touching the handler
+    const junk = await opRoundTrip(server.port, "t", { op: "settingsCreatePreset", preset: "lmstudio" });
+    expect(junk.err).toContain("ollama");
+    const missing = await opRoundTrip(server.port, "t", { op: "settingsCreatePreset" });
+    expect(missing.err).toContain("ollama");
+    expect(seen).toEqual(["vllm"]); // still just the one valid call
   });
 });
 

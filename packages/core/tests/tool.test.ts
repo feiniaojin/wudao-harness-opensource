@@ -4,7 +4,7 @@ import {
   formatToolError,
   type Tool,
   validateToolArguments,
-} from "../src/tool.js";
+} from "../src/tools/tool.js";
 
 describe("buildTool", () => {
   it("fills fail-closed defaults", async () => {

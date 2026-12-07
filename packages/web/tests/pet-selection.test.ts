@@ -154,11 +154,20 @@ describe("ω99-110 index chunk 门（relay.ts 增量计入，pet 专属文件不
     // + M-2 降级态注释归真；relay.ts 13481→15813（+2332B，操作契约级中文
     // 注释占大头），sum 8469→10801 破 10240——重钉 10240→12288（10k→12k，
     // 实测 10801，余 ~1.5kB）；下次任何加厚仍须声明。
+    // pet-file-command v1: 声明（无需重钉）：relay.ts 18155B 曾使 sum 破
+    // 12288（13143）——零新语义，全部是注释/重复 toast 样板；抽 petToast
+    // 助手 + 注释压缩后 16967B，sum 11955 回到界内，ceil 不动。
+    // 2026-12-03 provider-modal-and-pet-speech 弧：期望变更（依据）：relay 加
+    // 第六条 listen（wudao-pet-spoken —— 主窗收服务端 pet-spoke 帧后转发；
+    // 桌面说话泡的推送通路本体，spec §3.1）+ 退订一支，relay.ts
+    // 16967→17545（+578B），sum 11955→12533 破 12288——与第四（史车道）/
+    // 第五（工具栏）两条同胞同形，重钉 12288→13312（12k→13k，实测 12533，
+    // 余 ~0.78kB）；下次任何加厚仍须声明。
     const RELAY_BASELINE_BYTES = 7793; // 76cb0084 的 wc -c
     const sel = readFileSync(new URL("../src/pet/selection.ts", import.meta.url), "utf8");
     const relay = readFileSync(new URL("../src/pet/relay.ts", import.meta.url), "utf8");
     const relayDelta = Math.max(0, Buffer.byteLength(relay) - RELAY_BASELINE_BYTES);
-    expect(Buffer.byteLength(sel) + relayDelta).toBeLessThanOrEqual(12288);
+    expect(Buffer.byteLength(sel) + relayDelta).toBeLessThanOrEqual(13312);
   });
 });
 

@@ -64,7 +64,10 @@ describe("@e2e @slow 设置页：tab 切换 + 语言偏好持久化", () => {
     await openSettings(page);
     await page.click('[data-settings-tab="preferences"]');
     // 切默认界面到「高级模式」—— ui.defaultMode 的另一条写车道。
-    await page.click('button.pick:has-text("高级模式")');
+    // 选择器：模式芯片是 `.segctl-opt`（旧的 `.pick` 芯片语言已退役——
+    // styles/40-settings.css 的注释记着那次退役；这个选择器没跟着改，
+    // 于是这条测试在 origin/main 上就是红的）。
+    await page.click('.segctl-opt:has-text("高级模式")');
     await waitFor("ui.defaultMode 落表", () => driver.settings["ui.defaultMode"] === "advanced");
     await closeSettings(page);
   });

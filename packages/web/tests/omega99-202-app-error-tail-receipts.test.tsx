@@ -12,10 +12,22 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const appSrc: string = readFileSync(
-  fileURLToPath(new URL("../src/components/App.tsx", import.meta.url)),
-  "utf8",
-);
+// P5 T5.3 随源演进：App 的 catch/notify 缝随瘦身弧外提五个 hook 文件——
+// 计数面 = App 本体 + 外提缝（消息协议串的所在面，语义钉不变）。
+const APP_SEAM_FILES = [
+  "components/App.tsx",
+  "use-schedules.ts",
+  "use-composer-drafts.ts",
+  "use-branch-face.ts",
+  "use-workspace-roots.ts",
+  "use-side-lane.ts",
+  "use-session-panels.ts",
+  "use-model-defaults.ts",
+  "components/ChatColumn.tsx",
+] as const;
+const appSrc: string = APP_SEAM_FILES.map((f) =>
+  readFileSync(fileURLToPath(new URL(`../src/${f}`, import.meta.url)), "utf8"),
+).join("");
 
 const countOf = (haystack: string, needle: string): number =>
   haystack.split(needle).length - 1;
@@ -57,7 +69,7 @@ describe("ω99-202 — A 正向：App error 尾中文形在场（源钉法；ω9
   // P2 巡检补齐（gate 随源演进惯例）：M-Memory 三弧合一（377dfa23）新增
   // 追问失败 / 打开会话列表失败 两 catch 面未随弧 bump 钉——21 → 23。
   it("② `失败：${e instanceof Error` 全 App 计数=23（202 八面 + 200 #3 旧面 + 204 warn 族八面 − ω99-234 迁出两面 − ω99-258 /edit 门并缝 +2 + ω99-279 删除/恢复 + batch3 面 − 0.4.1 断点续跑退役迁出两面与基线校正 + 377dfa23 追问/会话列表两面）", () => {
-    expect(countOf(appSrc, "失败：${e instanceof Error")).toBe(24); // 137 工作区双根切换补两面（panelRootSet/agentRootSwitch 失败），23→24 // 多driver+断点续跑退役随迁（fireContinue 两面清理+基线校正）+ 377dfa23 两面
+    expect(countOf(appSrc, "失败：${e instanceof Error")).toBe(24); // 137 两面（23→24）+ 377dfa23 两面 // P5 T5.3：六面随瘦身弧迁 five hooks（岔开×2/工作区×3/旁问×1），缝面聚合计数仍 24
   });
 });
 

@@ -244,14 +244,14 @@ describe("ui-review-r5 I2 — no restart-myth copy", () => {
     // 使用 is clickable and names its real lane. round 6: 使用 sits ON the
     // one-line read row (the round-5 expansion card is gone).
     await act(async () => {
-      const glmCard = [...h.container.querySelectorAll(".provider-card")].find((n) =>
-        n.querySelector(".card-name")?.textContent?.includes("glm") === true,
+      const glmRow = [...h.container.querySelectorAll(".provider-row")].find((n) =>
+        n.querySelector(".row-name")?.textContent?.includes("glm") === true,
       ) as HTMLElement;
-      (glmCard.querySelector(".card-name") as HTMLButtonElement).click();
+      glmRow.click();
     });
     expect(
       [...h.container.querySelectorAll(".model-row")].some((n) =>
-        n.querySelector(".model-row-name")?.textContent === "glm-4.6",
+        (n.querySelector("input.model-row-name") as HTMLInputElement | null)?.value === "glm-4.6",
       ),
     ).toBe(true);
     const glmUse = [...h.container.querySelectorAll("button.model-use")].find(

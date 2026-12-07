@@ -28,7 +28,7 @@ describe("@e2e @slow 简洁模式：切换→发消息→简洁渲染→切回�
     await page.expectVisible(".settings-page");
     await page.click('[data-settings-tab="preferences"]');
     await page.expectVisible("#settings-panel-preferences");
-    await page.click('button.pick:has-text("简洁模式")');
+    await page.click('.segctl-opt:has-text("简洁模式")');
     await waitFor("ui.defaultMode=simple 落表", () => driver.settings["ui.defaultMode"] === "simple");
     // 关页（设置页在时壳不可见——关页才见简洁壳）。
     await page.click('button:has-text("返回会话")');
@@ -48,7 +48,7 @@ describe("@e2e @slow 简洁模式：切换→发消息→简洁渲染→切回�
     await page.clickDom('.topbar button[aria-label="设置"]');
     await page.expectVisible(".settings-page");
     await page.click('[data-settings-tab="preferences"]');
-    await page.click('button.pick:has-text("高级模式")');
+    await page.click('.segctl-opt:has-text("高级模式")');
     await waitFor("ui.defaultMode=advanced 落表", () => driver.settings["ui.defaultMode"] === "advanced");
     await page.click('button:has-text("返回会话")');
     await page.expectVisible(".ide", 10_000);

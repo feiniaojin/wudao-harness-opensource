@@ -2,9 +2,9 @@
 // button 的 op 处理器（模块级：client + notify 就是全部依赖；App 以
 // useCallback 包装）。ok 无需 toast（driver 的 🔄 回执通知是真相点反馈）；
 // typed 拒绝即时呈现，绝不静默。
-import type { WudaoClient } from "./protocol.js";
+import type { UiClient } from "./protocol.js";
 
-export function makeDetachHandler(client: WudaoClient, notify: (text: string) => void): (callId: string) => void {
+export function makeDetachHandler(client: UiClient, notify: (text: string) => void): (callId: string) => void {
   return (callId: string): void => {
     void client.detachToolCall(callId)
       .then((v) => {

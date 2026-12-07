@@ -5,14 +5,14 @@
 // 保持子工具真实名；(3) 缺席 onToolUpdate ⇒ 行为不变（直接调用方零感知）。
 // Deterministic acceptance: scripted models, zero network, zero real processes.
 import { describe, it, expect } from "vitest";
-import { runSubagent } from "../src/subagent.js";
-import { runAgentLoop, type Terminal } from "../src/loop.js";
-import { buildTool } from "../src/tool.js";
-import type { Tool, OutputDelta } from "../src/tool.js";
-import { createScriptedModel } from "../src/model-client.js";
-import type { SubagentType } from "../src/subagent.js";
+import { runSubagent } from "../src/agents/subagent.js";
+import { runAgentLoop, type Terminal } from "../src/loop/loop.js";
+import { buildTool } from "../src/tools/tool.js";
+import type { Tool, OutputDelta } from "../src/tools/tool.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
+import type { SubagentType } from "../src/agents/subagent.js";
 import type { AgentMessage, AssistantMessage } from "../src/types.js";
-import type { IdentifiedOutputDelta } from "../src/tool.js";
+import type { IdentifiedOutputDelta } from "../src/tools/tool.js";
 
 async function drain(gen: AsyncGenerator<unknown, Terminal>): Promise<Terminal> {
   for (;;) {

@@ -2,27 +2,11 @@
 // half. The DATA is the server's (the listSlashCommands op returns the same
 // SlashCommandInfo rows every frontend shares); these functions reproduce the
 // token/filter/complete/help rules so the web menu behaves like the TUI's.
-/** Where a command row comes from (the driver's listSlashCommands data). */
-export type SlashSource = "builtin" | "skill" | "plugin" | "extension";
+// P5 T5.2：SlashCommandInfo/SlashSource 的单一事实源已迁
+// @wudao-org/engine/protocol（listSlashCommands op 的 wire 结果形状）。
+import type { SlashCommandInfo } from "@wudao-org/engine/protocol";
 
-/** Mirrors the driver's SlashCommandInfo (the listSlashCommands op's result). */
-export interface SlashCommandInfo {
-  /** The completable token (no leading slash): "help", "skill:alpha". */
-  readonly name: string;
-  /** One-line description (menu dim text / help body). */
-  readonly description: string;
-  /** Display-only usage suffix: "<goal>" (completion inserts the name). */
-  readonly args?: string;
-  /** M53 §4: arguments are sensitive — the suggestion menu previews them as
-   *  `<redacted>` instead of the args template. */
-  readonly isSensitive?: boolean;
-  /** M53 §4: executes immediately even while a run is in flight (read-only,
-   *  model-independent commands bypass the steering queue). */
-  readonly immediate?: boolean;
-  /** Every source that defines this name (the parse-priority winner leads). */
-  readonly sources?: readonly string[];
-  readonly source: SlashSource;
-}
+export type { SlashSource, SlashCommandInfo } from "@wudao-org/engine/protocol";
 
 /** The menu's token for a line: the text after "/" while the user is still
  *  typing the command word (no whitespace yet). Undefined = no menu. */

@@ -155,7 +155,7 @@ describe("AgentDriver — ω99-41 流式线性累积 parity", () => {
   });
 
   it("源钉：agent-driver.ts 不再出现逐 delta 整串拼接形（防回潮）", async () => {
-    const src = await readFile(fileURLToPath(new URL("../src/driver/agent-driver.ts", import.meta.url)), "utf8");
+    const src = await readFile(fileURLToPath(new URL("../../engine/src/driver/agent-driver.ts", import.meta.url)), "utf8");
     expect(src).not.toContain("live.answer + ev.text");
     expect(src).not.toContain("live.reasoning + ev.text");
   });

@@ -1,0 +1,50 @@
+diff --git a/django/contrib/syndication/views.py b/django/contrib/syndication/views.py
+index 68ffb0bfe0..0be0db7cb2 100644
+--- a/django/contrib/syndication/views.py
++++ b/django/contrib/syndication/views.py
+@@ -199,6 +199,8 @@ class Feed:
+             if updateddate and is_naive(updateddate):
+                 updateddate = make_aware(updateddate, tz)
+ 
++            comments = self._get_dynamic_attr('item_comments', item)
++
+             feed.add_item(
+                 title=title,
+                 link=link,
+@@ -214,6 +216,7 @@ class Feed:
+                 author_link=author_link,
+                 categories=self._get_dynamic_attr('item_categories', item),
+                 item_copyright=self._get_dynamic_attr('item_copyright', item),
++                comments=comments,
+                 **self.item_extra_kwargs(item)
+             )
+         return feed
+diff --git a/docs/ref/contrib/syndication.txt b/docs/ref/contrib/syndication.txt
+index 13aa944e8a..534cb05916 100644
+--- a/docs/ref/contrib/syndication.txt
++++ b/docs/ref/contrib/syndication.txt
+@@ -854,6 +854,24 @@ This example illustrates all possible attributes and methods for a
+ 
+         item_updateddate = datetime.datetime(2005, 5, 3) # Hard-coded updateddate.
+ 
++        # ITEM COMMENTS -- It's optional to use one of these three. This is a
++        # hook that specifies how to get the URL of the comments page for a
++        # given item. In each case, the URL should include the "http://" and
++        # domain name, if applicable.
++
++        def item_comments(self, item):
++            """
++            Takes an item, as returned by items(), and returns the item's
++            comments URL.
++            """
++
++        def item_comments(self):
++            """
++            Returns the comments URL for every item in the feed.
++            """
++
++        item_comments = "https://www.example.com/comments" # Hard-coded comments URL.
++
+         # ITEM CATEGORIES -- It's optional to use one of these three. This is
+         # a hook that specifies how to get the list of categories for a given
+         # item. In each case, the method/attribute should return an iterable

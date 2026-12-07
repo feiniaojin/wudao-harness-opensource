@@ -31,8 +31,8 @@ import {
   TRUNCATED_TOOL_CALL_RESULT,
   UNAVAILABLE_TOOL_RESULT,
 } from "../src/index.js";
-import { createScriptedModel } from "../src/model-client.js";
-import type { ModelClient } from "../src/model-client.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
+import type { ModelClient } from "../src/ports/model-client.js";
 import type { AgentMessage } from "../src/types.js";
 
 const tc = (id: string, name: string, args: Record<string, unknown>) => ({ id, name, arguments: args });

@@ -323,7 +323,7 @@ describe("steps ④⑤⑥ — model, shield, and the completion writes", () => {
     await wizardAtModelStep(h);
     const chips = [...h.container.querySelectorAll(".model-chip")] as HTMLElement[];
     expect(chips.length).toBeGreaterThan(0);
-    const recommended = chips.find((c) => c.textContent?.includes("(推荐)"));
+    const recommended = chips.find((c) => c.textContent?.includes("（推荐）")); // 墨玉 §G：中文文案全角标点
     expect(recommended?.textContent).toContain("glm-4.6");
     expect(recommended?.className).toContain("primary");
     // A different pick moves the selection.
@@ -430,7 +430,7 @@ describe("skip → browse-only + the persistent banner", () => {
       btnByText(h.container, "开始配置").click();
     });
     await act(async () => {
-      btnByText(h.container, "跳过,先逛逛").click();
+      btnByText(h.container, "跳过，先逛逛").click(); // 墨玉 §G：全角标点
     });
     // The overlay is gone; the skip marker went through settingsSet.
     expect(h.container.querySelector(".wizard-overlay")).toBeNull();
@@ -450,7 +450,7 @@ describe("skip → browse-only + the persistent banner", () => {
   it("skippable at every step after ① (the key step too)", async () => {
     const h = mountedWizard();
     await wizardAtKeyStep(h);
-    expect(btnByText(h.container, "跳过,先逛逛")).toBeDefined();
+    expect(btnByText(h.container, "跳过，先逛逛")).toBeDefined();
   });
 });
 

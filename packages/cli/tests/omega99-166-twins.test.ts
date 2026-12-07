@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const driverSrc = (): string =>
-  readFileSync(fileURLToPath(new URL("../src/driver/agent-driver.ts", import.meta.url)), "utf8");
+  readFileSync(fileURLToPath(new URL("../../engine/src/driver/agent-driver.ts", import.meta.url)), "utf8");
 
 describe("ω99-166c-iii — driver 孪生告警中文化源接线钉", () => {
   it("wiring pin: 审批门布防横幅为中文（#1 — 孪生 repl :1323 全角括号款）", () => {
@@ -20,11 +20,11 @@ describe("ω99-166c-iii — driver 孪生告警中文化源接线钉", () => {
 
   it("wiring pin: provider 拒绝切换回执为中文（#10 — 孪生 repl :2851，源模板字面）", () => {
     // ω99-166c-iii: #10（agent-driver.ts :5400）provider switch refused: → 拒绝切换到 provider。
-    expect(driverSrc()).toContain("⚠️ 拒绝切换到 provider ${v.name}：");
+    expect(readFileSync(fileURLToPath(new URL("../../engine/src/driver/model-switch.ts", import.meta.url)), "utf8")).toContain("⚠️ 拒绝切换到 provider ${v.name}："); // P3 外提 model-switch；P4 迁包随注
   });
 
   it("wiring pin: compact 中止告警为中文（#9 — 孪生 repl :2555）", () => {
     // ω99-166c-iii: #9（agent-driver.ts :4886）compact aborted — no boundary written → compact 已中止——未写入边界。
-    expect(driverSrc()).toContain("⚠️ compact 已中止——未写入边界");
+    expect(readFileSync(fileURLToPath(new URL("../../engine/src/driver/persistence.ts", import.meta.url)), "utf8")).toContain("⚠️ compact 已中止——未写入边界"); // P3 外提 persistence；P4 迁包随注
   });
 });

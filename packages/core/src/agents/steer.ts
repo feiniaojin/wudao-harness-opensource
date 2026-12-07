@@ -16,8 +16,8 @@
 //
 // The content cap mirrors 57's MAIL_CONTENT_MAX_CHARS (single source — the
 // import changes no byte of mail.ts).
-import { buildTool } from "../tool.js";
-import type { Tool } from "../tool.js";
+import { buildTool } from "../tools/tool.js";
+import type { Tool } from "../tools/tool.js";
 import { MAIL_CONTENT_MAX_CHARS } from "./mail.js";
 
 /** The reserved tool name. No collision with the M64-A peer `send_message`

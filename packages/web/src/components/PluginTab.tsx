@@ -38,7 +38,7 @@ import type {
   MarketplaceRowWire,
   RescanReceiptWire,
   SettingsStatus,
-  WudaoClient,
+  UiClient,
 } from "../protocol.js";
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -77,7 +77,7 @@ export function PluginTab({
   notify,
   refresh,
 }: {
-  client: WudaoClient;
+  client: UiClient;
   /** ω99-236: the page-level settingsStatus (the「内置」段's toggle initial
    *  value rides it — this tab never fetches for it; null (still loading)
    *  degrades the checkbox to default-ON). */

@@ -6,13 +6,13 @@
 // settlement is produced, send order preserved, nothing lost on child death),
 // the shareContext-fork refusal ruling, and the registry threading.
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { runSubagent } from "../src/subagent.js";
-import type { SubagentType } from "../src/subagent.js";
-import { buildTool } from "../src/tool.js";
-import { toModelToolDefinition } from "../src/tool.js";
-import type { Tool } from "../src/tool.js";
-import { createScriptedModel } from "../src/model-client.js";
-import type { ModelClient, ModelInput } from "../src/model-client.js";
+import { runSubagent } from "../src/agents/subagent.js";
+import type { SubagentType } from "../src/agents/subagent.js";
+import { buildTool } from "../src/tools/tool.js";
+import { toModelToolDefinition } from "../src/tools/tool.js";
+import type { Tool } from "../src/tools/tool.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
+import type { ModelClient, ModelInput } from "../src/ports/model-client.js";
 import type { AssistantMessage } from "../src/types.js";
 import { createJsonlSessionStore } from "../src/session/store.js";
 import type { SessionStore } from "../src/session/store.js";

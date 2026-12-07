@@ -51,7 +51,7 @@ describe("ω99-276 ① 头像无框化（框线/底色/圆角 退役）", () => 
     expect(body).not.toContain("radius");
     const c = mount(<AssistantReply>正文</AssistantReply>);
     expect(c.querySelector(".msg-a .sig-avatar")).not.toBeNull();
-    expect(decl(".sig-avatar", "width")).toBe("16px");
+    expect(decl(".sig-avatar", "width")).toBe("20px"); // 墨玉 §D6：16→20（裁切契约不变）
     expect(decl(".sig-avatar", "background-size")).toBe("200% auto");
     expect(decl(".sig-avatar", "background-position")).toBe("0 center");
   });
@@ -72,7 +72,9 @@ describe("ω99-276 ① 头像无框化（框线/底色/圆角 退役）", () => 
 
 describe("ω99-276 ② buddy 新对话直通（源级缝收据）", () => {
   it("② App：onNewChat 直呼 performClear(true)（无 setClearPending）；fresh 叙事档在案", () => {
-    const app = readSrc("components/App.tsx");
+    // P5 T5.3 续（F2）随源演进：onNewChat/performClear 随会话管理族外提
+    // use-session-panels.ts（块与叙事档原样，仅持有人文件换）。
+    const app = readSrc("use-session-panels.ts");
     const at = app.indexOf("const onNewChat");
     expect(at).toBeGreaterThan(-1);
     // 0.4.1 随源演进：多driver弧C后 deps 数组扩为 view.capable/client/setViewLane
@@ -106,7 +108,10 @@ describe("ω99-276 ③ 系统消息的代换清理（源级缝收据）", () => 
     // +「正在看的车道」的 view.historyEpoch——语义钉不变（渲染永不含旧代），
     // 取代源从 snap.historyEpoch 换为被看车道的 epoch。
     expect(app).toContain("localNotes.filter((n) => n.epoch === view.historyEpoch)"); // 渲染永不含旧代（被看车道）
-    expect(app).toContain("views.filterNotes(view.key, (n) => n.epoch === view.historyEpoch)"); // 状态修剪（≤50 上界不积旧代；同键同代才清）
+    // P5 T5.3 随源演进：epoch 修剪效应随岔开/分支族外提 use-branch-face.ts
+    //（同一效应体，语义钉不变——同键同代才清，≤50 上界不积旧代）。
+    const branchFace = readSrc("use-branch-face.ts");
+    expect(branchFace).toContain("views.filterNotes(view.key, (n) => n.epoch === view.historyEpoch)");
   });
 
   it("③ notify 盖 LIVE 快照的戳（与 clearView 同批落地的新代回执不被代清误杀）", () => {

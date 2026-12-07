@@ -10,7 +10,7 @@ import { describe, it, expect } from "vitest";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runAgentLoop } from "../src/loop.js";
+import { runAgentLoop } from "../src/loop/loop.js";
 import { buildTool, createScriptedModel } from "../src/index.js";
 import {
   tier2Compact,
@@ -21,8 +21,8 @@ import {
   SUMMARY_END_MARKER,
   withSummaryEndMarker,
   stripSummaryEndMarker,
-} from "../src/compaction.js";
-import { normalizeToolArguments, formatArgsNormalizedLine } from "../src/tool.js";
+} from "../src/compaction/compaction.js";
+import { normalizeToolArguments, formatArgsNormalizedLine } from "../src/tools/tool.js";
 import type { AgentMessage, AgentState, AssistantMessage, LoopEvent, ModelClient, ModelInput, Terminal, Tool } from "../src/index.js";
 
 const drain = async (gen: AsyncGenerator<LoopEvent, Terminal>): Promise<{ events: LoopEvent[]; terminal: Terminal }> => {

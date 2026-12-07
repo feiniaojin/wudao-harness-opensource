@@ -67,7 +67,7 @@ const contrast = (fg: string, bg: string): number => {
 
 // 浅色用户气泡（116 弧 A 起为中性对——气泡去品牌色，三 accent 同值）。
 // 此表钉值——sheet 改色本测试红。
-const LIGHT_BUBBLE: readonly [string, string] = ["#1B1C22", "#E9EAEF"];
+const LIGHT_BUBBLE: readonly [string, string] = ["#1B211F", "#E8EEEA"]; // 墨玉 §A1：玉灰气泡对
 
 afterEach(unmount);
 
@@ -80,8 +80,10 @@ describe("ω99-275 ① 浅色用户气泡可读性（token 化；116 弧 A 起�
   it("① 气泡对单一源自主题块（dark=白 alpha 叠层 / light=中性冷灰对），accent 块零覆写（116 弧 A）", () => {
     const tokens = readSrc("tokens.css");
     // 暗色：白 alpha 叠层 + 浅色：中性冷灰对（字面量锚；bubble 语义收据）。
-    expect(tokens).toContain("--bubble-user-bg: rgba(255,255,255,.09); --bubble-user-ink: #EAEAE6;");
-    expect(tokens).toContain("--bubble-user-bg: #E9EAEF; --bubble-user-ink: #1B1C22;");
+    // 墨玉 §A1（2026-11-25）：气泡对随玉灰阶梯（暗：白 alpha + #E9ECEB；亮：
+    // #E8EEEA / #1B211F）——气泡仍与 accent 无关（116 弧 A 的定性保留）。
+    expect(tokens).toContain("--bubble-user-bg: rgba(255,255,255,.09); --bubble-user-ink: #E9ECEB;");
+    expect(tokens).toContain("--bubble-user-bg: #E8EEEA; --bubble-user-ink: #1B211F;");
     // 逐 accent 的气泡覆写全数退役（气泡与主色选择无关）。
     expect(tokens).not.toContain("--bubble-user-bg: var(--accent)");
     expect(tokens).not.toContain("--bubble-user-bg: #E3F4EB");
@@ -100,11 +102,11 @@ describe("ω99-275 ① 浅色用户气泡可读性（token 化；116 弧 A 起�
 });
 
 describe("ω99-275 ② 助手消息头像=小精灵当前肤", () => {
-  it("② AssistantReply 挂 .sig-avatar（16px 单帧裁切同 .pet-avatar 范式）；悟字徽标退役", () => {
+  it("② AssistantReply 挂 .sig-avatar（20px 单帧裁切同 .pet-avatar 范式；墨玉 §D6 头像 16→20）；悟字徽标退役", () => {
     const c = mount(<AssistantReply>正文</AssistantReply>);
     expect(c.querySelector(".msg-a .sig-avatar")).not.toBeNull();
     expect(c.querySelector(".msg-a .sig-glyph")).toBeNull(); // 悟字退役（.sig-glyph 规则保留给 HistoryList 的「注」徽标）
-    expect(decl(".sig-avatar", "width")).toBe("16px");
+    expect(decl(".sig-avatar", "width")).toBe("20px");
     expect(decl(".sig-avatar", "background-size")).toBe("200% auto");
     expect(decl(".sig-avatar", "background-position")).toBe("0 center");
   });

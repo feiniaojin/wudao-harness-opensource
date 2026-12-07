@@ -6,7 +6,7 @@
 // 惰性（活动相不换）；complete 幂等且冻结；舍入残差吸入终相（codex 尾相
 // 吸收取整）；时钟回退饱和为零；重试计数独立于请求计数。
 import { describe, it, expect } from "vitest";
-import { createTurnProfileRecorder } from "../src/turn-profile.js";
+import { createTurnProfileRecorder } from "../src/loop/turn-profile.js";
 
 /** Manual clock: the test moves time explicitly; durations are exact. */
 function manualClock(): { now(): number; recorder: ReturnType<typeof createTurnProfileRecorder>; set(t: number): void } {

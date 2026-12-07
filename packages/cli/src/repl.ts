@@ -6,11 +6,11 @@ import { randomUUID } from "node:crypto";
 // ω99-35: the headless (non-TTY) input batcher — the non-TTY rl wiring's
 // bracketed-paste equivalent (blank-line terminator + idle window).
 import { createHeadlessLineBatcher } from "./headless-batch.js";
-import { runAgentLoop, createJsonlSessionStore, createTaskTool, createAskUserTool, createCronTools, createMonitorTools, repairOrphanedToolCalls, manualCompact, compactionRetentionFor, resolveWorkspacePath, toModelToolDefinition, nodeKey, renderBranchTree, replaceSystemPrompt, newSessionId, type AgentHooks, type AgentMessage, type AgentState, type LoopEvent, type LoopGates, type ModelClient, type ReadStateTable } from "@wudao-org/core";
+import { runAgentLoop, createJsonlSessionStore, createTaskTool, createAskUserTool, createCronTools, createMonitorTools, repairOrphanedToolCalls, manualCompact, compactionRetentionFor, resolveWorkspacePath, toModelToolDefinition, nodeKey, renderBranchTree, replaceSystemPrompt, newSessionId, spokeNaturally, type AgentHooks, type AgentMessage, type AgentState, type LoopEvent, type LoopGates, type ModelClient, type ReadStateTable } from "@wudao-org/core";
 import { buildContextReport, formatContextReport } from "./context-report.js";
 import { formatProbeReport, parseProbeArgs, getDefaultProbeBus } from "./probe.js";
 import type { ProviderConfig, ProtocolId, ResolvedPersona } from "@wudao-org/providers";
-import { createProvider, createLiveKeyPool, loadPersonaRegistry, createPersonaRuntime, withPersona, applyWirePersona } from "@wudao-org/providers";
+import { apiKeysOfConfig, createProvider, loadPersonaRegistry, createPersonaRuntime, withPersona, applyWirePersona } from "@wudao-org/providers";
 import { createFileAttachmentStore } from "@wudao-org/core";
 import { CostRegistry } from "./commands/cost.js";
 import { parseLogLevel, summarizeToolCall, truncate, truncateMultiline, formatCompactedLine, modelLabel, LEVEL_ORDER, RESULT_PREVIEW_CHARS, type LogLevel } from "./log.js";
@@ -54,7 +54,14 @@ import type { ExtensionCommand } from "./extensions/api.js";
 import { createMemoryRuntime, runMemoryCommand, surfacePendingReview, runRefineCommand, refineAutoRuntimeFor, observeAutoRefineOnHooks } from "./memory/index.js";
 // M-Memory 弧第二半 — 长期记忆：首轮注入缝 + rescan 保尾 + /memory 新动词 +
 // 会话终了沉淀（runtime 单例由 index.ts 的 REPL 装配写入）。
-import { longtermMemoryRuntimeFor, runLongtermMemoryVerb } from "./longterm-memory.js";
+// M-Within Plan4 T5 — 教训沉淀走同一底层 save 面（saveLongtermMemoryGuarded：
+// guard 块档门 + 拦截台账，source 标 "companion-reflection"）。
+import { longtermMemoryRuntimeFor, runLongtermMemoryVerb, saveLongtermMemoryGuarded } from "./longterm-memory.js";
+// M-Within Plan4 T5 — companion 反思教训抽取（纯函数，@wudao-org/companion T2 交付）
+// 与 thought 行幂等 id 的稳定哈希（同 ingest 侧口径）。开源断连弧：改经
+// companion-bridge（在场=真面 / 缺席=降级——抽取恒 null、哈希同式镜像）。
+import { draftLessonFromAnswer, hashString, companionBridgeReady } from "./companion-bridge.js";
+import type { BridgeReflectionSubject } from "./companion-bridge.js";
 import { spawnBackgroundReview, REVIEW_MIN_TOOL_CALLS } from "./memory/review.js";
 // ω-4f (design 84): Dream consolidation — stage 2 (ledger→curated ledger).
 import { spawnDreamRun } from "./memory/dream.js";
@@ -74,6 +81,7 @@ import { createTaintTracker, argsCarryTaint } from "./taint.js";
 // copy. file-card.tsx is a pure ink component module (no side effects), so
 // the REPL may import its helpers safely.
 import { extractFileReceipt } from "./driver/file-receipt.js";
+import { createFrontendKeySurface, fillBorrowedKeys } from "./driver/session-key-resolver.js";
 import { fileIconOf, formatKb } from "./tui/file-card.js";
 import { formatStatusReport } from "./commands/status.js";
 import { formatCostReport, usageTotalsFromStats } from "./commands/cost.js";
@@ -146,110 +154,52 @@ import {
   createMissionController,
   createMissionTools,
   parseMissionCommand,
+  type MissionAffectOutcomeEvent,
   type MissionController,
 } from "./mission.js";
+// M-Pulse/M-Companion Plan3 T6 — the companion pulse runtime + its signal
+// faces + the companion turn tool face (all defined beside the T3-T5 pieces).
+// 开源断连弧：全部私有包 import 改经 companion-bridge（在场=真面 / 缺席=降级
+// 面——runtime 无注入恒 off、store 使用时 fail-visible；runRepl 顶部 await
+// companionBridgeReady 收口时序）。
+import {
+  createCompanionRuntime,
+  readSignalInputs,
+  companionDirOf,
+  createCompanionStore,
+  createWorldSenseFetcher,
+  appendPersonSeedsForText,
+  createCompanionProducers,
+  decidePulseSpoken,
+  renderPulseSpokenNotice,
+  pulseSpokenEvent,
+  answerAfterDirective,
+  type BridgeCompanionRuntime,
+} from "./companion-bridge.js";
+// Plan6 T4 — companion 三生产者共享面（mission 结局/回退/会话终了纠正 → affect/
+// drive 行）：off 门在生产者侧（off=完全静默）；方法内部全吞（永不 reject）——
+// 记账绝不弄断 mission op / 回退回执 / teardown。repl 侧门真源 = runtime 内存面。
+// M-Within P6 Plan6 T2 — [脉搏] speak 线纯决策面（标记识别/通知卡渲染/事件
+// 构造——companion 轮收口 settleCompanionTurnOutput 消费；任务轮零涉）。
+// （两面的 import 已并入上方 companion-bridge 块——开源断连弧。）
+// M-Drive Plan5 T5 — /wish 命令族（愿望卡的采纳面：列表/采纳/忽略手势；
+// 只动 companionEventsStore，不触发 tick 不建 mission）。
+import { runWishCommand } from "./commands/wish.js";
+// M-Pulse P3 Plan6 T1 — /pulse 命令族（状态卡/mode 开关/安静时段）：状态卡走
+// companionRuntime.snapshot() 只读面；on/signal/always/off 走 setMode（T5 真源统一：
+// 内存 + settings.json 落盘，重启从 settings 载入）；quiet 写同一 settings（互保字段）。
+import { runPulseCommand } from "./commands/pulse.js";
+// M-Within/M-Remember P6 Plan6 T3 — /journal 日记命令（companion 安静整理产物
+// 的读面）：只读 journal.jsonl，零写入零 tick（回执渲染全在 commands/journal.ts）。
+import { runJournalCommand } from "./commands/journal.js";
+import { filterCompanionTurnTools, isCompanionDirectiveText, createCompanionTurnGate } from "./tools.js";
+import { replayGoalStates, goalRemainingTokens } from "@wudao-org/core";
 import { parseScheduleCommand, loadSchedulesStore, formatDurableList } from "./schedules.js";
 
-export type ReplCommand =
-  | { kind: "prompt"; text: string }
-  | { kind: "skill"; name: string; args: string }
-  | { kind: "pluginCommand"; name: string; args: string }
-  | { kind: "extensionCommand"; name: string; args: string }
-  | { kind: "exit" }
-  | { kind: "clear" }
-  | { kind: "help" }
-  | { kind: "resume" }
-  | { kind: "plan"; goal: string }
-  // M61 §2: /loop [interval] [prompt] — the recurring-work loop (raw args;
-  // the controller parses interval/bare/dynamic).
-  | { kind: "loop"; args: string }
-  // M61 §3: /goal <condition> | bare status | clear aliases.
-  | { kind: "goal"; args: string }
-  // ω99-15: /mission <objective> | bare status | clear aliases — the task
-  // campaign's human face (start/inspect/abandon; the model drives tasks
-  // through the mission_* tool quartet).
-  | { kind: "mission"; args: string }
-  // M61 §4: /schedule — the durable task group.
-  | { kind: "schedule"; args: string }
-  | { kind: "rewind"; args: string }
-  | { kind: "memory"; args: string }
-  /** ω99-3a: /refine [instructions] | rollback <refineId> — the Continual
-   *  Harness session refiner (needs the session model + live trajectory). */
-  | { kind: "refine"; args: string }
-  | { kind: "search"; query: string }
-  /** ω99-62: /find <query> — the TUI's in-transcript overlay, parsed into
-   *  the shared union so the NON-TUI frontends degrade deterministically
-   *  (one local notice, zero model calls) instead of paying the
-   *  unknown-slash round trip. The TUI is unaffected: app.tsx intercepts
-   *  /find BEFORE this parse, so the overlay still owns the line there
-   *  (test-pinned priority). Bare /find parses with an empty query (the
-   *  TUI's own semantics). */
-  | { kind: "find"; query: string }
-  /** 夜移 014: /btw <question> — the cache-shared side question. Rides the
-   *  session's prefix bytes (system + history + tools identical; the question
-   *  is a pure suffix), answers without interrupting an in-flight run, and
-   *  the answer never enters the main history. */
-  | { kind: "btw"; question: string }
-  | { kind: "compact"; focus?: string }
-  | { kind: "context" }
-  | { kind: "probe"; args: string }
-  /** M53 §1: /edit [<n>] — list recent user messages, or arm message n for
-   *  editing (the text returns to the input; resubmit branches). */
-  | { kind: "edit"; n?: number; raw: string }
-  /** M53 §1: /tree — ASCII branch topology of the session. */
-  | { kind: "tree" }
-  /** M53 §1: /switch [<n>] — list branches, or make branch n active. */
-  | { kind: "switch"; n?: number; raw: string }
-  // M55 §A: the command-parity pack (routed by the driver in the TUI/Web;
-  // the REPL runs the same command modules directly below).
-  | { kind: "init" }
-  | { kind: "status" }
-  /** P0-4 (96 队列): bare /cost keeps the session view; `/cost all` widens
-   *  to the cross-session wallet ledger + provider balance. */
-  | { kind: "cost"; scope?: "all" }
-  | { kind: "rename"; name: string }
-  | { kind: "diff" }
-  | { kind: "config"; args: string }
-  // M55 §B: the medium-command pack.
-  | { kind: "model"; name: string }
-  | { kind: "effort"; level: string }
-  // M63 §A: /provider [name] — the in-session provider switch.
-  | { kind: "provider"; name: string }
-  // 2026-08-23 persona 层：/persona [<id> [--headers-only|--with-prompt]] | --off。
-  | { kind: "persona"; rest: string }
-  | { kind: "permissions"; args: string }
-  // 推理档三级配置 S4: /language [reply|reasoning <mode>] — the session
-  // language lane (双旋钮; bare = status). The DRIVER surfaces (web/TUI)
-  // own the mutable tier; the plain REPL has no transient blocks (env/
-  // settings only) and answers with the folded status instead.
-  | { kind: "language"; args: string }
-  | { kind: "export"; file: string }
-  | { kind: "review"; focus: string }
-  | { kind: "securityReview"; focus: string }
-  // P2-16b（96 队列 #16）: /mcp [auth|unauth <server>] — bare = status（M55
-  // §B11 原语义），auth/unauth 是 OAuth 流的人触发面（raw args——runner
-  // 校验精确形；"/mcpx" 仍是 prompt，prefix-neighbor 纪律）。
-  | { kind: "mcp"; args: string }
-  | { kind: "agents" }
-  // M55 §C: the command-parity finale pack.
-  | { kind: "addDir"; path: string }
-  | { kind: "doctor" }
-  | { kind: "tasks" }
-  // cc-plugins B1: /plugin <sub> [args] — the plugin/marketplace command
-  // face (same engine as `wudao plugin`; raw args — the runner parses).
-  | { kind: "plugin"; args: string }
-  // P1-5 (96 队列): /trust [accept|revoke] — the workspace trust gate's
-  // face (bare = status; raw args — the runner validates the exact forms).
-  | { kind: "trust"; args: string }
-  // P1-7 (96 队列): /worktree [enter [name]|exit keep|exit remove] — the
-  // main session's isolated worktree (raw args — the driver's case owns the
-  // semantics and validates the exact forms).
-  | { kind: "worktree"; args: string }
-  // P2-13 (96 队列 #13): /constitution [show|approve <n>|reject <n>] — the
-  //  user constitution's human face (exact-match grammar; the runner
-  //  validates the forms again — /trust discipline).
-  | { kind: "constitution"; args: string }
-  | { kind: "noop" };
+// P4：ReplCommand 的单源已迁 @wudao-org/engine/protocol（op 面，缝 5）——
+// 此处保面 re-export（cli 内部用型与外部消费面零改动）。
+import type { ReplCommand } from "@wudao-org/engine/protocol";
+export type { ReplCommand };
 
 /** ω99-62: the non-TUI degradation copy for /find — ONE text shared by both
  *  routing seams (the REPL chain branch below and the driver's routedSubmit
@@ -279,6 +229,156 @@ export {
   createTurnSerializer,
   createSubagentCostSink,
 } from "./repl-commands.js";
+// M-Companion Plan3 T7 — 让位决策（park 缝 + 主循环取线点两个入口，共享
+// createCompanionYieldDecision 的一次性闩）。独立 import：上面两个门面块只做
+// re-export，不掺运行时符号。
+import { createCompanionYieldDecision } from "./repl-commands.js";
+
+// ---------------------------------------------------------------------------
+// M-Within Plan4 T5 — companion 轮收口的 silent 产物（决策/执行分离的纯决策面）。
+// runTurn 收口缝（settleClaimed 同块）调用 settleCompanionTurnOutput：决策与
+// 落盘动作全在此，面（thoughts.append / 记忆 save）由调用方注入——repl 收口缝
+// 本体依赖完整 REPL 装配，测试以「决策函数单测 + 收口缝源码钉」双层覆盖
+// （companion-lane.test.ts 的 T6/T7 范式）。
+// ---------------------------------------------------------------------------
+
+/** directive 的「念头：」行前缀（formatDirective canonical 模板钉死——改模板
+ *  必须同步；tools.ts COMPANION_DIRECTIVE_PREFIX 的孪生纪律）。 */
+const COMPANION_THOUGHT_LINE_PREFIX = "- 念头：";
+
+/** 反思类 directive 识别锚：source "memory" + topic "reflect:" 前缀在 canonical
+ *  行上合成的可 grep 串（buildReflectionDirectiveInput 的 topic 锚——companion
+ *  T2 注释点名 T5 接线层用它识别）。 */
+const COMPANION_REFLECTION_MARKER = "念头：memory:reflect:";
+
+/** ReflectionKind 五类（识别侧 fail-closed 白名单——directive 上伪造的 kind 不猜）。 */
+const REFLECTION_KINDS: ReadonlySet<string> = new Set([
+  "task-red",
+  "corrected",
+  "reverted",
+  "big-green",
+  "decision",
+]);
+
+/** 从 directive 文本反解反思题材（draftLessonFromAnswer 的签名留位实参——v1
+ *  纯启发不消费题材，但反解保证不造：kind 非五类 → null 不抽教训）。 */
+function reflectionSubjectFromDirective(directive: string): BridgeReflectionSubject | null {
+  const line = directive.split(/\r?\n/).find((l) => l.startsWith(COMPANION_THOUGHT_LINE_PREFIX));
+  if (line === undefined) return null;
+  const topic = line.slice(COMPANION_THOUGHT_LINE_PREFIX.length);
+  if (!topic.startsWith("memory:reflect:")) return null;
+  const body = topic.slice("memory:reflect:".length);
+  const sep = body.indexOf(":");
+  const kind = sep === -1 ? body : body.slice(0, sep);
+  if (!REFLECTION_KINDS.has(kind)) return null; // fail-closed：不猜
+  return {
+    id: `directive-${hashString(directive).toString(16)}`,
+    kind: kind as BridgeReflectionSubject["kind"],
+    title: sep === -1 ? "" : body.slice(sep + 1),
+    spanRefs: [],
+    atMs: 0, // 签名留位：v1 抽取不消费 atMs（companion/src/reflection.ts 同注）
+  };
+}
+
+/** companion 轮收口的注入面：pulse_thought 行落盘 + speak 线（通知卡渲染 +
+ *  pulse-spoken 事件行）+ 记忆面 lesson save。 */
+export interface CompanionSettleFaces {
+  /** T3 store 的 thoughts.append（幂等：id 已在场 → no-op）。 */
+  readonly appendThought: (thought: {
+    readonly id: string;
+    readonly topic: string;
+    readonly text: string;
+    readonly createdAtMs: number;
+  }) => Promise<boolean>;
+  /** M-Within P6 Plan6 T2 —— speak 线通知卡输出面（stdout 注入）。同步调用且
+   *  先于任何落盘 await：说话不被磁盘记账延迟，也不被其失败绑架。 */
+  readonly emitNotice: (text: string) => void;
+  /** M-Within P6 Plan6 T2 —— speak 线事件面（kind:"pulse-spoken"；store 幂等：
+   *  sourceId=`spoken-<thoughtId>` 已在场 → no-op）。采纳率观测面——v1 只落
+   *  不消费。 */
+  readonly appendSpokenEvent: (event: {
+    readonly sourceId: string;
+    readonly kind: string;
+    readonly payload: unknown;
+    readonly atMs: number;
+  }) => Promise<boolean>;
+  /** M-Memory 底层 save（repl 侧包 saveLongtermMemoryGuarded——guard 块档门随行）。 */
+  readonly saveLesson: (lesson: {
+    readonly kind: "lesson";
+    readonly text: string;
+    readonly tags: readonly string[];
+  }) => Promise<void>;
+  /** M-Sense 现行熏种子面（docs/specs/2026-11-19-sense-perception-emotion-design.md）：
+   *  念头文本提及已知人名 → person-seed 事件行（幂等）。人来自 people 面。
+   *  可选面（附加式）：缺席 = 不熏种子（旧装配点/单测夹具零改动）。 */
+  readonly appendPersonSeeds?: (thoughtId: string, text: string, nowMs: number) => Promise<void>;
+  /** M-Fly L10 —— 念头脉冲面（可选）：念头落地 → thought-pulse 行（下一拍
+   *  图谱 KC 种子加注——念头过处突触被赫布增强）。缺席 = 无脉冲。 */
+  readonly appendThoughtPulse?: (thoughtId: string, nowMs: number) => Promise<void>;
+}
+
+/**
+ * companion 轮收口（纯决策执行器，面全注入）：
+ * ① pulse_thought——companion 轮产出落念头行（id = directive 文本哈希：同
+ *    directive 重放幂等只落一行；topic 取 directive 的「念头：」行原文；text =
+ *    产出文本——中断/异常轮的合成尾也是事实，照落，教训抽取自然 null）；
+ * ② speak 线（M-Within P6 Plan6 T2）——产出以行首 `[脉搏]` 标记开口（directive
+ *    三选一的「说出」档）→ 通知卡同步渲染（`💓 [脉搏] <文本>` + 「详情 /pulse」，
+ *    先于任何落盘 await——说话不被记账延迟）+ kind:"pulse-spoken" 事件行
+ *    （sourceId=`spoken-<念头行id>` 幂等、payload={text 截 200}——采纳率观测
+ *    面）；无标记 / 非行首 / 光杆标记 → 照常 silent（识别在 decidePulseSpoken，
+ *    fail-closed 不误报）。2026-12-03 终审 Minor：剥后文本命中声音黑名单
+ *    （spokeNaturally，ui.ts pet 车道同款）→ 降级沉默（无通知卡无事件行，
+ *    念头照落）；
+ * ③ 教训沉淀——directive 是反思类（「念头：memory:reflect:」锚）→
+ *    draftLessonFromAnswer 从产出抽首个「教训：」行 → 非空经记忆面 save
+ *    （kind lesson、tags ["companion","reflection"]）；无标记 / 非反思 / 题材
+ *    非法 → 零调用（反思红线：think-turn 没说出口的教训绝不编）。
+ */
+export async function settleCompanionTurnOutput(
+  directive: string,
+  answerText: string,
+  faces: CompanionSettleFaces,
+  nowMs: number,
+): Promise<void> {
+  // 开源断连弧：收口前收口伴侣装载（直调测试不经 runRepl——同一时序纪律；
+  // 正常路径 ready 已 resolve，此 await 是零成本的微任务握手）。
+  await companionBridgeReady;
+  // speak 线先行：通知卡同步渲染（先于任何 await——卡不被磁盘记账延迟）。
+  // 2026-12-03 终审 Minor —— 声音黑名单（ui.ts pet 车道收口同款形状）：命中
+  // 降级为沉默（fail-closed：宁可不说话不念日志；念头照常进账本——下方
+  // appendThought 不动）。降级在通知卡/事件行之前：用户道全静——不修的话
+  // 黑话在本车道照样印 💓 通知卡，降级只发生在别的脸。
+  let spoken = decidePulseSpoken(answerText);
+  if (spoken !== null && !spokeNaturally(spoken.text)) spoken = null;
+  if (spoken !== null) faces.emitNotice(renderPulseSpokenNotice(spoken.text));
+  const thoughtId = `thought-${hashString(directive).toString(16)}`;
+  const line = directive.split(/\r?\n/).find((l) => l.startsWith(COMPANION_THOUGHT_LINE_PREFIX));
+  const topic = line !== undefined ? line.slice(COMPANION_THOUGHT_LINE_PREFIX.length) : "";
+  await faces.appendThought({
+    id: thoughtId,
+    topic,
+    text: answerText,
+    createdAtMs: nowMs,
+  });
+  if (spoken !== null) {
+    await faces.appendSpokenEvent(pulseSpokenEvent(thoughtId, spoken.text, nowMs));
+  }
+  // M-Sense 现行熏种子：先于反思早退——任何念头（不只反思）提及人都要熏。
+  if (faces.appendPersonSeeds !== undefined) {
+    await faces.appendPersonSeeds(thoughtId, answerText, nowMs);
+  }
+  // M-Fly L10 —— 念头脉冲（可选面）：念头落地即脉冲（突触级熏种子）。
+  if (faces.appendThoughtPulse !== undefined) {
+    await faces.appendThoughtPulse(thoughtId, nowMs);
+  }
+  if (!directive.includes(COMPANION_REFLECTION_MARKER)) return;
+  const subject = reflectionSubjectFromDirective(directive);
+  if (subject === null) return;
+  const lesson = draftLessonFromAnswer(answerText, subject);
+  if (lesson === null) return;
+  await faces.saveLesson({ kind: "lesson", text: lesson.text, tags: ["companion", "reflection"] });
+}
 
 
 // —— REPL 命令解析与纯工具族外提（re-export 门面 + 内部使用导入）——
@@ -421,6 +521,10 @@ export async function runRepl(opts: {
    *  = no gate (index.ts passes it, pinned false by --trust-workspace). */
   readonly trustSuppressed?: () => boolean;
 }): Promise<void> {
+  // 开源断连弧：先收口伴侣装载（在场=私有仓真面 / 缺席=降级面）再进 REPL 装配
+  // ——companion runtime/store/生产者的构造都在其后的确定态上走（缺席形态：
+  // runtime 恒 off 零注入、生产者全吞、/wish /journal 使用时明确报不可用）。
+  await companionBridgeReady;
   // Final-review C1 test seam — see the opts declaration. Everything below
   // reads these locals, so an injected pair owns the whole session.
   const stdin = opts.stdin ?? defaultStdin;
@@ -456,12 +560,23 @@ export async function runRepl(opts: {
   if (opts.effortLiveBox !== undefined) {
     opts.effortLiveBox.get = () => liveConfig.reasoningEffort;
   }
-  // 2026-08-31 minimax-401 弧 — LIVE pool over the ONE mutable holder (same
-  // fix as session-engine): /provider below syncs liveConfig via
-  // applyProviderConfig and buildModel rebuilds over it; a boot-snapshot
-  // pool kept authenticating with the BOOT provider's key after a switch
-  // (adapters treat an explicit pool as authoritative) → 401.
-  const keyPool = createLiveKeyPool(() => liveConfig.apiKeys ?? [liveConfig.apiKey]);
+  // 2026-08-31 minimax-401 弧 + 2026-12-02 §4.1 — the REPL rides the SAME
+  // per-request resolver as the web session engine: the pool reads the
+  // credentials file on every select(), so a deleted key stops authenticating
+  // at the next request (the old apiKeysOfConfig(liveConfig) getter read an
+  // in-memory copy that only a /provider switch refreshed). No borrow slot on
+  // this lane.
+  // 2026-12-02 §4.1 — the REPL rides the shared live resolver (the same
+  // surface the web session engine uses). The old getter read
+  // apiKeysOfConfig(liveConfig) — an in-memory copy only a /provider switch
+  // refreshed — so deleting a key from the credentials file left the REPL
+  // billing with it. The surface also owns the §4.1a borrow slot.
+  const keySurface = createFrontendKeySurface({
+    config: opts.config,
+    provider: () => liveConfig.provider,
+    env: process.env,
+  });
+  const keyPool = keySurface.keyPool;
   // ω99-42: session-level holder for the mandatory-reasoning repair flag —
   // the provider fires onMandatoryRepairApplied once per client instance; a
   // /provider or /model switch rebuilds the client, so the HOLDER (not the
@@ -1160,6 +1275,11 @@ export async function runRepl(opts: {
   // buildTools wired into write_file/edit (one source of truth for /rewind).
   const fileHistory = opts.fileHistory;
 
+  // M-Pulse/M-Companion T6（R1）+ T7 —— companion turn 认定门：poll 取到
+  // companion 注入时 park 进待过滤队列（cap 4，FIFO），runTurn 里 claim 头匹配
+  // 文本；T7 的让位判定（下方 onParkedLine）读它的 claim 在途位。纯函数无依赖，
+  // 声明在 park 缝旁（本块下方到装配块之间有真实 await 窗——见装配块注）。
+  const companionTurnGate = createCompanionTurnGate();
   // Report 95 R3 — the mid-turn input FIFO. Readline delivers a stdin line to
   // the pending rl.question when one exists (the prompt itself, an ask_user or
   // permission dialog); with NO question pending — a running turn, or a (ω99-166d-ii 表外-1：措辞随 #12 暂存回执中文化同族清零)
@@ -1223,6 +1343,21 @@ export async function runRepl(opts: {
   process.on("SIGINT", onSigint);
   rl.on("SIGINT", onSigint);
 
+  // M-Companion Plan3 T7（R1）—— 让位决策实例：两个入口共用（下方 park 缝
+  // onParkedLine + 主循环取线点），一次性闩防同轮双 abort/双回执（abort 到
+  // runTurn 收口之间 activeGen/currentClaimed 仍真）。中断面 = Esc/^C 同型三件
+  // 套（interrupted 置位 → abort 信号 → gen.return 兜底）；回执只走 onYield 一处。
+  // reArm 在 runTurn 的 companion claim 成轮处——每个陪伴轮恰好武装一次。
+  const companionYield = createCompanionYieldDecision({
+    gate: companionTurnGate,
+    isRunInFlight: () => activeGen !== null,
+    abortRun: () => {
+      interrupted = true;
+      activeAbort?.abort();
+      if (activeGen !== null) void activeGen.return(undefined as never);
+    },
+    onYield: () => { stdout.write("💓 已让位：用户输入中断陪伴轮\n"); },
+  });
   // Report 95 R3 — the mid-turn input park (registered once, outside the main
   // loop). This fires ONLY when no rl.question is pending (readline routes a
   // line to a pending question instead of emitting "line"), i.e. exactly the
@@ -1230,6 +1365,12 @@ export async function runRepl(opts: {
   // by ω99-35: the batcher below parks its flushed batches through this same
   // function, so a parked batch replays through the identical parsing path.
   const onParkedLine = (line: string): void => {
+    // M-Companion T7（让位，park 缝入口）——命令 await 窗等无 pending question
+    // 的时刻，人类输入从这里进（TTY 逐行与 headless 批处理器的汇流点）；有
+    // companion 轮在途则让位（判定+闩在共享决策里）。主循环取线点在途时的主
+    // 通道在取线段（companion 提交是 fire-and-forget，主循环停在取线点等线，
+    // 用户输入走主通道而非 park 缝）。本条输入照常暂存、收口后 FIFO 回放。
+    companionYield.maybeYield();
     pendingLines.push(line);
     stdout.write("⏸ 输入已暂存（本轮运行中）\n"); // ω99-166d-ii: #12（⏸ 暂存回执中文化）
   };
@@ -1266,6 +1407,9 @@ export async function runRepl(opts: {
   // re-prompt. `plan` (M37 §1) layers the read-only whitelist onto the
   // permission gate and the plan gate onto the stop gates for THIS run only.
   const runTurn = async (turnText: string, plan: boolean, branchLink?: { readonly uuid: string; readonly parentUuid?: string }): Promise<void> => {
+    // Plan8.7 —— 陪伴信号判距锚：真人输入这一刻记时刻（伴侣注入轮不算「用户
+    // 开口」——它的念头不该刷新自己的沉默计时）。
+    if (!isCompanionDirectiveText(turnText)) companionLastUserTurnMs = Date.now();
     // M63-C R1 (§2 prompt_id): one id per submitted prompt (REPL path).
     if (opts.promptIdBox !== undefined) opts.promptIdBox.current = randomUUID();
     // M49 §2: this turn's review-trigger facts (tool-call count + success).
@@ -1279,6 +1423,20 @@ export async function runRepl(opts: {
     // lives in their submit; here it is this line).
     opts.sidecar?.resetRun();
     opts.turnDiff?.resetRun();
+    // M-Pulse T6（R1 队列化）— companion turn 认定与工具面：poll 位 park 进
+    // 待过滤队列（cap 4，FIFO），runTurn 位 claim——本轮文本 === 队列头时出队
+    // 并认作 companion turn（人类插队文本不等于头 → 不认，队列保留；连续多
+    // 条停泊 directive 逐条各消耗一个名额——单槽 armed 标记的旁路修复）。
+    // 认定的本轮把 state.tools 换成白名单只读面（tools.ts 的
+    // filterCompanionTurnTools——fail-closed：白名单外一律不装载），run 收口
+    // 后原样恢复全量面（M24 代价声明：companion turn 前后各断一次 tool 列表
+    // 前缀缓存；心跳日预算封顶，低频）。声明在 try 外（函数域）——catch 吞错
+    // 后收口恢复仍可达（抛错轮也复原）。
+    const companionTurn = companionTurnGate.claim(turnText);
+    // T7 R1：新陪伴轮成轮 → 让位闩重新武装（每轮恰好一次让位机会）。
+    if (companionTurn) companionYield.reArm();
+    const toolsBackup = state.tools;
+    if (companionTurn) state.tools = filterCompanionTurnTools(state.tools);
     try {
       interrupted = false;
       // M53 §1: a branched turn carries its node link (uuid + the cut-point
@@ -1295,6 +1453,11 @@ export async function runRepl(opts: {
       // the JSONL before the first model call of THIS run (the engine's
       // early-user discipline; see persistUserTurn above).
       persistUserTurn(userTurnMessage);
+      // M-Companion T7 — activity 证据行（记录≠激活）：非 companion 的用户轮落
+      // user-turn 行，做 dFB 三段推进的时间窗证据（readActivity 聚合）。companion
+      // 轮不记——脉冲自身的动作不是人的 engagement，记了会自我抑制 dFB。off 模式
+      // helper 内部零动作（零痕迹纪律）。
+      if (!companionTurn) recordCompanionActivity("user-turn");
       // M-Memory 弧第二半：首轮召回注入缝（幂等——冻结后零操作；REPL 直接驱动
       // loop 无 driver onRunStart，此处即「首轮前」唯一合法时机；追加语义 =
       // 前缀字节不动，注入块进本 run 第一个请求）。
@@ -1359,7 +1522,7 @@ export async function runRepl(opts: {
                 // min(ratio×window, window − reserve − headroom)。每次 run 从
                 // liveConfig 重读（/model //provider 切换自然生效）。
                 ...compactionThresholdFields(liveConfig, compactionSettings),
-                // 借鉴弧 B1（a reference project C1）：压缩经济学定价（catalog > env > 缺省；
+                // 借鉴弧 B1（SoL-Pi C1）：压缩经济学定价（catalog > env > 缺省；
                 // 每次 run 重解析，/provider 切换自然生效）。
                 cachePricing: resolveSessionCachePricing(liveConfig.provider, liveConfig.model),
                 classifySkillRead: createSkillReadClassifier(live.skills),
@@ -1405,7 +1568,27 @@ export async function runRepl(opts: {
         // turns, before the model input is built (turn-tail append).
         // M64-A §A: accepted peer messages ride the same lane, after cron.
         // ω-4a: monitor events ride the same lane, after peer deliveries.
-        steering: { take: () => cronRuntime.takeInjection() ?? peerRuntime.takeInjection() ?? monitorRuntime.takeInjection() },
+        // M-Pulse T6: companion injections ride LAST (lowest priority — the
+        // pulse never outranks a human, a schedule, a peer, or a watch).
+        // Plan3 终审 R1（steering 首拍竞态）: mid-run 的 steering drain 直接取走
+        // companion 注入时（含 beat 在空闲落地后用户立即提交、任务轮首拍才排空
+        // 的窗口），directive 会以 steering 用户消息泄入任务轮——无白名单无 gate
+        // claim，破任务轮字节全等。park-and-defer 守卫：取到的注入 park 进认定
+        // 门 + programmaticSubmitGate 提交成它自己的 companion 轮（busy 时 FIFO
+        // 排队，收口 drain 起轮），本拍恒不吃、返回 undefined。idle 的 poll 链
+        // （fire-on-idle）无任务轮可污染，保持原样。
+        steering: {
+          take: () => {
+            const injection = cronRuntime.takeInjection() ?? peerRuntime.takeInjection() ?? monitorRuntime.takeInjection();
+            if (injection !== undefined) return injection;
+            const directive = companionRuntime.takeInjection();
+            if (directive !== undefined) {
+              companionTurnGate.park(directive);
+              programmaticSubmitGate.submit(directive);
+            }
+            return undefined;
+          },
+        },
         metaNotes: { take: () => metaNotes.shift() },
         // M62 §1: path-gated context rules (absent when the workspace has none).
         ...(replRuleMatcher !== undefined ? { contextRules: { match: replRuleMatcher } } : {}),
@@ -1617,6 +1800,78 @@ export async function runRepl(opts: {
         stdout.write(`\n⚠️ 错误：${err instanceof Error ? err.message : String(err)}\n\n`); // ω99-166b: #7 散面中文化（error:→错误：全角冒号；err 三元原样）。
       }
     }
+    // M-Pulse T6: the companion turn's tool-face swap is strictly intra-run —
+    // restore the full session face before any settle-seam reader (persistence,
+    // the review fork, the next turn) sees state.tools.
+    if (companionTurn) {
+      state.tools = toolsBackup;
+      // T7 让位面收口：claim 在途标记随轮结束复位（claim → settle 严格配对，
+      // 让位判定回到准确态）。与工具面恢复同块：三者收口路径（正常/中断/出错）
+      // 都到达这里。
+      companionTurnGate.settleClaimed();
+      // M-Within Plan4 T5 — companion 轮收口的 silent 产物：产出落 pulse_thought 行
+      // + 反思类 directive（「念头：memory:reflect:」锚）抽「教训：」沉淀 M-Memory
+      // 底层 lesson（决策在 settleCompanionTurnOutput——面在此注入）。M-Within P6
+      // Plan6 T2 — 同缝扩 speak 线：产出以行首 `[脉搏]` 标记开口 → 通知卡渲染
+      // （💓 + 详情 /pulse）+ kind:"pulse-spoken" 事件行（采纳率观测）；无标记照常
+      // silent。off 零动作；记忆关（M62 关=零记忆面）只落念头不写库；
+      // fire-and-forget 不等磁盘，失败吞掉（silent 产物绝不弄断轮——T7 证据面
+      // 同款纪律）。三种收口形态都到达。
+      if (companionRuntime.getMode() !== "off") {
+        // Plan8.6 —— 只认本指令之后的产出（旧尾部倒扫在配额挂起/中断的空轮上
+        // 会捞到上一轮用户问答的回答，把人的话记成精灵的念头）。null = 本轮没
+        // 产出——不收口，等下一拍（不落念头、不落教训、不报说出口）。
+        const answerText = answerAfterDirective(state.messages, turnText);
+        if (answerText !== null) settleCompanionTurnOutput(
+          turnText,
+          answerText,
+          {
+            appendThought: (t) => companionEventsStore.thoughts.append(t),
+            // Plan6 T2 speak 线两新面：通知卡渲染（stdout）+ pulse-spoken 事件行
+            // （store events 面幂等落盘——采纳率观测）。
+            emitNotice: (text) => stdout.write(`${text}\n\n`),
+            appendSpokenEvent: (e) => companionEventsStore.events.append(e),
+            // M-Sense 现行熏种子：people 面读出 + 名字包含匹配（纯函数在
+            // companion-people；吞错——熏习失败绝不弄断收口）。
+            appendPersonSeeds: async (thoughtId, text, nowMs) => {
+              try {
+                const people = await companionEventsStore.people.list();
+                await appendPersonSeedsForText(companionEventsStore, people, text, thoughtId, nowMs);
+              } catch {
+                /* best-effort——绝不弄断 settle */
+              }
+            },
+            // M-Fly L10 —— 念头脉冲：settle 即落行（幂等键=念头 id）。
+            appendThoughtPulse: async (thoughtId, nowMs) => {
+              try {
+                await companionEventsStore.events.append({
+                  sourceId: `pulse-${thoughtId}`,
+                  kind: "thought-pulse",
+                  payload: {},
+                  atMs: nowMs,
+                });
+              } catch {
+                /* best-effort */
+              }
+            },
+            saveLesson: async (lesson) => {
+              const lts = longtermMemoryRuntimeFor();
+              if (lts === undefined || !lts.enabled) return; // 记忆关 = 零记忆面
+              await saveLongtermMemoryGuarded(
+                opts.workspaceRoot,
+                lts.store,
+                { kind: lesson.kind, text: lesson.text, tags: [...lesson.tags], sourceSession: opts.sessionId },
+                "companion-reflection",
+              );
+            },
+          },
+          Date.now(),
+        ).catch(() => { /* silent 产物——失败绝不弄断轮 */ });
+      }
+    }
+    // M-Companion T7 — run 收口的 activity 证据行（同 user-turn 的门与纪律：
+    // companion 轮不记，off 零动作；此处在 try/catch 之后，三种收口形态都落行）。
+    if (!companionTurn) recordCompanionActivity("run-settle");
     // ω99-29 T1: the onRunComplete-equivalent seam — the turn's tail pass.
     // One choke point covers every ending (the normal for-await fall-through,
     // the interrupted terminal above, and the catch's error terminals — all
@@ -1735,6 +1990,12 @@ export async function runRepl(opts: {
   // (the --budget metering seam).
   replGoalBox.current = replGoal;
 
+  // M-Drive Plan5 T1 — mission 结局 → affect 摄取的迟到绑定：companionRuntime /
+  // companionEventsStore 声明在本块下方（companionTurnGate 同款 TDZ 窗纪律——
+  // createMissionController 的 await 恢复路径不触发 onAffectOutcome，holder 让这层
+  // 保证不依赖调用时序）；companion 装配块后回填实现。
+  let missionAffectSink: ((event: MissionAffectOutcomeEvent) => void) | undefined;
+
   // ω99-15: the mission campaign controller — restores the workspace's
   // active mission at creation (doing→todo + notice through the same stdout
   // notice channel the goal uses).
@@ -1742,6 +2003,11 @@ export async function runRepl(opts: {
     ? await createMissionController({
         workspaceRoot: opts.workspaceRoot,
         notify: (text) => stdout.write(`${text}\n`),
+        // M-Drive Plan5 T1：mission 四结局观察者（gate 红/棘轮红/任务完成/弃）——
+        // 纯观察缝，实际摄取（off 门 + ingest）在 missionAffectSink 回填处。
+        onAffectOutcome: (event) => {
+          missionAffectSink?.(event);
+        },
         // ω99-18: bundle mount/unmount rides the EXISTING cache-aware swap
         // seam (sink fan-out + busy-run parking + prefix invariants all
         // inherited; swap sink/replaceExtensions/buildSystemPrompt untouched).
@@ -1752,6 +2018,194 @@ export async function runRepl(opts: {
         },
       })
     : undefined;
+
+  // M-Pulse/M-Companion Plan3 T6 — the companion pulse runtime (工作区单例，
+  // .wudao/companion/ 落盘纪律见 T3/T4)。装配口径：同 cron 的 rootDir；tick
+  // 定时器沿 CRON_TICK_MS 范式 unref（15s），每 tick 前异步刷新两块证据缓存
+  // （readSignals/readActivity 是同步面，真数据源是异步的——缓存是唯一桥）。
+  // mode 真源 = settings.json（Plan6 T5）：runtime 构造载入（缺档=off 出厂——零注入
+  // 零 beat 直到显式 /pulse on|always），setMode 落盘——重启保持，driver 门同源一致。
+  // 适配口径（勘察修正如实注明）：
+  //   · missionFace —— 计划假设 MissionTask 有 per-task createdAt：**没有**。
+  //     实面是 controller.snapshot() 的 MissionState（status + tasks）；锚用
+  //     mission 自身的 createdAt 近似（台账建立时刻），无 todo/doing 任务或
+  //     日期不可解析 → null（fail-safe，不臆造）。
+  //   · goalFace —— replayGoalStates 过会话条目（与对话缝同一个 store 的
+  //     loadSessionEntries）；remaining→permil = floor(remaining/budget×1000)，
+  //     未设预算 → null（goalRemainingTokens 的 null 语义透传）。lastSettlement
+  //     无专门字段——updatedAt（最后一行含结算行的落盘时刻）近似。读失败 →
+  //     replay()=null（fail-safe）。
+  //   · readActivity —— T7 起活动证据 = run-settle/user-turn 事件行（runTurn
+  //     收口与用户轮落行，见 recordCompanionActivity）+ run 在途事实（activeGen
+  //     ——与 isRunInFlight 同源）：COOLDOWN 窗内有行或 run 在途 → 这段算
+  //     activity，其余按 quiet 闸门端点近似分摊（quiet/idle），首 tick 间隔未知
+  //     → 全 0。T6 的 beat 行近似就此退役（beat 是脉冲自身动作，不算 engagement）。
+  //   · isRunInFlight —— cronPoll 空闲面同源：activeGen !== null。
+  const COMPANION_TICK_MS = 15_000;
+  const COMPANION_ACTIVITY_COOLDOWN_MS = 120_000;
+  // （companion turn 认定门 companionTurnGate 的实例声明在 park 缝旁——
+  // onParkedLine 上方：T7 让位判定要读它，而 park 监听器的注册早于本块，本块
+  // 下方还有 await createMissionController 等真实异步窗，闭包直引会踩 TDZ；
+  // 纯函数无依赖，前移零代价。语义见 tools.ts 的 CompanionTurnGate。）
+  interface CompanionGoalSnapshot {
+    readonly status: string;
+    readonly budgetRemainingPermil: number | null;
+    readonly lastSettlementMs: number | null;
+  }
+  const companionGoalCache: { current: CompanionGoalSnapshot | null } = { current: null };
+  let companionLastEventAtMs: number | undefined;
+  let companionActivityLastNowMs: number | undefined;
+  const companionEventsStore = createCompanionStore(opts.workspaceRoot);
+  // M-Companion T7 — activity 证据行记录器（runTurn 收口 + 用户轮两处调用）。
+  // sourceId 幂等键 = "<run|user>-<sid>-<会话序号>"：序号惰性播种自已有行里本
+  // 会话的最大序号（resume 同会话重开不回卷、不撞幂等键——撞键即静默丢证据）。
+  // 记录≠激活：行只是 readActivity 聚合的时间窗证据，不触发任何 beat；off 模式
+  // 零动作（T6 R1 零痕迹纪律——off 连证据 I/O 都不发生）；内部串行链防同源竞写
+  // （tick 的 events 读写与这里同一文件，store 自身幂等，链保序足矣）；写失败
+  // 隔离吞掉（证据丢失绝不弄断轮）。
+  let companionActSeq: number | null = null;
+  let companionActChain: Promise<void> = Promise.resolve();
+  const recordCompanionActivity = (kind: "user-turn" | "run-settle"): void => {
+    // Plan8 T1 — 记录层门 = 模块总开关（任一车道非 off；缺省 pet=signal 即默认运行
+    // ——记录≠激活）。两道全 off 才零证据 I/O。
+    if (!companionRuntime.isAnyLaneActive()) return;
+    const sid = opts.sessionId ?? "repl";
+    companionActChain = companionActChain.then(async () => {
+      try {
+        if (companionActSeq === null) {
+          const rows = await companionEventsStore.events.list(["user-turn", "run-settle"]);
+          let max = 0;
+          for (const r of rows) {
+            for (const p of ["run-", "user-"]) {
+              const prefix = `${p}${sid}-`;
+              if (r.sourceId.startsWith(prefix)) {
+                const n = Number(r.sourceId.slice(prefix.length));
+                if (Number.isFinite(n) && n > max) max = n;
+              }
+            }
+          }
+          companionActSeq = max;
+        }
+        companionActSeq += 1;
+        await companionEventsStore.events.append({
+          sourceId: `${kind === "run-settle" ? "run" : "user"}-${sid}-${companionActSeq}`,
+          kind,
+          payload: { sid },
+          atMs: Date.now(),
+        });
+      } catch {
+        /* best-effort evidence — never breaks a turn */
+      }
+    });
+  };
+  /** Plan8.7 —— 陪伴信号判距锚：最近一次真人输入的时刻（null = 尚未开口）。 */
+  let companionLastUserTurnMs: number | null = null;
+  const companionRuntime: BridgeCompanionRuntime = createCompanionRuntime({
+    rootDir: opts.workspaceRoot,
+    tickMs: COMPANION_TICK_MS,
+    // M-Sense —— 世界感官（IP 定位→Open-Meteo 实况；fail-safe 全在 fetcher 内）。
+    senseFetcher: createWorldSenseFetcher(companionDirOf(opts.workspaceRoot ?? ".")),
+    readSignals: (nowMs) =>
+      readSignalInputs({
+        nowMs,
+        // Plan8.7 —— 陪伴面：用户最后一次跟它说话的时刻（真人输入那一刻记下；
+        // 还没说过 → null，不发信号）。
+        lastUserTurnMs: companionLastUserTurnMs,
+        missionFace: {
+          listMissions: () => {
+            const m = replMissionBox.current?.snapshot();
+            if (m === undefined) return [];
+            const pending = m.tasks.filter((t) => t.status === "todo" || t.status === "doing");
+            const since = Date.parse(m.createdAt);
+            return [{
+              status: m.status,
+              oldestTodoSinceMs: pending.length > 0 && !Number.isNaN(since) ? since : null,
+            }];
+          },
+        },
+        goalFace: { replay: () => companionGoalCache.current },
+      }),
+    readActivity: (nowMs) => {
+      const interval = companionActivityLastNowMs === undefined
+        ? 0
+        : Math.max(0, nowMs - companionActivityLastNowMs);
+      companionActivityLastNowMs = nowMs;
+      // T7 两态的活动面：run 在途（activeGen——与 isRunInFlight/cronPoll 同一
+      // 事实源）**且非 companion 自身轮**（防自我充压：陪伴轮不是人的
+      // engagement，算 activity 会把压力喂回自己）或 activity 证据行的冷却窗内
+      // → 这段算 activity。
+      const runActive = activeGen !== null && !companionTurnGate.currentClaimed();
+      const recent = companionLastEventAtMs !== undefined
+        && nowMs - companionLastEventAtMs < COMPANION_ACTIVITY_COOLDOWN_MS;
+      const activityMs = recent || runActive ? Math.min(interval, COMPANION_ACTIVITY_COOLDOWN_MS) : 0;
+      // Plan8.9 —— 没有安静时段：不活跃的那段时间就是它的休息时间（idle 段放电）。
+      return { activityMs, idleMs: Math.max(0, interval - activityMs) };
+    },
+    isRunInFlight: () => activeGen !== null,
+  });
+  // Plan6 T4 — companion 生产者共享面（原 Plan5 T1/T4 三处内联摄取收拢至此，与
+  // driver/session-engine 同一模块）：mission 结局 → affect 行 + drive 行；回退 →
+  // action-reverted 行；会话终了纠正 → memory-refiner 行。门真源 = runtime 内存面
+  // （getMode 闭包——每次事件现读，mode 切换即时生效；T5 真源统一后 setMode 落盘
+  // settings.json，driver 门读同一文件——两入口自动一致）；off=完全静默（生产者内
+  // 门，零行零 IO）；fire-and-forget——方法内部全吞，记账绝不弄断任何回执。
+  const companionProducers = createCompanionProducers({
+    workspaceRoot: opts.workspaceRoot,
+    // Plan8 T1 — 记录层门 = 模块总开关取反（任一车道非 off 即活；两道全 off 才
+    // 完全静默——缺省 pet=signal 即模块默认运行）。每次事件现读（isAnyLaneActive
+    // 闭包），mode 切换即时生效；setMode 落盘 settings.json，driver 门读同一文件
+    // ——两入口自动一致。
+    isModuleOff: () => !companionRuntime.isAnyLaneActive(),
+  });
+  // M-Drive Plan5 T1 — affect 生产者接线（mission 结局 → ingestMissionOutcome）：
+  // off 门在生产者侧（off=完全静默——零行零 IO，同 T6 R1 off 零痕迹纪律；
+  // 「记录≠激活」：行只供未来 tick 消费，不触发任何 beat）。fire-and-forget +
+  // 内部全吞——记账绝不弄断 mission op 的回执路径（controller 侧 observer 也双面
+  // 吞）。domain 取 mission 语境（objective 截 40，controller 侧给）。
+  missionAffectSink = (event) => {
+    void companionProducers.onMissionAffectOutcome(event);
+  };
+  const refreshCompanionEvidence = async (): Promise<void> => {
+    try {
+      const entries = await replPersistStore.loadSessionEntries(persistSid());
+      const g = replayGoalStates(entries);
+      if (g === undefined) {
+        companionGoalCache.current = null;
+      } else {
+        const remaining = goalRemainingTokens(g);
+        const settledAt = Date.parse(g.updatedAt);
+        companionGoalCache.current = {
+          status: g.status,
+          budgetRemainingPermil: remaining === null || g.tokenBudget === undefined
+            ? null
+            : Math.floor((remaining / g.tokenBudget) * 1000),
+          lastSettlementMs: Number.isNaN(settledAt) ? null : settledAt,
+        };
+      }
+    } catch {
+      companionGoalCache.current = null;
+    }
+    try {
+      // T7：活动证据只聚合 run-settle/user-turn 行（recordCompanionActivity 落
+      // 的行）；beat 行是脉冲自身的动作，不再算 engagement——T6 的 beat 行近似
+      // 就此替换。
+      const rows = await companionEventsStore.events.list(["user-turn", "run-settle"]);
+      companionLastEventAtMs = rows.length > 0 ? Math.max(...rows.map((r) => r.atMs)) : undefined;
+    } catch {
+      companionLastEventAtMs = undefined;
+    }
+  };
+  const companionPoll = setInterval(() => {
+    // R1 双保险（Plan8 T1 车道化）：两道全 off 连证据刷新都不做（runtime 内已有同门
+    // 零痕迹早退；这层防未来 ticker 形态变化带来的泄漏 I/O）。模块总开关开时刷新证据
+    // + tick——tick 自身按 main 道 mode 早退（主窗纯净时零心跳零注入）。
+    if (!companionRuntime.isAnyLaneActive()) return;
+    void (async () => {
+      await refreshCompanionEvidence();
+      await companionRuntime.tick();
+    })();
+  }, COMPANION_TICK_MS);
+  companionPoll.unref?.();
 
   // M61 §2: the /loop controller (submit goes through runTurn; each settled
   // turn re-arms the next wakeup from runTurn's finally).
@@ -1777,9 +2231,11 @@ export async function runRepl(opts: {
     // verbatim multi-line form for mid-turn fires.
     const cronPoll = setInterval(() => {
       if (activeGen !== null) return;
-      const injection = cronRuntime.takeInjection() ?? peerRuntime.takeInjection() ?? monitorRuntime.takeInjection();
+      // M-Pulse T6: companion rides the chain's TAIL (lowest priority — only
+      // consulted when cron/peer/monitor are all empty).
+      const injection = cronRuntime.takeInjection() ?? peerRuntime.takeInjection() ?? monitorRuntime.takeInjection() ?? companionRuntime.takeInjection();
       if (injection === undefined) return;
-      const icon = injection.startsWith("[peer message") ? "📬" : injection.startsWith("[monitor") ? "👁" : "⏰";
+      const icon = injection.startsWith("[peer message") ? "📬" : injection.startsWith("[monitor") ? "👁" : isCompanionDirectiveText(injection) ? "💓" : "⏰";
       stdout.write(`${icon} ${truncateSafe(injection.split("\n")[0] ?? "", 80)}\n`);
       if (injection.startsWith("[monitor")) {
         // F5 (review 57): a monitor wake is the hardened multi-line wrapper —
@@ -1789,6 +2245,16 @@ export async function runRepl(opts: {
         // F1 item 3: through the busy-guard — the top-of-poll activeGen check
         // and this take are one synchronous tick, but a turn that started in
         // between (or the /loop seam) must park, never run concurrently.
+        programmaticSubmitGate.submit(injection);
+        return;
+      }
+      if (isCompanionDirectiveText(injection)) {
+        // M-Pulse T6 (R1): the directive is a 7-line multi-line payload — it
+        // rides the monitor path's VERBATIM submit lane (never
+        // newline-flattened), and the gate parks its text so the coming turn
+        // claims the read-only tool face (head-equality claim — a human
+        // interjection never consumes a parked slot, 防误标).
+        companionTurnGate.park(injection);
         programmaticSubmitGate.submit(injection);
         return;
       }
@@ -1807,6 +2273,9 @@ export async function runRepl(opts: {
       monitorRuntime.stop();
       // M64-A §A: close the inbox + unregister before the process exits.
       void peerRuntime.stop();
+      // M-Pulse T6: stop the pulse (later ticks return stopped) + reap its timer.
+      clearInterval(companionPoll);
+      companionRuntime.stop();
     });
 
     // eslint-disable-next-line no-constant-condition
@@ -1844,6 +2313,15 @@ export async function runRepl(opts: {
       } else {
         line = await rl.question("wudao> ");
       }
+      // M-Companion T7 R1（让位主通道）——companion 轮的程序化提交是
+      // fire-and-forget（cronPoll → programmaticSubmitGate → void submitTurn）：
+      // 主循环此刻就停在取线点（rl.question / 批处理器 take / parked 回放），
+      // 用户输入走「取线→解析→submitTurn 排队」而不是 park 缝——onParkedLine
+      // 的让位在 companion 在途时几乎不可达，这里是主通道。取到非空用户行即
+      // 判定（闩在共享决策里，与 park 缝互不双发）；abort 发出后随后的
+      // submitTurn 在收口后的空链上即刻执行（用户输入不等陪伴轮演完）。空行
+      // （裸 Enter / SIGINT 唤醒的 ""）不算提交，不让位。
+      if (line.trim() !== "") companionYield.maybeYield();
       // M58 §C#12: `!cmd` — a user-initiated shell line (no permission gate:
       // the human typed it, same trust class as their terminal). Echo the
       // capped capture; park it as the next prompt's context prefix.
@@ -1999,6 +2477,47 @@ export async function runRepl(opts: {
           } catch (err) {
             stdout.write(`⚠️ /mission 失败：${err instanceof Error ? err.message : String(err)}\n\n`); // ω99-166a: #3 failed 回执中文化。
           }
+        }
+        continue;
+      }
+      // M-Drive Plan5 T5: /wish — the wish cards' disposal face (near-3-day
+      // list + adopt/ignore gestures). Store-only by design: reads/appends
+      // companionEventsStore's events face, never ticks the runtime, never
+      // starts a mission (the adopt receipt points at /mission — v1 keeps
+      // project creation a human act). 手势行不受 off 门（人显式动作≠背景
+      // 生产者摄取）；回执渲染全在 commands/wish.ts。
+      if (cmd.kind === "wish") {
+        try {
+          stdout.write(`${await runWishCommand({ store: companionEventsStore, args: cmd.args, nowMs: Date.now() })}\n\n`);
+        } catch (err) {
+          stdout.write(`⚠️ /wish 失败：${err instanceof Error ? err.message : String(err)}\n\n`);
+        }
+        continue;
+      }
+      // M-Pulse P3 Plan6 T1: /pulse — the companion's status card + mode
+      // switches + quiet hours. 状态卡零写侧（off 亦可读——读最后落盘状态）；
+      // quiet 只写 settings.json；命令面不触发 tick。回执渲染全在
+      // commands/pulse.ts。
+      if (cmd.kind === "pulse") {
+        try {
+          stdout.write(
+            `${await runPulseCommand({ runtime: companionRuntime, rootDir: opts.workspaceRoot, args: cmd.args })}\n\n`,
+          );
+        } catch (err) {
+          stdout.write(`⚠️ /pulse 失败：${err instanceof Error ? err.message : String(err)}\n\n`);
+        }
+        continue;
+      }
+      // M-Within/M-Remember P6 Plan6 T3: /journal — the companion's diary
+      // (read-only over journal.jsonl——零写入零 tick；无门读面：off 下已落盘
+      // 的日记同样可读）。回执渲染全在 commands/journal.ts。
+      if (cmd.kind === "journal") {
+        try {
+          stdout.write(
+            `${await runJournalCommand({ store: companionEventsStore, args: cmd.args, nowMs: Date.now() })}\n\n`,
+          );
+        } catch (err) {
+          stdout.write(`⚠️ /journal 失败：${err instanceof Error ? err.message : String(err)}\n\n`);
         }
         continue;
       }
@@ -2491,6 +3010,14 @@ export async function runRepl(opts: {
           stdout.write(`⚠️ 拒绝切换到 provider ${v.name}：${r.error}\n\n`); // ω99-166b: #13 散面中文化（refused 前移为动词拒绝；v.name/r.error 插值原样）。
           continue;
         }
+        // §4.1a — capture the PREVIOUS keys before the live config syncs to
+        // the target, then let the shared decision fill the borrow slot.
+        fillBorrowedKeys({
+          borrowed: keySurface.borrowed,
+          previousKeys: apiKeysOfConfig(liveConfig),
+          next: r.config,
+          deps: keySurface.deps,
+        });
         applyProviderConfig(liveConfig, r.config);
         // §7: the provider switch lands a new endpoint AND (usually) a new
         // model — re-resolve the window before the rebuild.
@@ -2866,6 +3393,10 @@ export async function runRepl(opts: {
             workspaceRoot: opts.workspaceRoot,
             ...(opts.readState !== undefined ? { readState: opts.readState } : {}),
             pushMetaNote: (t) => metaNotes.push(t),
+            // Plan6 T4 — 回退生产者（共享面）：每个被回退文件（工作区相对路径）→
+            // action-reverted 行。off 门在生产者侧（off=完全静默）；fire-and-forget
+            // ——记账绝不弄断回退回执。
+            onReverted: companionProducers.onFileReverted,
           });
           stdout.write(`${summary}\n\n`);
         } catch (err) {
@@ -3014,6 +3545,15 @@ export async function runRepl(opts: {
     try {
       const ltsRt = longtermMemoryRuntimeFor();
       if (ltsRt !== undefined) await ltsRt.captureAtSessionEnd({ sessionId: persistSid(), messages: state.messages }).catch(() => {});
+    } catch {
+      /* best-effort */
+    }
+    // Plan6 T4 — 纠正生产者（共享面）：M-Memory 提炼器同口径（correctionsFromMessages
+    // 与 captureAtSessionEnd 体内同一 extractLessonCandidates——同消息同结果）→
+    // memory-refiner 同源纠正行。off 门在生产者侧（off=完全静默）；fire-and-forget
+    // ——记账绝不阻塞 teardown（与上方沉淀同 best-effort 姿态）。
+    try {
+      void companionProducers.onSessionCorrections(state.messages);
     } catch {
       /* best-effort */
     }

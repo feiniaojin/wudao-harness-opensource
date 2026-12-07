@@ -254,7 +254,6 @@ describe("ω99-309 B 类 census — 卡级 Esc 的组合守卫惯用法在场（
   const src = (rel: string): string => readFileSync(join(process.cwd(), rel), "utf8");
 
   it.each([
-    "src/components/ModelConfigModal.tsx",
     "src/components/ProviderTab.tsx",
     "src/components/PersonaPanel.tsx",
     "src/components/SettingsPage.tsx",

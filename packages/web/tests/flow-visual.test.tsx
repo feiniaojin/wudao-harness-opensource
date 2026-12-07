@@ -107,11 +107,13 @@ describe("墨线 §2 — assistant (.msg-a)", () => {
     expect(c.querySelector(".msg-a code.inline")?.textContent).toBe("src/a.ts");
   });
 
-  it("the signature row is fs-ui/600 on --text-2; inline code rides var(--surface-2), not the accent", () => {
+  // 墨玉 §D6（2026-11-25）：署名降噪——字重 600→500、色 text-2→text-3：
+  // 署名是路标不是标题；名字只在会话首回合出现（AssistantReply.showName）。
+  it("the signature row is fs-ui/500 on --text-3; inline code rides var(--surface-2), not the accent", () => {
     mount(<HistoryItem entry={{ kind: "assistant", text: "`x`" }} />);
     expect(decl(".msg-sig", "font-size")).toBe("var(--fs-ui)");
-    expect(decl(".msg-sig", "font-weight")).toBe("var(--fw-strong)"); // P2 §2.5 字重令牌化
-    expect(decl(".msg-sig", "color")).toBe("var(--text-2)");
+    expect(decl(".msg-sig", "font-weight")).toBe("var(--fw-medium)"); // P2 §2.5 字重令牌化 → 墨玉 §D6 降噪
+    expect(decl(".msg-sig", "color")).toBe("var(--text-3)");
     expect(decl(".sig-glyph", "background")).toBe("var(--surface-2)");
     expect(decl(".sig-glyph", "color")).toBe("var(--accent)");
     expect(decl("code.inline", "background-color")).toBe("var(--surface-2)");
@@ -443,10 +445,13 @@ describe("M64-visual §3 — deferred hex migration + red-discipline sweep", () 
       // M79b: the image-rail × — same family as the parked-chip drop (a
       // small destructive affordance inside a chip/thumb).
       ".img-thumb .rm:hover",
-      // round 6: the ModelConfigModal's row × — the 0.3.24 model-table ×
-      // moved into the modal (the page read row has no delete).
-      ".mcm-row .mcm-del:hover:not(:disabled)",
       ".parked-chip .drop:hover",
+      // 2026-12-01 §2: the Key row's 删除 Key — the same small destructive
+      // affordance family (removes the stored credential).
+      ".provider-detail .key-del:hover:not(:disabled)",
+      // round 6: the 0.3.24 model-table × → 2026-12-01 §2 the inline model
+      // row's ✕ (the single-form rebuild retired the ModelConfigModal).
+      ".provider-detail .model-row .model-remove:hover:not(:disabled)",
       // 借鉴弧 α2: the queued steer's recall — the parked-chip drop's
       // server-queue sibling (same small destructive affordance family).
       ".recall:hover",
@@ -614,9 +619,11 @@ describe("墨线 T10 — tool-flow timeline panel (.panel) + statusline skin", (
     expect(decl(".panel-list > .act", "background")).toBe("none");
   });
 
-  it("statusline lives at panel bottom (28px, mono caption, no surface band)", () => {
-    // The brief's own regex: the caption tier precedes the mono stack.
-    expect(STYLES_CSS).toMatch(/\.statusline\s*\{[^}]*var\(--fs-caption\)[^}]*var\(--mono\)/s);
+  it("statusline lives at panel bottom (28px, proportional caption — 墨玉 §C1, no surface band)", () => {
+    // 墨玉 §C1（2026-11-25）：状态条整条 mono 退役——中文走比例栈，机器值经
+    // .mono/seg 类钉回等宽（下方 statusline .mono 规则）。
+    expect(STYLES_CSS).toMatch(/\.statusline\s*\{[^}]*var\(--fs-caption\)[^}]*var\(--font\)/s);
+    expect(STYLES_CSS).toMatch(/\.statusline \.mono,[\s\S]{0,160}\{ font-family: var\(--mono\); \}/);
     expect(decl(".statusline", "height")).toBe("28px");
     expect(decl(".statusline", "color")).toBe("var(--text-3)");
     expect(decl(".statusline", "border-top")).toContain("var(--hair-1)");

@@ -9,7 +9,7 @@
 // reason:"output_limit"。M70 边界不动：length+tool_calls 走既有守卫。
 import { describe, it, expect } from "vitest";
 import { runAgentLoop, buildTool } from "../src/index.js";
-import { OUTPUT_LIMIT_NUDGE, DEFAULT_OUTPUT_LIMIT_NUDGES } from "../src/loop.js";
+import { OUTPUT_LIMIT_NUDGE, DEFAULT_OUTPUT_LIMIT_NUDGES } from "../src/loop/loop.js";
 import type { AgentState, AssistantMessage, LoopEvent, ModelClient, ModelInput, Terminal } from "../src/index.js";
 
 /** Scripted model that records every request's input (deep enough for the

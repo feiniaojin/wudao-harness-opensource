@@ -142,6 +142,42 @@ pnpm test           # run all test suites (~5000 assertions)
 pnpm eval           # deterministic eval suites
 ```
 
+## Optional companion brain (private module)
+
+This repository builds and runs fully on its own. A separate private repository
+(`wudao-brain`, packages `@wudao-org/companion` and `@wudao-org/companion-wiring`)
+provides the optional "companion brain" — the pet lane, pulse/wish/journal
+surfaces, long-term lesson extraction. The wiring is designed so both forms
+share one tree:
+
+- The two packages are wired as `optionalDependencies` with `workspace:*` in
+  `packages/cli/package.json`. When the sibling repo is absent (a fresh clone
+  of this repository), pnpm skips them silently; when present, they link in
+  and everything is active.
+- `packages/cli/src/companion-bridge.ts` is the only touchpoint: it loads the
+  private packages via dynamic import and exposes one unified face. Absent →
+  graceful degradation (pet lane stays off, `/wish` `/journal` report the
+  module as unavailable, the main loop is untouched). Present → the real
+  implementation, with frozen protocol constants asserted at load time.
+- `packages/cli/vitest.config.ts` skips the brain-dependent test files when
+  the private repo is absent; with it present the full suite runs unchanged.
+
+### Maintainer checklist before pushing
+
+1. `pnpm install && pnpm build` green in the dev tree (brain present).
+2. `pnpm --filter wudao-harness test` green.
+3. Cold-clone verification (no `wudao-brain` sibling around the clone):
+
+```bash
+git clone <this-repo> /tmp/oss-check
+cd /tmp/oss-check
+pnpm install        # optional deps unresolved → skipped, no error
+pnpm build          # companion build steps no-op with "No projects matched"
+pnpm desktop:build  # dmg builds; companion skipped with a log line
+```
+
+4. Mount the dmg once and check the version banner and app structure.
+
 ## License
 
 MIT

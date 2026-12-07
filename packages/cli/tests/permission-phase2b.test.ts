@@ -306,10 +306,15 @@ describe("index.ts — Phase 2b funnel-1 wiring call sites (static source scan)"
 // ---------------------------------------------------------------------------
 
 describe("permission.ts — Phase 2b byte-equivalent regression guard", () => {
-  const permSource = readFileSync(
-    join(import.meta.dirname, "..", "src", "permission.ts"),
-    "utf8",
-  );
+  // P4 迁包：permission.ts 落 engine/src/services——engine 先试、cli 回退。
+  const permSource = (() => {
+    const candidates = [
+      join(import.meta.dirname, "..", "..", "engine", "src", "services", "permission.ts"),
+      join(import.meta.dirname, "..", "src", "services", "permission.ts"),
+    ];
+    for (const c of candidates) { try { return readFileSync(c, "utf8"); } catch { /* next */ } }
+    throw new Error(`permission.ts not found in ${candidates.join(" | ")}`);
+  })();
 
   it("askHuman contains exactly ONE askReview invocation (the late-bound call)", () => {
     // The `askReview` identifier in askHuman should appear in two places:

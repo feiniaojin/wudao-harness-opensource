@@ -1,0 +1,476 @@
+198cd96 feat(docs+cli+web): README 插件与市场节 + B1 引号 tokenizer + C2 tabpanel a11y
+
+ README.md                                          |  25 +++-
+ packages/cli/src/commands/plugins-command.ts       |  32 ++++-
+ packages/cli/tests/plugin-cli.test.ts              |  45 ++++++-
+ packages/web/src/components/SettingsPage.tsx       |  17 ++-
+ packages/web/src/styles.css                        |   3 +
+ packages/web/tests/settings-tabpanel-a11y.test.tsx | 141 +++++++++++++++++++++
+ 6 files changed, 253 insertions(+), 10 deletions(-)
+
+diff --git a/README.md b/README.md
+index e73e5dc..d3336c8 100644
+--- a/README.md
++++ b/README.md
+@@ -468,26 +468,26 @@ A **plugin** is a Claude Code-format config package: a directory with `.claude-p
+ wudao --plugin <path> …                                       ← one-shot mount (repeatable)
+ wudao plugin list                                             ← name/version/asset counts/warnings
+ ```
+ 
+ | Plugin asset | Maps to | Conflict rule |
+ | --- | --- | --- |
+ | `skills/<name>/SKILL.md` | the skills system (fourth discovery source) | workspace skills win; plugin copy warns + skips |
+ | `commands/<name>.md` | a slash command: `/<name> args` expands the template (`$ARGUMENTS`, `$1..$N`) through the same pipeline as `/skill:` | builtin-name collisions warn + skip; across plugins first wins |
+ | `agents/<name>.md` | the roster's **plugin layer**: frontmatter `name/description/tools?/model?` + markdown body → an `AgentRoleProfile` (body = systemPrompt) | builtin < plugin < workspace — a workspace `.wudao/agents/<id>.json` reclaims the slot; across plugins first wins |
+ | `.mcp.json` / `mcp.json` | merged into the MCP startup list | the user's `.wudao/mcp.json` wins on a server name |
+-| `hooks/hooks.json` | merged after the user's hooks per event (`UserPromptSubmit`→`onPromptSubmit`, `Stop`→`onRunStop`, `PreToolUse`/`PostToolUse` pass through) | unknown events warn + skip; CC `matcher` accepted but not applied |
++| `hooks/hooks.json` | merged after the user's hooks per event — the full canonical event surface (all 21 `on*` events); CC spellings (`SessionStart`/`UserPromptSubmit`/`Stop`/`PreToolUse`/…) map through `HOOK_EVENT_MAP` (the wudao-only `onTeammateIdle` has no CC spelling) | unknown events warn + skip; CC group-level `matcher` is stamped onto every entry it contributes and applies (CC's matcher vocabulary is our native one — comma/pipe exact-match list or RegExp); a flat entry's own `matcher` wins (own-over-group) |
+ | `themes/`, `*.ts/js/…` | **nothing** — warned and skipped | — |
+ 
+ **Agent translation (M40).** `tools:` is a comma list mapped through the CC alias table (`Read/Write/Edit/Bash/Glob/Grep/Task/TodoWrite` → our names) plus our native names — unknown names warn and drop (fail-closed: a typo can never widen into an unexpected tool). `model:` pins only when it names a known provider — exactly `deepseek`/`glm`/`qwen`/`wudao` (provider pin) or `<provider>-…` (provider + model) — otherwise it warns and pins nothing. Unsupported frontmatter fields (`whenToUse`, `color`, …) are warned and listed, never guessed. Every displacement is reported: a plugin agent replacing a builtin (or being reclaimed by a workspace file) lands in the `ShadowedProfile` receipts the task tool's dispatch meta surfaces. `wudao plugin list` counts agents per plugin.
+ 
+-**Trust model — plugins are config packages, not sandboxed programs.** No plugin code runs (executable payloads are explicitly skipped). The one thing a plugin can cause to execute is hook commands and MCP servers — the same trust decision as writing `.wudao/settings.json`/`mcp.json` yourself: read a plugin's `hooks/` and `.mcp.json` before installing. No marketplace is fetched — plugins arrive by clone/commit. Zero-plugin behavior is pinned (`det-26`).
++**Trust model — plugins are config packages, not sandboxed programs.** No plugin code runs (executable payloads are explicitly skipped). The one thing a plugin can cause to execute is hook commands and MCP servers — the same trust decision as writing `.wudao/settings.json`/`mcp.json` yourself: read a plugin's `hooks/` and `.mcp.json` before installing. The marketplace is a discovery layer only — it lists entries and records their source; installing still materializes by git clone / local-dir copy (no marketplace code executes, no tarball is pulled) — see [Plugins & marketplace](#plugins--marketplace). Zero-plugin behavior is pinned (`det-26`).
+ 
+ ### Extensions (`.wudao/extensions`, M39)
+ 
+ > ⚠️ **Extensions are CODE — loading one runs it.** A plugin is a config package whose code never executes; an extension is a JavaScript module imported and run with your full user privileges the moment you start wudao in that workspace. There is no sandbox, no permission review of the file itself, and no kill switch short of deleting it. Treat every file in `.wudao/extensions/` like a shell script in `.wudao/hooks/`: read it before you add it, and never install one from a source you don't trust. For distrusted workspaces, `--read-only` / `--sandbox` / a machine boundary remain the actual boundaries.
+ 
+ An **extension** is a plain ESM file — no build step, no dependencies, no manifest:
+ 
+ ```
+ <workspace>/.wudao/extensions/<name>.mjs     ← export default function wudaoExtension(api) { … }
+ ```
+@@ -664,20 +664,41 @@ Index + schema walkthrough: [`examples/agents/README.md`](examples/agents/README
+ wudao --plugin examples/plugins/demo "dispatch role=ticket-triage on this bug report: <text>"
+ 
+ # …or install it properly
+ mkdir -p .wudao/plugins && cp -R examples/plugins/demo .wudao/plugins/
+ wudao plugin list        # demo  1.0.0  skills:1  cmds:1  agents:2
+ wudao "/verify after your change"   # the command expands through the /skill: path
+ ```
+ 
+ The demo plugin carries one skill (`release-checklist`), one command (`/verify`), and two agents (`ticket-triage` read-only; `doc-writer` with a `deepseek` provider pin) — all three asset kinds a CC plugin can contribute, mapped read-only onto this harness's seams.
+ 
++## Plugins & marketplace
++
++A **marketplace** is a discovery layer over the plugin system: a market = a directory with `.claude-plugin/marketplace.json` (CC's format verbatim). `marketplace add` materializes it under `~/.wudao/marketplaces/<name>/` (`owner/repo` shorthand or a git URL with optional `#ref` → `git clone --depth 1`; a local directory → recursive copy) and registers it in `~/.wudao/marketplaces.json`; `install` copies the plugin into the user (`~/.wudao/plugins/`) or project (`.wudao/plugins/`) scope. One grammar, three entry points:
++
++| Entry | Command | What |
++| --- | --- | --- |
++| REPL / TUI slash | `/plugin <sub> [args]` | the same subcommands with Chinese notices; while a run is in flight the two directory-deleting ops — `uninstall` and `marketplace remove` — refuse with the 「⚠️ 运行中无法 …（任务进行中）」 guard (everything else is config-only and proceeds); quoted arguments keep their spaces (`/plugin marketplace add "file:///path with space"`) |
++| CLI | `wudao plugin <sub> [args]` | `list` · `install <name>@<market> [--scope user\|project]` · `uninstall <name>[@<market>]` · `enable`/`disable` + `marketplace add\|list\|update\|remove`; `--json` prints one JSON object; exit codes 0 ok / 1 engine failure / 2 usage |
++| Desktop web (`wudao ui`) | settings → 插件 tab | 市场 (add/update/remove sources) · 发现 (the selected market's entries) · 已装 (enable/disable/uninstall); a server too old for the ops degrades to 「升级 wudao 后可用」 |
++
++**Installing superpowers (real, copy-paste):**
++
++```bash
++wudao plugin marketplace add obra/superpowers-marketplace
++wudao plugin install superpowers@superpowers-marketplace
++# in-session: /superpowers:<skill> invokes one of its skills; its
++# SessionStart hook bootstraps the skill list into the session
++```
++
++**Trust.** A market or plugin is a carrier for third-party config, and two seams in that config can execute: `hooks/hooks.json` is a command-execution seam, and a skill's `` !`cmd` `` injections are tiered by origin — personal skills and user-scope/`--plugin` installs inject freely (the install was your own trust decision), while project-carried plugins and workspace skills route every injection through the permission pipeline. The market itself never runs anything: it lists entries and records sources, and installing materializes by clone-or-copy — no marketplace code executes, no tarball is fetched. Before installing, read the market's `.claude-plugin/marketplace.json` and the plugin's `hooks/hooks.json` + `.mcp.json`. The workspace trust gates and the permission pipeline are untouched by plugins — their deny-first layers still run in front of everything a plugin contributes. See [Security & trust](#security--trust).
++
+ ## Security & trust
+ 
+ ### Permission modes & rules (M8/M33)
+ 
+ `default` **asks** before `write_file`/`edit`/`run_command`; `--auto` allows all; `--read-only` denies all non-read tools. Ask answers: `y` once · `a` session-allowlist rule (bare tool name, or `tool:path` when the call carries a path) · `n` deny (optionally with a reason the model receives). On top of the modes sit `.wudao/settings.json` rules:
+ 
+ ```json
+ {
+   "permissions": {
+     "allow": ["run_command", "write_file:src/"],
+diff --git a/packages/cli/src/commands/plugins-command.ts b/packages/cli/src/commands/plugins-command.ts
+index 8a6f9fc..54e8a43 100644
+--- a/packages/cli/src/commands/plugins-command.ts
++++ b/packages/cli/src/commands/plugins-command.ts
+@@ -394,34 +394,64 @@ export async function pluginMain(argv: readonly string[], deps: PluginCliDeps =
+   if (parsed.kind === "usage") {
+     out(`${usageText(parsed.reason, "cli")}\n`);
+     return 2;
+   }
+   const r = await runPluginOp(parsed.op, { cwd: deps.cwd ?? process.cwd(), ...(deps.env !== undefined ? { env: deps.env } : {}), ...(deps.rescan !== undefined ? { rescan: deps.rescan } : {}) });
+   if (parsed.json) out(`${JSON.stringify(r.json, null, 2)}\n`);
+   else out(`${r.text}\n`);
+   return r.code;
+ }
+ 
++/** Quote-aware tokenization for the slash face (E3 · B1 minor): the REPL
++ *  hands us ONE line, and a market source with spaces — `marketplace add
++ *  "file:///path with space"` — must arrive at the engine as a single bare
++ *  token, not a source still wearing its quotes. Single or double quotes
++ *  group; whitespace INSIDE quotes never splits; a fully-quoted empty string
++ *  still produces one empty token (`""` → [""]); an unclosed quote runs to
++ *  end-of-line (lenient, like an interactive shell); empty/whitespace-only
++ *  input → [] (the old `trim().split(/\s+/)` semantics, kept). The CLI face
++ *  never uses this — argv arrives pre-tokenized from the process. */
++export function tokenizeArgs(input: string): string[] {
++  const out: string[] = [];
++  let cur = "";
++  let quote: '"' | "'" | null = null;
++  let has = false;
++  for (let i = 0; i < input.length; i++) {
++    const ch = input[i]!;
++    if (quote) {
++      if (ch === quote) quote = null;
++      else cur += ch;
++    } else if (ch === '"' || ch === "'") {
++      quote = ch; has = true;
++    } else if (/\s/.test(ch)) {
++      if (cur !== "" || has) out.push(cur);
++      cur = ""; has = false;
++    } else cur += ch;
++  }
++  if (cur !== "" || has) out.push(cur);
++  return out;
++}
++
+ /** `/plugin <sub> [args]` — the same engine, prose output for the notice
+  *  channels. Busy (a run in flight): the directory-deleting ops — uninstall
+  *  and marketplace remove (cascade) — refuse with the /clear family notice
+  *  BEFORE any engine call; everything else is config-only and proceeds.
+  *  `--json` in the args is accepted and ignored (the notice channel has no
+  *  JSON consumer). Never throws: failures return ⚠️ notices. */
+ export async function runPluginSlashCommand(opts: {
+   readonly args: string;
+   readonly cwd?: string;
+   readonly env?: NodeJS.ProcessEnv;
+   readonly rescan?: PluginRescanFn;
+   readonly busy?: boolean;
+ }): Promise<string> {
+-  const tokens = opts.args.trim() === "" ? [] : opts.args.trim().split(/\s+/);
++  const tokens = tokenizeArgs(opts.args);
+   const parsed = parsePluginArgs(tokens);
+   if (parsed.kind === "help") return USAGE_SLASH;
+   if (parsed.kind === "usage") return usageText(parsed.reason, "slash");
+   if (opts.busy === true && (parsed.op.t === "uninstall" || parsed.op.t === "market-remove")) {
+     return `⚠️ 运行中无法 /plugin ${parsed.op.t === "uninstall" ? "uninstall" : "marketplace remove"}（任务进行中）`;
+   }
+   const r = await runPluginOp(parsed.op, {
+     cwd: opts.cwd ?? process.cwd(),
+     ...(opts.env !== undefined ? { env: opts.env } : {}),
+     ...(opts.rescan !== undefined ? { rescan: opts.rescan } : {}),
+diff --git a/packages/cli/tests/plugin-cli.test.ts b/packages/cli/tests/plugin-cli.test.ts
+index 33c8769..65289f3 100644
+--- a/packages/cli/tests/plugin-cli.test.ts
++++ b/packages/cli/tests/plugin-cli.test.ts
+@@ -1,20 +1,20 @@
+ // cc-plugins B1 — the /plugin slash face and `wudao plugin` CLI over the A1/A2
+ // marketplace engine. One grammar, two frontends: pluginMain (exit codes +
+ // text or --json) and runPluginSlashCommand (Chinese notices, the busy guard,
+ // the post-install rescan). Fixtures are LOCAL market directories (the copier
+ // path — no git, no network); every op runs against an isolated global home.
+ import { describe, it, expect } from "vitest";
+ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+-import { pluginMain, runPluginSlashCommand } from "../src/commands/plugins-command.js";
++import { pluginMain, runPluginSlashCommand, tokenizeArgs } from "../src/commands/plugins-command.js";
+ import { isBuiltinCommandName } from "../src/plugins.js";
+ import { parseReplCommand } from "../src/repl.js";
+ import { listSlashCommands } from "../src/slash-commands.js";
+ import { buildTool, createScriptedModel } from "@wudao-org/core";
+ import { createAgentDriver } from "../src/driver/agent-driver.js";
+ import { summarizeToolCall } from "../src/log.js";
+ 
+ // ---------------------------------------------------------------------------
+ // Harness
+ // ---------------------------------------------------------------------------
+@@ -755,10 +755,53 @@ describe("/plugin routing", () => {
+       await new Promise((r) => setTimeout(r, 30));
+       expect(driver.getHistory().some((e) => e.kind === "notice" && e.text.includes("usage"))).toBe(true);
+       driver.submit("/plugin list");
+       await new Promise((r) => setTimeout(r, 60));
+       expect(driver.getHistory().some((e) => e.kind === "notice" && e.text.includes("已安装"))).toBe(true);
+     } finally {
+       rmSync(ws, { recursive: true, force: true });
+     }
+   });
+ });
++
++// ---------------------------------------------------------------------------
++// tokenizeArgs — quote-aware slash tokenization (E3 · B1 minor)
++// ---------------------------------------------------------------------------
++
++describe("tokenizeArgs — quote-aware slash tokenization", () => {
++  it("quoted whitespace stays inside ONE token; unquoted splits (file:///a b/c)", () => {
++    expect(tokenizeArgs('marketplace add "file:///a b/c"')).toEqual(["marketplace", "add", "file:///a b/c"]);
++    expect(tokenizeArgs("marketplace add 'file:///a b/c'")).toEqual(["marketplace", "add", "file:///a b/c"]);
++    expect(tokenizeArgs("marketplace add file:///a b/c")).toEqual(["marketplace", "add", "file:///a", "b/c"]);
++  });
++
++  it("a fully-quoted empty string is one EMPTY token; an unclosed quote runs to end-of-line (lenient, shell-like)", () => {
++    expect(tokenizeArgs("''")).toEqual([""]);
++    expect(tokenizeArgs('""')).toEqual([""]);
++    expect(tokenizeArgs("'abc")).toEqual(["abc"]);
++    expect(tokenizeArgs('install "a b')).toEqual(["install", "a b"]);
++  });
++
++  it("empty/whitespace-only input keeps the old trim semantics → []; CJK needs no quotes", () => {
++    expect(tokenizeArgs("")).toEqual([]);
++    expect(tokenizeArgs("   ")).toEqual([]);
++    expect(tokenizeArgs("安装 alpha@m")).toEqual(["安装", "alpha@m"]);
++    expect(tokenizeArgs("  list\t--json  ")).toEqual(["list", "--json"]);
++  });
++
++  it("/plugin marketplace add \"<path with space>\" → the engine sees the bare path (no literal quotes)", async () => {
++    const b = bed();
++    // A market whose directory name carries a space — the case the naive
++    // whitespace split corrupted into a quoted, nonexistent source.
++    const market = makeLocalMarket(join(mkdtempSync(join(tmpdir(), "plugin-cli-sp-")), "mar ket"), "m");
++    try {
++      const text = await slash(b, `marketplace add "${market}"`);
++      expect(text).toContain("市场已添加");
++      const reg = JSON.parse(readFileSync(join(b.home, "marketplaces.json"), "utf8")) as { source: string }[];
++      expect(reg).toHaveLength(1);
++      expect(reg[0]!.source).toBe(market); // the space survived, the quotes did not
++    } finally {
++      b.cleanup();
++      rmSync(join(market, ".."), { recursive: true, force: true });
++    }
++  });
++});
+diff --git a/packages/web/src/components/SettingsPage.tsx b/packages/web/src/components/SettingsPage.tsx
+index 3e68c81..83ab31d 100644
+--- a/packages/web/src/components/SettingsPage.tsx
++++ b/packages/web/src/components/SettingsPage.tsx
+@@ -267,34 +267,39 @@ export function SettingsPage({
+           ))}
+         </div>
+       ) : null}
+       {loadError !== null ? <div className="entry-error">{`无法读取设置:${loadError}`}</div> : null}
+       {settings?.envKey === true ? (
+         <div className="hint">{"检测到环境变量 Key(WUDAO_API_KEY)——环境变量优先于凭据文件;保存到文件的 Key 只在没有环境变量时生效"}</div>
+       ) : null}
+ 
+       {/* cc-plugins C2: the tab bar — 常规 (everything below, unchanged) and
+           插件 (the PluginTab). role=tablist/aria-selected keep the pair
+-          keyboard- and AT-legible. */}
++          keyboard- and AT-legible; E3 (C2 minor) completes the ARIA tabs
++          contract: each tab carries id + aria-controls, and the panel it
++          names is a role="tabpanel" whose aria-labelledby points back at the tab. Only
++          the ACTIVE panel mounts (the 插件 tab stays lazy). */}
+       <div className="settings-tabs" role="tablist" aria-label="设置分区">
+-        <button type="button" role="tab" aria-selected={tab === "general"} data-settings-tab="general" className={tab === "general" ? "active" : ""} onClick={() => setTab("general")}>
++        <button type="button" role="tab" id="settings-tab-general" aria-controls="settings-panel-general" aria-selected={tab === "general"} data-settings-tab="general" className={tab === "general" ? "active" : ""} onClick={() => setTab("general")}>
+           常规
+         </button>
+-        <button type="button" role="tab" aria-selected={tab === "plugins"} data-settings-tab="plugins" className={tab === "plugins" ? "active" : ""} onClick={() => setTab("plugins")}>
++        <button type="button" role="tab" id="settings-tab-plugins" aria-controls="settings-panel-plugins" aria-selected={tab === "plugins"} data-settings-tab="plugins" className={tab === "plugins" ? "active" : ""} onClick={() => setTab("plugins")}>
+           插件
+         </button>
+       </div>
+ 
+       {tab === "plugins" ? (
+-        <PluginTab client={client} notify={notify} />
++        <div role="tabpanel" id="settings-panel-plugins" aria-labelledby="settings-tab-plugins" className="settings-tabpanel">
++          <PluginTab client={client} notify={notify} />
++        </div>
+       ) : (
+-      <>
++      <div role="tabpanel" id="settings-panel-general" aria-labelledby="settings-tab-general" className="settings-tabpanel">
+       <div className="settings-section">
+         <div className="section-title">供应商</div>
+         {settings === null && loadError === null ? <div className="muted">读取中…</div> : null}
+         <div className="provider-cards">
+           {(settings?.providers ?? []).map((card) => {
+             const models = cardModels(card, status);
+             const isDefault = currentProvider === card.provider;
+             const result = testResults[card.provider];
+             return (
+               <div key={card.provider} className="provider-card" data-status={card.status}>
+@@ -487,15 +492,15 @@ export function SettingsPage({
+               className={`wudao${(settings?.settings.uiDefaultMode ?? "advanced") === mode ? " primary" : ""}`}
+               disabled={pending === "set:ui.defaultMode"}
+               onClick={() => setPref("ui.defaultMode", mode, `默认界面 → ${MODE_LABELS[mode]} —— 已切换,重载后完全生效`)}
+             >
+               {MODE_LABELS[mode]}
+             </button>
+           ))}
+         </div>
+         <div className="hint">写入全局设置(~/.wudao/settings.json);界面立即切换,重载后完全生效</div>
+       </div>
+-      </>
++      </div>
+       )}
+     </div>
+   );
+ }
+diff --git a/packages/web/src/styles.css b/packages/web/src/styles.css
+index bf8e1c4..d4725d4 100644
+--- a/packages/web/src/styles.css
++++ b/packages/web/src/styles.css
+@@ -978,20 +978,23 @@ input.wudao-input.key-input:focus { border-color: var(--accent); }
+   background: transparent;
+   border: 0;
+   border-radius: 6px 6px 0 0;
+   border-bottom: 2px solid transparent;
+   margin-bottom: -1px; /* sit the active underline over the bar's own border */
+   padding: 4px 12px;
+   cursor: pointer;
+ }
+ .settings-tabs button:hover { color: var(--text-1); background: var(--surface-2); }
+ .settings-tabs button[aria-selected="true"] { color: var(--text-1); border-bottom-color: var(--accent); }
++/* cc-plugins E3 (C2 minor): the tabpanel wrapper keeps the sections' .8rem
++   rhythm now that they sit one level deeper than .settings-page's flex gap. */
++.settings-tabpanel { display: flex; flex-direction: column; gap: .8rem; }
+ 
+ .plugin-tab { display: flex; flex-direction: column; gap: .8rem; }
+ .plugin-tab .market-source-input { flex: 1; min-width: 14rem; font-size: 12px; padding: 4px 8px; }
+ .plugin-pending { color: var(--text-3); font-size: 12px; }
+ .market-list, .plugin-list { display: flex; flex-direction: column; gap: .4rem; }
+ .market-row {
+   border: 1px solid var(--line);
+   border-radius: 6px;
+   padding: 6px 8px;
+   display: flex;
+diff --git a/packages/web/tests/settings-tabpanel-a11y.test.tsx b/packages/web/tests/settings-tabpanel-a11y.test.tsx
+new file mode 100644
+index 0000000..0319b31
+--- /dev/null
++++ b/packages/web/tests/settings-tabpanel-a11y.test.tsx
+@@ -0,0 +1,141 @@
++// @vitest-environment jsdom
++// cc-plugins E3 (C2 minor) — the settings tab pair's a11y wiring: every
++// role="tab" carries id + aria-controls naming its role="tabpanel", and each
++// panel's aria-labelledby points back at its tab. Only the ACTIVE panel is
++// mounted (the 插件 tab stays lazy — plugin ops must not hit the wire until
++// opened), so the wiring is pinned across BOTH tab states: 常规 on load,
++// 插件 after the switch (lists answered).
++import { afterEach, describe, expect, it } from "vitest";
++import { act } from "react";
++import { createRoot, type Root } from "react-dom/client";
++import { WudaoClient } from "../src/protocol.js";
++import type { SettingsStatus } from "../src/protocol.js";
++import { SettingsPage } from "../src/components/SettingsPage.js";
++import { authOk, fakeServer } from "./mock-ws.js";
++import type { FakeServer } from "./mock-ws.js";
++
++(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++
++let root: Root | null = null;
++const mount = (el: React.ReactElement): HTMLElement => {
++  const container = document.createElement("div");
++  document.body.appendChild(container);
++  root = createRoot(container);
++  act(() => {
++    root?.render(el);
++  });
++  return container;
++};
++
++afterEach(() => {
++  act(() => {
++    root?.unmount();
++  });
++  root = null;
++  document.body.innerHTML = "";
++});
++
++const STATUS: SettingsStatus = {
++  providers: [
++    { provider: "deepseek", label: "deepseek", status: "ready", keySource: "env", endpoint: "https://api.deepseek.com", defaultModel: "deepseek-v4-flash" },
++  ],
++  credentials: { path: "/home/u/.wudao/.credentials.yaml", keyCount: 1 },
++  settings: { memoryEnabled: true, uiDefaultMode: "advanced", wizardCompletedVersion: 1, uiTheme: null, uiAccent: null },
++  current: { provider: "deepseek", model: "deepseek-v4-flash", effort: "high" },
++  envKey: false,
++  readiness: true,
++  efforts: ["low", "medium", "high", "max", "none"],
++};
++
++interface Harness {
++  container: HTMLElement;
++  server: FakeServer;
++  replyTo: (opName: string, ok: unknown) => Promise<void>;
++}
++
++async function mountedPage(): Promise<Harness> {
++  const server = fakeServer();
++  const client = new WudaoClient({ url: "ws://127.0.0.1:1", token: "t", wsFactory: () => server.spawn(), reconnect: false });
++  act(() => {
++    client.connect();
++    server.socket.serverOpen();
++  });
++  act(() => {
++    authOk(server.socket);
++  });
++  const container = mount(<SettingsPage client={client} status={null} onClose={() => {}} />);
++  const ops = () =>
++    server.clientFrames().filter((f): f is { id: number; op: Record<string, unknown> } =>
++      typeof f === "object" && f !== null && "op" in (f as Record<string, unknown>),
++    ) as { id: number; op: Record<string, unknown> }[];
++  await act(async () => {
++    const statusOp = ops().find((o) => o.op.op === "settingsStatus");
++    server.socket.serverSend({ t: "result", id: statusOp?.id, ok: STATUS });
++  });
++  const replyTo = async (opName: string, ok: unknown): Promise<void> => {
++    await act(async () => {
++      const op = [...ops()].reverse().find((o) => o.op.op === opName);
++      server.socket.serverSend({ t: "result", id: op?.id, ok });
++    });
++  };
++  return { container, server, replyTo };
++}
++
++const tabBtn = (c: HTMLElement, name: string): HTMLButtonElement => {
++  const b = c.querySelector(`button[data-settings-tab='${name}']`) as HTMLButtonElement | null;
++  if (b === null) throw new Error(`tab ${name} missing`);
++  return b;
++};
++
++/** The full wiring contract, checked against the panels currently mounted:
++ * every tab has an id, its aria-controls resolves to a LIVE role="tabpanel"
++ * (the inactive tab's target is asserted by its own test state), and every
++ * live panel's aria-labelledby points back at a real tab. */
++function expectWiring(c: HTMLElement): void {
++  const tabs = [...c.querySelectorAll('[role="tab"]')] as HTMLElement[];
++  expect(tabs.length).toBe(2);
++  const panels = [...c.querySelectorAll('[role="tabpanel"]')] as HTMLElement[];
++  for (const tab of tabs) {
++    expect(tab.id).toMatch(/^settings-tab-/);
++    const controls = tab.getAttribute("aria-controls");
++    expect(controls).toMatch(/^settings-panel-/);
++    if (tab.getAttribute("aria-selected") === "true") {
++      // The SELECTED tab's panel must be mounted right now.
++      const panel = c.querySelector(`[role="tabpanel"][id="${controls}"]`);
++      expect(panel).not.toBeNull();
++    }
++  }
++  for (const panel of panels) {
++    expect(panel.id).toMatch(/^settings-panel-/);
++    const labelledBy = panel.getAttribute("aria-labelledby");
++    expect(labelledBy).toMatch(/^settings-tab-/);
++    const tab = c.querySelector(`[role="tab"][id="${labelledBy}"]`);
++    expect(tab).not.toBeNull();
++    expect(tab?.getAttribute("aria-controls")).toBe(panel.id); // the pair agrees both ways
++  }
++}
++
++describe("settings tab a11y — tab ↔ tabpanel wiring", () => {
++  it("常规 on load: the general tab controls + labels a live tabpanel; the plugins tab names the other panel", async () => {
++    const h = await mountedPage();
++    expectWiring(h.container);
++    expect(h.container.querySelector('#settings-panel-general[role="tabpanel"]')).not.toBeNull();
++    expect(h.container.querySelector("#settings-panel-plugins")).toBeNull(); // lazy: not mounted yet
++    expect(tabBtn(h.container, "general").getAttribute("aria-controls")).toBe("settings-panel-general");
++    expect(tabBtn(h.container, "plugins").getAttribute("aria-controls")).toBe("settings-panel-plugins");
++  });
++
++  it("插件 after the switch: the plugins panel is the live tabpanel, same two-way wiring", async () => {
++    const h = await mountedPage();
++    await act(async () => {
++      tabBtn(h.container, "plugins").click();
++    });
++    await h.replyTo("pluginList", { installed: [] });
++    await h.replyTo("pluginMarketList", { marketplaces: [] });
++    expectWiring(h.container);
++    expect(h.container.querySelector('#settings-panel-plugins[role="tabpanel"]')).not.toBeNull();
++    expect(h.container.querySelector("#settings-panel-general")).toBeNull(); // swapped out
++    expect(tabBtn(h.container, "plugins").id).toBe("settings-tab-plugins");
++    expect(h.container.querySelector('#settings-panel-plugins')?.getAttribute("aria-labelledby")).toBe("settings-tab-plugins");
++  });
++});

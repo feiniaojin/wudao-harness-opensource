@@ -3,10 +3,10 @@
 // 「不再等待」绝不是「打断」）、BACKGROUNDED 合成配对、轮界收口终态
 // （backgrounded）、收集器交接（承诺活到落定）、诚实边界（block 族不武装）。
 import { describe, it, expect } from "vitest";
-import { runAgentLoop, type LoopEvent, type Terminal } from "../src/loop.js";
-import { createToolDetachHub, formatDetachedResultInjection, DETACH_LANDING_NOTICE_PREFIX, BACKGROUNDED_TOOL_RESULT, type DetachedCall } from "../src/detach.js";
+import { runAgentLoop, type LoopEvent, type Terminal } from "../src/loop/loop.js";
+import { createToolDetachHub, formatDetachedResultInjection, DETACH_LANDING_NOTICE_PREFIX, BACKGROUNDED_TOOL_RESULT, type DetachedCall } from "../src/loop/detach.js";
 import { buildTool, type Tool } from "../src/index.js";
-import { createScriptedModel } from "../src/model-client.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
 import type { AgentMessage } from "../src/types.js";
 
 // Drive the generator manually (the Terminal return value is the assertion

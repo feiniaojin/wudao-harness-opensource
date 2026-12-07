@@ -1,0 +1,62 @@
+{
+  "scripts": {
+    "errors": 11,
+    "warnings": 1
+  },
+  "apps/desktop/scripts": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "packages/core/src": {
+    "errors": 119,
+    "warnings": 61
+  },
+  "packages/core/tests": {
+    "errors": 190,
+    "warnings": 0
+  },
+  "packages/web/src": {
+    "errors": 362,
+    "warnings": 35
+  },
+  "packages/web/tests": {
+    "errors": 260,
+    "warnings": 5
+  },
+  "packages/engine/src": {
+    "errors": 2450,
+    "warnings": 163
+  },
+  "packages/engine/tests": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "packages/cli/src": {
+    "errors": 457,
+    "warnings": 30
+  },
+  "packages/cli/tests": {
+    "errors": 582,
+    "warnings": 0
+  },
+  "packages/providers/src": {
+    "errors": 62,
+    "warnings": 32
+  },
+  "packages/evals/src": {
+    "errors": 79,
+    "warnings": 78
+  },
+  "packages/server/src": {
+    "errors": 39,
+    "warnings": 7
+  },
+  "packages/slack/src": {
+    "errors": 8,
+    "warnings": 3
+  },
+  "packages/browser/src": {
+    "errors": 2,
+    "warnings": 0
+  }
+}

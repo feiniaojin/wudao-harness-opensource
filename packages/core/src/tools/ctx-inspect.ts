@@ -3,12 +3,12 @@
 // (system / tools / messages / compaction state / window) through the same
 // estimateTokens math the compactor and the status bar use, so the model, the
 // human, and the harness never disagree about "how full is the context".
-import { buildTool } from "../tool.js";
-import type { Tool } from "../tool.js";
-import type { ModelToolDefinition } from "../tool.js";
+import { buildTool } from "./tool.js";
+import type { Tool } from "./tool.js";
+import type { ModelToolDefinition } from "./tool.js";
 import type { AgentMessage } from "../types.js";
-import { occupancyBreakdown } from "../compaction.js";
-import type { OccupancyBreakdown } from "../compaction.js";
+import { occupancyBreakdown } from "../compaction/compaction.js";
+import type { OccupancyBreakdown } from "../compaction/compaction.js";
 
 /** The live seam the tool reads at execution time (late-bound — tools are
  *  built before the AgentState exists). */

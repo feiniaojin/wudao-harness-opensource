@@ -367,8 +367,8 @@ describe("ω99-261 R6 — 比对键=role+title（结构身份不含编号/位置
 // R7 — census 邻接零演进（源级直证；行为直证=solo 全绿）
 // ---------------------------------------------------------------------------
 describe("ω99-261 R7 — 邻接零演进（源级直证）", () => {
-  const execSrc = () => readFile(fileURLToPath(new URL("../src/computer/exec.ts", import.meta.url)), "utf8");
-  const toolsSrc = () => readFile(fileURLToPath(new URL("../src/computer/tools.ts", import.meta.url)), "utf8");
+  const execSrc = () => readFile(fileURLToPath(new URL("../../engine/src/computer/exec.ts", import.meta.url)), "utf8");
+  const toolsSrc = () => readFile(fileURLToPath(new URL("../../engine/src/computer/tools.ts", import.meta.url)), "utf8");
 
   it("257 行解析零演进：ELEMENT_LINE 严格引号形一字不动", async () => {
     const src = await execSrc();

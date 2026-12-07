@@ -5,7 +5,7 @@
 // NEVER live in settings: `apiKeyEnv` names an ENVIRONMENT VARIABLE, read at
 // call time (a missing env var is a clear per-call error, not a startup crash).
 import { isIP } from "node:net";
-import { buildTool } from "../tool.js";
+import { buildTool } from "./tool.js";
 import { classifyAddress } from "./web-fetch.js";
 
 // M59 §1 defaults (spec-verbatim): count 8, total output truncated at 4,000

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
-import { buildTool } from "../tool.js";
+import { buildTool } from "./tool.js";
 import type { AgentMessage } from "../types.js";
 import { resolveWorkspacePath } from "./workspace.js";
 import { readStateEntry, type ReadStateTable } from "./read-state.js";

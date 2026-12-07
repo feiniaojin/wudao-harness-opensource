@@ -16,9 +16,9 @@ import {
   summaryAuthorityLine,
   SUMMARY_AUTHORITY_LINE,
   RECENCY_ANCHOR_CAP_CHARS,
-} from "../src/compaction.js";
-import { SUMMARY_BASE_INSTRUCTION } from "../src/compaction-summarizer.js";
-import type { ModelClient, ModelInput } from "../src/model-client.js";
+} from "../src/compaction/compaction.js";
+import { SUMMARY_BASE_INSTRUCTION } from "../src/compaction/compaction-summarizer.js";
+import type { ModelClient, ModelInput } from "../src/ports/model-client.js";
 import type { AgentMessage } from "../src/types.js";
 
 // 模板已改为结构化 8 段（2026-11-06 质量弧）——这里直接引用源常量，

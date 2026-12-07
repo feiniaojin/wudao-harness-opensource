@@ -3,9 +3,9 @@
 // plan IS the board — completeness is the execution run's business), but an
 // empty-handed stop with NO board is nudged back, up to maxInsists.
 import { describe, it, expect } from "vitest";
-import { runAgentLoop } from "../src/loop.js";
-import { buildTool } from "../src/tool.js";
-import { createScriptedModel } from "../src/model-client.js";
+import { runAgentLoop } from "../src/loop/loop.js";
+import { buildTool } from "../src/tools/tool.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
 import { createTodoTool } from "../src/tools/todo.js";
 import type { AgentMessage, AgentState, LoopEvent, Tool } from "../src/types.js";
 

@@ -1,0 +1,30 @@
+diff --git a/lib/matplotlib/cbook.py b/lib/matplotlib/cbook.py
+index c9699b2e21..5559c9e007 100644
+--- a/lib/matplotlib/cbook.py
++++ b/lib/matplotlib/cbook.py
+@@ -799,6 +799,25 @@ class Grouper:
+             val = mapping.pop(key)
+             val.remove(key)
+ 
++    def __getstate__(self):
++        # Don't store the raw weakrefs but their referenced objects, which
++        # get pickled (and restored) by value; this works because a Grouper
++        # is only ever unpickled after its members have themselves been
++        # unpickled (i.e. the Grouper is not the only path through which
++        # its members are reachable).  Store the groups as a list of lists
++        # (rather than the mapping) so that shared groups can be rebuilt.
++        return {**self.__dict__, "_mapping": [group for group in self]}
++
++    def __setstate__(self, state):
++        groups = state.pop("_mapping")
++        mapping = {}
++        for group in groups:
++            group = [weakref.ref(member) for member in group]
++            for member in group:
++                mapping[member] = group
++        state["_mapping"] = mapping
++        self.__dict__ = state
++
+     def join(self, a, *args):
+         """
+         Join given arguments into the same set.  Accepts one or more arguments.

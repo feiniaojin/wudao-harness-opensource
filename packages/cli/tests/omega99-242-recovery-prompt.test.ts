@@ -64,7 +64,7 @@ describe("R4 verify-first prompt template", () => {
   });
 
   it("M24 declaration: the cold-turn note lives in the module source (代码注释声明)", () => {
-    const src = readSrc(fileURLToPath(new URL("../src/recovery-admission.ts", import.meta.url)), "utf8");
+    const src = readSrc(fileURLToPath(new URL("../../engine/src/services/recovery-admission.ts", import.meta.url)), "utf8");
     expect(src).toContain("cold turn expected");
     expect(src).toContain("冷转预期");
   });

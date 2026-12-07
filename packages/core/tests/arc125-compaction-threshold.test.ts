@@ -17,7 +17,7 @@ import {
   runAgentLoop,
   type AgentState, type LoopEvent, type Tool,
 } from "../src/index.js";
-import type { ModelClient } from "../src/model-client.js";
+import type { ModelClient } from "../src/ports/model-client.js";
 
 const drain = async (gen: AsyncGenerator<LoopEvent>): Promise<LoopEvent[]> => {
   const out: LoopEvent[] = [];

@@ -18,7 +18,7 @@ import {
   createSipsDecoder,
   HeifDecodeError,
   type BmffDecoder,
-} from "../src/attachments-heif.js";
+} from "../src/attachments/attachments-heif.js";
 
 let root: string;
 beforeEach(async () => { root = await mkdtemp(join(tmpdir(), "att-heif-")); });

@@ -13,7 +13,9 @@
     "core:event:allow-unlisten",
     "allow-get-pet-skin",
     "allow-open-accessibility-settings",
-    "allow-set-pet-layout"
+    "allow-set-pet-layout",
+    "allow-import-dropped-file",
+    "allow-read-dropped-file"
   ],
   "remote": {
     "urls": [

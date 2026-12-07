@@ -1,0 +1,17 @@
+diff --git a/sklearn/preprocessing/label.py b/sklearn/preprocessing/label.py
+index 61b8d4a21a..ce409c18c4 100644
+--- a/sklearn/preprocessing/label.py
++++ b/sklearn/preprocessing/label.py
+@@ -127,6 +127,12 @@ class LabelEncoder(BaseEstimator, TransformerMixin):
+         check_is_fitted(self, 'classes_')
+         y = column_or_1d(y, warn=True)
+ 
++        if _num_samples(y) == 0:
++            # Hack to force the dtype of the empty output array to the dtype
++            # of self.classes_ instead of float64, whatever the input dtype
++            # is (e.g. an empty list yields float64 after column_or_1d)
++            return np.array([], dtype=self.classes_.dtype)
++
+         classes = np.unique(y)
+         if len(np.intersect1d(classes, self.classes_)) < len(classes):
+             diff = np.setdiff1d(classes, self.classes_)

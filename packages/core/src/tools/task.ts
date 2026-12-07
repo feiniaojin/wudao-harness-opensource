@@ -1,9 +1,9 @@
-import { buildTool } from "../tool.js";
-import type { Tool } from "../tool.js";
-import type { ModelClient } from "../model-client.js";
-import type { LoopOptions, LoopEvent } from "../loop.js";
-import { runSubagent, BUILTIN_SUBAGENT_TYPES } from "../subagent.js";
-import type { ForkContext, SubagentRunInfo } from "../subagent.js";
+import { buildTool } from "./tool.js";
+import type { Tool } from "./tool.js";
+import type { ModelClient } from "../ports/model-client.js";
+import type { LoopOptions, LoopEvent } from "../loop/loop.js";
+import { runSubagent, BUILTIN_SUBAGENT_TYPES } from "../agents/subagent.js";
+import type { ForkContext, SubagentRunInfo } from "../agents/subagent.js";
 import { truncateSafe } from "../text-truncate.js";
 
 /**

@@ -43,8 +43,10 @@ describe("inkline global states", () => {
   // caption tier, three type steps off the 12.5px rows), and the selected
   // row is accent-weak + the 2px INSET accent left bar (左缘条 — an inset
   // edge, not a 投影; the no-shadow law targets drop shadows).
-  it("sidebar date-group headers are caption-tier mono", () => {
-    expect(css).toMatch(/\.sb-g\s*{[^}]*var\(--fs-caption\)[^}]*var\(--mono\)/s);
+  // 墨玉 §C1（2026-11-25）：组头是日期人话（今天/昨天/更早）——caption 档不变，
+  // 字体从 mono 迁比例栈（人话用人字）。
+  it("sidebar date-group headers are caption-tier proportional (墨玉 §C1)", () => {
+    expect(css).toMatch(/\.sb-g\s*{[^}]*var\(--fs-caption\)[^}]*var\(--font\)/s);
   });
   it("the selected session row = accent-weak bg + the inset 2px accent left bar", () => {
     // 品牌弧补丁10+多driver弧C 随迁：.settings-tabs .sb-i.on 是 scoped override

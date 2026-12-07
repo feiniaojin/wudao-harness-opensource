@@ -3,7 +3,8 @@
 // its three human failure states (mocked fetch), and the settingsSet
 // allowlist writing the GLOBAL tier.
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { resetProviderRegistryCacheForTests } from "../src/provider-registry.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -209,58 +210,6 @@ describe("settingsSaveKey (the write path)", () => {
   it("rejects providers outside the matrix", async () => {
     const ops = createSettingsOps({ env: env(), workspaceRoot: root });
     await expect(ops.settingsSaveKey("openai", "k")).rejects.toThrow(/unknown provider/);
-  });
-});
-
-describe("settingsDeleteCredential (the retire path — 用户 2026-11-22: 凭证不止 Key)", () => {
-  it("removes ONE key, keeps the others, and replies status-only", async () => {
-    const ops = createSettingsOps({ env: env(), workspaceRoot: root });
-    await ops.settingsSaveKey("deepseek", "sk-a");
-    await ops.settingsSaveKey("qwen", "sk-b");
-    const r = await ops.settingsDeleteCredential("deepseek");
-    expect(r).toEqual({
-      provider: "deepseek",
-      keyDeleted: true,
-      keyCount: 1,
-      overlayDeleted: false, // the test home has no providers.json row for it
-      overlayError: null,
-    });
-    expect(JSON.stringify(r)).not.toContain("sk-");
-    const file = readFileSync(credentialsFilePath(env()), "utf8");
-    expect(file).not.toContain("deepseek");
-    expect(file).toContain("qwen: sk-b");
-  });
-
-  it("is idempotent — a second delete reports both halves false, never an error", async () => {
-    const ops = createSettingsOps({ env: env(), workspaceRoot: root });
-    await ops.settingsSaveKey("deepseek", "sk-a");
-    await ops.settingsDeleteCredential("deepseek");
-    await expect(ops.settingsDeleteCredential("deepseek")).resolves.toEqual({
-      provider: "deepseek",
-      keyDeleted: false,
-      keyCount: 0,
-      overlayDeleted: false,
-      overlayError: null,
-    });
-  });
-
-  it("deletes a BUILTIN's overlay row too (the compiled profile stays, the override leaves)", async () => {
-    const ops = createSettingsOps({ env: env(), workspaceRoot: root });
-    // A builtin may overlay (validateUserProviderEntry) — save a baseUrl
-    // override the way the settings page does (registry ops own that write),
-    // then retire the credential whole.
-    const regOps = createProviderRegistryOps({ env: env(), workspaceRoot: root });
-    const saved = await regOps.settingsSaveProvider("deepseek", { baseUrl: "https://api.example.com/v1" });
-    expect(saved).toMatchObject({ ok: true });
-    const r = await ops.settingsDeleteCredential("deepseek");
-    expect(r).toMatchObject({ provider: "deepseek", keyDeleted: false, overlayDeleted: true, overlayError: null });
-    const registry = readFileSync(join(env()["WUDAO_GLOBAL_HOME"]!, "providers.json"), "utf8");
-    expect(registry).not.toContain("deepseek");
-  });
-
-  it("rejects providers outside the matrix", async () => {
-    const ops = createSettingsOps({ env: env(), workspaceRoot: root });
-    await expect(ops.settingsDeleteCredential("openai")).rejects.toThrow(/unknown provider/);
   });
 });
 
@@ -1155,5 +1104,234 @@ describe("longtermMemoryList — the confirmed-only face (记忆两库收敛)", 
     const ops = createSettingsOps({ env: env(), workspaceRoot: root });
     const { entries } = await ops.longtermMemoryList();
     expect(entries).toEqual([]);
+  });
+});
+
+// SDD 2026-12-01 provider-page rebuild Task 5 — settingsDeleteKey, the
+// symmetric twin of settingsSaveKey: same widened matrix gate, same
+// credentials write, and the card flips (missing-key) because the matrix is
+// rebuilt from the file on every settingsStatus.
+describe("settingsDeleteKey (the delete path)", () => {
+  it("removes one provider's key — the card flips missing-key, count drops, other keys survive", async () => {
+    const ops = createSettingsOps({ env: env(), workspaceRoot: root });
+    // A second provider's key proves the read-modify-write touches ONE id.
+    await ops.settingsSaveKey("kimi", "sk-kimi");
+    await ops.settingsSaveKey("deepseek", "sk-d");
+    const out = await ops.settingsDeleteKey("deepseek");
+    expect(out).toEqual({ provider: "deepseek", deleted: true, keyCount: 1 });
+    // The reply is counts only — the remaining key never echoes.
+    expect(JSON.stringify(out)).not.toContain("sk-kimi");
+    const st = await ops.settingsStatus();
+    expect(st.credentials.keyCount).toBe(1);
+    expect(st.providers.find((c) => c.provider === "deepseek")).toMatchObject({ status: "missing-key", keySource: null });
+    expect(st.providers.find((c) => c.provider === "kimi")).toMatchObject({ status: "ready", keySource: "credentials" });
+    // A second delete of the same id: absent = goal state, not an error.
+    const again = await ops.settingsDeleteKey("deepseek");
+    expect(again).toEqual({ provider: "deepseek", deleted: false, keyCount: 1 });
+  });
+
+  it("an env key outranks the file: deleting the file key leaves the card ready via env", async () => {
+    const ops = createSettingsOps({ env: env({ WUDAO_API_KEY: "sk-env", WUDAO_PROVIDER: "deepseek" }), workspaceRoot: root });
+    await ops.settingsSaveKey("deepseek", "sk-file");
+    const out = await ops.settingsDeleteKey("deepseek");
+    expect(out.deleted).toBe(true);
+    const st = await ops.settingsStatus();
+    expect(st.providers.find((c) => c.provider === "deepseek")).toMatchObject({ status: "ready", keySource: "env" });
+  });
+
+  it("rejects providers outside the matrix with the same widened gate as settingsSaveKey", async () => {
+    const ops = createSettingsOps({ env: env(), workspaceRoot: root });
+    await expect(ops.settingsDeleteKey("openai")).rejects.toThrow(/unknown provider/);
+  });
+});
+
+describe("withSettingsOps settingsDeleteKey — the status re-emit", () => {
+  it("a landed delete re-emits the driver status (the web card refreshes); an absent id emits nothing", async () => {
+    const driver = createAgentDriver({
+      model: createScriptedModel([{ role: "assistant", content: "ok" }]),
+      systemPrompt: "s",
+      summarize: summarizeToolCall,
+      workspaceRoot: root,
+    });
+    const port = withSettingsOps(driver, { env: env(), workspaceRoot: root, rescan: async () => ({ skills: 0, plugins: 0, hooks: 0 }) });
+    const del = port.settingsDeleteKey;
+    if (del === undefined) throw new Error("settingsDeleteKey not mounted on the port");
+    let emits = 0;
+    const off = driver.subscribe(() => { emits += 1; });
+    // Save directly through the mounted port first (the same seam the web uses).
+    const save = port.settingsSaveKey;
+    if (save === undefined) throw new Error("settingsSaveKey not mounted on the port");
+    await save("deepseek", "sk-live");
+    const before = emits;
+    const out = await del("deepseek");
+    expect(out).toMatchObject({ provider: "deepseek", deleted: true });
+    expect(emits).toBeGreaterThan(before);
+    // Absent id: deleted:false → no re-emit (a no-op must not churn the view).
+    const afterFirst = emits;
+    const absent = await del("deepseek");
+    expect(absent).toMatchObject({ deleted: false });
+    expect(emits).toBe(afterFirst);
+    off();
+  });
+});
+
+// 2026-12-01 provider-page rebuild Task 8 — the preset mint's port mount:
+// a LANDED mint re-emits the driver status so the web's provider list rebuilds
+// with the new instance (the settingsSaveProvider refresh discipline).
+describe("withSettingsOps settingsCreatePreset — the status re-emit", () => {
+  it("a landed mint re-emits the driver status; the minted id is returned", async () => {
+    const driver = createAgentDriver({
+      model: createScriptedModel([{ role: "assistant", content: "ok" }]),
+      systemPrompt: "s",
+      summarize: summarizeToolCall,
+      workspaceRoot: root,
+    });
+    const port = withSettingsOps(driver, { env: env(), workspaceRoot: root, rescan: async () => ({ skills: 0, plugins: 0, hooks: 0 }) });
+    const create = port.settingsCreatePreset;
+    if (create === undefined) throw new Error("settingsCreatePreset not mounted on the port");
+    let emits = 0;
+    const off = driver.subscribe(() => { emits += 1; });
+    const before = emits;
+    const out = await create("ollama");
+    expect(out).toMatchObject({ ok: true, id: "ollama" });
+    expect(emits).toBeGreaterThan(before);
+    // a second mint lands the de-duplicated id (each call is its own emit)
+    const second = await create("ollama");
+    expect(second).toMatchObject({ ok: true, id: "ollama-2" });
+    off();
+  });
+});
+
+// 2026-12-01 provider-page rebuild Task 7 — keyless rows (Ollama/vLLM) must
+// read READY on the card matrix, and the connection probe must stop telling a
+// keyless user 「请先保存 Key」. Non-keyless behaviour stays byte-identical
+// (the wudao Key-first ordering below is the regression red line).
+describe("keyless 条目的状态与徽标字段", () => {
+  const extraHomes: string[] = [];
+  afterEach(() => {
+    for (const d of extraHomes.splice(0)) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
+  /** Seed a registry in a fresh home and return it. */
+  const newHome = (providers: Record<string, unknown>): string => {
+    const h = mkdtempSync(join(tmpdir(), "wudao-keyless-"));
+    mkdirSync(h, { recursive: true });
+    writeFileSync(join(h, "providers.json"), JSON.stringify({ version: 1, providers }), "utf8");
+    extraHomes.push(h);
+    return h;
+  };
+  // buildProviderMatrix's effective view reads the PROCESS home (the memoized
+  // loadEffectiveProfiles), so the seeded home must be swapped in around the
+  // call — the same pattern the windowFallback/registeredBaseUrl tests use.
+  const matrixWith = (homePath: string, envExtra: Record<string, string> = {}) => {
+    const saved = process.env.WUDAO_GLOBAL_HOME;
+    process.env.WUDAO_GLOBAL_HOME = homePath;
+    resetProviderRegistryCacheForTests();
+    try {
+      return buildProviderMatrix({ WUDAO_GLOBAL_HOME: homePath, ...envExtra }, {});
+    } finally {
+      resetProviderRegistryCacheForTests();
+      if (saved === undefined) delete process.env.WUDAO_GLOBAL_HOME;
+      else process.env.WUDAO_GLOBAL_HOME = saved;
+    }
+  };
+
+  it("keyless + 有端点 + 无 Key → ready，keySource null，带 keyless/preset", () => {
+    const m = matrixWith(newHome({
+      ollama: { baseUrl: "http://localhost:11434/v1", defaultModel: "qwen3:8b", keyless: true, preset: "ollama" },
+    }));
+    const ollama = m.find((c) => c.provider === "ollama");
+    expect(ollama).toMatchObject({ status: "ready", keySource: null, keyless: true, preset: "ollama" });
+  });
+
+  it("非 keyless + 无 Key → 仍 missing-key（回归红线）", () => {
+    const m = buildProviderMatrix(env({}), {});
+    expect(m.find((c) => c.provider === "deepseek")).toMatchObject({ status: "missing-key" });
+    expect(m.find((c) => c.provider === "deepseek")?.keyless).toBeUndefined();
+  });
+
+  it("wudao 无 Key 无端点 → 仍是 missing-key（Key 优先，不被端点优先翻转）", () => {
+    // A NON-keyless row keeps KEY-first even when BOTH are missing — the key
+    // is the usual blocker, and the compiled wudao profile has no endpoint.
+    const m = buildProviderMatrix(env({}), {});
+    expect(m.find((c) => c.provider === "wudao")).toMatchObject({ status: "missing-key", endpoint: null });
+  });
+
+  it("keyless + 无端点 → missing-endpoint（只有 keyless 端点优先）", () => {
+    // That branch is reachable only for a provider without a compiled
+    // endpoint — i.e. wudao (requiresBaseUrl, no defaultBaseUrl). A custom
+    // cannot reach it: validateUserProviderEntry requires a baseUrl, so a
+    // baseUrl-less row is an invalid row (next test).
+    const m = matrixWith(newHome({ wudao: { keyless: true } }));
+    expect(m.find((c) => c.provider === "wudao"))
+      .toMatchObject({ status: "missing-endpoint", endpoint: null, keyless: true });
+  });
+
+  it("无 baseUrl 的 custom 是 invalid row（fail-visible），不参与状态判定", () => {
+    const m = matrixWith(newHome({ bare: { keyless: true } }));
+    expect(m.find((c) => c.provider === "bare")?.invalidReason).toBeTruthy();
+  });
+
+  it("env 门控：WUDAO_API_KEY 只算给选中的 provider", () => {
+    const m = buildProviderMatrix(env({ WUDAO_API_KEY: "sk-x", WUDAO_PROVIDER: "deepseek" }), {});
+    expect(m.find((c) => c.provider === "deepseek")).toMatchObject({ status: "ready", keySource: "env" });
+    expect(m.find((c) => c.provider === "glm")).toMatchObject({ status: "missing-key", keySource: null });
+    expect(m.find((c) => c.provider === "qwen")).toMatchObject({ status: "missing-key", keySource: null });
+  });
+});
+
+describe("settingsTestConnection 对 keyless 不报 no-key", () => {
+  const extraHomes: string[] = [];
+  afterEach(() => {
+    for (const d of extraHomes.splice(0)) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
+  const keylessHome = (): string => {
+    const h = mkdtempSync(join(tmpdir(), "wudao-keyless-probe-"));
+    mkdirSync(h, { recursive: true });
+    writeFileSync(join(h, "providers.json"), JSON.stringify({
+      version: 1,
+      providers: { ollama: { baseUrl: "http://localhost:11434/v1", defaultModel: "qwen3:8b", keyless: true, preset: "ollama" } },
+    }), "utf8");
+    extraHomes.push(h);
+    return h;
+  };
+
+  it("keyless + 无 Key → 不发 no-key（走到实际网络分类），请求头无 Key 材料", async () => {
+    const h = keylessHome();
+    const seen: { url: string; headers: Record<string, string> }[] = [];
+    const refusing = (async (u: unknown, init?: RequestInit) => {
+      seen.push({ url: String(u), headers: (init?.headers ?? {}) as Record<string, string> });
+      throw new Error("fetch failed"); // ECONNREFUSED-shaped: refused port
+    }) as unknown as typeof fetch;
+    const ops = createSettingsOps({ env: { WUDAO_GLOBAL_HOME: h }, workspaceRoot: root, fetchImpl: refusing, testTimeoutMs: 50 });
+    const saved = process.env.WUDAO_GLOBAL_HOME;
+    process.env.WUDAO_GLOBAL_HOME = h;
+    resetProviderRegistryCacheForTests();
+    let r: { state: string };
+    try {
+      r = await ops.settingsTestConnection("ollama");
+    } finally {
+      resetProviderRegistryCacheForTests();
+      if (saved === undefined) delete process.env.WUDAO_GLOBAL_HOME;
+      else process.env.WUDAO_GLOBAL_HOME = saved;
+    }
+    expect(r.state).not.toBe("no-key");
+    expect(r.state).toBe("network");
+    // The probe DID go out — and carried no key material anywhere.
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.url).toBe("http://localhost:11434/v1/chat/completions");
+    expect(seen[0]?.headers["authorization"]).toBeUndefined();
+    expect(seen[0]?.headers["x-api-key"]).toBeUndefined();
+  });
+
+  it("非 keyless + 无 Key → 仍是 no-key（回归），不发请求", async () => {
+    const seen: unknown[] = [];
+    const spy = (async (u: unknown) => {
+      seen.push(u);
+      return new Response("{}", { status: 200 });
+    }) as unknown as typeof fetch;
+    const ops = createSettingsOps({ env: env({}), workspaceRoot: root, fetchImpl: spy });
+    const r = await ops.settingsTestConnection("deepseek");
+    expect(r).toMatchObject({ state: "no-key" });
+    expect(seen).toHaveLength(0);
   });
 });

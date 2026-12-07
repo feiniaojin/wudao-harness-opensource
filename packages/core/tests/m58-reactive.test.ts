@@ -7,7 +7,7 @@
 import { describe, it, expect } from "vitest";
 import { runAgentLoop, isContextLengthError } from "../src/index.js";
 import type { AgentMessage, AgentState, AssistantMessage, LoopEvent, ModelClient, ModelInput, ModelUsage } from "../src/index.js";
-import { SUMMARY_MARKER } from "../src/compaction.js";
+import { SUMMARY_MARKER } from "../src/compaction/compaction.js";
 import { drainSettled } from "./helpers/drain.js";
 
 /** A duck-typed ContextLengthError exactly as the providers package stamps

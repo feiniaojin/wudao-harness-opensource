@@ -3,7 +3,7 @@
 // App 新对话 confirm 走 legacy .overlay/.modal，ChangesPanel/ComputerActionsPanel/
 // PersonaPanel/ModelConfigModal/Wizard Esc-confirm 混用两套词汇。本弧七点全数
 // re-shell 到唯一家族 .scrim > .modal-card.pop-in，legacy 规则对整体退役删除
-// ——弹层一套词汇、一条宽度纪律（480px 卡帽；宽卡走 .mcm 620px 先例覆写）。
+// ——弹层一套词汇、一条宽度纪律（480px 卡帽；宽卡走 620px 先例覆写）。
 // 宽度 delta 入档：confirm 卡 640→480（家族标准），两面板 640→620（宽卡
 // idiom）；动效零变（.modal 的 pop 内联与 .pop-in 同一 keyframe 同参）。
 // Wizard 的 Esc 确认骑 .scrim.wizard-confirm（z 阶梯 wizard+1 覆写保留）。
@@ -39,10 +39,9 @@ describe("ω99-301 弹层家族统一收据", () => {
     expect(decl(".scrim", "padding")).toBe("var(--sp-4)");
     expect(decl(".modal-card", "max-width")).toBe("480px");
     expect(decl(".modal-card", "border-radius")).toBe("var(--radius-lg)");
-    // 宽卡覆写（.mcm 先例）：两面板不被 480 基帽挤窄。
+    // 宽卡覆写（620px 先例）：两面板不被 480 基帽挤窄。
     expect(decl(".modal-card.changes-panel", "max-width")).toBe("620px");
     expect(decl(".modal-card.computer-panel", "max-width")).toBe("620px");
-    expect(decl(".modal-card.mcm", "max-width")).toBe("620px");
     // Wizard 的 Esc 确认：家族 scrim + wizard 阶梯覆写（坐在向导大overlay 之上）。
     expect(decl(".scrim.wizard-confirm", "z-index")).toBe("calc(var(--z-wizard) + 1)");
   });

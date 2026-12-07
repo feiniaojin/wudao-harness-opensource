@@ -35,6 +35,9 @@ function sourceBlob(): string {
   };
   walk(join(here, "src"));
   walk(join(here, "tests"));
+  // P5 T5.2：协议类型（状态字面量入 className 的词表）已迁 @wudao-org/engine
+  // ——CSS 类引用面随搬家扩到 engine/src（门语义不变：仍只扫本仓源）。
+  walk(join(here, "..", "engine", "src"));
   return out;
 }
 

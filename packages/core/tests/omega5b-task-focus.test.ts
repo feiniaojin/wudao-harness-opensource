@@ -19,7 +19,7 @@ import {
   staticTier2Compact,
   tier2Compact,
   dualTier2Compact,
-} from "../src/compaction.js";
+} from "../src/compaction/compaction.js";
 import { runAgentLoop } from "../src/index.js";
 import type { AgentMessage, AssistantMessage, ModelClient, ModelInput, LoopEvent, Terminal, Tool, AgentState } from "../src/index.js";
 

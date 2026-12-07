@@ -9,9 +9,9 @@
 // predicate never consults canUseTool (the M45 read-gate parallelism
 // survives). Verdicts are ORDER-based (deferred checkpoints, zero timing).
 import { describe, it, expect } from "vitest";
-import { runAgentLoop } from "../src/loop.js";
+import { runAgentLoop } from "../src/loop/loop.js";
 import { buildTool } from "../src/index.js";
-import { createScriptedModel } from "../src/model-client.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
 import type { LoopEvent, Terminal, Tool, AgentState, AgentHooks } from "../src/index.js";
 
 const drain = async (gen: AsyncGenerator<LoopEvent, Terminal>): Promise<{ events: LoopEvent[]; terminal: Terminal }> => {

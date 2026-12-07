@@ -14,14 +14,15 @@ import { fileURLToPath } from "node:url";
 const webSrcOf = (rel: string): string =>
   readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
 const cliSrcOf = (rel: string): string =>
-  readFileSync(fileURLToPath(new URL(`../../cli/src/${rel}`, import.meta.url)), "utf8");
+  // P4 迁包后 cli/src/commands/* 是 re-export shim；实体在 engine（源钉随搬家跟随）。
+  readFileSync(fileURLToPath(new URL(`../../engine/src/${rel}`, import.meta.url)), "utf8");
 
 describe("ω99-200 — provider 词族尾面：A 形态正钉", () => {
-  it("A1 ProviderTab 应用回显：中文前缀与缓存全冷尾段共存在场（199 receipts 同法源钉）", () => {
-    const tab = webSrcOf("components/ProviderTab.tsx");
+  it("A1 ProviderDetail 应用回显：中文前缀与缓存全冷尾段共存在场（2026-12-01 §2.5: the 应用 actuator moved from the list row into the detail）", () => {
+    const detail = webSrcOf("components/ProviderDetail.tsx");
     // ω99-310: 回执称谓随设置面统一为「供应商」（tab 名/卡头/删除回执同词）。
-    expect(tab).toContain("供应商 → ${c.provider}");
-    expect(tab).toContain("— 下一轮起切换端点,历史将全部重新处理(缓存全冷)");
+    expect(detail).toContain("供应商 → ${card.provider}");
+    expect(detail).toContain("— 下一轮起切换端点,历史将全部重新处理(缓存全冷)");
   });
 
   it("A2 provider.ts 裸列表头：中文头串 + `← current` 标记存活（m659 同族断言法，源钉文件面）", () => {
@@ -32,7 +33,9 @@ describe("ω99-200 — provider 词族尾面：A 形态正钉", () => {
   });
 
   it("A3 App 切换失败 error 尾：中文失败形在场，195 #8 邻行同锁", () => {
-    const app = webSrcOf("components/App.tsx");
+    // P5 T5.3 续（F2）随源演进：pickModel 随模型/持久化小族外提
+    // use-model-defaults.ts（词面与插值形原样，仅持有人文件换）。
+    const app = webSrcOf("use-model-defaults.ts");
     expect(app).toContain("} 失败：${");
     expect(app).toContain("模型 → ${model} — 下一轮生效");
   });

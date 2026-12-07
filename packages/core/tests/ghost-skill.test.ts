@@ -12,7 +12,7 @@ import {
   microcompact, clearTier, tier2Compact, staticTier2Compact, SUMMARY_MARKER,
   runAgentLoop,
 } from "../src/index.js";
-import { SKILL_REINJECT_CAP_CHARS } from "../src/compaction.js";
+import { SKILL_REINJECT_CAP_CHARS } from "../src/compaction/compaction.js";
 import type { AgentMessage, AgentState, AssistantMessage, ModelClient, ModelInput, Tool } from "../src/index.js";
 
 const SKILL_READ = { toolCallId: "s1", name: "commit-flow", path: ".wudao/skills/commit-flow/SKILL.md" };

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { runAgentLoop, createStreamPreemptChannel, type LoopEvent, type Terminal } from "../src/index.js";
-import type { ModelClient, ModelInput, ModelStreamEvent } from "../src/model-client.js";
+import type { ModelClient, ModelInput, ModelStreamEvent } from "../src/ports/model-client.js";
 import type { AgentMessage } from "../src/types.js";
 
 // 124b 项 1（codex instant_interrupt）——流抢占。

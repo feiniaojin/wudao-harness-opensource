@@ -11,15 +11,15 @@
 // 不做常驻广播（水位线广播会碰前缀字节，M24）——模型按需查询：工具
 // description 写清「长任务定期查；remaining 低于 20% 考虑外化到 note_write
 // 或提前收尾」。只读、零副作用、不加 ask（READ_TOOLS 面）。
-import { buildTool } from "../tool.js";
-import type { Tool } from "../tool.js";
-import type { ModelToolDefinition } from "../tool.js";
+import { buildTool } from "./tool.js";
+import type { Tool } from "./tool.js";
+import type { ModelToolDefinition } from "./tool.js";
 import type { AgentMessage } from "../types.js";
-import { estimateTokens } from "../compaction.js";
+import { estimateTokens } from "../compaction/compaction.js";
 import {
   resolveCompactionThresholdTokens,
   type CompactionThresholdSpec,
-} from "../compaction-threshold.js";
+} from "../compaction/compaction-threshold.js";
 
 /** The live seam the tool reads at execution time (late-bound — tools are
  *  built before the AgentState exists; the same discipline as ctx_inspect). */

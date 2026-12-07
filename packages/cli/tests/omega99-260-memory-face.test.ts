@@ -157,11 +157,17 @@ describe("ω99-260 R1 — memoryList()/memoryDecide()（面一 driver，合流�
 // surfacePendingReview 与 recall 接线零触碰；/memory 命令面（TUI 缝）在合流
 // 后保留动词族与回执串（web 缝与 TUI 缝的共享面零漂移）。
 describe("ω99-260 R6 — 源钉（session-engine / TUI /memory 的合流兼容面）", () => {
-  const srcOf = (rel: string): string =>
-    readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+  const srcOf = (rel: string): string => {
+  // P4 迁包：先试 engine 树（迁出实体同名落位），回退 cli（留驻文件）。
+  try {
+    return readFileSync(fileURLToPath(new URL(`../../engine/src/${rel}`, import.meta.url)), "utf8");
+  } catch {
+    return readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
+  }
+}
 
   it("session-engine：boot 无条件 surfacePendingReview（实况原样）+ memoryRecall 接线在场", () => {
-    const engine = srcOf("driver/session-engine.ts");
+    const engine = srcOf("driver/session.ts");
     expect(engine).toContain("const pending = await surfacePendingReview(workspaceRoot);");
     expect(engine).toContain("memoryRecall: memoryRuntime.recall,");
     // M-Memory 弧第二半：模型工具面换轨长期记忆三件套（原 M49 挂载行

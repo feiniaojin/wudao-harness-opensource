@@ -90,10 +90,25 @@ describe("116 弧 A — the surface system across the four theme combos", () => 
       const bg = prop("--bg");
       const surface = prop("--surface");
       const surface2 = prop("--surface-2");
-      // 冷调：非纯白档必须 B−R≥3（暖灰 #171716 是 116 §3.a 差距 3 的病灶）。
-      if (surface !== "#FFFFFF") expect(bMinusR(surface)).toBeGreaterThanOrEqual(3);
-      expect(bMinusR(bg)).toBeGreaterThanOrEqual(3);
-      expect(bMinusR(surface2)).toBeGreaterThanOrEqual(3);
+      // 墨玉（DESIGN-LANGUAGE §A1，2026-11-25）：中性阶梯从「蓝调冷灰」迁到
+      // 「玉灰」——判据从 B−R 换成青相指纹：G 恒为三通道最高、B≥R（不是蓝、
+      // 不是暖）、G 与次低通道的差 1~10（可感的青，不到军绿的浓度）。品牌
+      // 血统 = 官网已冻结纸色族（#F7F9F7 / #EEF3EF）。旧冷灰钉（B−R≥3）
+      // 是 dsh 配方的血统，随墨玉退役。
+      const channels = (h: string): [number, number, number] => {
+        const n = Number.parseInt(h.slice(1), 16);
+        return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+      };
+      for (const h of [bg, surface, surface2]) {
+        if (h === "#FFFFFF") continue; // 纯白卡面锚点：三通道相等，青相不适用
+        const [r, g, b2] = channels(h);
+        expect(g, `${h}: G is the greenest channel`).toBeGreaterThanOrEqual(r);
+        expect(g, `${h}: G is the greenest channel`).toBeGreaterThanOrEqual(b2);
+        expect(b2, `${h}: B≥R — 玉灰不是蓝灰`).toBeGreaterThanOrEqual(r);
+        const spread = g - Math.min(r, b2);
+        expect(spread, `${h}: perceptible but not military green`).toBeGreaterThanOrEqual(1);
+        expect(spread, `${h}: perceptible but not military green`).toBeLessThanOrEqual(10);
+      }
       // 暗色阶梯的层间步进落在 3~5（dsh 配方；浅色的 surface=纯白锚不适用）。
       if (dark) {
         const s1 = hslL(surface) - hslL(bg);
@@ -109,7 +124,9 @@ describe("116 弧 A — the surface system across the four theme combos", () => 
       setup();
       for (const tier of ["--elev-1", "--elev-2", "--elev-3"]) {
         const v = prop(tier);
-        expect(v.startsWith("0 0 0 .5px"), `${tier} leads with the hairline stroke`).toBe(true);
+        // 墨玉 §B1：elev 三件套的第一段是顶光（--edge-hi），其后才是一贯的
+        // 0.5px 发丝描边与两层柔光——浮起面「受光」是反塑料的承重律。
+        expect(v.startsWith("var(--edge-hi), 0 0 0 .5px"), `${tier} leads with the top light + hairline stroke`).toBe(true);
         // 浅色的描边也是黑 alpha（首个 rgba）——其后才是两层柔光。
         const blacks = [...v.matchAll(/rgba\(0,0,0,(\.\d+)\)/g)].map((m) => Number.parseFloat(m[1] as string));
         const alphas = prop("--hair-1").startsWith("rgba(0,0,0") ? blacks.slice(1) : blacks;
@@ -121,8 +138,10 @@ describe("116 弧 A — the surface system across the four theme combos", () => 
     it(`${name}: the user bubble is NEUTRAL and accent-independent (气泡去品牌色)`, () => {
       setup();
       const dark = name === "dark";
-      expect(prop("--bubble-user-bg")).toBe(dark ? "rgba(255,255,255,.09)" : "#E9EAEF");
-      expect(prop("--bubble-user-ink")).toBe(dark ? "#EAEAE6" : "#1B1C22");
+      // 墨玉 §A1：气泡对随玉灰阶梯（暗：白 alpha 叠层 + #E9ECEB 墨；亮：
+      // #E8EEEA 底 / #1B211F 墨）——气泡仍与 accent 无关（116 弧 A 的定性保留）。
+      expect(prop("--bubble-user-bg")).toBe(dark ? "rgba(255,255,255,.09)" : "#E8EEEA");
+      expect(prop("--bubble-user-ink")).toBe(dark ? "#E9ECEB" : "#1B211F");
     });
   }
 
@@ -210,7 +229,7 @@ describe("116 弧 A — retired tokens & the border/elevation exclusivity law", 
       ".composer", // elev-2（focus/dragover 态换 accent 环，不带回边框）
       ".menu", // elev-2（浮层菜单基座）
       ".ws-menu", // elev-2
-      ".mcm-drop", // elev-2
+      ".provider-detail .model-pull-menu", // elev-2 (2026-12-01 §2: the inline model pull, was .mcm-drop)
       ".settings-toast", // elev-2
       ".ctxmeter-legend", // elev-1
       ".fv-selchip", // elev-1
@@ -227,8 +246,11 @@ describe("116 弧 A — retired tokens & the border/elevation exclusivity law", 
     }
   });
 
-  it("the composer's focus/dragover states swap the stroke for the accent ring (no border return)", () => {
-    expect(decl(".composer:focus-within", "box-shadow")).toBe("0 0 0 1px rgb(var(--accent-rgb) / .55), var(--elev-2-soft)");
-    expect(decl(".composer.dragover", "box-shadow")).toBe("0 0 0 1px rgb(var(--accent-rgb) / .8), var(--elev-2-soft)");
+  // 墨玉 §A2/§D2（2026-11-25）：输入面聚焦不着色——旧 accent 环（一整圈高饱和
+  // 绿围在近千米宽的空盒上）是全站最塑料的一笔。focus = 中性 1px hair-2 环；
+  // dragover 是「进行中的动作」（活信号轴内），accent 保留。
+  it("the composer focuses NEUTRALLY; dragover keeps the live-action accent ring (no border return)", () => {
+    expect(decl(".composer:focus-within", "box-shadow")).toBe("0 0 0 1px var(--hair-2), var(--elev-2)");
+    expect(decl(".composer.dragover", "box-shadow")).toBe("0 0 0 1px rgb(var(--accent-rgb) / .8), var(--elev-2)");
   });
 });

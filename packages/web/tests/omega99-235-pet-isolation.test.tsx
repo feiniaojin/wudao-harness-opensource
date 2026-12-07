@@ -24,7 +24,13 @@ import type { DriverStatus, SubmitOutcome, UiSnapshot } from "../src/protocol.js
 type FakeClient = {
   subscribe: (cb: () => void) => () => void;
   getSnapshot: () => UiSnapshot;
+  /** 2026-12-03 §3 — Pick 契约新增成员（说话帧转发）；假客户端从不推
+   *  pet-spoke，挂上仅为满足类型契约（行为面在 pet-spoke.test.ts）。 */
+  onPetSpoke: (cb: (text: string) => void) => () => void;
   submit: ReturnType<typeof vi.fn<(t: string) => Promise<SubmitOutcome>>>;
+  /** pet-file-command v1 — Pick 契约新增成员（ask 带图：主窗代铸 ref）。
+   *  车道 live 的带图行为面在 m85-final-relay.test.ts。 */
+  attachmentSave: ReturnType<typeof vi.fn<(inputs: readonly { data: string; mediaType: string }[]) => Promise<readonly { kind: "image"; attachmentId: string; mediaType: string; byteLength: number }[]>>>;
   answerPermission: ReturnType<typeof vi.fn<(allow: boolean, reason?: string, scope?: "session" | "always") => Promise<boolean>>>;
   petSubmit: ReturnType<typeof vi.fn<(t: string) => Promise<SubmitOutcome>>>;
   petAnswerPermission: ReturnType<typeof vi.fn<(allow: boolean, reason?: string, scope?: "session" | "always") => Promise<boolean>>>;
@@ -54,7 +60,9 @@ function fakeClient(): FakeClient {
   return {
     subscribe: (cb) => { listeners.add(cb); return () => { listeners.delete(cb); }; },
     getSnapshot: () => snap,
+    onPetSpoke: (_cb) => () => {}, // 2026-12-03 §3 — Pick 契约（说话帧转发）；假客户端从不推 pet-spoke
     submit: vi.fn(async () => "started" as SubmitOutcome),
+    attachmentSave: vi.fn(async () => [] as readonly { kind: "image"; attachmentId: string; mediaType: string; byteLength: number }[]),
     answerPermission: vi.fn(async () => true),
     petSubmit: vi.fn(async () => "started" as SubmitOutcome),
     petAnswerPermission: vi.fn(async () => true),

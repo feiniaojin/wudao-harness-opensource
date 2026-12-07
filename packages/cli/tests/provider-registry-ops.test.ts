@@ -19,24 +19,15 @@
 // One tmp WUDAO_GLOBAL_HOME for the whole file (deps.env AND process.env —
 // the memo keys on the process-resolved default path, so the invalidation pin
 // is honest only when both agree).
-import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createProviderRegistryOps, readProviderPersonaBinding } from "../src/driver/provider-registry-ops.js";
 import { createSettingsOps } from "../src/driver/settings-ops.js";
-import { resetProviderRegistryCacheForTests } from "../src/provider-registry.js";
+import { loadProviderRegistry, resetProviderRegistryCacheForTests } from "../src/provider-registry.js";
 import { readGlobalSettingsSync, saveGlobalSettings } from "../src/settings-layer.js";
 import { credentialsFilePath, saveProviderKey } from "../src/credentials.js";
-
-// The R-M5 pin mocks saveGlobalSettings to inject a THROWING settings
-// fallback — the spy wraps the real writer, so every call in other tests
-// (setup seeding) still hits the disk; only the explicit mockRejectedValueOnce
-// in that one test throws. vi.mock is hoisted, hence the factory form.
-vi.mock("../src/settings-layer.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/settings-layer.js")>();
-  return { ...actual, saveGlobalSettings: vi.fn(actual.saveGlobalSettings) };
-});
 
 let home: string;
 let savedHome: string | undefined;
@@ -331,17 +322,11 @@ describe("settingsDeleteProvider", () => {
     await saveGlobalSettings({ model: { defaultModel: { provider: "my-gw", model: "m-x" } } }, env());
     const settings = createSettingsOps({ env: env(), workspaceRoot: process.cwd() });
     expect((await settings.settingsStatus()).providers.some((c) => c.provider === "my-gw")).toBe(true); // primes the memo
-    // Force the fallback's saveGlobalSettings to throw. Fault injection went
-    // through two iterations: (1) a DIRECTORY planted at the staged tmp path
-    // `${settings.json}.tmp-<pid>` broke the staging writeFile (EISDIR) — this
-    // stopped working when the tmp name gained a randomInt suffix (fix "make
-    // settings writes collision-proof"); (2) a DIRECTORY at the DEST path
-    // fails the rename, but readGlobalSettings' earlier swallow of the EISDIR
-    // read returns an empty record first, so the fallback (and the throw)
-    // never runs at all. So: mock the writer directly — deterministic and
-    // platform-independent, and the registry write (its own writer) stays
-    // unaffected.
-    vi.mocked(saveGlobalSettings).mockRejectedValueOnce(new Error("injected: settings write throws"));
+    // Force the fallback's saveGlobalSettings to throw: the writer stages its
+    // atomic write at `${settings.json}.tmp-<pid>` — a DIRECTORY at exactly
+    // that path fails the staging writeFile (EISDIR) while the registry write
+    // (its own tmp name, same dir) stays unaffected.
+    mkdirSync(join(home, `settings.json.tmp-${process.pid}`));
     const ops = makeOps();
     await expect(ops.settingsDeleteProvider("my-gw")).rejects.toThrow();
     // The registry write LANDED …
@@ -535,6 +520,34 @@ describe("settingsListModels", () => {
     expect(r).toEqual({ ok: true, models: [{ name: "fresh-m" }] });
     expect(fetch.calls[0]?.url).toBe("https://fresh.example/v1/models");
   });
+
+  // 2026-12-01 provider-page rebuild Task 7 — a keyless registry row probes
+  // WITHOUT an auth header instead of reporting 「请先保存 Key」. Non-keyless
+  // keeps the historical no-key refusal (the second test pins it).
+  it("keyless + 无 Key → 请求发出且头里没有 authorization（回归：非 keyless 仍 no-key）", async () => {
+    seedRegistry({
+      "my-gw": { baseUrl: "http://localhost:11434/v1", defaultModel: "qwen3:8b", keyless: true },
+    });
+    rmSync(credentialsFilePath(env()), { force: true });
+    const fetch = fakeFetch([{ status: 200, body: JSON.stringify({ data: [{ id: "qwen3:8b" }] }) }]);
+    const ops = makeOps({ fetchImpl: fetch.fn });
+    const r = await ops.settingsListModels("my-gw");
+    expect(r).toEqual({ ok: true, models: [{ name: "qwen3:8b" }] });
+    expect(fetch.calls[0]).toBeDefined();
+    expect(fetch.calls[0]?.url).toBe("http://localhost:11434/v1/models");
+    expect(fetch.calls[0]?.headers).not.toHaveProperty("authorization");
+    expect(fetch.calls[0]?.headers).not.toHaveProperty("x-api-key");
+  });
+
+  it("非 keyless + 无 Key → 仍是 no-key，不发请求（回归）", async () => {
+    seedRegistry({ "keyed-gw": { baseUrl: "https://gw.example.com/v1", defaultModel: "m-x" } });
+    rmSync(credentialsFilePath(env()), { force: true });
+    const fetch = fakeFetch([{ status: 200, body: JSON.stringify({ data: [] }) }]);
+    const ops = makeOps({ fetchImpl: fetch.fn });
+    const r = await ops.settingsListModels("keyed-gw");
+    expect(r.ok).toBe(false);
+    expect(fetch.calls).toHaveLength(0);
+  });
 });
 
 // SDD 2026-08-23 persona Task 4 — the provider card's `persona` field: a
@@ -591,5 +604,75 @@ describe("card persona field (three-state) + readProviderPersonaBinding", () => 
     const r = await makeOps().settingsSaveProvider("my-gw", { baseUrl: "https://gw.example.com/v1", persona: 42 });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatch(/persona/);
+  });
+});
+
+// 2026-12-01 provider-page rebuild Task 8 — the preset mint op: one registry
+// row per click, id de-duplicated (base → -2 → -3 …). The data half only
+// (the ＋Ollama/＋vLLM row is Task 10's): every call lands ONE new id and
+// leaves every sibling row — valid or invalid — byte-for-byte alone.
+describe("settingsCreatePreset — 多实例", () => {
+  it("第一次建 ollama；第二次建 ollama-2；第三次 ollama-3", async () => {
+    const ops = makeOps();
+    expect(await ops.settingsCreatePreset("ollama")).toEqual({ ok: true, id: "ollama" });
+    expect(await ops.settingsCreatePreset("ollama")).toEqual({ ok: true, id: "ollama-2" });
+    expect(await ops.settingsCreatePreset("ollama")).toEqual({ ok: true, id: "ollama-3" });
+
+    const reg = JSON.parse(readFileSync(registryPath(), "utf8")) as { providers: Record<string, unknown> };
+    expect(Object.keys(reg.providers)).toEqual(["ollama", "ollama-2", "ollama-3"]);
+  });
+
+  it("落地内容：keyless + preset + 正确 baseUrl + 不写 defaultModel", async () => {
+    await makeOps().settingsCreatePreset("vllm");
+    const row = (JSON.parse(readFileSync(registryPath(), "utf8")) as { providers: Record<string, Record<string, unknown>> }).providers["vllm"];
+    expect(row).toMatchObject({
+      label: "vLLM",
+      baseUrl: "http://localhost:8000/v1",
+      keyless: true,
+      preset: "vllm",
+      wire: "openai-chat",
+      reasoningFormat: "none",
+    });
+    // validateUserProviderEntry 拒绝 defaultModel:""，所以该字段必须缺席。
+    expect("defaultModel" in (row ?? {})).toBe(false);
+    expect(row?.["models"]).toEqual([]);
+  });
+
+  it("两个预设互不干扰", async () => {
+    const ops = makeOps();
+    expect((await ops.settingsCreatePreset("ollama")).ok).toBe(true);
+    expect((await ops.settingsCreatePreset("vllm")).ok).toBe(true);
+    expect((await ops.settingsCreatePreset("ollama")).ok).toBe(true);
+    expect((await ops.settingsCreatePreset("ollama")).ok).toBe(true);
+    const reg = JSON.parse(readFileSync(registryPath(), "utf8")) as { providers: Record<string, unknown> };
+    expect(Object.keys(reg.providers).sort()).toEqual(["ollama", "ollama-2", "ollama-3", "vllm"]);
+  });
+
+  // 全局约束：非法行同样占住它的 id（去重要越过 VALID entries 与 invalid rows
+  // 两者），且只动一个新 id —— sibling 行（合法或非法）逐字保留。
+  it("invalid 行占 id：去重越过坏行，兄弟行逐字保留（含非法行）", async () => {
+    seedRegistry({
+      ollama: { baseUrl: "http://localhost:11434/v1", defaultModel: "qwen3:8b" }, // valid, occupies "ollama"
+      "ollama-2": { defaultModel: "no-base" }, // INVALID (custom needs baseUrl) — still occupies "ollama-2"
+      keep: { baseUrl: "https://keep.example/v1", defaultModel: "k-x" },
+    });
+    const r = await makeOps().settingsCreatePreset("ollama");
+    expect(r).toEqual({ ok: true, id: "ollama-3" });
+    const providers = (JSON.parse(readFileSync(registryPath(), "utf8")) as { version: number; providers: Record<string, unknown> }).providers;
+    expect(Object.keys(providers).sort()).toEqual(["keep", "ollama", "ollama-2", "ollama-3"]);
+    // every sibling is byte-identical (the invalid row included)
+    expect(providers["keep"]).toEqual({ baseUrl: "https://keep.example/v1", defaultModel: "k-x" });
+    expect(providers["ollama"]).toEqual({ baseUrl: "http://localhost:11434/v1", defaultModel: "qwen3:8b" });
+    expect(providers["ollama-2"]).toEqual({ defaultModel: "no-base" });
+    expect(providers["ollama-3"]).toMatchObject({ keyless: true, preset: "ollama", baseUrl: "http://localhost:11434/v1" });
+  });
+
+  it("created row is a VALID registry entry (reload sees it as an entry, not invalid)", async () => {
+    const ops = makeOps();
+    await ops.settingsCreatePreset("vllm");
+    // fresh read (explicit path bypasses the memo) — the written row validates
+    const reg = loadProviderRegistry(registryPath()); // explicit path ⇒ fresh disk read
+    expect(reg.entries.has("vllm")).toBe(true);
+    expect(reg.invalid.some((r) => r.id === "vllm")).toBe(false);
   });
 });

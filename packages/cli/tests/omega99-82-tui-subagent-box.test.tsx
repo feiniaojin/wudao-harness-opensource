@@ -40,7 +40,7 @@ const { toolSetOpts, driverOpts } = vi.hoisted(() => ({
   driverOpts: [] as Array<Record<string, unknown>>,
 }));
 
-vi.mock("../src/tools.js", async (importOriginal) => {
+vi.mock("@wudao-org/engine/services/tools", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/tools.js")>();
   return {
     ...actual,
@@ -51,7 +51,7 @@ vi.mock("../src/tools.js", async (importOriginal) => {
   };
 });
 
-vi.mock("../src/driver/agent-driver.js", async (importOriginal) => {
+vi.mock("@wudao-org/engine/driver/agent-driver", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/driver/agent-driver.js")>();
   return {
     ...actual,

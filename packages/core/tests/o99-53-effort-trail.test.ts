@@ -6,9 +6,9 @@ import { describe, it, expect } from "vitest";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runAgentLoop, type LoopEvent, type Terminal } from "../src/loop.js";
+import { runAgentLoop, type LoopEvent, type Terminal } from "../src/loop/loop.js";
 import { createJsonlSessionStore } from "../src/session/store.js";
-import type { ModelClient, ModelInput, ModelStreamEvent } from "../src/model-client.js";
+import type { ModelClient, ModelInput, ModelStreamEvent } from "../src/ports/model-client.js";
 import type { AgentMessage, AssistantMessage } from "../src/types.js";
 
 async function drain(gen: AsyncGenerator<LoopEvent, Terminal>): Promise<Terminal> {

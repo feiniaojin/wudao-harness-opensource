@@ -38,7 +38,7 @@ export function parsePlaywrightPin(lockText, importer = "packages/browser", dep 
   for (let i = start + 1; i < lines.length; i++) {
     const line = lines[i];
     // Next importer (or a 2-space key inside packages:/snapshots:) ends the block.
-    if (/^  \S/.test(line)) return null;
+    if (/^ {2}\S/.test(line)) return null;
     if (line === `      ${dep}:`) {
       for (let j = i + 1; j < lines.length; j++) {
         const field = lines[j].match(/^ {8}version: (\S+)$/);

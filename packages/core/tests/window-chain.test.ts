@@ -12,8 +12,8 @@ import {
   type AgentMessage, type AgentState, type LoopEvent, type Tool, type ModelClient,
   type WorldState,
 } from "../src/index.js";
-import { dualTier2Compact } from "../src/compaction.js";
-import { createScriptedModel } from "../src/model-client.js";
+import { dualTier2Compact } from "../src/compaction/compaction.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
 
 // ---------------------------------------------------------------------------
 // §1 — 窗口身份链：纯函数形状

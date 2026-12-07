@@ -97,6 +97,19 @@ export class FakeDriver {
     "language.reply": "auto",
     "language.reasoning": "auto",
   };
+  /** 2026-12-01 provider-page 弧：供应商注册表（settingsStatus 的回读源，
+   *  settingsSaveProvider / settingsCreatePreset / settingsDeleteKey 的落点）。
+   *  形状 = web 的 ProviderCard（server 读的就是这份矩阵）。 */
+  readonly registry = new Map<string, Record<string, unknown>>();
+  /** 模型目录（settingsListModels 的回复；拉取 ▾ 的数据源）。 */
+  modelCatalog: readonly { name: string; contextLength?: number }[] = [
+    { name: MODEL, contextLength: 128_000 },
+    { name: "alt-model", contextLength: 64_000 },
+  ];
+  /** 提交过的命令行（/provider X 等断言面）。 */
+  readonly submitted: string[] = [];
+  /** settingsDeleteKey 的调用记录（顺序保留）。 */
+  readonly deletedKeys: string[] = [];
   /** 虚拟文件树（fileTree/fileRead 的数据源）。 */
   files: readonly FakeFile[] = [
     { path: "README.md", type: "file", content: "# wudao\n\nE2E fixture file.\n" },
@@ -249,9 +262,22 @@ export class FakeDriver {
       sessionId: rec.id,
       sidecar: null,
       sessionName: rec.name,
-      model: { label: "Fake Reasoner", provider: "fake" },
+      // 2026-12-03 模型 chip e2e：活模型面（label/provider/choices）——真驱动的
+      // modelLive 同形（/model 与 /provider 的落点在 submit 内）。
+      model: {
+        label: this.liveModel.label,
+        provider: this.liveModel.provider,
+        choices: [
+          ...this.modelCatalog.map((m) => ({ provider: this.liveModel.provider, model: m.name, source: "profile", ...(m.contextLength !== undefined ? { contextLength: m.contextLength } : {}) })),
+          // 2026-12-03 跨端点 e2e 腿：矩阵带第二家（picker 的跨端点行才存在）。
+          { provider: "alt", model: "alt-remote-model", source: "registry" },
+        ],
+      },
     };
   }
+
+  /** 活模型（/model //provider 的落点；emitStatus 随切推帧）。 */
+  liveModel: { label: string; provider: string } = { label: "Fake Reasoner", provider: "fake" };
 
   /** submit 的公共回放体（主车道与副车道共用；hold 支持只对非 /clear 回合）。 */
   private runTurn(rec: SessionRec, text: string, turn: FakeTurn): "started" {
@@ -326,8 +352,26 @@ export class FakeDriver {
   };
 
   submit = (text: string): unknown => {
+    if (text.startsWith("/")) this.submitted.push(text);
     const rec = this.ensureSession(this.mainSessionId, text.slice(0, 24));
     if (text !== "/clear" && rec.firstUser === "") rec.firstUser = text.slice(0, 24);
+    // 2026-12-03 模型 chip e2e：/model 与 /provider 落活模型并推帧（真驱动的
+    // applyModelSwitch/applyProviderSwitch 同形最小版）。
+    if (text.startsWith("/model ")) {
+      this.liveModel = { ...this.liveModel, label: text.slice("/model ".length).trim() };
+      this.emitStatus();
+      return "notice";
+    }
+    if (text.startsWith("/provider ")) {
+      const rest = text.slice("/provider ".length).trim();
+      const parts = rest.split(/\s+/);
+      const target = parts[0] ?? "fake";
+      const model = parts.slice(1).join(" ");
+      // 2026-12-03：/provider <id> [model] —— 带模型落所点模型（镜像真驱动）。
+      this.liveModel = { label: model !== "" ? model : `${target}-model`, provider: target };
+      this.emitStatus();
+      return "notice";
+    }
     if (text === "/clear") {
       if (rec.busy) return "notice";
       // 轮转：旧会话留在表里（侧栏可切回），主车道换新 id + 空 history reset 帧。
@@ -407,22 +451,108 @@ export class FakeDriver {
     return { restored: true };
   };
   schedulesList = async (): Promise<readonly unknown[]> => [];
+  // ---- 供应商管理（2026-12-01 provider-page 弧） --------------------------
+
+  /** 种一行供应商（settingsStatus 回读）。 */
+  seedProvider(card: Record<string, unknown>): void {
+    const id = String(card["provider"] ?? "");
+    if (id !== "") this.registry.set(id, { ...card });
+  }
+
+  providerCard(id: string): Record<string, unknown> | undefined {
+    return this.registry.get(id);
+  }
+
+  personaList = async (): Promise<unknown> => ({ personas: [] });
+
+  settingsSaveProvider = async (id: string, config: unknown): Promise<unknown> => {
+    const cfg = (config ?? {}) as Record<string, unknown>;
+    const models = Array.isArray(cfg["models"]) ? (cfg["models"] as { name: string }[]) : [];
+    this.registry.set(id, {
+      provider: id,
+      label: String(cfg["label"] ?? id),
+      status: "ready",
+      keySource: null,
+      endpoint: String(cfg["baseUrl"] ?? ""),
+      baseUrl: String(cfg["baseUrl"] ?? ""),
+      // The registry row's own defaultModel — the payload's value wins. The
+      // REAL server always emits a string (`profile.defaultModel` materialised
+      // at ""), so an absent payload field must surface as "" here too: a
+      // missing field would crash `cardModels` on the next matrix render and
+      // stop modelling the server faithfully.
+      defaultModel: typeof cfg["defaultModel"] === "string" ? cfg["defaultModel"] : "",
+      custom: true,
+      models,
+      ...(cfg["keyless"] === true ? { keyless: true } : {}),
+      ...(typeof cfg["preset"] === "string" ? { preset: cfg["preset"] } : {}),
+    });
+    return { ok: true, provider: id };
+  };
+
+  settingsDeleteProvider = async (id: string): Promise<unknown> => {
+    this.registry.delete(id);
+    return { ok: true };
+  };
+
+  /** 预设铸造：base 名 + 第一条空闲 -2/-3…（driver 侧去重，与真 driver 同规则）。 */
+  settingsCreatePreset = async (preset: "ollama" | "vllm"): Promise<unknown> => {
+    let id: string = preset;
+    let n = 2;
+    while (this.registry.has(id)) {
+      id = `${preset}-${n}`;
+      n += 1;
+    }
+    this.seedProvider({
+      provider: id,
+      label: preset === "ollama" ? "Ollama" : "vLLM",
+      status: "ready",
+      keySource: null,
+      endpoint: preset === "ollama" ? "http://localhost:11434/v1" : "http://localhost:8000/v1",
+      baseUrl: preset === "ollama" ? "http://localhost:11434/v1" : "http://localhost:8000/v1",
+      defaultModel: "",
+      custom: true,
+      keyless: true,
+      preset,
+      models: [],
+    });
+    return { ok: true, id };
+  };
+
+  settingsDeleteKey = async (provider: string): Promise<unknown> => {
+    this.deletedKeys.push(provider);
+    const card = this.registry.get(provider);
+    if (card !== undefined) card["keySource"] = null;
+    return { provider, deleted: true, keyCount: 0 };
+  };
+
+  settingsSaveKey = async (provider: string, _key: string): Promise<unknown> => {
+    const card = this.registry.get(provider);
+    if (card !== undefined) card["keySource"] = "credentials";
+    return { provider, saved: true, keyCount: 1 };
+  };
+
+  settingsListModels = async (): Promise<unknown> => ({ ok: true, models: this.modelCatalog });
+
+  settingsTestConnection = async (): Promise<unknown> => ({ ok: true, state: "ok", message: "连接成功" });
+
+  getSettingsStatus = (): unknown => this.settingsStatus();
+
   settingsStatus = async (): Promise<unknown> => {
     const reply = String(this.settings["language.reply"] ?? "auto");
     const reasoning = String(this.settings["language.reasoning"] ?? "auto");
+    const builtin = {
+      provider: "fake",
+      label: "Fake Reasoner",
+      status: "ready",
+      keySource: "env",
+      endpoint: "http://127.0.0.1:9/v1",
+      defaultModel: MODEL,
+      custom: false,
+      models: [{ name: MODEL }],
+    };
+    const extra = [...this.registry.values()].filter((c) => c["provider"] !== "fake");
     return {
-      providers: [
-        {
-          provider: "fake",
-          label: "Fake Reasoner",
-          status: "ready",
-          keySource: "env",
-          endpoint: "http://127.0.0.1:9/v1",
-          defaultModel: MODEL,
-          custom: false,
-          models: [{ name: MODEL }],
-        },
-      ],
+      providers: [builtin, ...extra],
       credentials: { path: "/tmp/wudao-e2e-credentials.json", keyCount: 1 },
       settings: {
         memoryEnabled: true,
@@ -493,6 +623,22 @@ export class FakeDriver {
         return off;
       },
       submit: (text: string): unknown => {
+        // 2026-12-03 模型 chip e2e：车道侧同款 /model //provider 落活模型（真
+        // 驱动 applyModelSwitch 的车道同形——chip 读的就是车道状态帧的 model）。
+        if (text.startsWith("/model ")) {
+          driver.liveModel = { ...driver.liveModel, label: text.slice("/model ".length).trim() };
+          driver.emitStatus();
+          return "notice";
+        }
+        if (text.startsWith("/provider ")) {
+          const rest = text.slice("/provider ".length).trim();
+          const parts = rest.split(/\s+/);
+          const target = parts[0] ?? "fake";
+          const model = parts.slice(1).join(" ");
+          driver.liveModel = { label: model !== "" ? model : `${target}-model`, provider: target };
+          driver.emitStatus();
+          return "notice";
+        }
         const turn = turnAt(rec.script, rec.turnIdx);
         rec.turnIdx += 1;
         return driver.runTurn(rec, text, turn);

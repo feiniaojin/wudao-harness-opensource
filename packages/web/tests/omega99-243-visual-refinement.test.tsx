@@ -110,7 +110,9 @@ describe("ω99-243 C3 — the z-index ladder is tokens", () => {
     const decls = [...STYLES.matchAll(/z-index\s*:\s*([^;{}]+);/g)].map((m) => m[1]!.trim());
     // ω99-301 evolution: the legacy .overlay/.modal pair retired onto the
     // one .scrim > .modal-card family — one z-carrying rule fewer, 18 → 17.
-    expect(decls.length).toBeGreaterThanOrEqual(17); // 消费面一枚不丢
+    // 2026-12-01 §2: the ModelConfigModal's .mcm-drop (an absolute popover)
+    // retired — the inline model pull is in-flow (no z-index) → 16.
+    expect(decls.length).toBeGreaterThanOrEqual(16); // 消费面一枚不丢
     for (const d of decls) {
       expect(d, d).toMatch(/^(?:var\(--z-[\w-]+\)|calc\(var\(--z-[\w-]+\)\s*[-+]\s*\d+\))$/);
     }

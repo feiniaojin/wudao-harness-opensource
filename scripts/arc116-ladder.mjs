@@ -54,7 +54,7 @@ for (const [name, t] of Object.entries(themes)) {
   const raw = { bg: t.bg, surface: t.surface, "surface-2": t.surface2 };
   const ladder = { bg: hex(t.bg), surface: hex(t.surface), "surface-2": hex(t.surface2) };
   for (const [k, rgb] of Object.entries(ladder)) {
-    console.log(`  ${k.padEnd(10)} ${raw[k]} rgb(${rgb}) HSL-L ${hslL(rgb).toFixed(2)}% B-R=${rgb[2] - rgb[0]}`);
+    console.log(`  ${k.padEnd(10)} ${raw[k]} rgb(${rgb.join(", ")}) HSL-L ${hslL(rgb).toFixed(2)}% B-R=${rgb[2] - rgb[0]}`);
     // pure white is hue-neutral by definition (the light theme's card cap) —
     // every OTHER rung must carry the blue tint.
     if (raw[k] !== "#FFFFFF") need(rgb[2] - rgb[0] >= 3, `${name} ${k} cool hue (B-R>=3)`);

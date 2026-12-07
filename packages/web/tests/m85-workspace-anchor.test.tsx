@@ -83,9 +83,12 @@ describe("M85-final I-2 WorkspaceChip 同源锚（labelName/labelPath 正向 + �
       return readFileSync(hit, "utf8");
     };
     const appSrc = findSrc("App.tsx");
+    // P5 T5.3 续（F2）随源演进：WorkspaceChip 挂载随共享会话列外提 ChatColumn.tsx
+    //（StatusBar 的工作区段挂载仍留 App——两钉各随其源）。
+    const colSrc = findSrc("ChatColumn.tsx");
     // chip 挂载：labelName=pathName(agentRoot)、labelPath=agentRoot 全路径。
-    expect(appSrc).toContain("labelName={agentRoot !== \"\" ? pathName(agentRoot) : undefined}");
-    expect(appSrc).toContain("labelPath={agentRoot !== \"\" ? agentRoot : undefined}");
+    expect(colSrc).toContain("labelName={agentRoot !== \"\" ? pathName(agentRoot) : undefined}");
+    expect(colSrc).toContain("labelPath={agentRoot !== \"\" ? agentRoot : undefined}");
     // StatusBar 工作区段（App:挂载点传 workspaceName/workspacePath props）与
     // chip 的 labelName/labelPath 是同一 basename/全路径表达式——两处同源。
     expect(appSrc).toContain("workspaceName={agentRoot !== \"\" ? pathName(agentRoot) : undefined}");

@@ -8,6 +8,8 @@ import { withModelFallback } from "../src/model-fallback.js";
 import { ContextLengthError, ProviderHttpError, createOpenAICompatibleProvider } from "../src/openai-compatible.js";
 import { createAnthropicProvider } from "../src/anthropic.js";
 import { createResponsesProvider } from "../src/responses.js";
+import { createProvider } from "../src/dispatcher.js";
+import { isCrossProviderFallbackEligible } from "../src/model-failure.js";
 import type { ProviderConfig } from "../src/config.js";
 
 const INPUT = (onUsage?: (u: ModelUsage) => void): ModelInput => ({
@@ -497,5 +499,150 @@ describe("factory wiring — responses (new capability pin)", () => {
     expect(err).toBeInstanceOf(ProviderHttpError);
     expect((err as ProviderHttpError).status).toBe(401);
     expect(models).toEqual(["gpt-primary"]);
+  });
+});
+
+// ═══ L81（2026-11-25）—— 焊死期限 + 全链轨迹 + 跨供应商链 ═══
+// 真机定谳：settings 的 fallbackModel 是别家模型名（k3-256k/MiniMax-M3/
+// deepseek-v4-flash），同供应商链带 glm key 发去智谱网关 → 每条 [1211] 模型
+// 不存在；且 sticky streak 焊死后主腿永不再试——一次瞬时故障即进程级永久失声。
+describe("L81 — 焊死有期限（恢复探针）", () => {
+  const scripted = (fail: Set<string>, calls: string[], nowRef: { t: number }) =>
+    withModelFallback((cfg) => ({
+      modelId: cfg.model,
+      async generate(): Promise<AssistantMessage> {
+        calls.push(cfg.model);
+        if (fail.has(cfg.model)) throw HTTP_500();
+        return { role: "assistant", content: "ok" };
+      },
+      async *stream(): AsyncGenerator<ModelStreamEvent> {
+        throw new Error("unused");
+      },
+    }), { apiKey: "k", baseURL: "http://x", model: "primary", fallbackModels: ["fb1"] } as ProviderConfig, {
+      now: () => nowRef.t,
+      pinRecoveryMs: 60_000,
+    });
+
+  it("焊死期内跳主腿；期满后的下一次调用重新先试主腿；主腿恢复即回正", async () => {
+    const calls: string[] = [];
+    const nowRef = { t: 0 };
+    const fail = new Set(["primary"]);
+    const client = scripted(fail, calls, nowRef);
+    await client.generate(INPUT()); // primary fail → fb1 ok (streak 1)
+    nowRef.t += 10_000;
+    await client.generate(INPUT()); // primary fail → fb1 ok (streak 2, pinned)
+    nowRef.t += 10_000;
+    await client.generate(INPUT()); // 焊死期内：直跳 fb1（不试 primary）
+    expect(calls).toEqual(["primary", "fb1", "primary", "fb1", "fb1"]);
+    // 期满 → 恢复探针：先试主腿（这次它好了）→ 回正。
+    nowRef.t += 60_000;
+    fail.delete("primary");
+    const before = calls.length;
+    const out = await client.generate(INPUT());
+    expect(out.content).toBe("ok");
+    expect(calls.slice(before)).toEqual(["primary"]);
+    // 回正后立即再调：仍走主腿（streak 已清零）。
+    const b2 = calls.length;
+    await client.generate(INPUT());
+    expect(calls.slice(b2)).toEqual(["primary"]);
+  });
+
+  it("恢复探针失败 → 续焊（重新计时），下一次调用不再反复试探", async () => {
+    const calls: string[] = [];
+    const nowRef = { t: 0 };
+    const client = scripted(new Set(["primary"]), calls, nowRef);
+    for (let i = 0; i < 2; i += 1) { await client.generate(INPUT()); nowRef.t += 1000; }
+    nowRef.t += 120_000; // 期满
+    const b = calls.length;
+    await client.generate(INPUT()); // 探针：primary fail（续焊）→ fb1 ok
+    expect(calls.slice(b)).toEqual(["primary", "fb1"]);
+    nowRef.t += 1000;
+    const b2 = calls.length;
+    await client.generate(INPUT()); // 仍在新的焊死期内 → 直跳 fb1
+    expect(calls.slice(b2)).toEqual(["fb1"]);
+  });
+
+  it("单腿链（无 fallback）：行为零变——错误原样、不附轨迹", async () => {
+    const client = withModelFallback((cfg) => ({
+      modelId: cfg.model,
+      async generate(): Promise<AssistantMessage> { throw new ProviderHttpError("request", 503, "solo"); },
+      async *stream(): AsyncGenerator<ModelStreamEvent> { throw new Error("unused"); },
+    }), { apiKey: "k", baseURL: "http://x", model: "solo" } as ProviderConfig);
+    const err = await client.generate(INPUT()).then(() => undefined, (e: unknown) => e);
+    expect(err).toBeInstanceOf(ProviderHttpError);
+    expect((err as { fallbackTrail?: unknown }).fallbackTrail).toBeUndefined();
+  });
+});
+
+describe("L81 — 全链失败附轨迹（主腿死因不再被盖）", () => {
+  it("多条腿失败：抛最后一条腿的错误对象，附 fallbackTrail（每条腿的标签与错误）", async () => {
+    const client = withModelFallback((cfg) => ({
+      modelId: cfg.model,
+      async generate(): Promise<AssistantMessage> { throw new ProviderHttpError("request", 500, `leg-${cfg.model}`); },
+      async *stream(): AsyncGenerator<ModelStreamEvent> { throw new Error("unused"); },
+    }), { apiKey: "k", baseURL: "http://x", model: "primary", fallbackModels: ["fb1"] } as ProviderConfig);
+    const err = await client.generate(INPUT()).then(() => undefined, (e: unknown) => e);
+    expect(err).toBeInstanceOf(ProviderHttpError);
+    const trail = (err as { fallbackTrail?: { leg: string; error: string }[] }).fallbackTrail;
+    expect(trail?.map((t) => t.leg)).toEqual(["primary", "fb1"]);
+    expect(trail?.[0]!.error).toContain("leg-primary");
+  });
+});
+
+describe("L81 — 跨供应商链（dispatcher 组装）", () => {
+  it("主供应商 500 → 换到别家腿（自家的 key/网关）作答；usage 标注别家模型名", async () => {
+    const seen: { url: string; auth: string; model: string }[] = [];
+    const fakeFetch = (async (url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { model: string };
+      const auth = String((init.headers as Record<string, string>).authorization ?? (init.headers as Record<string, string>)["x-api-key"] ?? "");
+      seen.push({ url, auth, model: body.model });
+      if (url.includes("primary.example")) {
+        return new Response(JSON.stringify({ error: { message: "boom" } }), { status: 500, headers: { "content-type": "application/json" } });
+      }
+      return new Response(JSON.stringify({
+        id: "m", model: body.model, content: [{ type: "text", text: "from-backup" }],
+        stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 },
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const primary: ProviderConfig = {
+      apiKey: "k-primary", baseURL: "https://primary.example", model: "p-model", wire: "anthropic",
+    } as ProviderConfig;
+    const backup: ProviderConfig = {
+      apiKey: "k-backup", baseURL: "https://backup.example", model: "b-model", wire: "anthropic",
+    } as ProviderConfig;
+    const client = createProvider({ ...primary, fallbackProviders: [backup] }, { fetch: fakeFetch, retry: { maxRetries: 0, sleep: async () => {} } as never });
+    const usages: ModelUsage[] = [];
+    const out = await client.generate(INPUT((u) => usages.push(u)));
+    expect(out.content).toBe("from-backup");
+    // 腿序：主腿打主端点，失败后别家腿打别家端点、带别家的 key。
+    expect(seen[0]!.url).toContain("primary.example");
+    const last = seen[seen.length - 1]!;
+    expect(last.url).toContain("backup.example");
+    expect(last.auth).toContain("k-backup");
+    expect(last.model).toBe("b-model");
+    expect(usages[usages.length - 1]!.fallbackModel).toBe("b-model");
+  });
+});
+
+describe("L81 — 跨供应商链的边角", () => {
+  it("与主腿同 (provider, model) 的跨供应商条目剔除（切换后不重复打同一家）", async () => {
+    const calls: string[] = [];
+    const fakeFetch = (async (url: string) => {
+      calls.push(url);
+      return new Response(JSON.stringify({ error: { message: "boom" } }), { status: 500, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const same = { provider: "glm-code", apiKey: "k", baseURL: "https://primary.example", model: "p-model", wire: "anthropic" } as ProviderConfig;
+    const client = createProvider({ ...same, fallbackProviders: [same] }, { fetch: fakeFetch, retry: { maxRetries: 0, sleep: async () => {} } as never });
+    await client.generate(INPUT()).then(() => undefined, () => undefined);
+    expect(calls).toHaveLength(1); // 只打主腿，没有第二条腿
+  });
+  it("isCrossProviderFallbackEligible：key 类/配额类换厂商能过；上下文溢出/中断/语法错不换", () => {
+    expect(isCrossProviderFallbackEligible(new ProviderHttpError("request", 401, "bad key"))).toBe(true);
+    expect(isCrossProviderFallbackEligible(new ProviderHttpError("request", 429, "capped"))).toBe(true);
+    expect(isCrossProviderFallbackEligible(new ContextLengthError("too big"))).toBe(false);
+    const abort = new Error("aborted"); abort.name = "AbortError";
+    expect(isCrossProviderFallbackEligible(abort)).toBe(false);
+    expect(isCrossProviderFallbackEligible(new SyntaxError("{"))).toBe(false);
+    expect(isCrossProviderFallbackEligible(new Error("ECONNRESET"))).toBe(true);
   });
 });

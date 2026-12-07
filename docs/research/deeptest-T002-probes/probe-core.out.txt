@@ -1,0 +1,124 @@
+========================================================
+A. cacheIdentityEqual boundary
+========================================================
+  ·  eq(undefined,undefined) = false
+  ·  eq({m:a},undefined) = false
+  ·  eq(undefined,{m:a}) = false
+  ·  eq({m:a},{m:a}) = true
+  ·  eq({m:a,provider:''},{m:a}) = true
+  ·  eq({m:a,effort:''},{m:a}) = true
+  ·  eq({m:a,provider:x},{m:a,provider:y}) = false
+  ·  eq({m:a},{m:b}) = false
+ok   A1 one-side-undefined => false :: undefined side must not claim equal
+ok   A2 provider ''==missing :: empty provider normalizes to missing
+ok   A3 effort ''==missing :: empty effort normalizes to missing
+
+========================================================
+B. classifyCacheClock — boundary inputs
+========================================================
+  ·  now=ok,last=undefined = {"reason":"age_unknown","confidence":"may_be_cold","idleSeconds":0}
+  ·  now=ok,last=NaN = {"reason":"age_unknown","confidence":"may_be_cold","idleSeconds":0}
+  ·  now=ok,last=Inf = {"reason":"age_unknown","confidence":"may_be_cold","idleSeconds":0}
+  ·  now=ok,last=-Inf = {"reason":"age_unknown","confidence":"may_be_cold","idleSeconds":0}
+  ·  now=NaN,last=ok = {"reason":"idle","confidence":"may_be_cold","idleSeconds":null}
+  ·  now=Inf,last=ok = {"reason":"idle","confidence":"may_be_cold","idleSeconds":null}
+  ·  now=-Inf,last=ok = {"reason":"idle","confidence":"warm","idleSeconds":0}
+  ·  now<last (future activity) = {"reason":"idle","confidence":"warm","idleSeconds":0}
+  ·  now=ok,last=0 = {"reason":"idle","confidence":"may_be_cold","idleSeconds":1000000000}
+  ·  idle=exactly floor(300s) = {"reason":"idle","confidence":"may_be_cold","idleSeconds":300}
+  ·  idle=floor-1(299s) = {"reason":"idle","confidence":"warm","idleSeconds":299}
+  ·  identity differ = {"reason":"identity_changed","confidence":"expired","idleSeconds":10}
+  ·  identity differ + warm(10s) = {"reason":"identity_changed","confidence":"expired","idleSeconds":10}
+  ·  identity same + warm = {"reason":"idle","confidence":"warm","idleSeconds":10}
+  ·  ledgerId undefined = {"reason":"idle","confidence":"warm","idleSeconds":10}
+  ·  currentId undefined = {"reason":"idle","confidence":"warm","idleSeconds":10}
+  ·  both id undefined = {"reason":"idle","confidence":"warm","idleSeconds":10}
+  ·  provider differ only = {"reason":"identity_changed","confidence":"expired","idleSeconds":10}
+  ·  effort differ only = {"reason":"identity_changed","confidence":"expired","idleSeconds":10}
+  ·  window=NaN = {"reason":"idle","confidence":"may_be_cold","idleSeconds":400}
+  ·  window=Inf = {"reason":"idle","confidence":"may_be_cold","idleSeconds":400}
+  ·  window=0 = {"reason":"idle","confidence":"expired","idleSeconds":400}
+  ·  window=-5 = {"reason":"idle","confidence":"expired","idleSeconds":400}
+  ·  window=600,idle=400 = {"reason":"idle","confidence":"may_be_cold","idleSeconds":400}
+  ·  window=600,idle=700 = {"reason":"idle","confidence":"expired","idleSeconds":700}
+  ·  window<floor(100/300),idle=200 = {"reason":"idle","confidence":"warm","idleSeconds":200}
+  ·  floor=NaN,idle=10 = {"reason":"idle","confidence":"may_be_cold","idleSeconds":10}
+  ·  floor=-1,idle=0 = {"reason":"idle","confidence":"may_be_cold","idleSeconds":0}
+  ·  floor=0,idle=0 = {"reason":"idle","confidence":"may_be_cold","idleSeconds":0}
+  ·  idle huge(1e15 s) = {"reason":"idle","confidence":"may_be_cold","idleSeconds":1000000000000000}
+FAIL B-nannow-idleSeconds-not-NaN :: idleSeconds=NaN (NaN nowMs leaks into info field)
+FAIL B-infnow-idleSeconds-finite :: idleSeconds=Infinity
+ok   B-future-clamps-to-warm :: {"reason":"idle","confidence":"warm","idleSeconds":0}
+FAIL B-floor-neg-idle0 :: {"reason":"idle","confidence":"may_be_cold","idleSeconds":0}
+
+========================================================
+C. classifyCacheClock — exhaustive grid / mutual exclusion
+========================================================
+  observed (reason/confidence) combos over grid:
+    age_unknown/may_be_cold  x50
+    identity_changed/expired  x15
+    idle/expired  x8
+    idle/may_be_cold  x28
+    idle/warm  x24
+ok   C-no-unexpected-combo :: combos=age_unknown/may_be_cold,idle/warm,identity_changed/expired,idle/may_be_cold,idle/expired
+ok   C-identity-beats-warm :: {"reason":"identity_changed","confidence":"expired","idleSeconds":1}
+ok   C-unknown-age-beats-identity :: {"reason":"age_unknown","confidence":"may_be_cold","idleSeconds":0}
+
+========================================================
+D. estimateRewarm — boundary inputs
+========================================================
+  ·  prefix=NaN = undefined
+  ·  prefix=Inf = undefined
+  ·  prefix=-Inf = undefined
+  ·  prefix=0 = undefined
+  ·  prefix=-1 = undefined
+  ·  prefix=1 = {"prefixTokens":1,"coldCostUsd":0.000003,"warmCostUsd":3e-7,"incrementalCostUsd":0.0000027}
+  ·  inputPerM=NaN = undefined
+  ·  inputPerM=Inf = undefined
+  ·  inputPerM=0 = undefined
+  ·  inputPerM=-1 = undefined
+  ·  cacheRead=NaN = undefined
+  ·  cacheRead=Inf = undefined
+  ·  cacheRead=0 = {"prefixTokens":1000,"coldCostUsd":0.003,"warmCostUsd":0,"incrementalCostUsd":0.003}
+  ·  cacheRead=-1 = undefined
+  ·  cacheRead>input (warm>cold?) = {"prefixTokens":1000,"coldCostUsd":0.003,"warmCostUsd":0.005,"incrementalCostUsd":0}
+  ·  overflow 1e300*1e300 = undefined
+  ·  tiny 1e-300 = {"prefixTokens":1e-300,"coldCostUsd":0,"warmCostUsd":0,"incrementalCostUsd":0}
+  ·  max safe * max safe = {"prefixTokens":9007199254740991,"coldCostUsd":8.112963841460666e+25,"warmCostUsd":0,"incrementalCostUsd":8.112963841460666e+25}
+ok   D-warm>cold-possible(warmCostUsd>coldCostUsd) :: warm=0.005 cold=0.003 — estimate still returned, incremental clamped
+ok   D-overflow=>undefined :: Infinity after multiply must be rejected
+
+========================================================
+E. estimateRewarm — RANDOM FUZZ (>=200) invariants
+========================================================
+  fuzz iterations=2000, defined results=349, violations=0
+ok   E-invariants-hold(>=200) :: iterations=2000 violations=0
+  undefined-decision mismatches vs spec: 0
+ok   E-undefined-set-matches-spec :: mismatches=0
+
+========================================================
+F. coldCacheOffer — decision gate boundary
+========================================================
+  ·  warm = {"offer":false,"suppressed":"warm"}
+  ·  identity = {"offer":false,"suppressed":"identity"}
+  ·  no-price = {"offer":false,"suppressed":"no-price"}
+  ·  small-prefix = {"offer":false,"suppressed":"small-prefix"}
+  ·  below-threshold = {"offer":false,"suppressed":"below-threshold"}
+  ·  offer true (may_be_cold) = {"offer":true}
+  ·  offer true (expired) = {"offer":true}
+  ·  age_unknown+big+pricey = {"offer":true}
+  ·  threshold=0 = {"offer":true}
+  ·  minPrefix=0 = {"offer":false,"suppressed":"below-threshold"}
+  ·  threshold=NaN = {"offer":true}
+  ·  minPrefix=NaN = {"offer":false,"suppressed":"below-threshold"}
+ok   F-age_unknown-can-offer :: age_unknown yields offer=true (skips prewarm on unknown clock)
+ok   F-thr-NaN => below-threshold false => offer :: NaN threshold disables the guard: {"offer":true}
+FAIL F-minPrefix-NaN => offer :: NaN min prefix disables the guard: {"offer":false,"suppressed":"below-threshold"}
+
+========================================================
+SUMMARY of core probe: 4 expectation(s) failed
+========================================================
+  ! B-nannow-idleSeconds-not-NaN: idleSeconds=NaN (NaN nowMs leaks into info field)
+  ! B-infnow-idleSeconds-finite: idleSeconds=Infinity
+  ! B-floor-neg-idle0: {"reason":"idle","confidence":"may_be_cold","idleSeconds":0}
+  ! F-minPrefix-NaN => offer: NaN min prefix disables the guard: {"offer":false,"suppressed":"below-threshold"}

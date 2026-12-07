@@ -3,7 +3,7 @@
 // notice；字节稳定；UTF-8 安全。
 import { describe, expect, it } from "vitest";
 import { buildTool, type Tool } from "../src/index.js";
-import { renderDeferredCatalog, DEFERRED_CATALOG_BUDGET_BYTES } from "../src/defer-catalog.js";
+import { renderDeferredCatalog, DEFERRED_CATALOG_BUDGET_BYTES } from "../src/context/defer-catalog.js";
 
 const tool = (name: string, description: string): Tool =>
   buildTool({

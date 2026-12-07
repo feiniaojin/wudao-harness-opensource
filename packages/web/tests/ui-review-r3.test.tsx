@@ -491,17 +491,14 @@ describe("ui-review-r3 I5 — the API-key inputs are labeled", () => {
     // the detail's 编辑 door, and re-selecting a card re-enters read mode.
     const openDetail = async (provider: string): Promise<void> => {
       await act(async () => {
-        ([...c.querySelectorAll(".provider-card")].find((n) =>
-          n.querySelector(".card-name")?.textContent?.includes(provider) === true,
-        ) as HTMLElement).querySelector(".card-name")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        ([...c.querySelectorAll(".provider-row")].find((n) =>
+          n.querySelector(".row-name")?.textContent?.includes(provider) === true,
+        ) as HTMLElement).dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
     };
     const enterDetailEdit = async (): Promise<void> => {
-      await act(async () => {
-        const b = [...c.querySelectorAll(".provider-detail button")].find((x) => x.textContent === "编辑");
-        if (b === undefined) throw new Error("detail 编辑 button missing");
-        (b as HTMLButtonElement).click();
-      });
+      // 2026-12-01 §2 (single form): the detail opens AS the form — no 编辑 door.
+      /* the form is always on */
     };
     const input = () => c.querySelector("input.key-input") as HTMLInputElement;
     await openDetail("glm");
@@ -512,9 +509,9 @@ describe("ui-review-r3 I5 — the API-key inputs are labeled", () => {
     expect(input().getAttribute("aria-label")).toBe("glm API Key");
     // …and it follows the selection.
     await act(async () => {
-      ([...c.querySelectorAll(".provider-card")].find((n) =>
-        n.querySelector(".card-name")?.textContent?.includes("wudao") === true,
-      ) as HTMLElement).querySelector(".card-name")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      ([...c.querySelectorAll(".provider-row")].find((n) =>
+        n.querySelector(".row-name")?.textContent?.includes("wudao") === true,
+      ) as HTMLElement).dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     await enterDetailEdit();
     expect([...c.querySelectorAll("input.key-input")].length).toBe(1);

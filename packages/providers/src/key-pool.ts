@@ -51,8 +51,11 @@ export function cooldownClassForStatus(status: number): CooldownClass | null {
 }
 
 export interface KeyPool {
-  /** The key for the next request (round-robin, cooldown-aware). */
-  select(): string;
+  /** The key for the next request (round-robin, cooldown-aware).
+   *  Returns null ONLY when the pool was built with allowEmpty and is empty
+   *  — the keyless-endpoint state. Every other path returns a string or
+   *  throws exactly as before. */
+  select(): string | null;
   /** Put a key into cooldown (no-op for unknown keys). Without a class the
    *  M56 rate contract applies — existing call sites keep their behavior. */
   markCooldown(key: string, cls?: CooldownClass): void;
@@ -68,16 +71,22 @@ export interface KeyPoolOptions {
   readonly authCooldownMs?: number;
   /** Injectable clock (tests); default Date.now. */
   readonly now?: () => number;
+  /** Allow an EMPTY pool (keyless endpoints — Ollama/vLLM without --api-key).
+   *  false (default) keeps the historical contract: an empty pool is a
+   *  configuration error, not a runtime state. */
+  readonly allowEmpty?: boolean;
 }
 
 export const DEFAULT_KEY_COOLDOWN_MS = 60_000;
 export const DEFAULT_AUTH_COOLDOWN_MS = 900_000;
 
 /** Build a pool from raw keys (deduped, order-preserving). Throws on empty —
- *  a pool with no key is a configuration error, not a runtime state. */
+ *  a pool with no key is a configuration error, not a runtime state — unless
+ *  `allowEmpty` is set (keyless endpoints). */
 export function createKeyPool(rawKeys: readonly string[], options: KeyPoolOptions = {}): KeyPool {
   const keys = canonicalKeys(rawKeys);
-  if (keys.length === 0) throw new Error("key pool needs at least one API key");
+  const allowEmpty = options.allowEmpty === true;
+  if (keys.length === 0 && !allowEmpty) throw new Error("key pool needs at least one API key");
 
   const cooldownMs = options.cooldownMs ?? DEFAULT_KEY_COOLDOWN_MS;
   const authCooldownMs = options.authCooldownMs ?? DEFAULT_AUTH_COOLDOWN_MS;
@@ -92,7 +101,13 @@ export function createKeyPool(rawKeys: readonly string[], options: KeyPoolOption
     get size(): number {
       return keys.length;
     },
-    select(): string {
+    select(): string | null {
+      if (keys.length === 0) {
+        // Only reachable under `allowEmpty` — the keyless-endpoint state.
+        // The throw mirrors the construction guard as a defensive default.
+        if (allowEmpty) return null;
+        throw new Error("key pool needs at least one API key");
+      }
       const t = now();
       // First available key at/after the cursor (wrap-around included).
       for (let i = 0; i < keys.length; i += 1) {
@@ -177,8 +192,12 @@ export function createLiveKeyPool(
   options: KeyPoolOptions = {},
 ): KeyPool {
   // Fail-fast at construction, exactly like the static pool: a getter that
-  // yields nothing is a configuration error, not a runtime state.
-  if (canonicalKeys(getKeys()).length === 0) throw new Error("key pool needs at least one API key");
+  // yields nothing is a configuration error, not a runtime state — unless
+  // `allowEmpty` is set (keyless endpoints).
+  const allowEmpty = options.allowEmpty === true;
+  if (!allowEmpty && canonicalKeys(getKeys()).length === 0) {
+    throw new Error("key pool needs at least one API key");
+  }
 
   const cooldownMs = options.cooldownMs ?? DEFAULT_KEY_COOLDOWN_MS;
   const authCooldownMs = options.authCooldownMs ?? DEFAULT_AUTH_COOLDOWN_MS;
@@ -193,12 +212,16 @@ export function createLiveKeyPool(
     get size(): number {
       return canonicalKeys(getKeys()).length;
     },
-    select(): string {
+    select(): string | null {
       const keys = canonicalKeys(getKeys());
       // The holder mutated to empty mid-session (nothing upstream validates
-      // it): fail LOUD here rather than silently serving a stale key — that
+      // it). Under `allowEmpty` that is the keyless-endpoint state → null.
+      // Otherwise fail LOUD rather than silently serving a stale key — that
       // silence is exactly the 401 this pool exists to make impossible.
-      if (keys.length === 0) throw new Error("key pool needs at least one API key");
+      if (keys.length === 0) {
+        if (allowEmpty) return null;
+        throw new Error("key pool needs at least one API key");
+      }
       const t = now();
       // First available key at/after the cursor (wrap-around included) —
       // modulo the CURRENT length, so a list that shrank or grew never

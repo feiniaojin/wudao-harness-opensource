@@ -2,7 +2,7 @@
 // pump consults gate.current() (not the frozen maxConcurrent), settlement
 // feeds the gate (ok → onSuccess; overload-class death via the injected
 // classifier → onThrottle), and a shrink only bars NEW admissions (running
-// children are never killed — a reference harness's pause-new-admissions law). Gate
+// children are never killed — CodeWhale's pause-new-admissions law). Gate
 // ABSENT must stay byte-equal to the pre-121 static cap (the default every
 // embedder keeps) — that half is pinned by the whole existing registry suite.
 import { describe, it, expect } from "vitest";
@@ -10,7 +10,7 @@ import { createAgentRegistry } from "../src/agents/registry.js";
 import type { AgentSpawnSpec } from "../src/agents/registry.js";
 import { AimdGate } from "../src/agents/aimd.js";
 import { BUILTIN_ROLES } from "../src/agents/roster.js";
-import type { ModelClient, ModelInput } from "../src/model-client.js";
+import type { ModelClient, ModelInput } from "../src/ports/model-client.js";
 import type { AssistantMessage } from "../src/types.js";
 
 const ROLE = BUILTIN_ROLES["general-purpose"]!;

@@ -64,7 +64,6 @@ describe("ω99-300 令牌扫尾收据", () => {
     // 两名——1px 竖向发丝线同族（.sch-act 原 2px 破栅格，已修为 1px 发丝形）。
     expect(offenders).toEqual([
       ".fv-selchip padding: 1px var(--sp-1)",
-      ".provider-card button.card-apply padding: 1px var(--sp-3)",
       ".provider-detail .model-row .model-use padding: 1px var(--sp-2)",
       ".sb-i .sb-act, .sb-arch-i .sb-act padding: 1px var(--sp-1)",
     ".sb-i .sb-follow padding: 1px var(--sp-1)",

@@ -1,0 +1,34 @@
+=== FRESH EYE B ===
+
+--- N5: ledgerCacheIdentity on exotic objects ---
+  ·  null-proto obj       -> {"model":"m1","provider":"p1"}
+  ·  array                -> undefined
+  ·  Proxy pass-through   -> {"model":"m1","provider":"p1"}
+  ·  number-as-entry      -> undefined
+  ·  string-with-typo     -> undefined
+  ·  Symbol-keyed obj     -> undefined
+  ·  empty obj            -> undefined
+  ·  nested obj with type -> undefined
+--- N6: coldCacheResumeDecision end-to-end ---
+  ·  all undefined                reason=age_unknown conf=may_be_cold offer=false sup=no-clock notice=undef
+  ·  NaN now                      reason=age_unknown conf=may_be_cold offer=false sup=no-clock notice=undef
+  ·  NaN price.inputPerM          reason=idle conf=may_be_cold offer=false sup=no-price notice=set
+  ·  cacheRead=0 free cache       reason=idle conf=may_be_cold offer=true sup=- notice=set
+  ·  huge prefix + idle           reason=idle conf=may_be_cold offer=true sup=- notice=set
+  ·  negative prefix              reason=idle conf=may_be_cold offer=false sup=no-price notice=set
+  ·  huge currentIdentity model string reason=idle conf=may_be_cold offer=true sup=- notice=set
+  ·  unicode in identity          reason=idle conf=may_be_cold offer=true sup=- notice=set
+--- N7: driver-side pinned boundary (re-implement gate) ---
+  ·  {inputPerM:3,cacheReadPerM:0}      -> {"inputPerM":3,"cacheReadPerM":0}
+  ·  {inputPerM:3,cacheReadPerM:undefined} -> undefined
+  ·  {inputPerM:3} (no cacheRead)       -> undefined
+  ·  {inputPerM:NaN,cacheReadPerM:0}    -> undefined
+  ·  {inputPerM:Infinity,cacheReadPerM:0} -> {"inputPerM":null,"cacheReadPerM":0}
+  ·  {inputPerM:3,cacheReadPerM:NaN}    -> undefined
+  ·  {} empty                           -> undefined
+  ·  null                               -> undefined
+  ·  undefined                          -> undefined
+  ·  string '3'                         -> undefined
+
+=== part B done ===
+

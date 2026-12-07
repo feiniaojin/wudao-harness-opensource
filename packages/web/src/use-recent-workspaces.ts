@@ -23,7 +23,7 @@ export function useRecentWorkspaces(
     const recentsOp = clientRef.current.recentWorkspaces;
     if (recentsOp === undefined) return;
     let cancelled = false;
-    // .call keeps `this` on the client — WudaoClient's op methods are
+    // .call keeps `this` on the client — UiClient's op methods are
     // prototype methods, a detached const would lose the instance.
     recentsOp.call(clientRef.current).then(
       (r) => {

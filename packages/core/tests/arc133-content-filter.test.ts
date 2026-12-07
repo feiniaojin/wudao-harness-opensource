@@ -3,7 +3,7 @@
 // 指导文本不含被拦内容原文（注入卫生）；stopReason 非 content_filter 零动作。
 import { describe, expect, it } from "vitest";
 import { runAgentLoop, type ModelClient, type LoopEvent } from "../src/index.js";
-import { CONTENT_FILTER_GUIDANCE } from "../src/loop-synthetics.js";
+import { CONTENT_FILTER_GUIDANCE } from "../src/loop/loop-synthetics.js";
 import type { AgentState, ModelStreamEvent } from "../src/index.js";
 
 const state = (msgs: AgentState["messages"]): AgentState => ({

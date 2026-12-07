@@ -1,10 +1,5 @@
-// 永续 v6 wave2（reef C1）——门控自改进闭环的门面。分层：store=版本化
-// 发布面+状态机；trigger=第一道人工门的触发器；propose=fresh-child 提案器
-// （screen+门禁编排）；gate=门禁子进程运行器。与 Dream/refine 的分工：
-// 它们精化「记忆」（陈述性知识），本弧发布「行为变更」（.wudao/rules/
-// 车道的规则文本）——两道人工门（offered 同意、gated 激活）+ 配对回放门
-// 是它区别于记忆面的构成性护栏。
-export * from "./store.js";
-export * from "./trigger.js";
-export * from "./propose.js";
-export * from "./gate.js";
+// P4 engine 迁包 shim（kernel-architecture T4.1）：实体已迁
+// packages/engine/src/improve/index.ts；本文件保旧路径与旧导出面（cli 内部与
+// tests 的既有 import 零改动），并在加载时确保端口装配（kernel-bindings）。
+import "../kernel-bindings.js";
+export * from "@wudao-org/engine/improve/index";

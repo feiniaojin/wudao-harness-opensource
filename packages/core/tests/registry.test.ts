@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { createAgentRegistry } from "../src/agents/registry.js";
 import type { AgentSpawnSpec, ReportValidator, SubsetSchema } from "../src/agents/registry.js";
 import { BUILTIN_ROLES } from "../src/agents/roster.js";
-import type { ModelClient, ModelInput } from "../src/model-client.js";
+import type { ModelClient, ModelInput } from "../src/ports/model-client.js";
 import type { AssistantMessage } from "../src/types.js";
 import { createReadFileTool, buildTool } from "../src/index.js";
 import { createJsonlSessionStore } from "../src/session/store.js";

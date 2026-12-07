@@ -26,6 +26,29 @@ const toolTurn = (
   })),
 ];
 
+describe("Plan8.6 — 伴侣轮（[脉搏·显化]）在恢复投影里不透念头", () => {
+  const DIRECTIVE = "[脉搏·显化] 你心里有个念头在长大：\n- 念头：drive:first-contact:news";
+
+  it("指令行本身不投影（重启后不会把念头渲染成「用户提问」）", () => {
+    const entries = resumeEntries([u("真人说的"), a("真人答的"), u(DIRECTIVE), a("（沉淀）")], SESSION);
+    const texts = entries.filter((e) => e.kind === "user").map((e) => (e as { text: string }).text);
+    expect(texts).toEqual(["真人说的"]);
+  });
+
+  it("静默档产出丢弃、说出档剥掉 [脉搏] 标记后成行", () => {
+    const entries = resumeEntries([
+      u(DIRECTIVE),
+      a("（沉淀：记下了）"),
+      u(DIRECTIVE + "#2"),
+      a("[脉搏] 今天有条新闻，说给你听。"),
+      u("真人的下一问"),
+      a("真人下一轮的回答"),
+    ], SESSION);
+    const answers = entries.filter((e) => e.kind === "assistant").map((e) => (e as { text: string }).text);
+    expect(answers).toEqual(["今天有条新闻，说给你听。", "真人下一轮的回答"]);
+  });
+});
+
 describe("resumeEntries", () => {
   it("empty history → no entries (no divider for a fresh session)", () => {
     expect(resumeEntries([], SESSION)).toEqual([]);

@@ -14,8 +14,8 @@ import { readFileSync } from "node:fs";
 
 import { listSlashCommands, formatSlashHelp } from "../src/slash-commands.js";
 
-const hooksFamily = ["hooks-config.ts", "hooks-config-types.ts", "hooks-config-matcher.ts", "hooks-config-exec.ts", "hooks-config-parse.ts", "hooks-compose.ts"] as const;
-const hooksSrc = hooksFamily.map((f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8")).join("\n") as string; // 拆分A：家族拼接读
+const hooksFamily = ["services/hooks-config.ts", "services/hooks-config-types.ts", "services/hooks-config-matcher.ts", "services/hooks-config-exec.ts", "services/hooks-config-parse.ts", "services/hooks-compose.ts"] as const;
+const hooksSrc = hooksFamily.map((f) => readFileSync(new URL(`../../engine/src/${f}`, import.meta.url), "utf8")).join("\n") as string; // 拆分A：家族拼接读；P4 迁包：hooks 家族 → engine/services
 const replSrc = readFileSync(new URL("../src/repl.ts", import.meta.url), "utf8") as string;
 
 // 无 keysLine caller=TUI 形 → 走默认键位行（slash-commands.ts:261 唯一露出面）。

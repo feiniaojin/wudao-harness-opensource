@@ -1,0 +1,226 @@
+// P5 T5.3 续（F2）外提：顶栏（App.tsx 瘦身弧，纯搬家：T9 墨线的 34px
+// topbar——会话名/运行徽章/新对话与会话钮/改动·电脑·定时三 chip/审查专注/
+// 主题·监控·设置钮 + 窗口拖拽面——JSX 原样迁出，行为零变；props 线程化，
+// App 渲染树首位挂 <TopBar/>）。
+import type { Dispatch, ReactNode, SetStateAction } from "react";
+import type { DriverStatus } from "../protocol.js";
+import type { LaneView } from "../use-lane-view.js";
+import { tauriStartDrag, tauriToggleMaximize } from "../tauri-invoke.js";
+import { IconSessions, IconChart, IconSettings, IconTheme, IconPlus, IconPanelLeft } from "./icons.js";
+import type { aggregateSessionChanges } from "./ChangesPanel.js";
+import type { aggregateComputerActions } from "./ComputerActionsPanel.js";
+
+/** The 34px topbar（session name + run badge + entry buttons + drag surface）. */
+export function TopBar(props: {
+  readonly sessionTitle: string;
+  readonly tbRun: ReactNode;
+  readonly uiMode: "simple" | "buddy" | "advanced";
+  readonly busy: boolean;
+  readonly notify: (text: string) => void;
+  readonly view: LaneView;
+  readonly setNewChatPending: Dispatch<SetStateAction<boolean>>;
+  readonly changesAgg: ReturnType<typeof aggregateSessionChanges>;
+  readonly setChangesOpen: Dispatch<SetStateAction<boolean>>;
+  readonly computerAgg: ReturnType<typeof aggregateComputerActions>;
+  readonly setComputerOpen: Dispatch<SetStateAction<boolean>>;
+  readonly schedRows: readonly DriverStatus[] | readonly { readonly id: string }[] | null;
+  readonly setSchedulesOpen: (v: boolean) => void;
+  readonly setSessionPickerOpen: Dispatch<SetStateAction<boolean>>;
+  readonly reviewFocus: boolean;
+  readonly toggleReviewFocus: () => void;
+  readonly onToggleTheme: () => void;
+  readonly setDashboardOpen: Dispatch<SetStateAction<boolean>>;
+  readonly setSettingsOpen: Dispatch<SetStateAction<boolean>>;
+}): React.JSX.Element {
+  const {
+    sessionTitle, tbRun, uiMode, busy, notify, view, setNewChatPending, changesAgg,
+    setChangesOpen, computerAgg, setComputerOpen, schedRows, setSchedulesOpen,
+    setSessionPickerOpen, reviewFocus, toggleReviewFocus, onToggleTheme,
+    setDashboardOpen, setSettingsOpen,
+  } = props;
+  return (
+    <>
+    {/* T9 墨线: the 34px topbar — the session's name + run badge live in
+        the FLEXIBLE drag surface (the desktop shell's native traffic
+        lights own the strip's left end; the browser keeps the tight
+        inset), the IconTheme/IconSettings buttons at the right edge; the
+        window mark still rides document.title and the 简洁/高级 switch
+        lives only on the settings page (偏好). M75-ux1 §1: the strip is
+        the window drag region — data-tauri-drag-region on the strip AND
+        the spacer (Tauri v2 checks the mousedown TARGET, and the spacer IS
+        the empty space; T9's name/badge spans carry it too — they ARE the
+        surface now); the buttons stay SIBLINGS without the attribute, so
+        they never drag. The css -webkit-app-region pair stays as the
+        non-Tauri fallback. */}
+    <div
+      className="topbar"
+      data-tauri-drag-region=""
+      onMouseDown={(e) => {
+        // M76-ux fix: data-tauri-drag-region alone may not fire on macOS
+        // Overlay — this JS fallback calls the Tauri API directly. Only
+        // when the TARGET is the drag surface (not a button child).
+        // workspace-ux C1: detail===2 (the second click of a double-click)
+        // toggles maximize IN THE SAME handler, not a DOM dblclick handler
+        // — the drag session the first click starts can swallow the
+        // dblclick event on macOS Overlay (Tauri core.js implements zoom
+        // the same way, via mousedown detail).
+        const t = e.target as HTMLElement;
+        if (t.closest("button") === null) {
+          if (e.detail === 2) {
+            void tauriToggleMaximize();
+            return;
+          }
+          // workspace-ux A2: the old __TAURI__.window.getCurrentWindow() read was dead code (spec A) — the plugin rides tauriStartDrag now.
+          void tauriStartDrag();
+        }
+      }}
+    >
+      <span className="sp" data-tauri-drag-region="">
+        <span className="tb-name" data-tauri-drag-region="" title={sessionTitle}>
+          {sessionTitle}
+        </span>
+        {/* ui-sweep A (顶栏经济, mockup-space-v3): the run badge is
+            advanced-speak telemetry (distinct-tools count + ctx watermark)
+            — the 简洁 shell's window carries none of it; the context ring
+            already lives in its composer. Advanced/buddy (power surfaces)
+            keep the badge. */}
+        {uiMode !== "simple" && tbRun !== null ? (
+          <span className="tb-run" data-tauri-drag-region="">
+            {tbRun}
+          </span>
+        ) : null}
+      </span>
+      {/* M75-ux3 §10: the + new-chat — confirm first (「清空当前对话？」),
+          确认 rides performClear (C1); an icobtn sibling of the theme/settings pair so the
+          drag region keeps its no-drag opt-outs. ui-review-r2 P5: the
+          IconPlus glyph replaces the bare "+" text.
+          ui-sweep A (顶栏经济): in the BUDDY shell these two leave the
+          topbar — the session sidebar owns 新对话 and the session list
+          outright, so the topbar copies were pure duplicates. The simple
+          shell keeps both: it has no sidebar, so the topbar is their only
+          home (必要钮); advanced is unchanged. */}
+      {uiMode !== "buddy" ? (
+        <button
+          type="button"
+          className="icobtn new-chat"
+          aria-label="新对话"
+          title="新对话(清空当前会话)"
+          onClick={() => {
+            // r2-review MINOR: the same busy refusal as the typed /clear —
+            // the confirm's performClear now really wipes the view, so a
+            // mid-run click must not sail through ungated.
+            if (busy) {
+              notify("⚠️ 运行中无法 /clear（任务进行中）");
+              return;
+            }
+            setNewChatPending(true);
+          }}
+        >
+          <IconPlus />
+        </button>
+      ) : null}
+      {/* ω99-216: the 「改动 N 文件」chip — the changes panel's entry, in
+          the 📋 neighborhood. Renders ONLY when the session's receipts
+          carry changes (N>0): a zero-changes history (or a pre-ω99-216
+          server's receipts without the field) renders no chip at all —
+          the topbar is byte-identical for them. All-mode: 改动可见性 is
+          session content, not advanced-speak telemetry (the run badge's
+          ui-sweep A cut does not apply). */}
+      {changesAgg.fileCount > 0 ? (
+        <button
+          type="button"
+          className="tb-changes"
+          aria-label="查看会话改动"
+          title="本会话改了哪些文件"
+          onClick={() => setChangesOpen(true)}
+        >
+          {`改动 ${changesAgg.fileCount} 文件`}
+        </button>
+      ) : null}
+      {/* (ω99-219 #3 续) the 「电脑操作 N 步」chip — the computer-actions
+          panel's entry, the 改动 chip's 邻居 (mechanically the 216 chip:
+          same .tb-changes styling + .tb-computer identity class for tests).
+          Renders ONLY when computer-tool entries exist (N>0): 读写会话零
+          chip、顶栏字节不变。All-mode（同 216）：托付出去的操作可见性是
+          会话内容，不是 advanced 遥测。数据跨重启持久（消息面 tool 条目
+          resume 重建）。 */}
+      {computerAgg.totalSteps > 0 ? (
+        <button
+          type="button"
+          className="tb-changes tb-computer"
+          aria-label="查看电脑操作"
+          title="本会话在电脑上做了什么"
+          onClick={() => setComputerOpen(true)}
+        >
+          {`电脑操作 ${computerAgg.totalSteps} 步`}
+        </button>
+      ) : null}
+      {/* ω99-317: the 「定时 N」chip — the schedules panel's entry, the 改
+          动/电脑 chips' 邻居（mechanically the same family: .tb-changes 视觉
+          + .tb-sched 身份类）。Renders ONLY when durable schedules exist
+          (N>0)：零任务/读败/旧 server → 零 chip，顶栏字节不变。All-mode
+          （同 216）：定时任务的健康可见性不是 advanced 遥测——「到点自己
+          醒」的信任就建立在随时能看见它在干嘛上。 */}
+      {schedRows !== null && schedRows.length > 0 ? (
+        <button
+          type="button"
+          className="tb-changes tb-sched"
+          aria-label="查看定时任务"
+          title="定时任务与提醒"
+          onClick={() => setSchedulesOpen(true)}
+        >
+          {`定时 ${schedRows.length}`}
+        </button>
+      ) : null}
+      {/* M76-ux2 §3: the 📋 session picker — the /resume command's
+          visualized entry, between the + new-chat and the theme/settings pair; the
+          same busy guard as the typed /resume (a mid-run switch would
+          branch a live turn). */}
+      {uiMode !== "buddy" ? (
+        <button
+          type="button"
+          className="icobtn sessions"
+          aria-label="会话列表"
+          title="切换会话"
+          onClick={() => {
+            // 弧 C：车道化 server 上开列表不再被 busy 拦（拣选取走车道路
+            // 由——切会话是视图动作）；老 server 字节不变。
+            if (busy && !view.capable) {
+              notify("⚠️ 运行中无法 切换会话（任务进行中）");
+              return;
+            }
+            setSessionPickerOpen(true);
+          }}
+        >
+          <IconSessions />
+        </button>
+      ) : null}
+      {/* 2026-08-26 §3.3: 审查专注 — advanced-only transient geometry (the
+          keyboard twin is Ctrl+Shift+\). aria-pressed carries the on/off
+          state; the snapshot-restore semantics live in toggleReviewFocus. */}
+      {uiMode === "advanced" ? (
+        <button
+          type="button"
+          className="icobtn"
+          aria-pressed={reviewFocus}
+          aria-label="审查专注"
+          title={reviewFocus ? "退出审查专注 (Ctrl+Shift+\\)" : "审查专注 (Ctrl+Shift+\\)"}
+          onClick={toggleReviewFocus}
+        >
+          <IconPanelLeft />
+        </button>
+      ) : null}
+      <button type="button" className="icobtn" aria-label="切换主题" title="切换主题(浅色/暗色)" onClick={onToggleTheme}>
+        <IconTheme />
+      </button>
+      {/* 139：探针仪表盘（默认可观测面）——settings 同款整页覆盖。 */}
+      <button type="button" className="icobtn" aria-label="监控" title="监控（探针仪表盘）" onClick={() => setDashboardOpen(true)}>
+        <IconChart />
+      </button>
+      <button type="button" className="icobtn" aria-label="设置" title="设置" onClick={() => setSettingsOpen(true)}>
+        <IconSettings />
+      </button>
+    </div>
+    </>
+  );
+}

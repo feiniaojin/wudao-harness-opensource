@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
-import { buildTool } from "../tool.js";
+import { buildTool } from "./tool.js";
 import { truncateSafe } from "../text-truncate.js";
 import { listWorkspaceFiles } from "./workspace.js";
 import { capOutputLines } from "./output-caps.js";

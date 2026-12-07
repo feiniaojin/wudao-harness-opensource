@@ -2,21 +2,21 @@
 // Public API surface for M1. Subsystems (hooks, events bus, context compiler,
 // session, providers) are added in later milestones and re-exported here.
 
-export { runAgentLoop, STOP_BLOCK_CAP, PERSIST_FAILED_TOOL_RESULT, isZeroOutputOverflow, TURN_RECOVERY_NOTE, MAX_TURN_RECOVERY_ATTEMPTS, classifyTurnRetryError } from "./loop.js";
+export { runAgentLoop, STOP_BLOCK_CAP, PERSIST_FAILED_TOOL_RESULT, isZeroOutputOverflow, TURN_RECOVERY_NOTE, MAX_TURN_RECOVERY_ATTEMPTS, classifyTurnRetryError } from "./loop/loop.js";
 // 停止协调器（openwork opencode-interruption 的 wudao 移植，纯逻辑零 IO）。
 export { StopCoordinator, MAX_STOP_TREE_DEPTH } from "./stop-tree.js";
 export type { StopTreeEvent, StopTreePlan, StopTreeDispatchPort, PendingRequestKind } from "./stop-tree.js";
 // 借鉴弧 δ（penguin-harness 367ab084 思想）— 运行中工具调用转后台。
-export { BACKGROUNDED_TOOL_RESULT, formatDetachedResultInjection, DETACH_LANDING_NOTICE_PREFIX, createToolDetachHub } from "./detach.js";
-export type { ToolDetachPort, ToolDetachHub, DetachedCall } from "./detach.js";
-export type { TurnRetryClass, RecoveryLeg } from "./loop.js";
-export type { LoopEvent, LoopOptions, PermissionDecision, AgentHooks, LoopGates, StopHookDecision, SessionStartSource, NotificationKind, PostToolBatchCall, PostToolBatchDecision, PreCompactDecision, TaskHookDecision, SubagentStopDecision, TeammateIdleDecision, ConfigChangePosition, ConfigChangeDecision, InstructionsLoadedSource, SessionEndSource, StopFailureKind, PreToolUseDecision, StreamPreemptChannel } from "./loop.js";
+export { BACKGROUNDED_TOOL_RESULT, formatDetachedResultInjection, DETACH_LANDING_NOTICE_PREFIX, createToolDetachHub } from "./loop/detach.js";
+export type { ToolDetachPort, ToolDetachHub, DetachedCall } from "./loop/detach.js";
+export type { TurnRetryClass, RecoveryLeg } from "./loop/loop.js";
+export type { LoopEvent, LoopOptions, PermissionDecision, AgentHooks, LoopGates, StopHookDecision, SessionStartSource, NotificationKind, PostToolBatchCall, PostToolBatchDecision, PreCompactDecision, TaskHookDecision, SubagentStopDecision, TeammateIdleDecision, ConfigChangePosition, ConfigChangeDecision, InstructionsLoadedSource, SessionEndSource, StopFailureKind, PreToolUseDecision, StreamPreemptChannel } from "./loop/loop.js";
 // M48 §1 — the loop-safety net: pure detectors (identical-call frequency
 // dominance, same-tool failure streak, same-file same-old_string edit repeat,
 // NO_ANSWER paraphrase runs) consumed by the loop at turn boundaries.
 export {
   callFingerprint, canonicalJson,
-} from "./loop-safety.js";
+} from "./loop/loop-safety.js";
 
 // 弧 C（research-import-2026-10，nanobot turn_continuation）— 预算切片续
 // 跑：maxTurns 从 run 终点变为切片边界的判定/构造纯函数面（loop 接线见
@@ -24,8 +24,8 @@ export {
 export {
   shouldFinalizeOnLimit, lastStopReasonOf, internalContinuationMessage, isInternalContinuation,
   iterationLimitContextBlock, continuationMarkerEntry, CONTINUATION_SLICE_CAP,
-} from "./turn-slicing.js";
-export type { ContinuationMarkerEntry, FinalizeOnLimitInput, FinalizeOnLimitVerdict } from "./turn-slicing.js";
+} from "./loop/turn-slicing.js";
+export type { ContinuationMarkerEntry, FinalizeOnLimitInput, FinalizeOnLimitVerdict } from "./loop/turn-slicing.js";
 
 // ω-4b — the loop-safety reflection fork: ONE direct challenger model call
 // at the run's second loop verdict (prefix-shared with the run's own
@@ -34,45 +34,45 @@ export type { ContinuationMarkerEntry, FinalizeOnLimitInput, FinalizeOnLimitVerd
 export {
   parseReflectionVerdict, CHALLENGER_PREFIX,
   REFLECTION_DEFAULT_TIMEOUT_MS,
-} from "./loop-reflection.js";
+} from "./loop/loop-reflection.js";
 
 // 夜移 035 — turn phase timing (codex turn_timing.rs): opt-in six-bucket
 // latency forensics for a run (see turn-profile.ts).
-export { createTurnProfileRecorder } from "./turn-profile.js";
-export type { TurnProfileRecorder } from "./turn-profile.js";
+export { createTurnProfileRecorder } from "./loop/turn-profile.js";
+export type { TurnProfileRecorder } from "./loop/turn-profile.js";
 // 夜移 036 (codex rollout_budget.rs): the session-tree token budget — shared
 // accounting across the root loop and every subagent, weighted units (cached
 // input free), threshold reminders per {thread, window}, sticky exhaustion.
-export { createSessionBudget } from "./session-budget.js";
-export type { SessionBudget } from "./session-budget.js";
+export { createSessionBudget } from "./context/session-budget.js";
+export type { SessionBudget } from "./context/session-budget.js";
 
-export { createScriptedModel } from "./model-client.js";
-// 120-a A2 (a reference harness #6540 形): the summary-call prefix-freeze contract —
+export { createScriptedModel } from "./ports/model-client.js";
+// 120-a A2 (CodeWhale #6540 形): the summary-call prefix-freeze contract —
 // the pure comparator every summary/review-class call's test pins through.
-export { summaryPrefixDrift } from "./model-client.js";
-export type { PrefixFreezeContract } from "./model-client.js";
-export type { ModelClient, ModelInput, ModelStreamEvent, ModelUsage, TerminalRepairKind } from "./model-client.js";
+export { summaryPrefixDrift } from "./ports/model-client.js";
+export type { PrefixFreezeContract } from "./ports/model-client.js";
+export type { ModelClient, ModelInput, ModelStreamEvent, ModelUsage, TerminalRepairKind } from "./ports/model-client.js";
 // M58 §A: the context-overflow duck type recognized at the ModelClient port
 // (providers stamp it; the loop reacts — compact once, retry once).
-export { isContextLengthError } from "./model-client.js";
+export { isContextLengthError } from "./ports/model-client.js";
 // 113-B3: the account-quota park duck type at the same port (providers stamp
 // it; the loop excludes it from ω99-9 recovery — the HOST parks the run).
-export { isQuotaParkError } from "./model-client.js";
-export type { QuotaParkErrorShape } from "./model-client.js";
+export { isQuotaParkError } from "./ports/model-client.js";
+export type { QuotaParkErrorShape } from "./ports/model-client.js";
 // F1 (clip-conflict): the computed-cap/thinking-budget conflict duck type at
 // the same port (providers stamp the code; the loop routes computed-cap
 // conflicts into the reactive compact ladder — see model-client.ts).
-export { MAX_TOKENS_THINKING_BUDGET_CONFLICT_CODE } from "./model-client.js";
+export { MAX_TOKENS_THINKING_BUDGET_CONFLICT_CODE } from "./ports/model-client.js";
 // conflict-origin: the config-cap-conflict marker at the same port — the
 // provider stamps it when the persistent config cap ALSO conflicts, and the
 // loop skips the pre-doomed compact ladder on it.
-export { hasConfigCapConflict, CONFIG_CAP_ALSO_CONFLICTS_FIELD } from "./model-client.js";
+export { hasConfigCapConflict, CONFIG_CAP_ALSO_CONFLICTS_FIELD } from "./ports/model-client.js";
 
-export { buildTool, validateToolArguments, toModelToolDefinition } from "./tool.js";
+export { buildTool, validateToolArguments, toModelToolDefinition } from "./tools/tool.js";
 export {
   collectToolPromptEntries, renderToolGuideSection, TOOL_GUIDE_HEADING,
-} from "./tool-prompt.js";
-export type { ToolPromptEntry } from "./tool-prompt.js";
+} from "./tools/tool-prompt.js";
+export type { ToolPromptEntry } from "./tools/tool-prompt.js";
 // M52 §3 — the model-visible context occupancy tool.
 export { createCtxInspectTool } from "./tools/ctx-inspect.js";
 // 125 项 2（codex get_context_remaining 形）— 上下文水位线查询工具（只读；
@@ -148,7 +148,7 @@ export type {
 export type {
   Tool, ToolDef, ToolParameter, ToolParameterSchema,
   ToolUpdateFn, IdentifiedOutputDelta,
-} from "./tool.js";
+} from "./tools/tool.js";
 
 export { createReadFileTool, readTextWindow } from "./tools/read-file.js";
 export { resolveWorkspacePath } from "./tools/workspace.js";
@@ -252,7 +252,7 @@ export {
   type PersistentShellStatus,
   type PersistentShellState,
   type StopOutcome,
-} from "./persistent-shell.js";
+} from "./tools/persistent-shell.js";
 
 // M46 §1 — write-verify feedback loop: post-write/edit syntax receipts
 // (per-extension checker, feedback not veto; config injected via tool options).
@@ -269,7 +269,7 @@ export type { LongOutputConfig } from "./tools/long-output.js";
 export { DEFAULT_GENERIC_RESULT_CONFIG } from "./tools/generic-result.js";
 export type { GenericResultShaping } from "./tools/generic-result.js";
 
-// 借鉴弧 C1（a reference project C3）— evidence-preserving log slimming: the verified
+// 借鉴弧 C1（SoL-Pi C3）— evidence-preserving log slimming: the verified
 // cheap-tier first-read for oversized diagnostic logs. The seam is shell.ts's
 // finish() (spill/M46 相邻处); every gate failure fails open to the exact
 // pre-C1 bytes. Feature is opt-in at the wiring layer (default OFF).
@@ -300,8 +300,8 @@ export { createFileHistory } from "./tools/file-history.js";
 // 夜移 032 (codex turn-diff): the per-run net file-change ledger — pure
 // baseline/current aggregation (first write's pre-state vs last write's
 // bytes) + the receipt preview line.
-export { createTurnDiffTracker, formatTurnDiffPreview } from "./turn-diff.js";
-export type { TurnDiffTracker, TurnDiffFile } from "./turn-diff.js";
+export { createTurnDiffTracker, formatTurnDiffPreview } from "./tools/turn-diff.js";
+export type { TurnDiffTracker, TurnDiffFile } from "./tools/turn-diff.js";
 export type { FileHistory, FileHistoryEntry } from "./tools/file-history.js";
 export { createGlobTool, globToRegex } from "./tools/glob.js";
 export { createGrepTool } from "./tools/grep.js";
@@ -350,19 +350,19 @@ export {
   offloadRequestFiles,
   fileVisibleRelPath, isValidFileBlock,
   DEFAULT_MAX_FILES, DEFAULT_MAX_REQUEST_FILE_BYTES,
-} from "./attachments.js";
+} from "./attachments/attachments.js";
 export type {
   ImageAttachmentRef, ImageBlock, ImageSaveInput, AttachmentStore, AttachmentLimits,
   FileBlock, FileSaveInput, FileLimits,
-} from "./attachments.js";
+} from "./attachments/attachments.js";
 
-export type { AgentState } from "./state.js";
-export { replaceSystemPrompt } from "./state.js";
+export type { AgentState } from "./loop/state.js";
+export { replaceSystemPrompt } from "./loop/state.js";
 
 // ω99-279: #2 — SESSION_ID_RE 随 store 既有 export 面放出（删除纯层的
 // 形状门单一事实源，别本地抄正则；store.ts 本体零行为改动）。
 export { createJsonlSessionStore, analyzeTornTail, SESSION_ID_RE } from "./session/store.js";
-export { createTaskWallBudget, formatTaskWallBudgetNote, formatTaskContextMessage, type TaskWallBudget, type TaskWallBudgetReminder } from "./task-wall-budget.js";
+export { createTaskWallBudget, formatTaskWallBudgetNote, formatTaskContextMessage, type TaskWallBudget, type TaskWallBudgetReminder } from "./context/task-wall-budget.js";
 // ω99-54: the UUIDv7 session id factory + shape gate — time-sortable ids
 // are what let store.list() order the v7 tier with a plain string sort
 // (zero stat). The clock seam (createSessionIdFactory) pins milliseconds
@@ -406,8 +406,8 @@ export {
   goalBudgetNote,
   goalQueryText,
   goalStatusLabel,
-} from "./goal-state.js";
-export type { GoalStatus, LiveGoalStatus, GoalTokensSplit, GoalStateData, GoalPauseSuggestionTask } from "./goal-state.js";
+} from "./session/goal-state.js";
+export type { GoalStatus, LiveGoalStatus, GoalTokensSplit, GoalStateData, GoalPauseSuggestionTask } from "./session/goal-state.js";
 export { isValidAgentMessage, repairOrphanedToolCalls } from "./session/validate.js";
 export { UNAVAILABLE_TOOL_RESULT } from "./session/validate.js";
 // 借鉴弧 ζ1（Reasonix 蒸馏）——未决工具动作的崩溃事实面：稳定动作身份 +
@@ -418,7 +418,7 @@ export {
   ABORTED_UNKNOWN_TOOL_RESULT,
   ABORTED_NOT_STARTED_TOOL_RESULT,
   UNKNOWN_OUTCOME_TOOL_RESULTS,
-} from "./tool-result-synthetics.js";
+} from "./tools/tool-result-synthetics.js";
 export {
   PENDING_ACTIONS_TAG,
   PENDING_ACTIONS_CAP,
@@ -432,8 +432,8 @@ export {
   pendingLedgerOf,
   pendingActionsSection,
   createPendingWriteGate,
-} from "./pending-actions.js";
-export type { PendingWriteEntry, PendingWriteGate, WriteActionTool } from "./pending-actions.js";
+} from "./compaction/pending-actions.js";
+export type { PendingWriteEntry, PendingWriteGate, WriteActionTool } from "./compaction/pending-actions.js";
 // ω99-51: the session projection seam — defineProjection (pure domain unit)
 // + createProjectionDriver (feed/reset/snapshot/subscribe, two Object.is
 // gates) + the first registered unit, the todo fold (the plan-review board,
@@ -504,20 +504,20 @@ export {
   windowIdentityLine, windowIdentitySection, windowId,
   worldStateDiff, worldDiffSection, WORLD_DIFF_CAP_CHARS,
   activeToolsOf, ACTIVE_TOOLS_CAP, parseWorldStateData,
-} from "./compaction.js";
-export type { OccupancyBreakdown } from "./compaction.js";
-export type { OutstandingWorkItem } from "./compaction.js";
-export type { WindowIdentity, WorldState } from "./window-chain.js";
-// 借鉴弧 B1/B2（a reference project C1/C2）— 压缩经济学决策层的类型面 + 缺省 ratio 常量
+} from "./compaction/compaction.js";
+export type { OccupancyBreakdown } from "./compaction/compaction.js";
+export type { OutstandingWorkItem } from "./compaction/compaction.js";
+export type { WindowIdentity, WorldState } from "./compaction/window-chain.js";
+// 借鉴弧 B1/B2（SoL-Pi C1/C2）— 压缩经济学决策层的类型面 + 缺省 ratio 常量
 //（providers 的推导链与 core 的 tracker 共用同一缺省——单一真值点）。其余
 // 运行面（tracker/常量）走 compaction.ts 域门面与 core 内部直连，不进 barrel
 //（ω99-96 钉的面纪律：表面增长要可辩护——外部消费者只需要事件与配置的
 // 类型）。
-export { DEFAULT_CACHE_WRITE_READ_RATIO } from "./compaction-economics.js";
+export { DEFAULT_CACHE_WRITE_READ_RATIO } from "./compaction/compaction-economics.js";
 export type {
   CachePricing, CacheRatioSource, CompactionEconomicsDecision,
   CompactionEconomicsReason, CompactionEconomicsReport, EconomicsDecideInput,
-} from "./compaction-economics.js";
+} from "./compaction/compaction-economics.js";
 // 125 项 1（dsh resolveCompactSpec 形）— 预留感知触发线的单一真值点：loop 的
 // effectiveThreshold 与 CLI 的 context_remaining 工具/装配缝共用；常量是
 // misc-config 家族 compaction.thresholdRatio/headroomTokens 的缺省锚。
@@ -525,8 +525,8 @@ export {
   resolveCompactionThresholdTokens, resolveOutputReserveTokens,
   DEFAULT_COMPACTION_THRESHOLD_RATIO, DEFAULT_COMPACTION_HEADROOM_TOKENS,
   COMPACTION_THRESHOLD_FLOOR_TOKENS,
-} from "./compaction-threshold.js";
-export type { CompactionThresholdSpec, CompactionWindowMode } from "./compaction-threshold.js";
+} from "./compaction/compaction-threshold.js";
+export type { CompactionThresholdSpec, CompactionWindowMode } from "./compaction/compaction-threshold.js";
 // 调研引入弧 B（2026-10 spec research-import）：缓存感知压缩调度的纯函数
 // 面——B1 前缀指纹信任门（usagePrefixFingerprint/shouldTrustUsage/
 // thresholdDecision）、B2 触发耦合 cache-clock（compactionOpportunity）、
@@ -536,22 +536,22 @@ export {
   usagePrefixFingerprint, shouldTrustUsage, thresholdDecision, compactionOpportunity,
   degradePendingReads, formatPendingReadDowngrade,
   DEFAULT_CACHE_DYING_SOFT_RATIO, PENDING_READ_DOWNGRADE_PREFIX, DEFAULT_PENDING_READ_TOOL_NAMES,
-} from "./compaction-usage.js";
-export { planCompaction, worthCompacting } from "./compaction-plan.js";
-export type { CompactionPlan, CompactionPlanInput } from "./compaction-plan.js";
+} from "./compaction/compaction-usage.js";
+export { planCompaction, worthCompacting } from "./compaction/compaction-plan.js";
+export type { CompactionPlan, CompactionPlanInput } from "./compaction/compaction-plan.js";
 export type {
   UsageEvidence, ThresholdDecision, CompactionOpportunityDecision, PendingReadDowngrade,
-} from "./compaction-usage.js";
+} from "./compaction/compaction-usage.js";
 
-export { runSubagent, BUILTIN_SUBAGENT_TYPES } from "./subagent.js";
+export { runSubagent, BUILTIN_SUBAGENT_TYPES } from "./agents/subagent.js";
 export type {
   ForkContext,
   ChildSessionOptions, ParentMailSink,
-} from "./subagent.js";
+} from "./agents/subagent.js";
 // 124b 项 1（codex instant_interrupt）——流抢占通道（loop 的 streamPreempt
 // 选项面；驱动侧 request() 即时中断在飞模型流）。loop.ts 已 re-export 类
 // 型；这里补工厂的公共面。
-export { createStreamPreemptChannel } from "./stream-preempt.js";
+export { createStreamPreemptChannel } from "./loop/stream-preempt.js";
 
 // ω99-57 — child→parent mail: the global message_parent tool + the ambient
 // scope runSubagent enters for attributed children (the model-visible face is
@@ -611,7 +611,7 @@ export {
 export type { WriteScopeDeclaration } from "./agents/write-scope.js";
 
 // M30 §E — Runner/Middleware seam (library surface; CLI consumes later).
-export { pipe } from "./runner.js";
+export { pipe } from "./loop/runner.js";
 
 export { createTaskTool, subagentDenialNotice, SUBAGENT_DENIAL_CONTRACT_PREFIX } from "./tools/task.js";
 
@@ -708,7 +708,7 @@ export {
   estimateRewarm,
   coldCacheOffer,
   DEFAULT_CACHE_CLOCK_POLICY,
-} from "./cache-clock.js";
+} from "./compaction/cache-clock.js";
 export type {
   CacheIdentity,
   ColdReason,
@@ -717,9 +717,9 @@ export type {
   CacheClassification,
   RewarmEstimate,
   ColdCacheOffer,
-} from "./cache-clock.js";
+} from "./compaction/cache-clock.js";
 
-// 133 #4（a reference harness collection-planner 引进，轻量形）— todo 板生成器治理四闸
+// 133 #4（ZCode collection-planner 引进，轻量形）— todo 板生成器治理四闸
 // （frontier 帽/新完成门槛+首扩豁免/轮数帽/无增长熔断→显式封盘）。barrel
 // 放出全件（goal 续跑缝与测试复用）；表面增长声明：+8 函数/常量、+4 类型。
 export {
@@ -731,14 +731,14 @@ export {
   armExpansionRound,
   todoExpansionDirective,
   todoExhaustionNote,
-} from "./todo-generator.js";
+} from "./tools/todo-generator.js";
 export type {
   TodoGeneratorPolicy,
   TodoBoardCensus,
   TodoGeneratorState,
   TodoExhaustionReason,
   TodoExpansionGate,
-} from "./todo-generator.js";
+} from "./tools/todo-generator.js";
 
 // M-Memory 弧 — 长期记忆库（core 纯库）：per-root memory.jsonl（append-only
 // + tombstone forget + 内容哈希去重即 useCount 强化 + 词面门槛检索 + 字节
@@ -747,5 +747,20 @@ export type {
 // 表面增长声明：+4 函数/常量、+5 类型，barrel-surface 钉随本提交再生。
 export { openMemoryStore, readMemoryFile, memoryId, MEMORY_KINDS } from "./memory.js";
 export type { MemoryEntry, MemoryKind, MemoryStore, MemorySaveInput, MemorySearchOptions } from "./memory.js";
+
+// 2026-12-03 §4.2（spec 2026-12-03-provider-modal-and-pet-speech-design）—
+// 声音黑名单：说出档的确定性防线（fail-closed，纯函数零 IO）。跨包共享拼写：
+// cli 的 settle 降级（落史前的闸）与 server 的会话投影（pet.jsonl 已落盘的
+// 标记自述仍要剔）都吃这同一个表——落 core 而非 cli，因为两个消费方在不同包。
+// 表面增长声明：+1 函数（spokeNaturally），barrel-surface 钉随本提交再生。
+export { spokeNaturally } from "./voice-blacklist.js";
+
+// 2026-12-03 §2.3（spec 2026-12-03-provider-modal-and-pet-speech-design）—
+// pet 车道上下文合成：连续无 toolCalls、无 reasoning 载荷的 assistant 行
+// 合成一条（展示一句一泡、上下文合成一条）。纯函数零 IO（Task 5 只落函数；
+// Task 6 在 loop 接线）。红线：任何一侧带 toolCalls（跨 tool_use 合并破坏
+// 配对）或 reasoning（replay 字节不受搅动）即断开。
+// 表面增长声明：+1 函数（mergeConsecutiveAssistantText），barrel-surface 钉随本提交再生。
+export { mergeConsecutiveAssistantText } from "./messages-merge.js";
 
 export const PACKAGE_NAME = "@wudao-org/core";

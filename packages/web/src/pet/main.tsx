@@ -1,5 +1,5 @@
 // wudao pet — the pet window's entry (foundation ω99-97, sprite ω99-98,
-// relay+bubble ω99-99). Deliberately NOT the main shell: no WudaoClient, no
+// relay+bubble ω99-99). Deliberately NOT the main shell: no UiClient, no
 // App, no styles.css — the main UI stays out of this window's JS module
 // graph (and its memory; pet-root.test.tsx pins both). 119b 去廉价化：
 // tokens.css 现在与主窗共享同一份（纯 CSS 零 JS 图影响——ω99-97 隔离的

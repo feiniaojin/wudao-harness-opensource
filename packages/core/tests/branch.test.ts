@@ -131,7 +131,7 @@ describe("commonPrefixLength", () => {
 
 // M53 §2 — the branch-summary digest.
 import { branchSummaryNote, buildBranchSummary, fileActivityNewestFirst, forkPredatesCompaction, BRANCH_SUMMARY_BUDGET_CHARS } from "../src/session/branch.js";
-import { SUMMARY_MARKER } from "../src/compaction.js";
+import { SUMMARY_MARKER } from "../src/compaction/compaction.js";
 
 describe("branch-summary (M53 §2)", () => {
   const span: AgentMessage[] = [
@@ -204,7 +204,7 @@ describe("branch-summary (M53 §2)", () => {
 // M53 review fixes — branch-aware resume (active_branch session entries) and
 // parent-resolution preference (uuid-bearing nodes beat fingerprint matches).
 // ---------------------------------------------------------------------------
-import { messageEntryId } from "../src/compaction.js";
+import { messageEntryId } from "../src/compaction/compaction.js";
 import {
   ACTIVE_BRANCH_ENTRY_TYPE,
   activeBranchLeafKey,

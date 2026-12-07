@@ -142,7 +142,7 @@ describe("125 项 3 — subagentEventWithUsage 的 childId 盖章", () => {
 
 describe("125 项 3 — session-engine 接线面（源码缝）", () => {
   it("onSubagentUsage 同时喂 cost registry 与 goal 上卷（晚绑 goalRuntimeBox）", () => {
-    const src = readFileSync(fileURLToPath(new URL("../src/driver/session-engine.ts", import.meta.url)), "utf8");
+    const src = readFileSync(fileURLToPath(new URL("../../engine/src/driver/session.ts", import.meta.url)), "utf8");
     expect(src).toContain("goalRuntimeBox.current?.onSubagentUsage(info)");
   });
 });

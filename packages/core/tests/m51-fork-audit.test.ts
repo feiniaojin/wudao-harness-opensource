@@ -5,10 +5,10 @@
 // replay the STUBS, not un-freeze the full contents (which would both miss
 // the parent's KV prefix and re-inflate the context past the compaction).
 import { describe, it, expect } from "vitest";
-import { runSubagent } from "../src/subagent.js";
-import { COMPACTION_STUB_PREFIX } from "../src/compaction.js";
+import { runSubagent } from "../src/agents/subagent.js";
+import { COMPACTION_STUB_PREFIX } from "../src/compaction/compaction.js";
 import { createJsonlSessionStore } from "../src/session/store.js";
-import { buildTool } from "../src/tool.js";
+import { buildTool } from "../src/tools/tool.js";
 import type { AgentMessage, AssistantMessage, ModelClient, ModelInput, Tool } from "../src/types.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

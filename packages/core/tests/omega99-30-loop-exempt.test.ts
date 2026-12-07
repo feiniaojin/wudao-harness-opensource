@@ -8,7 +8,7 @@
 // NEVER exempt (a polling tool failing the same way is itself a stuck
 // signal); failure_streak / edit_repeat keep their unfiltered window.
 import { describe, it, expect } from "vitest";
-import { detectLoop, type LoopSafetyTurn } from "../src/loop-safety.js";
+import { detectLoop, type LoopSafetyTurn } from "../src/loop/loop-safety.js";
 import { runAgentLoop } from "../src/index.js";
 import type { AgentState, AssistantMessage, LoopEvent, ModelClient, ModelInput, Terminal, Tool } from "../src/index.js";
 

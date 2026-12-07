@@ -8,7 +8,7 @@
 // opt-out（零事件零额外调用）。
 import { describe, it, expect } from "vitest";
 import { runAgentLoop, buildTool } from "../src/index.js";
-import { EMPTY_FINAL_NUDGE } from "../src/loop.js";
+import { EMPTY_FINAL_NUDGE } from "../src/loop/loop.js";
 import type { AgentState, AssistantMessage, LoopEvent, ModelClient, ModelInput, Terminal } from "../src/index.js";
 
 function recordingModel(responses: readonly AssistantMessage[]): ModelClient & { inputs: ModelInput[]; calls: number } {

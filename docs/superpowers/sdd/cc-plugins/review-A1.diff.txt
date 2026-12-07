@@ -1,0 +1,1279 @@
+# Review package — cc-plugins Task A1
+## Range: aa8e876..HEAD
+
+36c4993 docs(sdd): cc-plugins A1 收尾——ledger 更新与任务报告
+8d2a997 feat(cli): marketplace 模块——CC 兼容市场源解析与 add/list/update/remove（git+本地源，复制式）
+
+ docs/superpowers/sdd/cc-plugins/progress.md       |   5 +
+ docs/superpowers/sdd/cc-plugins/task-A1-brief.md  |  24 +
+ docs/superpowers/sdd/cc-plugins/task-A1-report.md |  46 ++
+ packages/cli/src/marketplace.ts                   | 641 ++++++++++++++++++++++
+ packages/cli/tests/marketplace.test.ts            | 520 ++++++++++++++++++
+ 5 files changed, 1236 insertions(+)
+
+diff --git a/docs/superpowers/sdd/cc-plugins/progress.md b/docs/superpowers/sdd/cc-plugins/progress.md
+new file mode 100644
+index 0000000..9452d3e
+--- /dev/null
++++ b/docs/superpowers/sdd/cc-plugins/progress.md
+@@ -0,0 +1,5 @@
++# SDD ledger — plan: docs/superpowers/plans/2026-08-21-cc-plugins-compat.md
++Base: aa8e876
++
++- A1 ✅ `packages/cli/src/marketplace.ts` + `tests/marketplace.test.ts`（22 测试，全绿；本地 git 夹具走 file:// 真 clone，零网络）。市场名默认取 manifest `name`（CC 规则）→ git/localDir 源先落 `.staging-*` 再改名；installed.json 记录形状已钉（A2 pluginInstall 落笔，remove 拥有连带卸载；project 作用域记录留给 A2）。
++
+diff --git a/docs/superpowers/sdd/cc-plugins/task-A1-brief.md b/docs/superpowers/sdd/cc-plugins/task-A1-brief.md
+new file mode 100644
+index 0000000..6b02cb0
+--- /dev/null
++++ b/docs/superpowers/sdd/cc-plugins/task-A1-brief.md
+@@ -0,0 +1,24 @@
++### Task A1: 市场模块（源解析 + add/list/update/remove）
++
++**Files:**
++- Create: `packages/cli/src/marketplace.ts`
++- Test: `packages/cli/tests/marketplace.test.ts`
++
++**Interfaces:**
++- Produces:
++  ```ts
++  export interface MarketplaceEntry { readonly name: string; readonly description?: string; readonly source: string; readonly version?: string }
++  export interface MarketplaceInfo { readonly name: string; readonly source: string; readonly addedAt: string; readonly description?: string }
++  export type MarketSource = { kind: "github"; repo: string } | { kind: "git"; url: string; ref?: string } | { kind: "localDir"; path: string } | { kind: "localJson"; path: string };
++  export function parseMarketSource(input: string): MarketSource | undefined;  // owner/repo | https/ssh url(#ref) | 存在目录 | 存在 .json
++  export function readMarketplaceFile(root: string): { name: string; description?: string; plugins: readonly MarketplaceEntry[] }; // .claude-plugin/marketplace.json；未知字段忽略；坏插件条目剔除并计数
++  export async function marketplaceAdd(source: string, opts?: { name?: string }, deps?: Deps): Promise<MarketplaceInfo>;   // clone(git)/copy(local)→ <globalHome>/marketplaces/<name>/；注册表 <globalHome>/marketplaces.json 追加
++  export async function marketplaceList(deps?): Promise<readonly MarketplaceInfo[]>;
++  export async function marketplaceUpdate(name: string, deps?): Promise<MarketplaceInfo>; // git pull / 本地 re-copy
++  export async function marketplaceRemove(name: string, deps?): Promise<{ removedPlugins: readonly string[] }>; // 删目录+注销；连带卸载其装出的插件（返回名单供提示）
++  ```
++- git 操作经 `git clone [--depth 1] [--branch ref]`/`git -C dir pull --ff-only` 子进程；本地 git 夹具（`git init` 临时仓）做确定性测试，**不碰网络**。
++
++- [ ] Step 1 失败测试：parseMarketSource 四形态+非法输入；readMarketplaceFile 未知字段忽略/坏条目剔除/缺 plugins 报错；本地目录市场 add→list→remove 全周期；本地 **git 仓夹具** add→目录存在+注册表一行→update（新 commit 后内容前进）→remove 连带；同名 add 幂等（报错带既有名）。
++- [ ] Step 2 红 → Step 3 实现 → Step 4 绿 → Step 5 提交 `feat(cli): marketplace 模块——CC 兼容市场源解析与 add/list/update/remove（git+本地源，复制式）`
++
+diff --git a/docs/superpowers/sdd/cc-plugins/task-A1-report.md b/docs/superpowers/sdd/cc-plugins/task-A1-report.md
+new file mode 100644
+index 0000000..c1da78d
+--- /dev/null
++++ b/docs/superpowers/sdd/cc-plugins/task-A1-report.md
+@@ -0,0 +1,46 @@
++# Task A1 报告 — 市场模块（源解析 + add/list/update/remove）
++
++**Plan:** `docs/superpowers/plans/2026-08-21-cc-plugins-compat.md` Batch A / A1
++**Files:** `packages/cli/src/marketplace.ts`（新）、`packages/cli/tests/marketplace.test.ts`（新）
++**Result:** DONE —— 22/22 测试绿；`tsc -p tsconfig.json` 0 错误；cli 全套 132 文件 / 1965 测试绿。
++
++## 交付
++
++### 源解析 `parseMarketSource(input): MarketSource | undefined`
++
++四形态，判定顺序即语义：`owner/repo` shorthand（GitHub，先于本地判定——CC 语义）→ git URL（`https?/ssh/git/file` scheme 或 scp-like `user@host:path`，尾部 `#<ref>` 剥为 ref）→ 存在目录（`localDir`，`~` 展开、相对路径按 cwd resolve）→ 存在 `.json` 文件（`localJson`）。存在性失败、空串、畸形 shorthand、非 json 文件一律 `undefined`（fail-closed：拼错不是市场）。`file://` 是普通 git URL——本地 git 夹具由此走**真 clone 路径**而零网络。
++
++### `readMarketplaceFile(root)`
++
++读 `<root>/.claude-plugin/marketplace.json`（CC 格式）：未知字段（顶层与条目级）忽略；坏插件条目（非对象 / name 或 source 非非空字符串）剔除并计数（返回多一个 `skipped: number` 字段——brief 的"剔除并计数"落点，消费方透出计数）；文件缺失 / 坏 JSON / 非对象 / name 缺失 / **plugins 数组缺失** → 类型化 `invalid-marketplace`。已知可选字段类型错（description=42）按缺省处理，不炸整文件。
++
++### add / list / update / remove
++
++- 存储：市场本体 `<globalHome>/marketplaces/<name>/`；注册表 `<globalHome>/marketplaces.json`（`[{name, source, addedAt, description?}]`，机器写 → **读侧严格**：畸形 = 类型化 `registry` 错，绝不半读瞎猜）。
++- `marketplaceAdd(source, {name?}, deps)`：**市场名 = 显式 opts.name，否则取 manifest 自身 `name`（CC 规则）**——因此 github/git/localDir 源先物化到 `.staging-<pid>-<ts>` 暂存，读出 manifest 名后 `rename` 到位；localJson 源读文件得名、原文落 `.claude-plugin/marketplace.json`。物化 = git `clone --depth 1 [--branch ref]`（`GIT_TERMINAL_PROMPT=0`，绝不挂凭证提示）或递归复制（**符号链接跳过**——链接可指向树外；.git/.claude-plugin 点目录照常复制）。失败**零残留**：clone 失败/manifest 无效/注册写失败均回滚清理（含清空父目录）。显式名先行查重（重复 add 快速失败，不做无谓 clone）；孤儿目录（有目录无注册行）拒绝覆盖。源字符串入注册表时本地路径存**resolve 后**形态（换 cwd 后 update 仍可重找）。
++- `marketplaceUpdate(name)`：git → `git -C dir pull --ff-only`（目录被手删则按注册表重 clone——注册表是事实源）；localDir → 重复制；localJson → 重读重写（先校验后落盘）。刷新 description、**addedAt 不变**；上游 manifest 变坏 → 类型化错、注册表不动。
++- `marketplaceRemove(name)`：先**连带卸载**该市场装出的插件（返回 `removedPlugins` 名单供提示），再删市场目录、注销注册行。连带读 `<globalHome>/plugins/installed.json`——**记录形状在此钉死：`{name, market, scope, …}`，A2 的 pluginInstall 落笔**；畸形注册表一个都不删（瞎猜删除比留目录更糟）；名字过安全名校验后才 join 删目录（路径逃逸不可能）；project 作用域记录留给 A2（其目录在工作区，此处不可见）。
++
++### 横切
++
++- 类型化错误 `MarketplaceError`（code ∈ invalid-source / invalid-name / invalid-marketplace / already-exists / not-found / git / registry），`AttachmentAdmissionError` 同款式样。
++- Deps 注入：`MarketplaceDeps { env?, run? }`（env 钉 WUDAO_GLOBAL_HOME；run = git 子进程缝），测试全部用**真本地 git 夹具**（`git init` tmpdir + `file://` clone、固定 author/committer 日期），未 stub run。
++- 导出路径助手 `marketplacesDir` / `marketplaceRegistryPath` / `installedPluginsPath` 供 A2/B/C 复用。
++- 沿 plugins.ts 法律：市场是**配置包**，复制即完成，零执行（无 postinstall/脚本）。
++
++## 决策与偏差（对 brief）
++
++1. **市场名默认取 manifest `name`**，非源 basename——CC 一致（`obra/superpowers-marketplace` 装出来叫其 manifest 名）；代价是暂存目录 + rename 一跳。
++2. `readMarketplaceFile` 返回**多一个 `skipped` 字段**（brief 类型未列，但"坏条目剔除并计数"要求计数落点）；其余字段与 brief 逐字一致。
++3. deps 类型名 `MarketplaceDeps`（brief 写 `Deps`；按包内 `PluginCliDeps` 命名惯例）。
++4. remove 的连带在 A1 即实现（读 installed.json + 删 user 级目录 + 重写注册表），A2 只需落笔安装侧 + project 作用域。
++
++## 测试（22）
++
++parseMarketSource 四形态 + 7 类非法输入；readMarketplaceFile 未知字段忽略 / 坏条目剔除计数（8 条） / 缺文件、坏 JSON、非对象、坏 name、缺 plugins、非数组 plugins / 已知字段类型错降级；本地目录市场 add→list→remove 全周期（目录+注册表断言）；显式名覆盖；localJson add；非法源与非法显式名；**git 夹具全周期**：clone 落位+注册表一行 → 新 commit 后 update 内容前进+description 刷新+addedAt 不变 → 同名 add 报错带既有名 → installed.json 夹具连带卸载（他市场记录保留）→ remove 清空；`#ref` 定向 clone 分支；clone 失败类型化错且零残留；本地 update 重复制；update/remove 未知名 not-found；坏注册表 registry 错。marketplace 测试 3 连跑全绿。
++
++## 顾虑（移交 A2/B/C）
++
++- 首次 cli 全套运行出现过 1 例未捕获名称的偶发失败（重跑 2 次全绿、本模块 3 连跑绿；与本模块无关的既有 flake 可能，未能定位名字）。
++- enabledPlugins 清理未做（键尚不存在，属 A2 的 pluginUninstall 面）。
++- github shorthand 不支持 `#ref`（CC 同）；ref 仅 URL 形态。
+diff --git a/packages/cli/src/marketplace.ts b/packages/cli/src/marketplace.ts
+new file mode 100644
+index 0000000..65f64d5
+--- /dev/null
++++ b/packages/cli/src/marketplace.ts
+@@ -0,0 +1,641 @@
++// cc-plugins A1 — the marketplace module: CC-compatible plugin markets.
++// A market = a directory with `.claude-plugin/marketplace.json`
++// ({name, description?, plugins:[{name, source, description?, version?}]} —
++// CC's format verbatim; unknown fields ignored). Sources come in four
++// forms: `owner/repo` (GitHub shorthand), a git URL with optional `#<ref>`
++// (branch/tag), an existing local directory, or a bare marketplace.json
++// path. add materializes the market under `<globalHome>/marketplaces/<name>/`
++// (git → `git clone --depth 1 [--branch ref]`; local → recursive copy) and
++// appends one line to the `<globalHome>/marketplaces.json` registry;
++// update re-pulls / re-copies; remove deletes + unregisters and CASCADES
++// to the plugins the market installed (the install registry A2's
++// pluginInstall writes — shape pinned here: {name, market, scope, …}).
++//
++// Same law as plugins.ts: a market is a CONFIG package — nothing here ever
++// executes market code (no postinstall, no hooks); materialization is
++// clone-or-copy, full stop. The registry is machine-written, so its reader
++// is STRICT: a malformed marketplaces.json is a typed error, not a silent
++// [] — update/remove must never guess against a registry they half-read.
++import { execFile } from "node:child_process";
++import { existsSync, readFileSync, statSync } from "node:fs";
++import { mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from "node:fs/promises";
++import { homedir } from "node:os";
++import { dirname, join, resolve } from "node:path";
++import { promisify } from "node:util";
++import { resolveGlobalHome } from "./settings-layer.js";
++
++const execFileAsync = promisify(execFile);
++
++/** One git child-process budget (clone/pull of a real market repo). */
++const GIT_TIMEOUT_MS = 300_000;
++
++// ---------------------------------------------------------------------------
++// Types + typed errors
++// ---------------------------------------------------------------------------
++
++export interface MarketplaceEntry {
++  readonly name: string;
++  readonly description?: string;
++  /** Where the plugin comes from — CC semantics: a path RELATIVE to the
++   *  market root (`./plugins/x`) or a git location; resolution is A2's
++   *  pluginInstall job, the entry just carries the string. */
++  readonly source: string;
++  readonly version?: string;
++}
++
++export interface MarketplaceInfo {
++  readonly name: string;
++  readonly source: string;
++  readonly addedAt: string;
++  readonly description?: string;
++}
++
++export type MarketSource =
++  | { kind: "github"; repo: string }
++  | { kind: "git"; url: string; ref?: string }
++  | { kind: "localDir"; path: string }
++  | { kind: "localJson"; path: string };
++
++/** Stable failure codes (asserted by tests; surfaced by the B/C entries). */
++export type MarketplaceErrorCode =
++  | "invalid-source" // parseMarketSource could not classify the input
++  | "invalid-name" // explicit/derived name is not a safe directory segment
++  | "invalid-marketplace" // .claude-plugin/marketplace.json missing/malformed
++  | "already-exists" // add: the name (or an orphan dir) is taken
++  | "not-found" // update/remove: no such registered market
++  | "git" // a git child process failed
++  | "registry"; // marketplaces.json is corrupt — fix or remove by hand
++
++export class MarketplaceError extends Error {
++  readonly code: MarketplaceErrorCode;
++
++  constructor(code: MarketplaceErrorCode, message: string) {
++    super(message);
++    this.name = "MarketplaceError";
++    this.code = code;
++  }
++}
++
++/** Injection seams (settings-ops/credentials pattern): `env` points the
++ *  global home at a test tmpdir; `run` is the git child-process seam. Real
++ *  local-git fixtures over file:// are preferred over stubbing `run`. */
++export interface MarketplaceDeps {
++  readonly env?: NodeJS.ProcessEnv;
++  readonly run?: RunGit;
++}
++
++export type RunGit = (args: readonly string[], opts: { cwd?: string }) => Promise<{ stdout: string; stderr: string }>;
++
++// ---------------------------------------------------------------------------
++// Paths
++// ---------------------------------------------------------------------------
++
++export function marketplacesDir(env: NodeJS.ProcessEnv = process.env): string {
++  return join(resolveGlobalHome(env), "marketplaces");
++}
++
++export function marketplaceRegistryPath(env: NodeJS.ProcessEnv = process.env): string {
++  return join(resolveGlobalHome(env), "marketplaces.json");
++}
++
++/** The install registry A2's pluginInstall writes; remove's cascade reads. */
++export function installedPluginsPath(env: NodeJS.ProcessEnv = process.env): string {
++  return join(resolveGlobalHome(env), "plugins", "installed.json");
++}
++
++/** A name must be a safe single directory segment — it is joined under
++ *  `<globalHome>/marketplaces/`, so `..`/absolute/separator tricks must
++ *  never pass (fail-closed). */
++const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
++
++function isSafeName(name: string): boolean {
++  return NAME_RE.test(name) && !/[._-]$/.test(name);
++}
++
++// ---------------------------------------------------------------------------
++// parseMarketSource
++// ---------------------------------------------------------------------------
++
++/** Classify a market source string. Order: `owner/repo` shorthand, git URL
++ *  (scheme or scp-like, trailing `#<ref>` stripped as the ref), then local
++ *  (existing dir, or existing `.json` file). Relative local paths resolve
++ *  against the process cwd AT PARSE TIME; undefined = not a source. */
++export function parseMarketSource(input: string): MarketSource | undefined {
++  const raw = input.trim();
++  if (raw === "") return undefined;
++
++  // GitHub shorthand first: `foo/bar` keeps CC's GitHub meaning even when a
++  // same-shaped relative path happens to exist (CC docs use ./ or absolute
++  // paths for local sources).
++  if (/^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(raw)) {
++    return { kind: "github", repo: raw };
++  }
++
++  const splitRef = (s: string): { url: string; ref?: string } => {
++    const hash = s.lastIndexOf("#");
++    if (hash === -1) return { url: s };
++    const ref = s.slice(hash + 1);
++    return ref === "" ? { url: s.slice(0, hash) } : { url: s.slice(0, hash), ref };
++  };
++  // file:// is a plain git URL — it is also how local-git test fixtures
++  // ride the REAL clone path without touching the network.
++  if (/^(https?|ssh|git|file):\/\/\S+$/i.test(raw)) {
++    const { url, ref } = splitRef(raw);
++    if (!/^(https?|ssh|git|file):\/\/\S+$/i.test(url)) return undefined; // everything was the ref ("https://x#" edge)
++    return ref === undefined ? { kind: "git", url } : { kind: "git", url, ref };
++  }
++  if (/^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+:\S+$/.test(raw)) {
++    const { url, ref } = splitRef(raw);
++    return ref === undefined ? { kind: "git", url } : { kind: "git", url, ref };
++  }
++
++  // Local: only existence decides (fail-closed — a typo is not a market).
++  const expanded = raw.startsWith("~") ? join(homedir(), raw.slice(1)) : raw;
++  const abs = resolve(expanded);
++  let info;
++  try {
++    info = statSync(abs);
++  } catch {
++    return undefined;
++  }
++  if (info.isDirectory()) return { kind: "localDir", path: abs };
++  if (info.isFile() && abs.endsWith(".json")) return { kind: "localJson", path: abs };
++  return undefined;
++}
++
++// ---------------------------------------------------------------------------
++// readMarketplaceFile
++// ---------------------------------------------------------------------------
++
++export interface MarketplaceFile {
++  readonly name: string;
++  readonly description?: string;
++  readonly plugins: readonly MarketplaceEntry[];
++  /** Bad plugin entries dropped at parse — callers surface the count. */
++  readonly skipped: number;
++}
++
++/** Read + validate `<root>/.claude-plugin/marketplace.json`. Unknown fields
++ *  (top level and per entry) are ignored; entries without a non-empty
++ *  string name AND source are dropped and counted; a missing/invalid file,
++ *  name, or `plugins` array is a typed error. */
++export function readMarketplaceFile(root: string): MarketplaceFile {
++  const path = join(root, ".claude-plugin", "marketplace.json");
++  let text: string;
++  try {
++    text = readFileSync(path, "utf8");
++  } catch {
++    throw new MarketplaceError("invalid-marketplace", `${root} has no .claude-plugin/marketplace.json — not a marketplace`);
++  }
++  return parseMarketplaceText(text, path);
++}
++
++function parseMarketplaceText(text: string, label: string): MarketplaceFile {
++  let parsed: unknown;
++  try {
++    parsed = JSON.parse(text);
++  } catch (err) {
++    throw new MarketplaceError("invalid-marketplace", `${label} is not valid JSON (${errorMessage(err)})`);
++  }
++  if (!isRecord(parsed)) {
++    throw new MarketplaceError("invalid-marketplace", `${label} must be a JSON object`);
++  }
++  const name = parsed["name"];
++  if (typeof name !== "string" || name.trim() === "") {
++    throw new MarketplaceError("invalid-marketplace", `${label} must have a non-empty string "name"`);
++  }
++  const pluginsRaw = parsed["plugins"];
++  if (!Array.isArray(pluginsRaw)) {
++    throw new MarketplaceError("invalid-marketplace", `${label} must have a "plugins" array`);
++  }
++  const plugins: MarketplaceEntry[] = [];
++  let skipped = 0;
++  for (const item of pluginsRaw) {
++    const entry = parseEntry(item);
++    if (entry === undefined) {
++      skipped += 1;
++      continue;
++    }
++    plugins.push(entry);
++  }
++  const description = typeof parsed["description"] === "string" ? parsed["description"] : undefined;
++  return { name, ...(description !== undefined ? { description } : {}), plugins, skipped };
++}
++
++/** One plugins[] entry, or undefined when it is malformed (dropped + counted
++ *  — a bad entry must not take the whole market down). */
++function parseEntry(item: unknown): MarketplaceEntry | undefined {
++  if (!isRecord(item)) return undefined;
++  const name = item["name"];
++  const source = item["source"];
++  if (typeof name !== "string" || name.trim() === "" || typeof source !== "string" || source.trim() === "") return undefined;
++  const description = typeof item["description"] === "string" ? item["description"] : undefined;
++  const version = typeof item["version"] === "string" ? item["version"] : undefined;
++  return {
++    name,
++    source,
++    ...(description !== undefined ? { description } : {}),
++    ...(version !== undefined ? { version } : {}),
++  };
++}
++
++// ---------------------------------------------------------------------------
++// Registry (marketplaces.json)
++// ---------------------------------------------------------------------------
++
++/** Strict read (machine-written file): absent → []; malformed → typed
++ *  registry error naming the path — never a silent half-read. */
++async function readRegistry(env: NodeJS.ProcessEnv): Promise<MarketplaceInfo[]> {
++  const path = marketplaceRegistryPath(env);
++  let text: string;
++  try {
++    text = await readFile(path, "utf8");
++  } catch {
++    return [];
++  }
++  let parsed: unknown;
++  try {
++    parsed = JSON.parse(text);
++  } catch {
++    throw new MarketplaceError("registry", `${path} is not valid JSON — fix or remove it by hand`);
++  }
++  if (!Array.isArray(parsed)) {
++    throw new MarketplaceError("registry", `${path} must be a JSON array — fix or remove it by hand`);
++  }
++  const out: MarketplaceInfo[] = [];
++  for (const item of parsed) {
++    if (!isRecord(item) || typeof item["name"] !== "string" || !isSafeName(item["name"]) || typeof item["source"] !== "string" || item["source"] === "" || typeof item["addedAt"] !== "string" || item["addedAt"] === "") {
++      throw new MarketplaceError("registry", `${path} has a malformed entry (expected {name, source, addedAt}) — fix or remove it by hand`);
++    }
++    const description = typeof item["description"] === "string" ? item["description"] : undefined;
++    out.push({
++      name: item["name"],
++      source: item["source"],
++      addedAt: item["addedAt"],
++      ...(description !== undefined ? { description } : {}),
++    });
++  }
++  return out;
++}
++
++async function writeRegistry(entries: readonly MarketplaceInfo[], env: NodeJS.ProcessEnv): Promise<void> {
++  const path = marketplaceRegistryPath(env);
++  await mkdir(dirname(path), { recursive: true });
++  const tmp = `${path}.tmp-${process.pid}`;
++  await writeFile(tmp, `${JSON.stringify(entries, null, 2)}\n`, "utf8");
++  await rename(tmp, path);
++}
++
++// ---------------------------------------------------------------------------
++// Materialization (clone / copy)
++// ---------------------------------------------------------------------------
++
++async function runGitDefault(args: readonly string[], opts: { cwd?: string }): Promise<{ stdout: string; stderr: string }> {
++  const { stdout, stderr } = await execFileAsync("git", args, {
++    cwd: opts.cwd,
++    timeout: GIT_TIMEOUT_MS,
++    encoding: "utf8",
++    windowsHide: true,
++    maxBuffer: 8 * 1024 * 1024,
++    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }, // never hang on a credential prompt
++  });
++  return { stdout: stdout ?? "", stderr: stderr ?? "" };
++}
++
++/** Recursive copy for local sources — real files/dirs only: symlinks are
++ *  skipped (a link can point outside the tree; a market is a config package
++ *  we replicate, not a graph we follow). Dotdirs (.claude-plugin, .git)
++ *  ride along like any other entry. */
++async function copyTree(src: string, dest: string): Promise<void> {
++  await mkdir(dest, { recursive: true });
++  for (const entry of await readdir(src, { withFileTypes: true })) {
++    if (entry.isSymbolicLink()) continue;
++    const from = join(src, entry.name);
++    const to = join(dest, entry.name);
++    if (entry.isDirectory()) await copyTree(from, to);
++    else if (entry.isFile()) await writeFile(to, await readFile(from));
++  }
++}
++
++/** Remove a materialization; drop the (now maybe empty) parent so a failed
++ *  add strands nothing. */
++async function removeMaterialization(dir: string, env: NodeJS.ProcessEnv): Promise<void> {
++  await rm(dir, { recursive: true, force: true });
++  try {
++    await rmdir(marketplacesDir(env));
++  } catch {
++    /* other markets exist — keep the parent */
++  }
++}
++
++async function gitClone(url: string, ref: string | undefined, dest: string, env: NodeJS.ProcessEnv, run: RunGit): Promise<void> {
++  await mkdir(marketplacesDir(env), { recursive: true });
++  try {
++    await run(["clone", "--depth", "1", ...(ref !== undefined ? ["--branch", ref] : []), url, dest], {});
++  } catch (err) {
++    await removeMaterialization(dest, env); // a failed clone can leave a partial dir
++    throw new MarketplaceError("git", `git clone failed for ${url}: ${oneLine(gitErrorText(err))}`);
++  }
++}
++
++function gitUrlOf(parsed: MarketSource): { url: string; ref?: string } {
++  return parsed.kind === "github"
++    ? { url: `https://github.com/${parsed.repo}.git` }
++    : parsed.kind === "git"
++      ? { url: parsed.url, ...(parsed.ref !== undefined ? { ref: parsed.ref } : {}) }
++      : { url: "" };
++}
++
++/** The registry stores the ORIGINAL input, except local paths which are
++ *  stored RESOLVED — a relative source must still re-find its tree when
++ *  update/remove run from a different cwd. */
++function sourceForRegistry(parsed: MarketSource, input: string): string {
++  return parsed.kind === "localDir" || parsed.kind === "localJson" ? parsed.path : input;
++}
++
++/** Refuse a name that is already taken: once by the registry (the real
++ *  duplicate-add case) and once by an orphan dir (a crash between
++ *  materialize and register) — overwriting either would be destructive. */
++async function assertNameFree(registry: readonly MarketplaceInfo[], name: string, env: NodeJS.ProcessEnv): Promise<void> {
++  const existing = registry.find((e) => e.name === name);
++  if (existing !== undefined) {
++    throw new MarketplaceError("already-exists", `marketplace "${name}" already exists (added from ${existing.source}) — remove it first or pass a different name`);
++  }
++  if (existsSync(join(marketplacesDir(env), name))) {
++    throw new MarketplaceError("already-exists", `${join(marketplacesDir(env), name)} exists but is not a registered marketplace — remove the directory by hand and retry`);
++  }
++}
++
++function assertSafeName(name: string): void {
++  if (!isSafeName(name)) {
++    throw new MarketplaceError("invalid-name", `marketplace name "${name}" is not a safe directory name (letter/digit first, then [A-Za-z0-9._-], ≤64 chars, no trailing . _ -)`);
++  }
++}
++
++// ---------------------------------------------------------------------------
++// add / list / update / remove
++// ---------------------------------------------------------------------------
++
++/** Add a market. The name is `opts.name` when given, else the
++ *  materialized manifest's own `name` (CC's rule — that is why git/localDir
++ *  sources stage into a scratch dir first: the name cannot be known before
++ *  the manifest exists). Failures strand nothing: a scratch or invalid
++ *  materialization is removed before the typed error leaves. */
++export async function marketplaceAdd(
++  source: string,
++  opts: { name?: string } = {},
++  deps: MarketplaceDeps = {},
++): Promise<MarketplaceInfo> {
++  const env = deps.env ?? process.env;
++  const run = deps.run ?? runGitDefault;
++  const parsed = parseMarketSource(source);
++  if (parsed === undefined) {
++    throw new MarketplaceError(
++      "invalid-source",
++      `cannot parse marketplace source "${source}" — expected owner/repo, a git URL (optional #ref), an existing marketplace directory, or a marketplace.json path`,
++    );
++  }
++  const registry = await readRegistry(env);
++  // An EXPLICIT name is checked before any materialization: a duplicate add
++  // must fail fast, not after a pointless clone.
++  if (opts.name !== undefined) {
++    assertSafeName(opts.name);
++    await assertNameFree(registry, opts.name, env);
++  }
++
++  if (parsed.kind === "localJson") {
++    let text: string;
++    try {
++      text = await readFile(parsed.path, "utf8");
++    } catch (err) {
++      throw new MarketplaceError("invalid-source", `cannot read ${parsed.path}: ${errorMessage(err)}`);
++    }
++    const file = parseMarketplaceText(text, parsed.path);
++    const name = opts.name ?? file.name;
++    assertSafeName(name);
++    if (opts.name === undefined) await assertNameFree(registry, name, env);
++    const dir = join(marketplacesDir(env), name);
++    await mkdir(join(dir, ".claude-plugin"), { recursive: true });
++    await writeFile(join(dir, ".claude-plugin", "marketplace.json"), text, "utf8");
++    const info: MarketplaceInfo = {
++      name,
++      source: sourceForRegistry(parsed, source.trim()),
++      addedAt: new Date().toISOString(),
++      ...(file.description !== undefined ? { description: file.description } : {}),
++    };
++    await writeRegistry([...registry, info], env);
++    return info;
++  }
++
++  // github | git | localDir — stage, read the manifest for the name, move.
++  const staging = join(marketplacesDir(env), `.staging-${process.pid}-${Date.now()}`);
++  const file = await (async (): Promise<MarketplaceFile> => {
++    try {
++      switch (parsed.kind) {
++        case "github":
++        case "git": {
++          const { url, ref } = gitUrlOf(parsed);
++          await gitClone(url, ref, staging, env, run);
++          break;
++        }
++        case "localDir": {
++          try {
++            await copyTree(parsed.path, staging);
++          } catch (err) {
++            throw new MarketplaceError("invalid-source", `cannot copy ${parsed.path}: ${errorMessage(err)}`);
++          }
++          break;
++        }
++        default:
++          throw new MarketplaceError("invalid-source", "unsupported source");
++      }
++      return readMarketplaceFile(staging);
++    } catch (err) {
++      await removeMaterialization(staging, env);
++      throw err;
++    }
++  })();
++  const name = opts.name ?? file.name;
++  assertSafeName(name);
++  if (opts.name === undefined) await assertNameFree(registry, name, env);
++  const dir = join(marketplacesDir(env), name);
++  try {
++    await rename(staging, dir);
++  } catch (err) {
++    await removeMaterialization(staging, env);
++    throw err;
++  }
++  const info: MarketplaceInfo = {
++    name,
++    source: sourceForRegistry(parsed, source.trim()),
++    addedAt: new Date().toISOString(),
++    ...(file.description !== undefined ? { description: file.description } : {}),
++  };
++  try {
++    await writeRegistry([...registry, info], env);
++  } catch (err) {
++    await removeMaterialization(dir, env); // never leave an unregistered materialization
++    throw err;
++  }
++  return info;
++}
++
++export async function marketplaceList(deps: MarketplaceDeps = {}): Promise<readonly MarketplaceInfo[]> {
++  return readRegistry(deps.env ?? process.env);
++}
++
++export async function marketplaceUpdate(name: string, deps: MarketplaceDeps = {}): Promise<MarketplaceInfo> {
++  const env = deps.env ?? process.env;
++  const run = deps.run ?? runGitDefault;
++  const registry = await readRegistry(env);
++  const idx = registry.findIndex((e) => e.name === name);
++  const entry = registry[idx];
++  if (entry === undefined) throw new MarketplaceError("not-found", `marketplace "${name}" is not registered`);
++  const parsed = parseMarketSource(entry.source);
++  if (parsed === undefined) {
++    throw new MarketplaceError("invalid-source", `registered source "${entry.source}" for marketplace "${name}" no longer parses — edit ${marketplaceRegistryPath(env)}`);
++  }
++  const dir = join(marketplacesDir(env), name);
++  switch (parsed.kind) {
++    case "github":
++    case "git": {
++      if (existsSync(dir)) {
++        try {
++          await run(["-C", dir, "pull", "--ff-only"], { cwd: dir });
++        } catch (err) {
++          throw new MarketplaceError("git", `git pull failed for marketplace "${name}": ${oneLine(gitErrorText(err))}`);
++        }
++      } else {
++        // hand-deleted materialization — the registry is the truth, so
++        // re-clone rather than strand a registered-but-absent market
++        const { url, ref } = gitUrlOf(parsed);
++        await gitClone(url, ref, dir, env, run);
++      }
++      break;
++    }
++    case "localDir": {
++      await rm(dir, { recursive: true, force: true });
++      try {
++        await copyTree(parsed.path, dir);
++      } catch (err) {
++        throw new MarketplaceError("invalid-source", `cannot re-copy ${parsed.path}: ${errorMessage(err)}`);
++      }
++      break;
++    }
++    case "localJson": {
++      let text: string;
++      try {
++        text = await readFile(parsed.path, "utf8");
++      } catch (err) {
++        throw new MarketplaceError("invalid-source", `cannot read ${parsed.path}: ${errorMessage(err)}`);
++      }
++      parseMarketplaceText(text, parsed.path); // validate before replacing
++      await mkdir(join(dir, ".claude-plugin"), { recursive: true });
++      await writeFile(join(dir, ".claude-plugin", "marketplace.json"), text, "utf8");
++      break;
++    }
++  }
++  const file = readMarketplaceFile(dir); // upstream went bad → typed error, registry untouched
++  const updated: MarketplaceInfo = {
++    name: entry.name,
++    source: entry.source,
++    addedAt: entry.addedAt, // update never re-dates the market
++    ...(file.description !== undefined ? { description: file.description } : {}),
++  };
++  if (registry[idx]?.description !== updated.description) {
++    registry[idx] = updated;
++    await writeRegistry(registry, env);
++  }
++  return updated;
++}
++
++export async function marketplaceRemove(name: string, deps: MarketplaceDeps = {}): Promise<{ removedPlugins: readonly string[] }> {
++  const env = deps.env ?? process.env;
++  const registry = await readRegistry(env);
++  const idx = registry.findIndex((e) => e.name === name);
++  if (idx === -1) throw new MarketplaceError("not-found", `marketplace "${name}" is not registered`);
++  // Cascade FIRST (so a failing uninstall surfaces before the market is
++  // gone and the plugins become orphaned).
++  const removedPlugins = await uninstallPluginsOfMarket(name, env);
++  await removeMaterialization(join(marketplacesDir(env), name), env);
++  registry.splice(idx, 1);
++  await writeRegistry(registry, env);
++  return { removedPlugins };
++}
++
++/** Uninstall every plugin this market installed (user scope). Reads the
++ *  install registry A2's pluginInstall writes; project-scope records are
++ *  A2's to remove (their dir lives under a workspace invisible here). A
++ *  malformed registry uninstalls NOTHING — guessing deletions from a file
++ *  we cannot parse would be worse than leaving dirs behind. */
++async function uninstallPluginsOfMarket(market: string, env: NodeJS.ProcessEnv): Promise<readonly string[]> {
++  const path = installedPluginsPath(env);
++  let text: string;
++  try {
++    text = await readFile(path, "utf8");
++  } catch {
++    return [];
++  }
++  let parsed: unknown;
++  try {
++    parsed = JSON.parse(text);
++  } catch {
++    return [];
++  }
++  if (!Array.isArray(parsed)) return [];
++  const kept: unknown[] = [];
++  const removed = new Set<string>();
++  const pluginsRoot = join(resolveGlobalHome(env), "plugins");
++  for (const record of parsed) {
++    if (
++      isRecord(record) &&
++      record["market"] === market &&
++      typeof record["name"] === "string" &&
++      isSafeName(record["name"]) &&
++      record["scope"] !== "project"
++    ) {
++      // isSafeName guarantees a single clean segment — join stays inside
++      // the plugins root.
++      await rm(join(pluginsRoot, record["name"]), { recursive: true, force: true });
++      removed.add(record["name"]);
++      continue;
++    }
++    kept.push(record);
++  }
++  if (removed.size > 0) {
++    const tmp = `${path}.tmp-${process.pid}`;
++    await writeFile(tmp, `${JSON.stringify(kept, null, 2)}\n`, "utf8");
++    await rename(tmp, path);
++  }
++  return [...removed];
++}
++
++// ---------------------------------------------------------------------------
++// Small helpers
++// ---------------------------------------------------------------------------
++
++function isRecord(v: unknown): v is Record<string, unknown> {
++  return typeof v === "object" && v !== null && !Array.isArray(v);
++}
++
++function errorMessage(err: unknown): string {
++  return err instanceof Error ? err.message : String(err);
++}
++
++/** git's failure text: stderr first, then stdout, then the exception —
++ *  collapsed to one capped line (stderr is multi-line and never structural
++ *  here, just diagnostic). */
++function gitErrorText(err: unknown): string {
++  if (err !== null && typeof err === "object") {
++    const e = err as { stderr?: unknown; stdout?: unknown; message?: unknown };
++    for (const field of [e.stderr, e.stdout, e.message]) {
++      if (typeof field === "string" && field.trim() !== "") return field;
++    }
++  }
++  return errorMessage(err);
++}
++
++function oneLine(text: string): string {
++  const collapsed = text.split(/\s+/).join(" ").trim();
++  return collapsed.length > 300 ? `${collapsed.slice(0, 300)}…` : collapsed;
++}
+diff --git a/packages/cli/tests/marketplace.test.ts b/packages/cli/tests/marketplace.test.ts
+new file mode 100644
+index 0000000..85c389d
+--- /dev/null
++++ b/packages/cli/tests/marketplace.test.ts
+@@ -0,0 +1,520 @@
++// cc-plugins A1 — the marketplace module: CC-compatible source parsing
++// (owner/repo | git url#ref | local dir | local marketplace.json), the
++// marketplace.json reader (unknown fields ignored, bad plugin entries
++// dropped + counted, missing plugins array = typed error), and the
++// add/list/update/remove lifecycle over `<globalHome>/marketplaces/` + the
++// `marketplaces.json` registry. All git paths run against LOCAL fixture
++// repos (`git init` in a tmpdir, cloned over file://) — the suite never
++// touches the network.
++import { describe, it, expect } from "vitest";
++import { execFileSync } from "node:child_process";
++import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { dirname, join } from "node:path";
++import { pathToFileURL } from "node:url";
++import {
++  parseMarketSource,
++  readMarketplaceFile,
++  marketplaceAdd,
++  marketplaceList,
++  marketplaceUpdate,
++  marketplaceRemove,
++  MarketplaceError,
++  type MarketplaceDeps,
++} from "../src/marketplace.js";
++
++function tmpDir(prefix: string): { dir: string; cleanup: () => void } {
++  const dir = mkdtempSync(join(tmpdir(), prefix));
++  return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
++}
++
++/** Isolated global home per test — every op runs through deps.env, never the
++ *  developer's real ~/.wudao. */
++function tmpHomeDeps(): { home: string; deps: MarketplaceDeps; cleanup: () => void } {
++  const { dir, cleanup } = tmpDir("wudao-market-home-");
++  return { home: dir, deps: { env: { ...process.env, WUDAO_GLOBAL_HOME: dir } }, cleanup };
++}
++
++function writeMarketJson(root: string, manifest: Record<string, unknown>): string {
++  const p = join(root, ".claude-plugin", "marketplace.json");
++  mkdirSync(dirname(p), { recursive: true });
++  writeFileSync(p, JSON.stringify(manifest, null, 2), "utf8");
++  return p;
++}
++
++/** A local-dir market fixture: marketplace.json + one plugin dir + a stray
++ *  file (the copier must carry dotdirs like .claude-plugin too). */
++function makeLocalMarket(dir: string, name: string): string {
++  mkdirSync(dir, { recursive: true });
++  writeMarketJson(dir, {
++    name,
++    description: `the ${name} market`,
++    strict: true, // CC field we do not consume — must be ignored, not fatal
++    plugins: [
++      { name: "greet", source: "./plugins/greet", description: "greets", version: "1.0.0" },
++      { name: "odd", source: "./plugins/odd", category: "bonus" }, // unknown entry field — ignored
++    ],
++  });
++  mkdirSync(join(dir, "plugins", "greet", ".claude-plugin"), { recursive: true });
++  writeFileSync(join(dir, "plugins", "greet", ".claude-plugin", "plugin.json"), JSON.stringify({ name: "greet", version: "1.0.0" }), "utf8");
++  writeFileSync(join(dir, "README.md"), "market readme\n", "utf8");
++  return dir;
++}
++
++// Deterministic fixture commits: fixed author/committer dates so shas and
++// clone results are byte-stable across runs.
++const GIT_DATES = { GIT_AUTHOR_DATE: "2026-01-01T00:00:00.000Z", GIT_COMMITTER_DATE: "2026-01-01T00:00:00.000Z" };
++
++function git(cwd: string, args: string[]): void {
++  execFileSync("git", args, { cwd, env: { ...process.env, ...GIT_DATES }, stdio: "pipe" });
++}
++
++/** A local git repo containing a marketplace (v1). Cloned over file:// in
++ *  the tests — the real `git clone --depth 1` path, minus the network. */
++function makeGitMarket(dir: string, name: string): string {
++  mkdirSync(dir, { recursive: true });
++  git(dir, ["init"]);
++  git(dir, ["symbolic-ref", "HEAD", "refs/heads/main"]); // branch-name-proof init
++  git(dir, ["config", "user.name", "wudao-test"]);
++  git(dir, ["config", "user.email", "wudao-test@example.com"]);
++  writeMarketJson(dir, { name, description: "v1", plugins: [{ name: "greet", source: "./plugins/greet" }] });
++  mkdirSync(join(dir, "plugins", "greet"), { recursive: true });
++  writeFileSync(join(dir, "plugins", "greet", "marker.txt"), "v1\n", "utf8");
++  git(dir, ["add", "."]);
++  git(dir, ["commit", "-m", "v1"]);
++  return dir;
++}
++
++function gitCommitChange(dir: string, rel: string, text: string, message: string, manifestPatch?: Record<string, unknown>): void {
++  mkdirSync(dirname(join(dir, rel)), { recursive: true });
++  writeFileSync(join(dir, rel), text, "utf8");
++  if (manifestPatch !== undefined) {
++    writeMarketJson(dir, manifestPatch);
++  }
++  git(dir, ["add", "."]);
++  git(dir, ["commit", "-m", message]);
++}
++
++// ---------------------------------------------------------------------------
++// parseMarketSource — the four forms + rejections
++// ---------------------------------------------------------------------------
++
++describe("parseMarketSource", () => {
++  it("owner/repo shorthand → github", () => {
++    expect(parseMarketSource("obra/superpowers-marketplace")).toEqual({ kind: "github", repo: "obra/superpowers-marketplace" });
++  });
++
++  it("https git URL → git (no ref)", () => {
++    expect(parseMarketSource("https://github.com/obra/superpowers-marketplace.git")).toEqual({
++      kind: "git",
++      url: "https://github.com/obra/superpowers-marketplace.git",
++    });
++  });
++
++  it("git URL with #ref → git + ref", () => {
++    expect(parseMarketSource("https://example.com/market.git#v2")).toEqual({ kind: "git", url: "https://example.com/market.git", ref: "v2" });
++  });
++
++  it("ssh scp-like URL → git", () => {
++    expect(parseMarketSource("git@github.com:obra/superpowers-marketplace.git")).toEqual({
++      kind: "git",
++      url: "git@github.com:obra/superpowers-marketplace.git",
++    });
++  });
++
++  it("file:// URL → git (local-git fixtures ride this form)", () => {
++    const { dir, cleanup } = tmpDir("wudao-parse-");
++    try {
++      expect(parseMarketSource(pathToFileURL(dir).href)).toEqual({ kind: "git", url: pathToFileURL(dir).href });
++    } finally {
++      cleanup();
++    }
++  });
++
++  it("existing directory → localDir (absolute)", () => {
++    const { dir, cleanup } = tmpDir("wudao-parse-");
++    try {
++      expect(parseMarketSource(dir)).toEqual({ kind: "localDir", path: dir });
++    } finally {
++      cleanup();
++    }
++  });
++
++  it("existing .json file → localJson", () => {
++    const { dir, cleanup } = tmpDir("wudao-parse-");
++    try {
++      const p = join(dir, "market.json");
++      writeFileSync(p, "{}", "utf8");
++      expect(parseMarketSource(p)).toEqual({ kind: "localJson", path: p });
++    } finally {
++      cleanup();
++    }
++  });
++
++  it("rejects: empty, whitespace, malformed shorthand, missing paths, non-json files", () => {
++    const { dir, cleanup } = tmpDir("wudao-parse-");
++    try {
++      const txt = join(dir, "plain.txt");
++      writeFileSync(txt, "x", "utf8");
++      expect(parseMarketSource("")).toBeUndefined();
++      expect(parseMarketSource("   ")).toBeUndefined();
++      expect(parseMarketSource("owner/")).toBeUndefined(); // empty repo segment
++      expect(parseMarketSource("a/b/c")).toBeUndefined(); // not owner/repo, not a URL, not existing
++      expect(parseMarketSource("no spaces allowed")).toBeUndefined();
++      expect(parseMarketSource("just-a-name")).toBeUndefined();
++      expect(parseMarketSource(join(dir, "definitely-missing"))).toBeUndefined();
++      expect(parseMarketSource(txt)).toBeUndefined(); // exists but is not .json
++    } finally {
++      cleanup();
++    }
++  });
++});
++
++// ---------------------------------------------------------------------------
++// readMarketplaceFile — CC format, tolerant reads, typed failures
++// ---------------------------------------------------------------------------
++
++describe("readMarketplaceFile", () => {
++  it("parses name/description/plugins and ignores unknown fields", () => {
++    const { dir, cleanup } = tmpDir("wudao-mkf-");
++    try {
++      writeMarketJson(dir, {
++        name: "fixture-market",
++        description: "a fixture market",
++        strict: true,
++        metadata: { owner: "nobody" },
++        plugins: [
++          { name: "greet", source: "./plugins/greet", description: "d", version: "1.0.0", category: "x" },
++          { name: "bare", source: "owner/repo" },
++        ],
++      });
++      expect(readMarketplaceFile(dir)).toEqual({
++        name: "fixture-market",
++        description: "a fixture market",
++        plugins: [
++          { name: "greet", source: "./plugins/greet", description: "d", version: "1.0.0" },
++          { name: "bare", source: "owner/repo" },
++        ],
++        skipped: 0,
++      });
++    } finally {
++      cleanup();
++    }
++  });
++
++  it("drops bad plugin entries and counts them", () => {
++    const { dir, cleanup } = tmpDir("wudao-mkf-");
++    try {
++      writeMarketJson(dir, {
++        name: "m",
++        plugins: [
++          { name: "ok", source: "./ok" },
++          "a string",
++          42,
++          null,
++          { name: "", source: "./x" }, // empty name
++          { name: "no-source" },
++          { source: "./no-name" },
++          { name: 7, source: "./x" },
++          { name: "bad-src", source: 9 },
++        ],
++      });
++      const out = readMarketplaceFile(dir);
++      expect(out.plugins.map((p) => p.name)).toEqual(["ok"]);
++      expect(out.skipped).toBe(8);
++    } finally {
++      cleanup();
++    }
++  });
++
++  it("missing file / bad JSON / not an object / missing or non-string name → typed error", () => {
++    const { dir, cleanup } = tmpDir("wudao-mkf-");
++    try {
++      const bad = (fn: () => unknown): MarketplaceError => {
++        try {
++          fn();
++        } catch (err) {
++          expect(err).toBeInstanceOf(MarketplaceError);
++          return err as MarketplaceError;
++        }
++        throw new Error("expected a throw");
++      };
++      expect(bad(() => readMarketplaceFile(dir)).code).toBe("invalid-marketplace"); // no file
++      mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
++      const p = join(dir, ".claude-plugin", "marketplace.json");
++      writeFileSync(p, "{ not json", "utf8");
++      expect(bad(() => readMarketplaceFile(dir)).code).toBe("invalid-marketplace");
++      writeFileSync(p, "[1,2]", "utf8");
++      expect(bad(() => readMarketplaceFile(dir)).code).toBe("invalid-marketplace"); // top-level array
++      writeFileSync(p, "{}", "utf8");
++      expect(bad(() => readMarketplaceFile(dir)).code).toBe("invalid-marketplace"); // no name
++      writeFileSync(p, JSON.stringify({ name: 42 }), "utf8");
++      expect(bad(() => readMarketplaceFile(dir)).code).toBe("invalid-marketplace");
++    } finally {
++      cleanup();
++    }
++  });
++
++  it("missing / non-array plugins → typed error", () => {
++    const { dir, cleanup } = tmpDir("wudao-mkf-");
++    try {
++      writeMarketJson(dir, { name: "m" });
++      try {
++        readMarketplaceFile(dir);
++        expect.unreachable("missing plugins must throw");
++      } catch (err) {
++        expect(err).toBeInstanceOf(MarketplaceError);
++        expect((err as MarketplaceError).code).toBe("invalid-marketplace");
++      }
++      writeMarketJson(dir, { name: "m", plugins: { not: "an array" } });
++      try {
++        readMarketplaceFile(dir);
++        expect.unreachable("non-array plugins must throw");
++      } catch (err) {
++        expect((err as MarketplaceError).code).toBe("invalid-marketplace");
++      }
++    } finally {
++      cleanup();
++    }
++  });
++
++  it("non-string description/version on an entry are dropped, entry kept", () => {
++    const { dir, cleanup } = tmpDir("wudao-mkf-");
++    try {
++      writeMarketJson(dir, {
++        name: "m",
++        description: 3, // wrong-typed known optional — ignored (treated absent)
++        plugins: [{ name: "ok", source: "./ok", description: 1, version: true }],
++      });
++      const out = readMarketplaceFile(dir);
++      expect(out.description).toBeUndefined();
++      expect(out.plugins).toEqual([{ name: "ok", source: "./ok" }]);
++      expect(out.skipped).toBe(0);
++    } finally {
++      cleanup();
++    }
++  });
++});
++
++// ---------------------------------------------------------------------------
++// add / list / remove — local directory market, full cycle
++// ---------------------------------------------------------------------------
++
++describe("marketplace add/list/remove (local dir)", () => {
++  it("add copies the tree, registers one line, list reads it back, remove clears both", async () => {
++    const src = tmpDir("wudao-market-src-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeLocalMarket(src.dir, "local-market");
++      const info = await marketplaceAdd(src.dir, undefined, deps);
++      expect(info.name).toBe("local-market");
++      expect(info.source).toBe(src.dir);
++      expect(info.description).toBe("the local-market market");
++      expect(Date.parse(info.addedAt)).not.toBeNaN();
++
++      const marketDir = join(home, "marketplaces", "local-market");
++      expect(existsSync(join(marketDir, ".claude-plugin", "marketplace.json"))).toBe(true);
++      expect(existsSync(join(marketDir, "plugins", "greet", ".claude-plugin", "plugin.json"))).toBe(true);
++      expect(existsSync(join(marketDir, "README.md"))).toBe(true);
++
++      const registry = JSON.parse(readFileSync(join(home, "marketplaces.json"), "utf8")) as unknown[];
++      expect(registry.length).toBe(1);
++      expect((registry[0] as { name: string }).name).toBe("local-market");
++
++      expect(await marketplaceList(deps)).toEqual([info]);
++
++      const removed = await marketplaceRemove("local-market", deps);
++      expect(removed.removedPlugins).toEqual([]);
++      expect(existsSync(marketDir)).toBe(false);
++      expect(await marketplaceList(deps)).toEqual([]);
++    } finally {
++      src.cleanup();
++      cleanup();
++    }
++  });
++
++  it("an explicit opts.name overrides the derived name", async () => {
++    const src = tmpDir("wudao-market-src-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeLocalMarket(src.dir, "local-market");
++      const info = await marketplaceAdd(src.dir, { name: "renamed" }, deps);
++      expect(info.name).toBe("renamed");
++      expect(existsSync(join(home, "marketplaces", "renamed", ".claude-plugin", "marketplace.json"))).toBe(true);
++    } finally {
++      src.cleanup();
++      cleanup();
++    }
++  });
++
++  it("add of a local marketplace.json file registers the file's market name", async () => {
++    const src = tmpDir("wudao-market-json-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      const p = join(src.dir, "market.json");
++      writeFileSync(p, JSON.stringify({ name: "json-market", description: "from a bare json", plugins: [] }), "utf8");
++      const info = await marketplaceAdd(p, undefined, deps);
++      expect(info.name).toBe("json-market");
++      expect(info.description).toBe("from a bare json");
++      expect(existsSync(join(home, "marketplaces", "json-market", ".claude-plugin", "marketplace.json"))).toBe(true);
++      const stored = JSON.parse(readFileSync(join(home, "marketplaces", "json-market", ".claude-plugin", "marketplace.json"), "utf8")) as { name: string };
++      expect(stored.name).toBe("json-market");
++    } finally {
++      src.cleanup();
++      cleanup();
++    }
++  });
++
++  it("add refuses an invalid source string and an invalid explicit name", async () => {
++    const { deps, cleanup } = tmpHomeDeps();
++    try {
++      await expect(marketplaceAdd("definitely not a source", undefined, deps)).rejects.toMatchObject({ code: "invalid-source" });
++      await expect(marketplaceAdd("obra/some-repo", { name: "../escape" }, deps)).rejects.toMatchObject({ code: "invalid-name" });
++      await expect(marketplaceAdd("obra/some-repo", { name: "" }, deps)).rejects.toMatchObject({ code: "invalid-name" });
++      expect(await marketplaceList(deps)).toEqual([]);
++    } finally {
++      cleanup();
++    }
++  });
++});
++
++// ---------------------------------------------------------------------------
++// git markets — local fixture repos over file:// (never the network)
++// ---------------------------------------------------------------------------
++
++describe("marketplace add/update/remove (local git fixture)", () => {
++  it("add clones, update pulls forward, re-add errors with the existing name, remove cascades", async () => {
++    const src = tmpDir("wudao-market-git-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeGitMarket(src.dir, "fixture-market");
++      const url = pathToFileURL(src.dir).href;
++
++      // add → dir exists + one registry line
++      const info = await marketplaceAdd(url, undefined, deps);
++      expect(info.name).toBe("fixture-market");
++      expect(info.source).toBe(url);
++      expect(info.description).toBe("v1");
++      const marketDir = join(home, "marketplaces", "fixture-market");
++      expect(existsSync(join(marketDir, ".claude-plugin", "marketplace.json"))).toBe(true);
++      expect(readFileSync(join(marketDir, "plugins", "greet", "marker.txt"), "utf8")).toBe("v1\n");
++      expect(existsSync(join(marketDir, ".git"))).toBe(true); // a real clone (pull-able)
++
++      // same-name add → typed error carrying the existing name
++      const dup = await marketplaceAdd("obra/some-other-repo", { name: "fixture-market" }, deps).catch((err: unknown) => err);
++      expect(dup).toBeInstanceOf(MarketplaceError);
++      expect((dup as MarketplaceError).code).toBe("already-exists");
++      expect((dup as MarketplaceError).message).toContain("fixture-market");
++
++      // new upstream commit → update advances the content, refreshes the
++      // description, keeps addedAt
++      gitCommitChange(
++        src.dir,
++        "plugins/greet/marker.txt",
++        "v2\n",
++        "v2",
++        { name: "fixture-market", description: "v2", plugins: [{ name: "greet", source: "./plugins/greet" }] },
++      );
++      const updated = await marketplaceUpdate("fixture-market", deps);
++      expect(updated.description).toBe("v2");
++      expect(readFileSync(join(marketDir, "plugins", "greet", "marker.txt"), "utf8")).toBe("v2\n");
++      const listed = await marketplaceList(deps);
++      expect(listed.length).toBe(1);
++      expect(listed[0]?.description).toBe("v2");
++      expect(listed[0]?.addedAt).toBe(info.addedAt);
++
++      // a plugin installed from this market (A2's pluginInstall writes this
++      // registry; remove owns the cascade) → remove uninstalls it too
++      const pluginsRoot = join(home, "plugins");
++      mkdirSync(join(pluginsRoot, "greet", ".claude-plugin"), { recursive: true });
++      writeFileSync(join(pluginsRoot, "greet", ".claude-plugin", "plugin.json"), JSON.stringify({ name: "greet" }), "utf8");
++      writeFileSync(
++        join(pluginsRoot, "installed.json"),
++        JSON.stringify([
++          { name: "greet", market: "fixture-market", scope: "user" },
++          { name: "other", market: "elsewhere", scope: "user" },
++        ]),
++        "utf8",
++      );
++
++      const removed = await marketplaceRemove("fixture-market", deps);
++      expect(removed.removedPlugins).toEqual(["greet"]);
++      expect(existsSync(join(pluginsRoot, "greet"))).toBe(false);
++      const installedLeft = JSON.parse(readFileSync(join(pluginsRoot, "installed.json"), "utf8")) as { market: string }[];
++      expect(installedLeft.map((r) => r.market)).toEqual(["elsewhere"]);
++      expect(existsSync(marketDir)).toBe(false);
++      expect(await marketplaceList(deps)).toEqual([]);
++    } finally {
++      src.cleanup();
++      cleanup();
++    }
++  });
++
++  it("a #ref git URL clones that branch", async () => {
++    const src = tmpDir("wudao-market-ref-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeGitMarket(src.dir, "ref-market");
++      git(src.dir, ["branch", "stable"]); // stable pins v1; main moves on
++      gitCommitChange(src.dir, "plugins/greet/marker.txt", "v2\n", "v2 on main");
++      const url = `${pathToFileURL(src.dir).href}#stable`;
++
++      const info = await marketplaceAdd(url, undefined, deps);
++      expect(info.name).toBe("ref-market");
++      const marketDir = join(home, "marketplaces", "ref-market");
++      expect(readFileSync(join(marketDir, "plugins", "greet", "marker.txt"), "utf8")).toBe("v1\n");
++    } finally {
++      src.cleanup();
++      cleanup();
++    }
++  });
++
++  it("a failing clone surfaces a typed git error and strands nothing", async () => {
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      const missing = pathToFileURL(join(home, "no-such-repo")).href;
++      const err = await marketplaceAdd(missing, undefined, deps).catch((e: unknown) => e);
++      expect(err).toBeInstanceOf(MarketplaceError);
++      expect((err as MarketplaceError).code).toBe("git");
++      expect(existsSync(join(home, "marketplaces"))).toBe(false);
++      expect(await marketplaceList(deps)).toEqual([]);
++    } finally {
++      cleanup();
++    }
++  });
++});
++
++// ---------------------------------------------------------------------------
++// local-dir update + not-found paths
++// ---------------------------------------------------------------------------
++
++describe("marketplace update (local dir) + not-found paths", () => {
++  it("re-copies a local market on update (upstream edits advance)", async () => {
++    const src = tmpDir("wudao-market-src-");
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      makeLocalMarket(src.dir, "local-market");
++      await marketplaceAdd(src.dir, undefined, deps);
++      writeFileSync(join(src.dir, "README.md"), "edited upstream\n", "utf8");
++      const updated = await marketplaceUpdate("local-market", deps);
++      expect(updated.name).toBe("local-market");
++      expect(readFileSync(join(home, "marketplaces", "local-market", "README.md"), "utf8")).toBe("edited upstream\n");
++    } finally {
++      src.cleanup();
++      cleanup();
++    }
++  });
++
++  it("update/remove of an unknown market → typed not-found; corrupt registry → typed registry error", async () => {
++    const { home, deps, cleanup } = tmpHomeDeps();
++    try {
++      await expect(marketplaceUpdate("ghost", deps)).rejects.toMatchObject({ code: "not-found" });
++      await expect(marketplaceRemove("ghost", deps)).rejects.toMatchObject({ code: "not-found" });
++      mkdirSync(home, { recursive: true });
++      writeFileSync(join(home, "marketplaces.json"), "{ broken", "utf8");
++      await expect(marketplaceList(deps)).rejects.toMatchObject({ code: "registry" });
++    } finally {
++      cleanup();
++    }
++  });
++});

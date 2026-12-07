@@ -33,6 +33,11 @@ export const WUDAO_PET_HISTORY_EVENT = "wudao-pet-history";
  *  之家，ω99-97 隔离），与皮肤事件（skin-ids.ts）区分：那是 Rust→web 的广播，
  *  这是 web 主窗→web 宠物窗的转发。 */
 export const WUDAO_PET_THEME_EVENT = "wudao-pet-theme";
+/** 2026-12-03 §3 — 主窗 → 宠物：说话帧事件名（推送制主路）。relay 把服务端
+ *  {t:"pet-spoke"} 帧原样转发成本事件（payload `{ text }`）——说话直达弹泡，
+ *  不依赖重拉史（拉制旧链靠史刷新竞态判说话，从未走通）。与状态帧的节流泵
+ *  无涉：一次性信号，delivery 同范式。payload 见 readPetSpoke。 */
+export const WUDAO_PET_SPOKE_EVENT = "wudao-pet-spoke";
 /** M85-pet §2: #2 — 宠物 → 主窗：工具栏动作事件名，payload 见
  *  readPetToolbarAction（与 answer 同向同范式——宠物窗永远不开第二条 WS，
  *  工具栏动作也由主窗代发；relay 按 action.kind 翻译成 pet 四 op）。 */
@@ -142,6 +147,18 @@ export const IDLE_PET_FRAME: PetFrame = {
  *  plane (recentWorkspaces — the relay fetches it once at mount from the
  *  main window's recentWorkspaces op; absent → the frame's field is null
  *  and the pet toolbar falls back to manual input). */
+/** 伴侣轮说出口的行首标记（与 cli companion-spoken PULSE_SPOKEN_MARKER 同字——
+ * 模板即协议，改标记须两侧同步）。 */
+const PULSE_MARKER = "[脉搏]";
+
+/** 剥掉 answerTail 行首的 [脉搏] 标记；流式前缀期（标记未配齐）返回空串——
+ * 纯函数，供 derivePetFrame 使用。 */
+export function stripPulseMarker(text: string): string {
+  if (text.startsWith(PULSE_MARKER)) return text.slice(PULSE_MARKER.length).replace(/^\s+/, "");
+  if (PULSE_MARKER.startsWith(text) && text !== "") return ""; // 前缀期：先不出字
+  return text;
+}
+
 export function derivePetFrame(
   snap: { status: DriverStatus | null },
   extra?: { readonly recentWorkspaces?: readonly string[] | null },
@@ -158,7 +175,10 @@ export function derivePetFrame(
     // （Bubble 的展开/收起），不再用截断换。泵去重/节流照常——流式中每帧全
     // 文只在变化时过总线（≤6.7fps），是接受的代价换保真。字段名 answerTail
     // 保持不动：wire/测试/relay 多处钉名，改名零行为收益。
-    answerTail: s.live.answer,
+    // Plan8.9 —— 剥掉行首「[脉搏]」协议标记（用户令「这个标记可以去掉」）：标记是
+    // 伴侣轮内部合同（说出口的判据），不是给用户看的话。只剥严格行首；流式前缀
+    // 期（如刚出「[脉」）先不出字，配齐才剥——不会闪半截标记。
+    answerTail: stripPulseMarker(s.live.answer),
     busyToolCount: s.live.busyTools.length,
     busyNarration: busyNarrationOf(s.live.busyTools),
     workKind: busyWorkKindOf(s.live.busyTools),
@@ -298,6 +318,16 @@ export function readPetToast(p: unknown): { text: string } | null {
   return { text: t };
 }
 
+/** WUDAO_PET_SPOKE_EVENT 的 wire 解析（2026-12-03 §3，readPetToast 同缝的
+ *  纪律）——`{text:string}`，坏载荷整丢，绝不半信；空串=没说（与客户端
+ *  帧分发的字符串门同句），同样整丢——宁可不弹，不弹半截话。 */
+export function readPetSpoke(p: unknown): { text: string } | null {
+  if (typeof p !== "object" || p === null) return null;
+  const t = (p as Record<string, unknown>).text;
+  if (typeof t !== "string" || t === "") return null;
+  return { text: t };
+}
+
 /** WUDAO_PET_HISTORY_EVENT 的 wire 解析（ω99-271，readPetToast 同缝）——
  *  `{ turns: readonly {q,a}[] }`，坏载荷整丢：q/a 必须都是 string，数组里
  *  任何一条不合法就整包作废（历史是「完整会话信息」的承载体，半信的历史比
@@ -314,6 +344,36 @@ export function readPetHistory(p: unknown): { turns: readonly { q: string; a: st
     parsed.push({ q: row.q, a: row.a });
   }
   return { turns: parsed };
+}
+
+/** pet-file-command v1 — ask 事件带图时的单图输入形（base64 只在本地事件里：
+ *  跨 WS 前由主窗 relay 经 attachmentSave 铸 ref，见 relay.ts）。 */
+export interface PetAskImagesInput {
+  /** v1.2：工作区相对路径（拖入时已复制进 inbox）——图片不再读字节回窗，
+   *  base64 全链退役；服务器从盘读字节铸图块。 */
+  readonly path: string;
+  readonly mediaType: string;
+}
+
+/** WUDAO_PET_ASK_EVENT 的 wire 解析（readPetAnswer/readPetHistory 同缝的
+ *  纪律）——宠物窗 emit 的载荷跨 Tauri 总线无类型，坏载荷整丢，绝不半信：
+ *  非对象/text 非字符串/trim 后空（=没说）/images 非数组/任一条目坏形状
+ *  （path 或 mediaType 非字符串）→ null（事件忽略）。images 键缺席制——
+ *  无图=无键（Bubble 发送侧同约定）；多余键归一化剥掉。 */
+export function readPetAskPayload(p: unknown): { text: string; images?: readonly PetAskImagesInput[] } | null {
+  if (typeof p !== "object" || p === null) return null;
+  const { text, images } = p as { text?: unknown; images?: unknown };
+  if (typeof text !== "string" || text.trim() === "") return null;
+  if (images === undefined) return { text };
+  if (!Array.isArray(images)) return null;
+  const out: PetAskImagesInput[] = [];
+  for (const e of images) {
+    if (typeof e !== "object" || e === null) return null;
+    const { path, mediaType } = e as { path?: unknown; mediaType?: unknown };
+    if (typeof path !== "string" || typeof mediaType !== "string") return null;
+    out.push({ path, mediaType });
+  }
+  return { text, images: out };
 }
 
 // --- M85-pet §2 工具栏动作（宠物 → 主窗） -------------------------------------

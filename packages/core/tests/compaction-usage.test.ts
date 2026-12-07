@@ -17,7 +17,7 @@ import {
   PENDING_READ_DOWNGRADE_PREFIX,
   DEFAULT_CACHE_DYING_SOFT_RATIO,
   type UsageEvidence,
-} from "../src/compaction-usage.js";
+} from "../src/compaction/compaction-usage.js";
 import type { AgentMessage, CacheClassification } from "../src/index.js";
 
 // ---------------------------------------------------------------------------

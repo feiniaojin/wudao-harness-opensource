@@ -10,8 +10,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
 const panelSrc = readFileSync(new URL("../src/tui/teams-panel.tsx", import.meta.url), "utf8") as string;
-const runtimeSrc = readFileSync(new URL("../src/teams/runtime.ts", import.meta.url), "utf8") as string;
-const viewSrc = readFileSync(new URL("../src/teams/panel.ts", import.meta.url), "utf8") as string;
+const runtimeSrc = readFileSync(new URL("../../engine/src/teams/runtime.ts", import.meta.url), "utf8") as string;
+const viewSrc = readFileSync(new URL("../../engine/src/teams/panel.ts", import.meta.url), "utf8") as string;
 
 describe("ω99-170 A — teams-panel.tsx 面板四面中文化", () => {
   it("骨架行/折叠行/待批行/草稿行为中文（正钉）", () => {

@@ -156,12 +156,14 @@ describe("chat scroll-to-bottom (M75-ux3 §9)", () => {
     expect(btn).not.toBeNull();
     expect(btn?.getAttribute("aria-label")).toBe("回到底部");
     expect(btn?.textContent).toBe("↓");
-    // The §9 look, pinned: the 36px accent circle.
+    // The look, pinned（墨玉 §D7，2026-11-25）：36px 圆钮但中性浮起——滚动是导航不是
+    // 活信号，旧 accent 实底圆钮与发送钮抢同一份配额（同屏 2 个绿实底）。
     expect(decl(".jump-bottom", "width")).toBe("36px");
     expect(decl(".jump-bottom", "height")).toBe("36px");
     expect(decl(".jump-bottom", "border-radius")).toBe("50%");
-    expect(decl(".jump-bottom", "background")).toBe("var(--accent)");
-    expect(decl(".jump-bottom", "color")).toBe("var(--accent-ink)");
+    expect(decl(".jump-bottom", "background")).toBe("var(--surface)");
+    expect(decl(".jump-bottom", "color")).toBe("var(--text-2)");
+    expect(decl(".jump-bottom", "box-shadow")).toBe("var(--elev-1)");
 
     // Click: smooth scroll to the bottom (the full scrollHeight), hidden.
     const scrollTo = vi.fn();

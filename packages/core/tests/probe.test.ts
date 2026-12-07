@@ -8,12 +8,12 @@ import {
   probeTool, probeTools, startSystemProbes,
   type ProbeEvent,
 } from "../src/probe.js";
-import { runAgentLoop } from "../src/loop.js";
-import { createScriptedModel } from "../src/model-client.js";
-import type { LoopEvent } from "../src/loop.js";
-import type { ModelClient, ModelInput } from "../src/model-client.js";
-import type { Tool } from "../src/tool.js";
-import type { AgentState } from "../src/state.js";
+import { runAgentLoop } from "../src/loop/loop.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
+import type { LoopEvent } from "../src/loop/loop.js";
+import type { ModelClient, ModelInput } from "../src/ports/model-client.js";
+import type { Tool } from "../src/tools/tool.js";
+import type { AgentState } from "../src/loop/state.js";
 import type { AssistantMessage, Terminal } from "../src/types.js";
 
 // ---------------------------------------------------------------------------

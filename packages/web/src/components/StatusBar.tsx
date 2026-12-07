@@ -85,7 +85,7 @@ export function StatusBar({
   workspacePath,
 }: {
   status: DriverStatus | null;
-  /** M76-ux2 §8: the ctxInfo op (structural — the WudaoClient method or a
+  /** M76-ux2 §8: the ctxInfo op (structural — the UiClient method or a
    *  test double). Absent or rejecting → the generic hover title. */
   ctxInfo?: () => Promise<CtxInfoResult>;
   /** statecover A2 — true while the connection is NOT connected: the strip
@@ -178,7 +178,8 @@ export function StatusBar({
       if (workspaceName !== undefined && workspaceName !== "") {
         segments.push(
           <span key="workspace" title={workspacePath}>
-            {`工作区 ${workspaceName}`}
+            {"工作区 "}
+            <span className="mono">{workspaceName}</span>
           </span>,
         );
         // ω99-253: #6 — the branch chip, the anchor's one property: WHICH
@@ -197,7 +198,15 @@ export function StatusBar({
     } else {
       // ω99-156: the head names the session the user named it; the id8 stays as
       // the precise handle when no name exists (instrument-panel fallback).
-      segments.push(`wudao · ${sessionName !== undefined && sessionName !== "" ? sessionName : status.sessionId.slice(0, 8)}`);
+      // 墨玉 §C1：人话用人字——「wudao ·」与人起的会话名走比例栈；只有兜底的
+      // 8 位会话 id 是机器语（.mono）。
+      const named = sessionName !== undefined && sessionName !== "";
+      segments.push(
+        <span key="head">
+          {"wudao · "}
+          {named ? sessionName : <span className="mono">{status.sessionId.slice(0, 8)}</span>}
+        </span>,
+      );
       // ω99-253 (same chip, advanced face) — the SAME chip on the advanced face, right after the
       // identity head (two faces, one piece of information — the ruling this
       // arc pins; an absent/null field keeps the strip byte-identical, so
@@ -259,9 +268,9 @@ export function StatusBar({
       // 116 弧 C：▣ → list-checks 细线字形（看板进度位）。
       segments.push(<span key="board" className="board"><Icon name="list-checks" size={11} /> {`${status.boardProgress.done}/${status.boardProgress.total}`}</span>);
     }
-    if (status.bg.spawned > 0) segments.push(`bg ${status.bg.active}/${status.bg.spawned}`);
+    if (status.bg.spawned > 0) segments.push(<span key="bg" className="mono">{`bg ${status.bg.active}/${status.bg.spawned}`}</span>);
     if (status.sidecar !== null && status.sidecar.checks > 0) {
-      segments.push(`sidecar ${status.sidecar.checks}`);
+      segments.push(<span key="sidecar" className="mono">{`sidecar ${status.sidecar.checks}`}</span>);
       // 116 弧 C：🛡✕ 双字符位 → shield-x 单字形（warn 语义色）。
       if (status.sidecar.breakerOpen) segments.push(<span key="breaker" className="warn"><Icon name="shield-x" size={11} /></span>);
     }

@@ -17,12 +17,12 @@ import {
   DIGEST_MAX_LINES,
   DIGEST_LINE_CHARS,
   DIGEST_TOTAL_CHARS,
-} from "../src/loop-reflection.js";
+} from "../src/loop/loop-reflection.js";
 import { runAgentLoop } from "../src/index.js";
 import type {
   AgentMessage, AgentState, AssistantMessage, LoopEvent, ModelClient, ModelInput, ModelUsage, Terminal, Tool,
 } from "../src/index.js";
-import type { LoopSafetyTurn } from "../src/loop-safety.js";
+import type { LoopSafetyTurn } from "../src/loop/loop-safety.js";
 
 // ---------------------------------------------------------------------------
 // fixtures

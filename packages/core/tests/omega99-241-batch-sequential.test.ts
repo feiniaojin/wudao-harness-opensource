@@ -5,9 +5,9 @@
 // 门（gate 先于执行、逐 call 独立）、收据齐（3 条 tool 消息按 call 序配对）。
 // 全 mock：scripted model + 内存工具，零盘写零真派生。
 import { describe, it, expect } from "vitest";
-import { runAgentLoop, type LoopEvent, type Terminal, type PermissionDecision } from "../src/loop.js";
+import { runAgentLoop, type LoopEvent, type Terminal, type PermissionDecision } from "../src/loop/loop.js";
 import { buildTool } from "../src/index.js";
-import { createScriptedModel } from "../src/model-client.js";
+import { createScriptedModel } from "../src/ports/model-client.js";
 import type { AgentMessage } from "../src/types.js";
 
 // Drive the generator manually to capture its Terminal return value.

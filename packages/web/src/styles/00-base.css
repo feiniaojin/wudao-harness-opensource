@@ -33,8 +33,10 @@ body {
      var(--mono) individually (the mono-pinning audit). Longhands (not the
      font: shorthand) so the audit test can read font-family via CSSOM. */
   font-family: var(--font);
-  font-size: 14px;
-  line-height: 1.65;
+  /* 墨玉 §C2（2026-11-25）：正文 14→15px（CJK 14px 笔画挤，是廉价感最稳来源），
+     行高随 --lh-body（0.5.9 用户裁定的 1.72，保留）。 */
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
 }
 
 /* —— 墨线全局态（2026-08-22 spec §1.3/1.4）—— 键盘焦点环：唯一规则，全可交互元素 */
@@ -263,7 +265,9 @@ button, .sb-i, .sb-search, .chip, .icobtn, a {
 }
 /* 助手消息：无气泡，徽标+署名+正文（墨线 §2）*/
 .msg-a { display: flex; flex-direction: column; }
-.msg-sig { display: flex; align-items: center; gap: var(--sp-1); margin-bottom: var(--sp-1); font-size: var(--fs-ui); font-weight: var(--fw-strong); color: var(--text-2); }
+/* 墨玉 §D6：署名是路标不是标题——medium/文本三级；名字只在会话首回合出现
+   （其余回合只留头像，见 AssistantReply.showName）。 */
+.msg-sig { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); font-size: var(--fs-ui); font-weight: var(--fw-medium); color: var(--text-3); }
 .sig-glyph { width: 16px; height: 16px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-caption); font-weight: var(--fw-strong); }
 /* ω99-275: #2 — 助手署名头像=小精灵当前肤（用户令 09-10）：肤由入口在
    <html data-pet-skin> stamp（与 data-theme/data-accent 同一 dataset 开关
@@ -274,9 +278,11 @@ button, .sb-i, .sb-search, .chip, .icobtn, a {
    ω99-276: #1 — 无框化（用户令 09-11「头像不要有边框」）：surface-2 底
    色与圆角退役——肤帧自带透明底（RGBA alpha 0 角），裸帧直出；底色只在
    圆角/宽高比空隙处露形，正是用户看到的「边框」衬底。 */
+/* 墨玉 §D6：头像 16→20px（16px 的史莱姆在 15px 正文旁几乎看不见；
+   裁切契约不变——200% auto 取左帧，裸帧直出无框）。 */
 .sig-avatar {
   flex: 0 0 auto;
-  width: 16px; height: 16px;
+  width: 20px; height: 20px;
   background-size: 200% auto;
   background-position: 0 center;
   background-repeat: no-repeat;
@@ -413,6 +419,14 @@ button, .sb-i, .sb-search, .chip, .icobtn, a {
 /* 多行块里的图标行内不抢位（warn/ok 前缀仍在句首）。 */
 .notice-bub[data-multiline] > svg { vertical-align: -1px; margin-right: var(--sp-1); }
 
+/* 墨玉 §D4 —— 机器回执（耗时统计/会话恢复）走安静 meta 行：无底、无边、
+   居中、caption/text-3。旧形是满宽 surface-2 小卡（一屏三张，正文被压）。 */
+.notice-bub[data-receipt] {
+  align-self: center;
+  background: none;
+  color: var(--text-3);
+  padding: var(--sp-1) var(--sp-2);
+}
 .notice-bub[data-variant="warn"] { color: var(--warn); }
 .notice-bub[data-variant="ok"] { color: var(--ok); }
 .notice-exp {
@@ -484,7 +498,12 @@ button.inject-head { cursor: pointer; }
 .entry-divider { color: var(--text-2); user-select: none; }
 
 /* markdown */
-.md { display: flex; flex-direction: column; gap: .35rem; overflow-wrap: anywhere; }
+/* 墨玉 §C3 块节奏：块间 12（--sp-3）、标题上再加 8（合 20）、首块不缩进。
+   旧 gap .35rem(≈5.6px) 是「段落密不透风」的根因——两个自然段看不出是两个段。 */
+.md { display: flex; flex-direction: column; gap: var(--sp-3); overflow-wrap: anywhere; }
+.md > .md-heading { margin-top: var(--sp-2); }
+.md > .md-heading:first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
 .md-heading { font-weight: var(--fw-strong); }
 /* 2026-08-26 §3.2: the level rides data-level — 1-2 size up to the title
    tier, deeper levels stay body-sized (the literal `#` prefix is gone). */
@@ -535,7 +554,9 @@ button.inject-head { cursor: pointer; }
 /* 墨线 §2 (task-6): 代码块 = mono 头 + 8px 卡。`.pre` 是卡壳（overflow
    hidden 收圆角），`.pre-head` 只在 meta 带 file 时由 React 渲染（缺省
    不渲染头），内层 pre 承接横向滚动与 margin 归零。 */
-.pre { position: relative; background: var(--surface); border: 1px solid var(--hair-1); border-radius: var(--radius-md); overflow: hidden; }
+/* 墨玉 §B 凹下面：代码块是「嵌进正文的槽」——surface-2 底 + --inset-sh 浅影 +
+   hair-1 边。旧规则用 --surface（浮起档）且无影，与工具卡的浮起语言撞车。 */
+.pre { position: relative; background: var(--surface-2); box-shadow: var(--inset-sh); border: 1px solid var(--hair-1); border-radius: var(--radius-md); overflow: hidden; }
 .pre-head { display: flex; justify-content: space-between; padding: var(--sp-1) var(--sp-3); font-family: var(--mono); font-size: var(--fs-caption); letter-spacing: .4px; color: var(--text-3); border-bottom: 1px solid var(--hair-1); }
 .pre-file { overflow-wrap: anywhere; }
 .pre pre { margin: 0; overflow-x: auto; }

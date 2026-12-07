@@ -7,9 +7,9 @@
 // → 落定 output_limit，不再二次压缩）。
 import { describe, it, expect } from "vitest";
 import { runAgentLoop, isZeroOutputOverflow } from "../src/index.js";
-import { OUTPUT_LIMIT_NUDGE } from "../src/loop.js";
+import { OUTPUT_LIMIT_NUDGE } from "../src/loop/loop.js";
 import type { AgentMessage, AgentState, AssistantMessage, LoopEvent, ModelClient, ModelInput, ModelUsage } from "../src/index.js";
-import { SUMMARY_MARKER } from "../src/compaction.js";
+import { SUMMARY_MARKER } from "../src/compaction/compaction.js";
 
 type Step = { readonly content: string; readonly stopReason?: "length"; readonly usage?: ModelUsage };
 

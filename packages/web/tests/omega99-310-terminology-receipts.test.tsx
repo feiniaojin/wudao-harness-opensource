@@ -31,10 +31,14 @@ describe("ω99-310 — 供应商术语统一：census 门", () => {
   });
 
   it("B 四个 /provider 切换回执站点「供应商 → ${...}」在场（回执本体不丢）", () => {
-    expect(srcOf("components/App.tsx")).toContain("供应商 → ${provider}");
+    // P5 T5.3 续（F2）随源演进：pickModel 随模型/持久化小族外提 use-model-defaults.ts。
+    expect(srcOf("use-model-defaults.ts")).toContain("供应商 → ${provider}");
     expect(srcOf("components/Wizard.tsx")).toContain("供应商 → ${providerChoice}");
+    // 2026-12-01 §2.5: the list row's 应用 moved into the detail — both the
+    // detail's model row (card.provider) and the new 切换到该供应商 actuator
+    // pin the same receipt; ProviderTab no longer carries an apply lane.
     expect(srcOf("components/ProviderDetail.tsx")).toContain("供应商 → ${card.provider}");
-    expect(srcOf("components/ProviderTab.tsx")).toContain("供应商 → ${c.provider}");
+    expect(srcOf("components/ProviderTab.tsx")).not.toContain("供应商 → ${c.provider}");
   });
 
   it("C 设置面称谓锚：tab 名 + 搜索 aria-label 用同一词", () => {

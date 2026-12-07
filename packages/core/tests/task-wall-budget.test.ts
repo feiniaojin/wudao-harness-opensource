@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createTaskWallBudget, formatTaskWallBudgetNote, formatTaskContextMessage } from "../src/task-wall-budget.js";
+import { createTaskWallBudget, formatTaskWallBudgetNote, formatTaskContextMessage } from "../src/context/task-wall-budget.js";
 
 // 「原则进系统提示词，数字进上下文」分层的运行期半边。测试面：
 //   · 档位语义：0=首请求全量重述；50%/80% 各一次，全局去重；

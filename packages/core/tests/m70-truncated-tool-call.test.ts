@@ -6,7 +6,7 @@
 import { describe, it, expect } from "vitest";
 import { runAgentLoop, buildTool } from "../src/index.js";
 import type { AgentMessage, AgentState, AssistantMessage, LoopEvent, ModelClient, Tool } from "../src/index.js";
-import { TRUNCATED_TOOL_CALL_RESULT } from "../src/loop.js";
+import { TRUNCATED_TOOL_CALL_RESULT } from "../src/loop/loop.js";
 
 /** A tool that records every execution (the guard must keep this at zero). */
 function spyingWriteTool(executed: { name: string; args: Record<string, unknown> }[]): Tool {

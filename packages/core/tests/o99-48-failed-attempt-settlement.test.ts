@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runAgentLoop, type LoopEvent, type Terminal, type AssistantAttemptEntry } from "../src/loop.js";
-import type { ModelClient, ModelInput, ModelStreamEvent, ModelUsage } from "../src/model-client.js";
+import { runAgentLoop, type LoopEvent, type Terminal, type AssistantAttemptEntry } from "../src/loop/loop.js";
+import type { ModelClient, ModelInput, ModelStreamEvent, ModelUsage } from "../src/ports/model-client.js";
 import type { AgentMessage } from "../src/types.js";
 import { createJsonlSessionStore } from "../src/session/store.js";
 

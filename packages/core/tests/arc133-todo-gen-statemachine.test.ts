@@ -8,7 +8,7 @@ import {
   TODO_GENERATOR_DEFAULT_POLICY,
   type TodoBoardCensus,
   type TodoGeneratorState,
-} from "../src/todo-generator.js";
+} from "../src/tools/todo-generator.js";
 
 const census = (over: Partial<TodoBoardCensus> = {}): TodoBoardCensus => ({
   done: 2,

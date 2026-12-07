@@ -123,9 +123,9 @@ describe("119 ① — page regions ride ONE canvas (--bg), seams are hairlines o
       expect(decl(".tabbar", "border-bottom")).toContain("var(--hair-1)");
       expect(decl(".fileviewer .breadcrumb", "border-bottom")).toContain("var(--hair-1)");
       expect(decl(".sb", "border-right")).toContain("var(--hair-1)");
-      // 画布色按主题解析（accent 不改画布）：暗 #141519 / 浅 #F5F6F8。
+      // 画布色按主题解析（accent 不改画布）：墨玉 暗 #141917 / 浅 #F7F9F7。
       const dark = name === "dark";
-      expect(prop("--bg")).toBe(dark ? "#141519" : "#F5F6F8");
+      expect(prop("--bg")).toBe(dark ? "#141917" : "#F7F9F7");
     });
   }
 
@@ -161,7 +161,7 @@ describe("119 ② — the surface re-allocation (floats/cards vs insets vs canva
     const GLASS: ReadonlyArray<readonly [string, string]> = [
       [".menu", "var(--elev-2)"],
       [".pop .menu", "var(--elev-2)"],
-      [".mcm-drop", "var(--elev-2)"],
+      [".provider-detail .model-pull-menu", "var(--elev-2)"], // 2026-12-01 §2: the inline model pull (was .mcm-drop)
       [".settings-toast", "var(--elev-2)"],
       [".ctxmeter-legend", "var(--elev-1)"],
       [".search-pop", "var(--elev-3)"],
@@ -199,9 +199,16 @@ describe("119 ② — the surface re-allocation (floats/cards vs insets vs canva
   });
 
   it("in-flow cards keep the lift (surface + hairline) — the ladder lives on cards, not regions", () => {
-    for (const sel of [".toolcard", ".act", ".toolgroup", ".pre", ".provider-card"]) {
+    // 合并裁决：`.provider-card` 随本弧的行列表退役（markup 与样式都删了），
+    // 换 `.provider-detail`（弹窗本体仍是浮起卡）；`.pre` 归 0.5.57 墨玉的
+    // 「嵌进正文的槽」（surface-2 + inset，见下方 §B 断言），不再是浮起卡。
+    for (const sel of [".toolcard", ".act", ".toolgroup", ".provider-detail"]) {
       expect(decl(sel, "background"), `${sel} stays a lifted card`).toBe("var(--surface)");
     }
+    // 墨玉 §B：代码块是「嵌进正文的槽」——凹下面（surface-2 + --inset-sh 浅影），
+    // 不再是浮起卡（旧形与工具卡的浮起语言撞车，正文里一块块浮起来）。
+    expect(decl(".pre", "background")).toBe("var(--surface-2)");
+    expect(decl(".pre", "box-shadow")).toBe("var(--inset-sh)");
     // 警示卡族（.approval/.permission-card）= 语义染色卡（warn 通道 tint），
     // 不是 surface 卡——但同为「浮起小卡」，卡内嵌面走 surface-2（下钉）。
     expect(decl(".approval", "background")).toBe("rgb(var(--warn-rgb) / .07)");
@@ -276,10 +283,10 @@ describe("119 ③ — the radius census (one scale, every consumer classified)",
     expect(tiersOf(stylesCss, "lg")).toEqual([
       ".connect-card",
       ".ctxmeter-legend",
-      ".mcm-drop",
       ".menu",
       ".modal-card",
       ".pop .menu",
+      ".provider-detail .model-pull-menu",
       ".search-pop",
       ".settings-toast",
       ".slashmenu",
@@ -321,7 +328,6 @@ describe("119 ③ — the radius census (one scale, every consumer classified)",
       ".planboard",
       ".plugin-entry",
       ".pre",
-      ".provider-card",
       ".provider-detail",
       ".recap-banner",
       ".recovery-banner",
@@ -348,7 +354,6 @@ describe("119 ③ — the radius census (one scale, every consumer classified)",
 
   it("square corners survive only as seamless members (0) and circles as 50%", () => {
     expect(tiersOf(stylesCss, "zero")).toEqual([
-      ".mcm-opt",
       ".panel-list > .act",
       ".pop .menu.model-menu .mi.mrec",
       ".reply-card",
