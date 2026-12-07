@@ -157,6 +157,18 @@ pnpm eval           # 确定性评估套件
 - `packages/cli/vitest.config.ts` 在私有仓缺席时按名单跳过依赖大脑的测试文件；
   在场时全量照跑，零变化。
 
+### 数据来源与许可
+
+伴侣大脑的回路数据来自公开的果蝇神经连接组，均以 CC-BY 类许可开放，随包数据
+文件的 `source` 字段里带有数据集、版本、许可与来源 URL：
+
+- MaleCNS（FlyEM/HHMI Janelia + Cambridge + MRC LMB + Google Research，CC-BY）—
+  <https://male-cns.janelia.org>
+- FlyWire（FlyWire consortium，CC-BY 4.0）— <https://flywire.ai>，
+  数据记录见 <https://zenodo.org/records/10676866>
+
+感谢这些机构的开放共享。
+
 ### 维护者推送前检查单
 
 1. 开发树（大脑在场）`pnpm install && pnpm build` 全绿。

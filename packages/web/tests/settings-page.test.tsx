@@ -599,8 +599,7 @@ describe("T12 墨线 — the settings page shell (left nav + .ctl)", () => {
     await openTab(h.container, "appearance");
     expect(titles()).toEqual(["外观"]);
     await openTab(h.container, "preferences");
-    // M-Fly L2 起「大脑数据来源」段随偏好页（CC-BY 署名义务——正当产品面）。
-    expect(titles()).toEqual(["偏好", "大脑数据来源"]);
+    expect(titles()).toEqual(["偏好"]);
   });
 
   it("form controls share the .ctl base; the 三选 pickers ride .chip.pick", async () => {

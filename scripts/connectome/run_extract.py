@@ -5,8 +5,8 @@ import pyarrow.compute as pc
 from collections import Counter, defaultdict
 import json, os, time
 
-RAW = "/Users/qinyujie/xdev/github/wudao-harness-project/connectome-raw"
-OUT = "/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/packages/companion/data"
+RAW = "~/xdev/github/wudao-harness-project/connectome-raw"
+OUT = "~/xdev/github/wudao-harness-project/wudao-harness/packages/companion/data"
 
 t0 = time.time()
 

@@ -93,9 +93,9 @@ export function SettingsPage({
    *  re-homed LanguageSelector lives; null (an old server) hides the
    *  section. */
   language?: LanguagePair | null;
-  /** 删除交互打磨（PR#6）：写操作后重读到的 settingsStatus 回传 App，让
-   *  gateStatus 快照即时跟上（语言默认值/供应商矩阵），不必关页重开。
-   *  回传刚拉到的 s 本身——零二次请求，与页内 settings 同源。 */
+  /** 写操作后重读到的 settingsStatus 回传 App，让 gateStatus 快照即时跟上
+   *  （语言默认值/供应商矩阵），不必关页重开。回传刚拉到的 s 本身——
+   *  零二次请求，与页内 settings 同源（原社区 PR#6 语义）。 */
   onSettingsChanged?: (s: SettingsStatus) => void;
 }): React.JSX.Element {
   const [settings, setSettings] = useState<SettingsStatus | null>(null);

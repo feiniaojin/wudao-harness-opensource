@@ -24,7 +24,7 @@
 // this tab never fetches, it renders the settings prop and re-reads through
 // the page's refresh() once a write lands.
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CompanionSnapshotWire, ImprovementWire, LanguageKnob, LongtermMemoryEntryWire, MemoryEntry, SettingsStatus, UiClient } from "../protocol.js";
+import type { ImprovementWire, LanguageKnob, LongtermMemoryEntryWire, MemoryEntry, SettingsStatus, UiClient } from "../protocol.js";
 import { languageDefaultKey, shellFromLocation } from "../protocol.js";
 import { LanguageSelector } from "./LanguageSelector.js";
 import type { LanguagePair } from "./LanguageSelector.js";
@@ -592,24 +592,6 @@ export function PreferencesTab({
         )}
       </div>
     ) : null}
-    {/* M-Fly L2 —— 大脑数据来源（CC-BY 署名义务的落地：小精灵的脑回路数据
-        来自公开连接组，许可要求署名。文案只写收益与出处，不写实现术语）。 */}
-    <div className="settings-section set-sec">
-      <h3 className="section-title set-title">大脑数据来源</h3>
-      <div className="prefrow">
-        <div className="hint">
-          小精灵的脑回路参考了真实的果蝇神经连接图谱（CC-BY 公开数据）：
-          MaleCNS（FlyEM/HHMI Janelia + Cambridge + MRC LMB + Google Research，
-          <a href="https://male-cns.janelia.org" target="_blank" rel="noreferrer">male-cns.janelia.org</a>）
-          与 FlyWire（FlyWire consortium，
-          <a href="https://flywire.ai" target="_blank" rel="noreferrer">flywire.ai</a>）。
-          感谢这些机构的开放共享。
-        </div>
-      </div>
-      {/* M-Fly —— 实时脑状态（脑状态面板：数据集/规模/当前脑波/自我版本；
-          只读，失败静默降级为「暂不可用」——不弹错不挡页面）。 */}
-      <BrainStatusLive client={client} />
-    </div>
     {language != null ? (
       <div className="settings-section set-sec">
         <h3 className="section-title set-title">语言</h3>
@@ -628,109 +610,5 @@ export function PreferencesTab({
       </div>
     ) : null}
     </>
-  );
-}
-
-
-/** M-Fly —— 实时脑状态块（companionSnapshot 只读消费）。挂载即取一次 +
- *  手动刷新；无 companion 面（纯 driver）→ 「暂不可用」一行——干净降级。 */
-function BrainStatusLive({ client }: { client: UiClient }): React.JSX.Element {
-  const [snap, setSnap] = useState<CompanionSnapshotWire | null>(null);
-  const [state, setState] = useState<"loading" | "ok" | "unavailable">("loading");
-  const load = useCallback(() => {
-    setState("loading");
-    // 方法缺场守卫（ω99-260 R5e 真雷）：lean client/老 server 无 companion 面
-    // ——同步 throw 会逃出 .then 链炸挂载；缺场=「暂不可用」同语义（干净降级）。
-    if (typeof client.companionSnapshot !== "function") {
-      setState("unavailable");
-      return;
-    }
-    void client.companionSnapshot().then(
-      (s) => {
-        setSnap(s);
-        setState("ok");
-      },
-      () => setState("unavailable"),
-    );
-  }, [client]);
-  useEffect(() => {
-    load();
-  }, [load]);
-  return (
-    <div className="prefrow">
-      {state === "unavailable" ? (
-        <div className="hint">实时脑状态：暂不可用（当前会话没有接入小精灵车道）。</div>
-      ) : snap === null ? (
-        <div className="hint">实时脑状态：读取中…</div>
-      ) : (
-        <div className="hint">
-          <div>
-            实时脑状态：{snap.brain !== null
-              ? `${snap.brain.datasets.join(" + ")} · ${snap.brain.neurons} 神经元 · ${snap.brain.edges} 连接`
-                + (snap.brain.danDopamineVerified ? " · 多巴胺神经元 100% 交叉验证" : "")
-              : "（连接组数据未随包——回路运行在文献参数上）"}
-          </div>
-          {snap.brain?.fullbrain !== null && snap.brain?.fullbrain !== undefined ? (
-            <div>
-              全脑：{snap.brain.fullbrain.neurons.toLocaleString("zh-CN")} 神经元 · {snap.brain.fullbrain.edges.toLocaleString("zh-CN")} 连接 · {snap.brain.fullbrain.regions} 个脑区
-            </div>
-          ) : null}
-          {/* M-Fly L53 —— 面板信息分组：10+ 行扁平 hint 拆三段（此刻/时间轴/
-              自我），扫描有结构、组内有序（快→慢）。纯分组不动文案。 */}
-          <div style={{ marginTop: 6, fontWeight: 600 }}>此刻</div>
-          {snap.brainWaves !== null && snap.brainWaves.edgesTouched > 0 ? (
-            <div>
-              脑波：{snap.brainWaves.resonance !== "" ? snap.brainWaves.resonance : "低低地响着"}
-              （最近一次心跳流过 {snap.brainWaves.edgesTouched} 个真实突触
-              {snap.brainWaves.dominant !== "" ? `，此刻响应最强的是 ${snap.brainWaves.dominant}` : ""}）
-            </div>
-          ) : null}
-          {snap.brainWaves !== null && snap.brainWaves.novelty > 0.5 ? (
-            <div>最近常有新鲜事在脑子里过（新奇 {snap.brainWaves.novelty.toFixed(2)}）</div>
-          ) : null}
-          {snap.brainWaves !== null && snap.brainWaves.spotlight !== "" ? <div>{snap.brainWaves.spotlight}</div> : null}
-          {snap.brainWaves !== null && snap.brainWaves.restBaseline !== null ? (
-            <div>比平时{snap.brainWaves.valenceTint - snap.brainWaves.restBaseline.v > 0.1 ? "亮一些" : snap.brainWaves.valenceTint - snap.brainWaves.restBaseline.v < -0.1 ? "暗一些" : "差不多"}（静息锚 v{snap.brainWaves.restBaseline.v.toFixed(2)}）</div>
-          ) : null}
-          {snap.brainWaves?.regionLine !== undefined && snap.brainWaves.regionLine !== "" ? (
-            <div>全脑：{snap.brainWaves.regionLine}</div>
-          ) : null}
-          {snap.brainWaves?.recallLine !== undefined && snap.brainWaves.recallLine !== "" ? (
-            <div>{snap.brainWaves.recallLine}</div>
-          ) : null}
-          {snap.brainWaves?.chewLine !== undefined && snap.brainWaves.chewLine !== "" ? (
-            <div>{snap.brainWaves.chewLine}</div>
-          ) : null}
-          {snap.brainWaves?.complexLine !== undefined && snap.brainWaves.complexLine !== "" ? (
-            <div>{snap.brainWaves.complexLine}</div>
-          ) : null}
-          {snap.brainWaves?.worldSurpriseLine !== undefined && snap.brainWaves.worldSurpriseLine !== "" ? (
-            <div>{snap.brainWaves.worldSurpriseLine}</div>
-          ) : null}
-          {snap.brainWaves?.fieldLine !== undefined && snap.brainWaves.fieldLine !== "" ? (
-            <div>{snap.brainWaves.fieldLine}</div>
-          ) : null}
-          <div>今日心跳 {snap.beatsToday}/{snap.maxBeatsPerDay} · 心绪 {snap.emotion !== null ? snap.emotion.text.slice(6) : "平静"}</div>
-          <div style={{ marginTop: 6, fontWeight: 600 }}>时间轴</div>
-          {snap.brainWaves !== null && snap.brainWaves.temperament !== "" ? <div>{snap.brainWaves.temperament}</div> : null}
-          {snap.brainWaves !== null && snap.brainWaves.trail !== "" ? <div>最近的脑迹：{snap.brainWaves.trail}（亮·平·暗 = 每一拍的主色调）</div> : null}
-          {snap.lastDream !== null ? <div>昨夜：{snap.lastDream.headline}</div> : null}
-          {snap.weekTrail !== "" ? (
-            <div>
-              这一周：{snap.weekTrail}
-              {/* M-Fly L60 —— 周统计行（亮/暗天数——趋势一眼可见）。 */}
-              {" "}（亮 {snap.weekTrail.split("｜").filter((d) => d.includes("亮")).length} 天 / 暗 {snap.weekTrail.split("｜").filter((d) => d.includes("暗")).length} 天）
-            </div>
-          ) : null}
-          <div style={{ marginTop: 6, fontWeight: 600 }}>自我</div>
-          {snap.self !== null ? (
-            <div>自我认知 v{snap.self.version}：{snap.self.narrative.slice(0, 60)}{snap.self.narrative.length > 60 ? "…" : ""}</div>
-          ) : (
-            <div>自我认知：还没有形成（它会在安静下来后第一次想「我是谁」）</div>
-          )}
-          <button type="button" className="ghost-btn" onClick={load} style={{ marginTop: 4 }}>刷新</button>
-        </div>
-      )}
-    </div>
   );
 }

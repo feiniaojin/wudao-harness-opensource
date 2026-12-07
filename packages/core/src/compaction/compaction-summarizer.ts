@@ -108,7 +108,7 @@ export function throwIfAborted(signal: AbortSignal | undefined): void {
 /** 摘要模板（2026-11-06 质量弧）。
  *
  *  对照三家开源实现：Claude Code 是 9 段固定结构 + <analysis> 草稿区 + 示例；
- *  deepseek-harness 是 8 段（Request/Concepts/Files/Errors/Pending/Current/
+ *  a reference harness 是 8 段（Request/Concepts/Files/Errors/Pending/Current/
  *  Next/Context）；pi 是 6 段 + "Use this EXACT format"。我们此前只有一句话
  *  加 300 词上限——摘要质量完全取决于模型的即兴水平。
  *
@@ -213,7 +213,7 @@ function summaryInstruction(
   // 2026-11-06 质量弧：模板由「一句话 + 300 词上限」换成结构化 8 段。
   //
   // 对照三家开源实现：Claude Code 是 9 段固定结构 + <analysis> 草稿区 + 示例；
-  // deepseek-harness 是 8 段（Request/Concepts/Files/Errors/Pending/Current/
+  // a reference harness 是 8 段（Request/Concepts/Files/Errors/Pending/Current/
   // Next/Context）；pi 是 6 段 + "Use this EXACT format"。而我们此前只有一句话
   // ——摘要质量全靠模型临场发挥，实测同一份编码会话，产出的详略完全取决于
   // 模型的即兴水平。

@@ -11,9 +11,10 @@ The CLI depends on the other five via `workspace:*`, which pnpm rewrites to real
 - [ ] `npm config get registry` points at the registry you intend to publish to (a mirror here receives the real publish too — see step 3).
 - [ ] Node ≥ 22 and pnpm 11 (`packageManager` pins `pnpm@11.21.0`).
 
-## 1. Version bump (one release, eleven places)
+## 1. Version bump (one release, fourteen places)
 
-The version lives in **eleven** files and must match everywhere:
+The version lives in **fourteen** files and must match everywhere. `scripts/check-version-positions.mjs`
+enforces this list — run it before anything else in the release gate:
 
 | File | Field |
 | --- | --- |
@@ -24,10 +25,13 @@ The version lives in **eleven** files and must match everywhere:
 | `packages/browser/package.json` | `version` |
 | `packages/web/package.json` | `version` |
 | `packages/cli/package.json` | `version` |
+| `packages/engine/package.json` | `version` |
 | `apps/desktop/package.json` | `version` (the desktop app's own line; missed at 0.4.21 and the artifacts shipped labeled 0.4.20) |
-| `apps/desktop/src-tauri/tauri.conf.json` | `version` (the ELEVENTH place — tauri reads THIS for the dmg/exe filename; missed the same day and the local dmg still said 0.4.20) |
+| `apps/desktop/src-tauri/tauri.conf.json` | `version` (tauri reads THIS for the dmg/exe filename; missed at 0.4.21 and the local dmg still said 0.4.20) |
 | `packages/evals/package.json` | `version` (private, never publishes — bumped for line consistency) |
 | `packages/cli/src/version.ts` | `VERSION` const (CLI banner, REPL header, MCP clientInfo) |
+| `apps/desktop/src-tauri/Cargo.toml` | `version` (the Rust crate — `tauri build` reads it) |
+| `apps/desktop/src-tauri/Cargo.lock` | `version` of the `wudao-harness-desktop` block |
 
 - [ ] Bump all of them (e.g. `0.2.0` → `0.3.0`). No test pins the version constant today — verify that still holds: `grep -rn '"0\.2\.0"' packages --include="*.ts" | grep -v version.ts` should return nothing.
 - [ ] `scripts/publish-assets.mjs` copies the repo-root LICENSE (and README for the CLI) into each package before packing — it runs from each package's `prepublishOnly`. The copies are gitignored (publish artifacts, not source).

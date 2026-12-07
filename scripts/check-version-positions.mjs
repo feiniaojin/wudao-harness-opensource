@@ -12,10 +12,21 @@
 // 实际流程从没跑到它就发了版。
 import { readFileSync } from "node:fs";
 
+// 仓外工作区成员（../wudao-brain）在开源形态缺席——两者的版本位只在私有
+// 开发树有意义，缺席时跳过而不是判红（与 cli 的 brainPresent 同语义）。
+import { existsSync } from "node:fs";
+
 const SITES = [
   { file: "packages/cli/package.json", kind: "package-json" },
   { file: "packages/engine/package.json", kind: "package-json" },
   { file: "packages/web/package.json", kind: "package-json" },
+  // 2026-12-08 补：这四个是可发布的 npm 包（cli 的运行时依赖），此前不在
+  // 清单里，停在 0.5.50 而 cli 走到 0.5.71——打包出的 tarball 依赖
+  // @wudao-org/core@0.5.50（npm 上不存在），安装必失败。
+  { file: "packages/core/package.json", kind: "package-json" },
+  { file: "packages/providers/package.json", kind: "package-json" },
+  { file: "packages/server/package.json", kind: "package-json" },
+  { file: "packages/browser/package.json", kind: "package-json" },
   { file: "../wudao-brain/packages/companion/package.json", kind: "package-json" },
   { file: "../wudao-brain/packages/companion-wiring/package.json", kind: "package-json" },
   { file: "apps/desktop/package.json", kind: "package-json" },
@@ -48,6 +59,10 @@ if (want === null) {
 }
 const bad = [];
 for (const site of SITES) {
+  if (site.file.startsWith("../") && !existsSync(site.file)) {
+    console.log(`  skip ${site.file}（仓外成员缺席：开源形态）`);
+    continue;
+  }
   let got;
   try {
     got = readVersion(site);

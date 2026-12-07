@@ -162,6 +162,19 @@ share one tree:
 - `packages/cli/vitest.config.ts` skips the brain-dependent test files when
   the private repo is absent; with it present the full suite runs unchanged.
 
+### Data sources and licenses
+
+The companion brain's circuit data comes from public Drosophila connectomes, all
+released under CC-BY-style licenses. The shipped data files carry dataset,
+version, license and source URL in their `source` field:
+
+- MaleCNS (FlyEM/HHMI Janelia + Cambridge + MRC LMB + Google Research, CC-BY) —
+  <https://male-cns.janelia.org>
+- FlyWire (FlyWire consortium, CC-BY 4.0) — <https://flywire.ai>, records at
+  <https://zenodo.org/records/10676866>
+
+With thanks to these institutions for sharing their work.
+
 ### Maintainer checklist before pushing
 
 1. `pnpm install && pnpm build` green in the dev tree (brain present).
