@@ -90,7 +90,7 @@ describe("screenLearningInput — 凭据值 + 指令覆盖形状", () => {
       "password = hunter2hunter2",
       "-----BEGIN RSA PRIVATE KEY-----",
       "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
-      "slack xoxb-1234567890-abcdefghijklmnop",
+      "slack xoxb-0000000000-EXAMPLEFAKEtokenFIXTURE",  // 夹具值：故意非随机，避免 secret-scanning 误报
       "aws AKIAIOSFODNN7EXAMPLE",
     ]) {
       const r = blocked(bad);
