@@ -44,7 +44,7 @@ export {
   TURN_RECOVERY_NOTE, MAX_TURN_RECOVERY_ATTEMPTS, ContextOverflowHardError,
 } from "./loop-synthetics.js";
 export type { TurnRetryClass } from "./loop-synthetics.js";
-import { detectLoop, advanceNoProgress, NO_PROGRESS_CLEAN, resultFingerprint } from "./loop-safety.js";
+import { detectLoop, advanceNoProgress, NO_PROGRESS_CLEAN, resultFingerprint, toolRunWrite } from "./loop-safety.js";
 import { newTurnBudgetState, nextTurnBudgetMilestone, formatTurnBudgetNote, formatPlanCheckpointNote } from "../context/turn-budget.js";
 import type { LoopSafetyCall, LoopSafetyTurn, NoProgressState } from "./loop-safety.js";
 // 弧 C（research-import-2026-10，nanobot turn_continuation）— 预算切片续跑：
@@ -931,8 +931,6 @@ export type LoopEvent =
   | { type: "turn_retried"; turn: number; attempt: number; reason: string; /** ω99-315: the failure class (idle/429/5xx/network/other) — additive to the raw reason message; downstream counters (run-stats 断流重连) key on it. */ reasonClass: TurnRetryClass; leg: RecoveryLeg };
 
 
-// Tools whose successful execution counts as "code changed" for the verify gate.
-const VERIFY_WRITE_TOOLS = new Set(["write_file", "edit"]);
 
 // 124b 项 1 Phase B（中断告知）：抢占后的第一次模型调用携带的 MetaNote。
 // 被弃 partial 不在上下文（M24：前缀稳定 + 旁路审计），模型看到的只是
@@ -1793,18 +1791,9 @@ async function* runAgentLoopBody(
 
   // Successful (non-denied) tool outcomes feed the verify gate's trail.
   const noteToolOutcome = (name: string, message: ToolResultMessage, args: unknown): void => {
-    // 2026-12-08 长程弧：优先用工具自述的 effects（写/跑合一工具正确参与门判定）；
-    // 缺席则退回旧的名字白名单（零行为变化）。
-    const toolEffects = (() => {
-      const t = state.tools.find((x) => x.name === name);
-      if (t?.effects === undefined || typeof args !== "object" || args === null) return undefined;
-      try { return t.effects(args as Record<string, unknown>); } catch { return undefined; }
-    })();
-    const isRun = toolEffects?.runs === true || (toolEffects === undefined && name === "shell");
-    const isWrite = toolEffects?.writes === true || (toolEffects === undefined && VERIFY_WRITE_TOOLS.has(name));
+    const { isRun, isWrite } = toolRunWrite(state.tools.find((x) => x.name === name), name, args); // effects 分类在 loop-safety
     if (isRun) {
-      // 波次 7 #39: a successful run that clears a pending write trail is a
-      // verified fact — record it BEFORE the trail clears.
+      // 波次 7 #39: a run clearing a pending write trail is a verified fact — record BEFORE the trail clears.
       if (message.isError !== true && wroteThisRun && !ranSinceWrite) {
         const head = verifiedRunHead(args);
         if (head !== undefined) {
@@ -1814,11 +1803,7 @@ async function* runAgentLoopBody(
       }
       ranSinceWrite = true;
     }
-    if (isWrite && message.isError !== true) {
-      wroteThisRun = true;
-      verifyWriteCount += 1;
-      ranSinceWrite = false;
-    }
+    if (isWrite && message.isError !== true) { wroteThisRun = true; verifyWriteCount += 1; ranSinceWrite = false; }
   };
 
   // M62 §1 — gated context-rule injection. Notes queue during the tool

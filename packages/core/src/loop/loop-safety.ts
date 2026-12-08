@@ -469,3 +469,33 @@ export function advanceNoProgress(state: NoProgressState, turn: NoProgressTurn):
   // A changed fingerprint (or a disarmed counter) re-arms: 结果变化即归零.
   return { state: { streak: 1, fingerprint: fp, prevCallKey: callKey, pairCounts: nextPairCounts }, note: undefined };
 }
+
+// ---------------------------------------------------------------------------
+// 2026-12-08 长程弧 — verify 门的工具效果分类（纯函数，从 loop.ts 外提降行数）。
+//
+// 单个工具既写文件又跑命令时（沙箱 exec / 自定义容器工具），旧的名字二分法
+// （write_file/edit vs shell）失效：wroteThisRun 恒 false，verify 门永不触发，
+// 模型写代码不验证就收工。工具现在可声明 effects(args)→{writes,runs}；缺席则
+// 退回旧的名字白名单（零行为变化）。
+// ---------------------------------------------------------------------------
+
+/** Tools whose successful execution counts as "code changed" (fallback when a
+ *  tool declares no `effects`). */
+export const VERIFY_WRITE_TOOLS: ReadonlySet<string> = new Set(["write_file", "edit"]);
+
+/** Classify one finished tool call for the verify gate. Prefers the tool's
+ *  declared effects; falls back to the name-based whitelist when absent. */
+export function toolRunWrite(
+  tool: { effects?(a: Record<string, unknown>): { writes?: boolean; runs?: boolean } } | undefined,
+  name: string,
+  args: unknown,
+): { readonly isRun: boolean; readonly isWrite: boolean } {
+  let eff: { writes?: boolean; runs?: boolean } | undefined;
+  if (tool?.effects !== undefined && typeof args === "object" && args !== null) {
+    try { eff = tool.effects(args as Record<string, unknown>); } catch { eff = undefined; }
+  }
+  return {
+    isRun: eff?.runs === true || (eff === undefined && name === "shell"),
+    isWrite: eff?.writes === true || (eff === undefined && VERIFY_WRITE_TOOLS.has(name)),
+  };
+}
