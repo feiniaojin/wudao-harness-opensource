@@ -3,6 +3,23 @@
 All notable changes to wudao-harness are documented here. Format follows [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
 
+## [0.5.74] — 2026-12-08
+
+### 长程任务执行能力（Terminal-Bench 2.1 实测驱动）
+- **长命令超时回执指引转后台**：`shell` 工具超时从一句 `[timeout after Ns]` 改为指引
+  改用 `shell_start` 后台跑 + `shell_read` 轮询；工具描述同步加 guideline。长构建/长
+  下载不再被模型原样重发。
+- **墙钟 80% 收口 nudge 改为「先落地产出再收尾」**：旧文案「别调工具、快回答」会害
+  文件交付型任务（工程任务主流）产出 0；改为先把已有成果写成交付物再收尾。
+- **`Tool.effects` 工具语义自述**：`effects(args) → {writes, runs}`，verify 门据此判定。
+  单工具既写又跑（沙箱 exec）时，按工具名二分失效、verify 门永不触发的老问题消除；
+  缺席退回旧名字白名单（零行为变化）。
+
+### 实测提升
+8 个原 AgentTimeout 题：torch-tensor-parallelism、rstan-to-pystan、compile-compcert 三题
+翻盘为满分（后台执行让 30+ 分钟编译链、长下载、训练得以完成）；AgentTimeout 归零。
+核心 2394 测试通过。
+
 ## [0.5.73] — 2026-12-08
 
 ### Fixed — Hotfix（0.5.72 npm 安装即坏）

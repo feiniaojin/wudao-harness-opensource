@@ -1,6 +1,6 @@
 {
   "name": "wudao-harness",
-  "version": "0.5.73",
+  "version": "0.5.74",
   "type": "module",
   "bin": {
     "wudao": "./dist/index.js"

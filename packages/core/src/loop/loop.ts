@@ -1793,7 +1793,16 @@ async function* runAgentLoopBody(
 
   // Successful (non-denied) tool outcomes feed the verify gate's trail.
   const noteToolOutcome = (name: string, message: ToolResultMessage, args: unknown): void => {
-    if (name === "shell") {
+    // 2026-12-08 长程弧：优先用工具自述的 effects（写/跑合一工具正确参与门判定）；
+    // 缺席则退回旧的名字白名单（零行为变化）。
+    const toolEffects = (() => {
+      const t = state.tools.find((x) => x.name === name);
+      if (t?.effects === undefined || typeof args !== "object" || args === null) return undefined;
+      try { return t.effects(args as Record<string, unknown>); } catch { return undefined; }
+    })();
+    const isRun = toolEffects?.runs === true || (toolEffects === undefined && name === "shell");
+    const isWrite = toolEffects?.writes === true || (toolEffects === undefined && VERIFY_WRITE_TOOLS.has(name));
+    if (isRun) {
       // 波次 7 #39: a successful run that clears a pending write trail is a
       // verified fact — record it BEFORE the trail clears.
       if (message.isError !== true && wroteThisRun && !ranSinceWrite) {
@@ -1804,7 +1813,8 @@ async function* runAgentLoopBody(
         }
       }
       ranSinceWrite = true;
-    } else if (VERIFY_WRITE_TOOLS.has(name) && message.isError !== true) {
+    }
+    if (isWrite && message.isError !== true) {
       wroteThisRun = true;
       verifyWriteCount += 1;
       ranSinceWrite = false;
@@ -1961,7 +1971,12 @@ async function* runAgentLoopBody(
         runBudgetNudged = true;
         state.messages.push({
           role: "user",
-          content: "[system note: run budget nearly exhausted — answer the user NOW with the information you already have; do not call any more tools]",
+          // 2026-12-08 长程弧：收口 nudge 不能只说「别调工具」——很多任务的
+          // 交付物是文件（写 /app/result.txt 等），劝停写文件=产出 0（实测
+          // raman-fitting：已领完所有峰、正要写结果时被劝停，0 分）。改成
+          // 「先把已有成果落成交付物（文件/答案）再收尾」——对文本任务和文件
+          // 任务都成立，且只在 80% wall 触发一次，不影响正常推进。
+          content: "[system note: run budget nearly exhausted — wrap up now. First SAVE what you have as the deliverable (write the required file / partial result), then give the final answer with the information you already have. Do not start new exploration or long new work]",
         });
       }
       if (elapsedMs > maxRunMs) {

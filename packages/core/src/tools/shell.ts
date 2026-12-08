@@ -429,9 +429,14 @@ export function createShellTool(options: {
     if ((e as { stopped?: boolean } | null)?.stopped === true) return "[stopped by user]";
     if (e?.signal !== null && e?.signal !== undefined && e?.signal !== "SIGTERM") return `[killed by ${e.signal}]`;
     if (e?.killed) {
+      // 2026-12-08 长程弧：非交互超时不再是一句冷冰冰的 `[timeout]`——那种回
+      // 执只会让模型把同一条命令原样重发（Terminal-Bench 实测：3h 预算全耗在
+      // 重试长构建/长下载上）。指引它转后台：shell_start 无超时、跨轮存活、
+      // 可 shell_read 轮询。交互式挂起仍走「加 -y / 预给参数」那条路（转后台
+      // 对等密码输入没帮助）。
       return looksInteractive(command)
         ? `[timeout after ${timeoutMs / 1000}s — likely waiting for interactive input; re-run with non-interactive flags (e.g. --yes / -y) or pre-supply every argument]`
-        : `[timeout after ${timeoutMs / 1000}s]`;
+        : `[timeout after ${timeoutMs / 1000}s] if this is a long build/download/test, do NOT re-run it synchronously — use shell_start to run it in the background (no timeout), then poll with shell_read`;
     }
     return `[exit ${exitCodeOf(err)}]`;
   };
@@ -446,6 +451,9 @@ export function createShellTool(options: {
       // 写成 `apt-get install ... 2>&1 | tail -3`——管道把输出全缓冲住，整个
       // 调用期间**零反馈**，既看不出进度也看不出卡住。模型只能干等。
       "Never pipe a LONG-RUNNING command through tail/head — the pipe buffers everything and you get zero feedback until it exits. Let it stream, or run it under monitor_start and poll with monitor_read.",
+      // 2026-12-08 长程弧：长构建/长安装/长测试的正确姿势是后台跑 + 轮询，
+      // 而不是同步等它超时。默认同步超时 30s，长命令必撞线。
+      "For a LONG command (a multi-minute build, install, download, or test suite) use shell_start to run it in the background with no timeout, then poll its output with shell_read — the plain shell tool blocks up to its timeout and a long command will simply time out.",
     ],
     description: "Run a shell command in the workspace. Returns combined stdout+stderr and the exit code.",
     // M51 §3: open-world (a shell can reach the network); destructive per

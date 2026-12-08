@@ -127,6 +127,12 @@ export interface Tool {
   /** M51 §3: touches the world beyond the workspace filesystem (network,
    *  external services — MCP tools default true). */
   isOpenWorld?(args: Record<string, unknown>): boolean;
+  /** 2026-12-08 长程弧：工具对文件/命令的效果自述（与 isReadOnly/isDestructive
+   *  同族）。verify gate 用它判定「写了没验」——单个工具既写文件又跑命令时
+   *  （如沙箱 exec），工具名二分法（write_file/edit vs shell）失效，门永不触发，
+   *  模型写完不验证就收工（Terminal-Bench 实测：多进程 bug 没被发现）。声明式
+   *  让任何工具正确参与门判定。缺席 = 退回旧的名字白名单（零行为变化）。 */
+  effects?(args: Record<string, unknown>): { readonly writes?: boolean; readonly runs?: boolean };
   /** M51 §3: custom equivalence for verdict/dedup caches — the sidecar's
    *  cache key becomes "equivalent, not byte-equal" (fixes the M49 Minor #5
    *  blind spot where insignificant argument differences re-classified). */

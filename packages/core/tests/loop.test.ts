@@ -896,6 +896,35 @@ describe("verify gate (M23 §3c)", () => {
     expect(note?.content.startsWith("[system note:")).toBe(true);
   });
 
+  it("a write+run composite tool (declares effects) triggers the verify gate on write, clears on run", async () => {
+    // 真实场景：ext_container_exec / 自定义沙箱工具同时写文件+跑命令。它们不在
+    // VERIFY_WRITE_TOOLS 的 {"write_file","edit"} 里——旧实现下 verify 门对它们
+    // 永不触发（模型写了代码不验证就收工，多进程 bug 没被发现）。工具现在可声明
+    // effects，verify 门据此判定。
+    const composite = buildTool({
+      name: "sandbox_exec",
+      description: "run in sandbox (writes + runs)",
+      parameters: { type: "object", properties: { op: { type: "string" } }, additionalProperties: false },
+      effects: (args) => ({ writes: (args as { op?: string }).op === "write", runs: (args as { op?: string }).op === "run" }),
+      execute: async () => ({ content: "ok" }),
+    });
+    const state = {
+      systemPrompt: "s",
+      messages: [{ role: "user", content: "change the code" } as AgentMessage],
+      tools: [composite, createTodoTool({})],
+      status: "idle" as const,
+    };
+    const model = createScriptedModel([
+      { role: "assistant", content: "", toolCalls: [{ id: "c1", name: "sandbox_exec", arguments: { op: "write" } }] },
+      { role: "assistant", content: "done, bye" }, // → verify gate must fire
+      { role: "assistant", content: "", toolCalls: [{ id: "c2", name: "sandbox_exec", arguments: { op: "run" } }] },
+      { role: "assistant", content: "done and verified" },
+    ]);
+    const { terminal } = await drain(runAgentLoop(state, model, { maxTurns: 10 }));
+    expect(terminal.reason).toBe("completed");
+    expect(state.messages.some((m) => m.role === "user" && m.content.includes("code changes were made but nothing was run"))).toBe(true);
+  });
+
   it("does not block when shell already followed the write", async () => {
     const state = verifyState();
     const model = createScriptedModel([

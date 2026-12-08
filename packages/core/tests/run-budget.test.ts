@@ -168,6 +168,10 @@ describe("runAgentLoop run budget (maxRunMs)", () => {
     expect(notes).toHaveLength(1);
     // The answering model call SAW the note.
     expect(inputs.at(-1)?.messages.some((m) => m.role === "user" && m.content.startsWith("[system note: run budget nearly exhausted"))).toBe(true);
+    // 2026-12-08 长程弧：收口 nudge 不能一句「别调工具」——很多任务的交付物
+    // 就是文件（/app/result.txt 等），劝停写文件=产出 0（raman-fitting 实测）。
+    // 必须同时说「把已有成果写成交付物再收尾」。
+    expect(notes[0]?.content ?? "").toMatch(/写|保存|save|write|deliver|store/i);
   });
 
   it("the note fires at most once when the model keeps tool-calling past 80% into the wall", async () => {

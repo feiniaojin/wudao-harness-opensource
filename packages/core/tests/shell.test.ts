@@ -107,6 +107,15 @@ describe("shell", () => {
     expect(res.content).toContain("[timeout after 0.1s]");
   });
 
+  // 2026-12-08 长程弧：超时回执必须告诉模型「还有别的路」——否则它只会把同
+  // 一条命令原样重发（Terminal-Bench 实测：3 小时预算全耗在重试长构建上）。
+  // 非交互式超时 → 指引 shell_start 转后台；交互式超时 → 保留原「加 -y」指引。
+  it("timeout guidance points non-interactive hangs at shell_start (background)", async () => {
+    const tool = createShellTool({ workspaceRoot: root, timeoutMs: 100 });
+    const res = await tool.execute({ command: "sleep 5" });
+    expect(res.content).toContain("shell_start");
+  });
+
   // 波次 8 #43 (hermes kill_process_tree): exec()'s timeout kills ONLY the
   // direct child (the `sh -c` shell) — a backgrounded grandchild is reparented
   // and keeps running (writing, holding locks, eating the port). The fix kills
