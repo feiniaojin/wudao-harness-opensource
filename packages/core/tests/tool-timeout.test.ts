@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { runAgentLoop, type LoopEvent, type Terminal } from "../src/loop/loop.js";
 import { buildTool } from "../src/index.js";
 import { createScriptedModel, type ModelClient } from "../src/ports/model-client.js";
+import { createTaskWallBudget } from "../src/context/task-wall-budget.js";
 import type { AgentMessage } from "../src/types.js";
 
 // 夜移 002（2026-08-28 night porting，dsh guard/timeout-policy，设计加强）：
@@ -143,5 +144,51 @@ describe("generic tool timeout (夜移 002)", () => {
     expect(toolMsg?.isError).toBe(true);
     expect(toolMsg?.content).toContain("boom");
     expect(toolMsg?.content).not.toContain("timeout");
+  });
+});
+
+// 2026-12-09 长程弧：任务墙钟封顶工具截止——取「工具自述 timeoutMs」与
+// 「预算余量 − 交付保留窗」的较小者；预算封顶时超时文案改为「先落交付物」。
+describe("tool timeout — task wall-clock budget caps the deadline", () => {
+  it("a budget-capped timeout tells the model to deliver, not to retry narrower", async () => {
+    const model = createScriptedModel([
+      { role: "assistant", content: "", toolCalls: [{ id: "c1", name: "hang", arguments: {} }] },
+      { role: "assistant", content: "delivered" },
+    ]);
+    const state = {
+      systemPrompt: "s",
+      messages: [{ role: "user", content: "go" }] as AgentMessage[],
+      tools: [hangTool(60_000)], // tool's own deadline is far away
+      status: "idle" as const,
+    };
+    // Budget nearly gone: remaining 300ms, reserve 0 → cap 300ms wins over 60s.
+    const budget = createTaskWallBudget(1_000, Date.now() - 700);
+    const { terminal } = await drain(
+      runAgentLoop(state, model, { maxTurns: 3, taskWallBudget: budget }),
+    );
+    expect(terminal.reason).toBe("completed");
+    const toolMsg = state.messages.find(mIsTool);
+    expect(toolMsg?.isError).toBe(true);
+    expect(toolMsg?.content).toContain("cut by the task wall-clock budget");
+    expect(toolMsg?.content).toContain("write the deliverable now");
+    expect(toolMsg?.content).not.toContain("retry with a narrower call");
+  });
+
+  it("without a task budget the tool's own deadline and wording are unchanged", async () => {
+    const model = createScriptedModel([
+      { role: "assistant", content: "", toolCalls: [{ id: "c1", name: "hang", arguments: {} }] },
+      { role: "assistant", content: "done" },
+    ]);
+    const state = {
+      systemPrompt: "s",
+      messages: [{ role: "user", content: "go" }] as AgentMessage[],
+      tools: [hangTool(30)],
+      status: "idle" as const,
+    };
+    const { terminal } = await drain(runAgentLoop(state, model, { maxTurns: 3 }));
+    expect(terminal.reason).toBe("completed");
+    const toolMsg = state.messages.find(mIsTool);
+    expect(toolMsg?.content).toContain("exceeded its timeoutMs");
+    expect(toolMsg?.content).toContain("retry with a narrower call");
   });
 });

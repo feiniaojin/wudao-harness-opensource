@@ -372,3 +372,89 @@ describe("adapters honor the 429 retry-after header", () => {
     expect(log).toEqual([{ n: 1, delayMs: 2000, reason: "429" }]);
   });
 });
+
+// 2026-12-09 长程弧：重试不得超越任务墙钟。polyglot-rust-c 实测：maxRetries=4
+// × 单次停滞 300s = 1500s，而任务预算只有 900s——三次上游空白停滞就把整个
+// 预算吃光，模型一次工具都没发。
+describe("withRetryStream — task wall-clock budget cap", () => {
+  const idleErr = () => Object.assign(new Error("stream idle for 300000ms without a chunk — watchdog abort"), { name: "StreamIdleError" });
+
+  it("stops retrying when the remaining budget cannot cover another attempt", async () => {
+    const { sleep, calls: slept } = recordingSleep();
+    let attempts = 0;
+    const attempt = async function* (): AsyncGenerator<string> {
+      attempts += 1;
+      throw idleErr();
+    };
+    const gen = withRetryStream(attempt, {
+      ...INSTANT,
+      sleep,
+      maxRetries: 4,
+      remainingBudgetMs: () => 60_000, // less than one stall attempt (~120s)
+    });
+    await expect((async () => { for await (const _ of gen) { /* drain */ } })()).rejects.toThrow(/stream idle/);
+    expect(attempts).toBe(1); // no retry scheduled
+    expect(slept()).toEqual([]);
+  });
+
+  it("keeps retrying while the budget can still cover another attempt", async () => {
+    const { sleep, calls: slept } = recordingSleep();
+    let attempts = 0;
+    const attempt = async function* (): AsyncGenerator<string> {
+      attempts += 1;
+      if (attempts === 1) throw idleErr();
+      yield "RECOVERED";
+    };
+    const gen = withRetryStream(attempt, {
+      ...INSTANT,
+      sleep,
+      maxRetries: 4,
+      remainingBudgetMs: () => 10 * 60_000, // 10 min left — plenty
+    });
+    const out: string[] = [];
+    for await (const ev of gen) out.push(ev);
+    expect(out).toEqual(["RECOVERED"]);
+    expect(attempts).toBe(2);
+  });
+
+  it("a stall attempt costs the ACTUAL idle-hard window, not a fixed estimate (polyglot postmortem)", async () => {
+    // 900s budget, idle hard 300s。第一次停滞烧掉 300s 后剩 600s；第二次停滞
+    // 烧掉后剩 300s —— 300 <= 300(实际硬档成本) → 不再重试，收口。
+    const { sleep, calls: slept } = recordingSleep();
+    let attempts = 0;
+    const attempt = async function* (): AsyncGenerator<string> {
+      attempts += 1;
+      throw idleErr();
+    };
+    const remainingAt: Record<number, number> = {};
+    const gen = withRetryStream(attempt, {
+      ...INSTANT,
+      sleep,
+      maxRetries: 4,
+      stallAttemptCostMs: 300_000,
+      remainingBudgetMs: () => {
+        const r = attempts === 1 ? 600_000 : 300_000;
+        remainingAt[attempts] = r;
+        return r;
+      },
+    });
+    await expect((async () => { for await (const _ of gen) { /* drain */ } })()).rejects.toThrow(/stream idle/);
+    // 第一次停滞(剩600s>300s)允许重试；第二次停滞(剩300s<=300s)停止。
+    expect(attempts).toBe(2);
+    expect(slept()).toEqual([0]);
+  });
+
+  it("absent probe = unchanged behavior (zero regression)", async () => {
+    const { sleep } = recordingSleep();
+    let attempts = 0;
+    const attempt = async function* (): AsyncGenerator<string> {
+      attempts += 1;
+      if (attempts === 1) throw idleErr();
+      yield "OK";
+    };
+    const gen = withRetryStream(attempt, { ...INSTANT, sleep, maxRetries: 4 });
+    const out: string[] = [];
+    for await (const ev of gen) out.push(ev);
+    expect(out).toEqual(["OK"]);
+  });
+});

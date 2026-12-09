@@ -120,7 +120,24 @@ const server = http.createServer((req, res) => {
               if (res.destroyed) break;
               // ModelStreamEvent = reasoning_delta | text_delta | done. Tool
               // calls ride the `done` message, never a delta of their own.
-              if (ev.type === "text_delta" && ev.text) {
+              //
+              // 2026-12-09 取证（活体复跑证伪「上游停滞」假说）：推理模型
+              // （glm-5.3 reasoning_effort=high）在难任务上思考 >300s 期间只发
+              // reasoning_delta，此前 shim 不转发它们——从 wudao 看全程零字节，
+              // 流式 idle 300s 硬档把**正在思考的活流**误判成挂死（实测三次
+              // 301s「空响应」全是这个；200KB 无思考探测 3s 即 200）。转发成
+              // OpenAI 兼容的 delta.reasoning_content：wudao 的 openai-engine
+              // 本就解析该字段（单独追踪、不混正文），idle 看门狗也有字节可看。
+              if (ev.type === "reasoning_delta" && ev.text) {
+                if (!res.headersSent) {
+                  res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+                }
+                res.write(`data: ${JSON.stringify({
+                  id: "chatcmpl-shim", object: "chat.completion.chunk", created: Date.now() / 1000 | 0,
+                  model: body.model ?? "shim",
+                  choices: [{ index: 0, delta: { reasoning_content: ev.text }, finish_reason: null }],
+                })}\n\n`);
+              } else if (ev.type === "text_delta" && ev.text) {
                 content += ev.text;
                 streamedText = true;
                 if (!res.headersSent) {
@@ -272,5 +289,16 @@ function extractSystem(msgs) {
   const sys = (msgs ?? []).filter((m) => m.role === "system").map((m) => String(m.content ?? "")).join("\n\n");
   return sys !== "" ? sys : "You are a helpful assistant.";
 }
+
+// 2026-12-09 取证：磁盘满（ENOSPC）时 shim 整进程崩溃——22:18 一次崩溃让
+// 之后 20+ 个任务全部 MODEL_UNREACHED 秒败。基准设施是 SPOF：单请求的任何
+// 逃逸错误（流写失败、日志写失败、回调抛错）都不该杀进程。进程级守卫：记
+// 一行（尽力而为——ENOSPC 下连日志都可能失败，catch 住就够）并继续服务。
+process.on("uncaughtException", (err) => {
+  try { console.error(`[shim] UNCAUGHT (survived): ${String(err?.message ?? err).slice(0, 300)}`); } catch { /* ENOSPC 时连写日志都会再抛——吞掉保命 */ }
+});
+process.on("unhandledRejection", (err) => {
+  try { console.error(`[shim] UNHANDLED-REJECTION (survived): ${String(err).slice(0, 300)}`); } catch { /* 同上 */ }
+});
 
 server.listen(PORT, "127.0.0.1", () => console.log(`wudao openai shim on :${PORT}`));

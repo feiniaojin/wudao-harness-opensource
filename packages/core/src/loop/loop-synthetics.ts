@@ -172,9 +172,14 @@ export function formatTimeReminderNote(d: Date): string {
 }
 
 export class ToolTimeoutError extends Error {
-  constructor(ms: number) {
+  /** 2026-12-09 长程弧：true = 是任务墙钟预算（而非工具自述 timeoutMs）
+   *  封顶的截止。消费方据此换文案——预算截止要教「先落交付物」，工具
+   *  自述截止仍是「换更窄的调用」。缺省 false = 既有路径零变化。 */
+  readonly budgetCapped: boolean;
+  constructor(ms: number, budgetCapped = false) {
     super(`[timeout after ${ms}ms]`);
     this.name = "ToolTimeoutError";
+    this.budgetCapped = budgetCapped;
   }
 }
 
@@ -184,9 +189,9 @@ export class ToolTimeoutError extends Error {
  *  promise keeps running detached with its result discarded (the Promise
  *  construction below attaches handlers to it, so a later rejection never
  *  surfaces as unhandled). */
-export function raceToolTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+export function raceToolTimeout<T>(p: Promise<T>, ms: number, budgetCapped = false): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new ToolTimeoutError(ms)), ms);
+    const timer = setTimeout(() => reject(new ToolTimeoutError(ms, budgetCapped)), ms);
     p.then(
       (v) => {
         clearTimeout(timer);

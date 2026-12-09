@@ -20,7 +20,11 @@ import { createCronRuntime } from "../src/cron.js";
 
 const wait = (ms = 10) => new Promise((r) => setTimeout(r, ms));
 
-async function until(cond: () => boolean | Promise<boolean>, what: string, timeoutMs = 4000): Promise<void> {
+// 2026-12-08：settle/abort 类等待是「中断/abort 后等异步清理落地」——天然比普通
+// 条件慢，高载 CI（并发 spawn 多）实测会超 4s，反复造成假红（0.5.72/0.5.74 均中）。
+// 这类等待给 18s 预算（结构性清理的合理上限）；普通条件仍 4s（不放宽，避免掩盖真问题）。
+const SETTLE_TIMEOUT_MS = 18_000;
+async function until(cond: () => boolean | Promise<boolean>, what: string, timeoutMs = /settle|abort/i.test(what) ? SETTLE_TIMEOUT_MS : 4000): Promise<void> {
   const start = Date.now();
   await wait();
   // 0.4.4 gate fix: AWAIT the condition — `while (!cond())` on an async cond

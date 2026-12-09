@@ -1023,7 +1023,7 @@ async function* runAgentLoopBody(
     // parameter. Armed ONLY when a detach port exists, aborted ONLY by the
     // detached lane's stop path — an ordinary run (and an ordinary abort,
     // which abandons the promise) never fires it.
-    const outcome = await executeToolCall(execTools, call, options.onToolUpdate, signal);
+    const outcome = await executeToolCall(execTools, call, options.onToolUpdate, signal, options.taskWallBudget);
     if (
       genericShaping !== undefined
       && !UNSHAPED_TOOLS.includes(call.name)
@@ -1702,6 +1702,11 @@ async function* runAgentLoopBody(
   // verified fact worth carrying across the next tier-2 boundary (capped;
   // the compaction re-merges with the prior boundary's block).
   let verifyWriteCount = 0;
+  // 2026-12-09 长程弧：交付物节拍。半程（墙钟 50%）仍零写入时，注入一次
+  // 「先落地草稿」提示。根因：make-doom-for-mips / gpt2-codegolf 在 11 轮
+  // 里一次文件都没写、全在读源码，预算烧光产出为零——不是模型不会写，是
+  // 没有任何信号告诉它「探索已经够久了，先把已有认知落成能继续加工的文件」。
+  let deliveryNudged = false;
   const verifiedEntries: string[] = [];
   // M61 §3: the stop-block cap's counters — consecutive no-tool continuations
   // and whether any tool ran since the last block.
@@ -2195,6 +2200,14 @@ async function* runAgentLoopBody(
       if (twbReminder !== undefined) {
         notes.push(formatTaskWallBudgetNote(twbReminder));
         twb.markReminderDelivered(`w${windowSeq}`, twbReminder);
+      }
+      // 2026-12-09 长程弧：交付物节拍。任务过半而本 run 仍无任何成功写入/
+      // 编辑时注入一次「先落地草稿」。根因：make-doom-for-mips 11 轮全在读
+      // vm.js、gpt2-codegolf 10 轮全在读二进制，预算烧光产出为零——「读」
+      // 在预算耗尽时留下不了任何东西，而草稿可以续写。
+      if (!deliveryNudged && !wroteThisRun && twb.elapsedMs() / twb.budgetMs >= 0.5) {
+        deliveryNudged = true;
+        notes.push("[system note: half the task budget is gone and NOTHING has been written to the deliverable yet. Reading alone leaves nothing behind when time runs out. Put what you already understand on disk NOW as a draft/skeleton/partial implementation of the required artifact, then keep refining it — a written draft you can still improve beats a perfect plan that never lands]");
       }
     }
     // ω-long-1: the turn-budget watermark (see the option's comment). The
@@ -4012,6 +4025,7 @@ async function executeToolCall(
   call: ToolCall,
   onUpdate?: IdentifiedToolUpdateFn, // ω99-49: threaded to execute's optional second parameter
   signal?: AbortSignal, // 弧 δ: threaded to execute's optional third parameter (the detached lane's stop path)
+  taskWallBudget?: TaskWallBudget, // 2026-12-09 长程弧: caps the execution deadline so a call can never eat the delivery window
 ): Promise<{ message: ToolResultMessage; provenance?: string }> {
   const tool = tools.find((t) => t.name === call.name);
   if (!tool) {
@@ -4059,10 +4073,23 @@ async function executeToolCall(
       : (delta: OutputDelta): void => { onUpdate({ ...delta, toolCallId: call.id, toolName: call.name }); };
     // 夜移 002: arm the declared deadline (block tools are exempt — their
     // settle contract is stronger than the deadline).
-    const deadline = tool.interruptBehavior === "block" ? undefined : tool.timeoutMs;
+    // 2026-12-09 长程弧：任务墙钟也参与封顶——取「工具自述 deadline」与
+    // 「预算余量 − 交付保留窗」两者的较小值。根因：预算耗尽时进程正卡在
+    // 一次工具调用里被外层杀掉，模型连一次交付机会都没有（Terminal-Bench
+    // 45/45 个零 stdout 会话全属此类）。预算封顶时标记 budgetCapped，超时
+    // 文案改为「先落交付物」而非「换更窄的调用」。
+    const declaredDeadline = tool.interruptBehavior === "block" ? undefined : tool.timeoutMs;
+    const budgetDeadline = tool.interruptBehavior === "block" || taskWallBudget === undefined
+      ? undefined
+      : taskWallBudget.toolDeadlineMs();
+    const budgetCapped = budgetDeadline !== undefined
+      && (declaredDeadline === undefined || budgetDeadline < declaredDeadline);
+    const deadline = budgetCapped
+      ? budgetDeadline
+      : declaredDeadline;
     const result = await (deadline === undefined
       ? tool.execute(validation.args, identified, signal)
-      : raceToolTimeout(tool.execute(validation.args, identified, signal), deadline));
+      : raceToolTimeout(tool.execute(validation.args, identified, signal), deadline, budgetCapped));
     // M51 §3: outputSchema — a declared tool owes JSON results on success; a
     // violation (parse or subset) is isError with the violations appended.
     // Already-error results skip the check (their error IS the contract).
@@ -4093,14 +4120,17 @@ async function executeToolCall(
     };
   } catch (err) {
     if (err instanceof ToolTimeoutError) {
+      // 2026-12-09 长程弧：预算封顶的截止换文案——剩下的时间是给「交付」的，
+      // 不是给「换更窄的重试」的。让模型把超时当收口信号，而不是再来一次。
+      const detail = err.budgetCapped === true
+        ? `${err.message} tool ${call.name} was cut by the task wall-clock budget (time is reserved for delivering). Do NOT retry this command or start another long call — write the deliverable now (the required file / partial result), then give the final answer with what you already have.`
+        : `${err.message} tool ${call.name} exceeded its timeoutMs — the result was abandoned (the call may still be running detached); retry with a narrower call or a larger timeoutMs`;
       return {
         message: {
           role: "tool",
           toolCallId: call.id,
           name: call.name,
-          content: withAudit(
-            `${err.message} tool ${call.name} exceeded its timeoutMs — the result was abandoned (the call may still be running detached); retry with a narrower call or a larger timeoutMs`,
-          ),
+          content: withAudit(detail),
           isError: true,
         },
       };

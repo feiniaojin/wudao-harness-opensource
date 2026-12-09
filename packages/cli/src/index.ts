@@ -1453,7 +1453,39 @@ async function runReal(prompt: string, config: ProviderConfig, argv: string[], s
   // without it the adapter snapshots config.apiKeys at construction and a key
   // deleted from the credentials file keeps authenticating for the whole run.
   const oneShotKeyPool = createFrontendKeySurface({ config, provider: () => config.provider, env: process.env }).keyPool;
-  const model = createCacheTrackingModel(createProvider(config, { attachments, keyPool: oneShotKeyPool, ...(streamIdle !== undefined ? { ...streamIdle } : {}) }), {
+  // 2026-12-09 长程弧：任务墙钟预算必须在 provider 构造**之前**解析——流式
+  // 看门狗的硬档要按任务预算收紧（一次静默停滞最多吃 1/3 预算；否则
+  // polyglot-rust-c 那种 900s 任务被三次 300s 停滞直接全灭）。
+  const earlyTaskBudgetFlagIdx = argv.indexOf("--task-budget");
+  const earlyTaskBudgetSec = earlyTaskBudgetFlagIdx >= 0
+    ? Number(argv[earlyTaskBudgetFlagIdx + 1])
+    : Number(process.env.WUDAO_TASK_BUDGET_SECONDS ?? "");
+  const earlyTaskWallBudget = Number.isFinite(earlyTaskBudgetSec) && earlyTaskBudgetSec > 0
+    ? createTaskWallBudget(earlyTaskBudgetSec * 1000, Date.now())
+    : undefined;
+  const streamIdleForBudget = streamIdle === undefined
+    ? undefined
+    : (() => {
+        const streamHardMs = earlyTaskWallBudget?.streamHardMs();
+        if (streamHardMs === undefined) return streamIdle;
+        // 只在预算更紧时收紧（用户 settings 已设更小的硬档时不动）。
+        return streamHardMs < streamIdle.streamIdleHardMs
+          ? { ...streamIdle, streamIdleHardMs: streamHardMs }
+          : streamIdle;
+      })();
+  // 2026-12-09 长程弧：重试梯子的任务墙钟探针——剩余不足一次完整尝试时
+  // 不再重试（否则 4 次 300s 停滞吃掉整个预算，见 retry-ladder 的注释）。
+  const remainingBudgetProbe = earlyTaskWallBudget === undefined
+    ? undefined
+    : () => earlyTaskWallBudget.remainingMs();
+  const model = createCacheTrackingModel(createProvider(config, {
+    attachments,
+    keyPool: oneShotKeyPool,
+    ...(streamIdleForBudget !== undefined ? { ...streamIdleForBudget } : {}),
+    ...(remainingBudgetProbe !== undefined ? { remainingBudgetMs: remainingBudgetProbe } : {}),
+    // stall 尝试成本 = 生效的流式硬档（预算收紧后的值），非固定估算。
+    ...(streamIdleForBudget !== undefined ? { stallAttemptCostMs: streamIdleForBudget.streamIdleHardMs } : {}),
+  }), {
     onBreak: (warning) => breakGuard.breakLine(warning),
     // ω99-8b/ω99-13: subagent rows are dropped (the task tool's forwarder owns
     // them); recordMainUsage's own partition drops the evaluator's rows.
@@ -1478,8 +1510,9 @@ async function runReal(prompt: string, config: ProviderConfig, argv: string[], s
     // M80: resolver-built one-shot children share the session's attachment
     // store — image-bearing child history resolves instead of failing closed.
     attachments,
-    // ω99-315: subagent children run under the same idle watchdog budget.
-    ...(streamIdle !== undefined ? { streamIdle } : {}),
+    // ω99-315: subagent children run under the same idle watchdog budget
+    // (2026-12-09: already tightened by the task wall-clock above).
+    ...(streamIdleForBudget !== undefined ? { streamIdle: streamIdleForBudget } : {}),
   });
   // 134：answer-only 只让**终答**走 stdout，诊断换到 stderr（见 answer-only-channel.ts）。
   const answerOnly = argv.includes("--answer-only");
@@ -1488,12 +1521,9 @@ async function runReal(prompt: string, config: ProviderConfig, argv: string[], s
   // 提醒；系统提示词只含通用配速启发（原则与数字分层）。bench 的
   // agent.py 用 --task-budget 传任务帽。
   const taskBudgetFlagIdx = argv.indexOf("--task-budget");
-  const taskBudgetSec = taskBudgetFlagIdx >= 0
-    ? Number(argv[taskBudgetFlagIdx + 1])
-    : Number(process.env.WUDAO_TASK_BUDGET_SECONDS ?? "");
-  const taskWallBudget = Number.isFinite(taskBudgetSec) && taskBudgetSec > 0
-    ? createTaskWallBudget(taskBudgetSec * 1000, Date.now())
-    : undefined;
+  // 复用早解析的对象（同一个 startedAtMs——预算时钟不能因二次解析重启）。
+  // 二次解析只需要旗标位置（source 标注 cli-flag/env）。
+  const taskWallBudget = earlyTaskWallBudget;
   // 计划检查点（loop.planCheckpoints）：--plan-checkpoints <N> 每 N 轮
   // 强制一次「路线还成立吗」重估（进度触发的动态重规划）。
   const planCheckIdx = argv.indexOf("--plan-checkpoints");

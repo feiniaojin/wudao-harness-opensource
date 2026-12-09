@@ -35,7 +35,34 @@ export interface TaskWallBudget {
   pendingReminder(windowId: string, nowMs?: number): TaskWallBudgetReminder | undefined;
   /** 投递成功后写标记（投影同步构建：push 后即 mark，无取消窗口）。 */
   markReminderDelivered(windowId: string, reminder: TaskWallBudgetReminder): void;
+  /** 单次工具调用的墙钟上限：剩余时间 − 保留给「写交付物 + 收口」的窗口。
+   *
+   *  根因（2026-12-08 Terminal-Bench 实测，45/45 个「以未回应工具调用结束」
+   *  的会话 stdout 都是 0 字节）：预算耗尽时进程正卡在一次工具调用里被外层
+   *  杀掉——模型**连一次交付机会都没有**。raman-fitting 已认出全部峰、正要
+   *  写 results.json 时被砍；gpt2-codegolf 已定位权重格式时被砍。这不是模型
+   *  能力问题，是执行姿势把整个交付窗口赔给了一条命令。
+   *
+   *  所以工具截止时间必须**给交付留口**：预算余量 < reserveMs 时返回 undefined
+   *  （不再启动新的长调用）；否则封顶到 remaining − reserveMs，让被砍的那一
+   *  次调用至少换来一条「超时」回执，模型随后仍能落盘。 */
+  toolDeadlineMs(nowMs?: number, reserveMs?: number): number | undefined;
+  /** 流式看门狗硬档的任务适配值：单次静默停滞最多允许吃掉任务预算的这个
+   *  份额。
+   *
+   *  根因（Terminal-Bench 实测）：provider 侧的流式硬档固定 300s，与任务
+   *  预算无关。polyglot-rust-c（预算 900s）遭遇三次上游空白停滞，300s × 3
+   *  = 整个预算，模型一次工具都没调用就被判死。小预算任务里，一次停滞就
+   *  该换写法而不是陪等到底。
+   *
+   *  返回 min(300s, 预算 × 33%)：900s 任务 → 297s（≈现状），1800s → 300s，
+   *  3600s → 300s；1s 测试预算 → 330ms。0/负预算不适用（返回 undefined）。 */
+  streamHardMs(): number | undefined;
 }
+
+/** 默认保留给「写交付物 + 收口」的墙钟：120s 足够写文件/贴结果，也足够
+ *  小预算任务（900s）在 20% 档之后还有两三轮。0/负 = 不保留。 */
+export const DEFAULT_DELIVERY_RESERVE_MS = 120_000;
 
 /** 档位边界：已耗时比例 ≥ 阈值即进档。 */
 const HALF = 0.5;
@@ -67,6 +94,28 @@ export function createTaskWallBudget(budgetMs: number, startedAtMs: number, nowM
     markReminderDelivered(windowId: string, reminder: TaskWallBudgetReminder): void {
       const key = reminder.index === 0 ? `w:${windowId}:0` : `g:${reminder.index}`;
       delivered.set(key, reminder.index);
+    },
+    toolDeadlineMs(n?: number, reserveMs?: number): number | undefined {
+      const remaining = Math.max(0, budgetMs - elapsed(n));
+      // 保留窗缺省 = min(120s, 预算 × 20%)：小预算任务（900s → 120s；测试
+      // 里的 1s 预算 → 200ms）同样要留口，固定 120s 会把小预算全部吞掉。
+      const fallbackReserve = Math.min(DEFAULT_DELIVERY_RESERVE_MS, budgetMs * 0.2);
+      const reserve = reserveMs !== undefined && Number.isFinite(reserveMs)
+        ? Math.max(0, reserveMs)
+        : fallbackReserve;
+      const usable = remaining - reserve;
+      // 余量够：封顶到「用掉可用部分、保住交付窗」。
+      if (usable > 0) return usable;
+      // 余量已不足保留窗：**仍然封顶到剩余时间**——否则会回退到工具自述
+      // 的 600s 截止，"最后一分钟启动 600s 长任务" 正是要防的坏情况。
+      // 这样被砍时至少拿到一条超时回执，模型还能用最后的余量落盘。
+      if (remaining > 0) return remaining;
+      // 预算已经归零：不再武装（外层 orchestrator 的硬截止接管）。
+      return undefined;
+    },
+    streamHardMs(): number | undefined {
+      if (!(budgetMs > 0)) return undefined;
+      return Math.max(1_000, Math.min(300_000, Math.floor(budgetMs / 3)));
     },
   };
 }

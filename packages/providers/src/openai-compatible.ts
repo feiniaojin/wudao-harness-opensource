@@ -123,6 +123,13 @@ export interface ProviderOptions {
    *  gap past it aborts the download and raises the enriched StreamIdleError.
    *  0 disables the abort. */
   readonly streamIdleHardMs?: number;
+  /** 2026-12-09 长程弧：任务墙钟剩余量探针（ms，undefined = 无任务预算）。
+   *  重试梯子在每次重试前检查它——剩余不足以覆盖「一次等待 + 一次尝试」时
+   *  不再重试，直接抛错让上层收口。根因：maxRetries=4 × 300s 停滞 = 1500s，
+   *  900s 的小预算任务被三次停滞直接全灭（polyglot-rust-c 实测）。 */
+  readonly remainingBudgetMs?: () => number | undefined;
+  /** 见 RetryLadderOptions.stallAttemptCostMs——CLI 传入它生效的流式硬档。 */
+  readonly stallAttemptCostMs?: number;
   /** ω99-315: the soft tier's warn hook (at most once per silent gap). Pure
    *  observation — a warning never cancels the stream and never produces a
    *  model request; front-ends may render "still thinking, Ns silent". */
@@ -154,6 +161,11 @@ export function createOpenAICompatibleProvider(config: ProviderConfig, options: 
     ...(options.onRetry !== undefined ? { onRetry: options.onRetry } : {}),
     // 121 项 1: the capacity observer rides the same options fragment.
     ...(options.onOverload !== undefined ? { onOverload: options.onOverload } : {}),
+    // 2026-12-09 长程弧：任务墙钟剩余量探针（见 ProviderOptions 的同名注释）。
+    ...(options.remainingBudgetMs !== undefined ? { remainingBudgetMs: options.remainingBudgetMs } : {}),
+    // 2026-12-09 长程弧：stall 尝试成本 = 本会话生效的流式硬档（活体复跑
+    // 证伪了 120s 固定估算——一次停滞实为整个 idle 硬档窗口）。
+    ...(options.stallAttemptCostMs !== undefined ? { stallAttemptCostMs: options.stallAttemptCostMs } : {}),
   };
   // M56 §1: key selection is per REQUEST (each HTTP attempt), round-robin
   // with per-key cooldown. The key rides only the Authorization header — the

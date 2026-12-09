@@ -49,6 +49,25 @@ export interface RetryLadderOptions {
    *  A background source never retries an overload-class failure — it bails
    *  immediately with BackgroundOverloadError (see the allowlist block). */
   readonly querySource?: string;
+  /** 2026-12-09 长程弧 — 任务墙钟剩余量（ms）的只读探针。给了它，重试梯子
+   *  在每次重试前检查：剩余不足以覆盖「一次完整等待 + 至少一次真实尝试」
+   *  时不再重试，直接抛最后一个错误让上层收口。
+   *
+   *  根因（Terminal-Bench 实测）：maxRetries=4 × 单次停滞 300s = 最多 1500s，
+   *  而 polyglot-rust-c 的任务预算只有 900s——三次上游空白停滞就把整个预算
+   *  吃光，模型一次工具都没发。这不是模型能力问题，是重试策略对任务墙钟
+   *  完全无感知。缺省 undefined = 既有行为（零变化）。
+   *
+   *  真实尝试的最小估算：stall 类失败已经花掉了至少 streamIdleHardMs，所以
+   *  一次重试的真实代价 ≈ waitMs + 一次尝试；探针只守「别把最后的时间也排进
+   *  重试队列」。 */
+  readonly remainingBudgetMs?: () => number | undefined;
+  /** 2026-12-09 长程弧补丁：stall 类失败一次尝试的**实际成本**——即流式
+   *  看门狗的硬档窗口（一次停滞要等满 hard 档才会失败）。缺省 120s 估算
+   *  在实测里被证伪：polyglot-rust-c 活体复跑显示一次停滞 = 300s（idle
+   *  硬档），120s 的估算让守卫放行了注定吃光预算的第三次重试。调用方
+   *  （CLI）应传入它生效的 streamIdleHardMs。 */
+  readonly stallAttemptCostMs?: number;
   /** 121 项 1（a reference harness 498490680 形）— 容量观察者：catch 里判定为
    *  overload-class（isOverloadClassFailure：429/503/529/overload 体）时同
    *  步发射一次——无论该失败随后走重试、后台 bail 还是重抛。纯观察：绝不
@@ -660,6 +679,15 @@ export async function withRetry<T>(fn: () => Promise<T>, opts: RetryLadderOption
       const effectiveMaxRetries = networkClass ? baseMaxRetries * graceMultiplier : baseMaxRetries;
       const effectiveMaxDelayMs = networkClass ? graceMaxDelayMs : opts.maxDelayMs;
       if (attempt >= effectiveMaxRetries) throw err;
+      // 2026-12-09 长程弧：非流式同款预算守卫（见 RetryLadderOptions 的注释）。
+      {
+        const remaining = opts.remainingBudgetMs?.();
+        if (remaining !== undefined) {
+          const attemptCostMs = isStreamIdleError(err) ? (opts.stallAttemptCostMs ?? 120_000) : 60_000;
+          const delayCostMs = isStreamIdleError(err) ? 0 : (opts.maxDelayMs ?? 32_000);
+          if (remaining <= attemptCostMs + delayCostMs) throw err;
+        }
+      }
       // ω99-315 classification backoff: an idle abort is NOT server overload —
       // the connection died, so the retry is a DIRECT resend (0 wait; the M24
       // byte-stable resent request rides the provider prefix cache and costs
@@ -731,6 +759,17 @@ export async function* withRetryStream<T>(
       const effectiveMaxRetries = networkClass ? baseMaxRetries * graceMultiplier : baseMaxRetries;
       const effectiveMaxDelayMs = networkClass ? graceMaxDelayMs : opts.maxDelayMs;
       if (attempt < effectiveMaxRetries) {
+        // 2026-12-09 长程弧：重试不得超越任务墙钟。stall 类失败已经花掉了
+        // 至少一个 idle 硬档窗口，再排一次「等待 + 尝试」很可能把最后的时间
+        // 也赔进去（polyglot-rust-c：900s 预算 × 4 次 300s 停滞 = 全灭）。
+        // 探针只在不复能覆盖一次尝试时放弃——抛最后一个错误，让上层收口。
+        const remaining = opts.remainingBudgetMs?.();
+        if (remaining !== undefined) {
+          // 一次尝试的保守估算：stall 类 = 一个 idle 窗口的量级；其余 = 退避上限。
+          const attemptCostMs = isStreamIdleError(err) ? (opts.stallAttemptCostMs ?? 120_000) : 60_000;
+          const delayCostMs = isStreamIdleError(err) ? 0 : (opts.maxDelayMs ?? 32_000);
+          if (remaining <= attemptCostMs + delayCostMs) throw err;
+        }
         // ω99-315: same classification backoff as withRetry — idle resends
         // directly (0 wait), everything else keeps its ladder rung.
         const delayOpts: Pick<RetryLadderOptions, "baseDelayMs" | "maxDelayMs" | "jitterRatio" | "random" | "overloadBaseDelayMs"> =
