@@ -1,6 +1,6 @@
 {
   "name": "@wudao-org/engine",
-  "version": "0.5.76",
+  "version": "0.5.77",
   "type": "module",
   "description": "The engine layer of the wudao harness kernel — driver/lanes/runtime/services orchestration over @wudao-org/core (kernel-architecture spec §2/§4.5).",
   "files": [

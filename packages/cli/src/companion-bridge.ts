@@ -299,6 +299,16 @@ function validateFaces(m: WiringModules): void {
 const unavailable = (): Error =>
   new Error("companion 未装配（私有仓 @wudao-org/companion[-wiring] 缺席）——宠物/伴侣功能不可用");
 
+/** 缺席态的工具桩：**构造不炸、execute 才 fail-visible**。ui.ts 的 pet 车道
+ *  extraTools 是无条件构造面（与 degradedStore 同一契约）——工具若在构造期 throw，
+ *  缺席形态整个 `wudao ui` 起不来（2026-12-08 打包 dmg 实测：sidecar 握手前 exit 1）。 */
+const degradedTool = (name: string): Tool => ({
+  name,
+  description: `${name}（companion 未装配——不可用）`,
+  parameters: { type: "object", properties: {}, additionalProperties: true },
+  execute: () => { throw unavailable(); },
+}) as unknown as Tool;
+
 /** 方法级 fail-visible 的 store 代理（构造不炸、使用才炸——ui.ts 无条件构造面）。 */
 const degradedStore = (): CompanionStore =>
   new Proxy({}, {
@@ -417,7 +427,7 @@ export function createWorldSenseFetcher(cacheDir: string): () => Promise<BridgeW
 /** person_save 工具（pet 车道常驻；缺席面不可达——车道恒关，触达即 fail-visible）。 */
 export function createPersonSaveTool(store: CompanionStore): Tool {
   if (modules !== null) return (modules.people.createPersonSaveTool as (s: CompanionStore) => Tool)(store);
-  throw unavailable();
+  return degradedTool("person_save");
 }
 
 /** 现行熏种子回写（缺席 = no-op——熏习失败绝不弄断收口）。 */
@@ -437,13 +447,13 @@ export function createSelfSaveTool(store: CompanionStore, evidenceSupplier: () =
   if (modules !== null) {
     return (modules.self.createSelfSaveTool as (s: CompanionStore, e: () => Promise<readonly string[]>) => Tool)(store, evidenceSupplier);
   }
-  throw unavailable();
+  return degradedTool("self_save");
 }
 
 /** 记忆回取工具（pet 车道；缺席面不可达）。 */
 export function createMemoryRecallTool(store: CompanionStore): Tool {
   if (modules !== null) return (modules.memoryRecall.createMemoryRecallTool as (s: CompanionStore) => Tool)(store);
-  throw unavailable();
+  return degradedTool("memory_recall");
 }
 
 /** 标记识别（fail-closed：缺席恒 null = 照常 silent）。 */

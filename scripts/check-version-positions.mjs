@@ -32,6 +32,9 @@ const SITES = [
   { file: "apps/desktop/package.json", kind: "package-json" },
   { file: "apps/desktop/src-tauri/tauri.conf.json", kind: "package-json" },
   { file: "packages/cli/src/version.ts", kind: "version-const" },
+  // 2026-12-09 补：0.5.76 打包 dmg 实测嵌着 0.5.66——这一位从 v0.5.66 起
+  // 连漏十版（本文件注释自述「发版仪式第九版本位自此必查」，但清单里没有它）。
+  { file: "packages/engine/src/services/version.ts", kind: "version-const" },
   { file: "apps/desktop/src-tauri/Cargo.toml", kind: "cargo-toml" },
   { file: "apps/desktop/src-tauri/Cargo.lock", kind: "cargo-lock" },
 ];
