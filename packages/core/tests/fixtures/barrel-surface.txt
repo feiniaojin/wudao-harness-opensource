@@ -1,7 +1,7 @@
 # wudao core barrel surface snapshot (omega99-96 pin fixture)
 # caliber: comment-stripped export-name parse — see omega99-94 report §4.1;
 # audit-596/coarse-599 historical deltas are comment-position parse artifacts.
-# names: 646 (sorted; one identifier per line)
+# names: 647 (sorted; one identifier per line)
 # regenerate from the repo root:
 #   node scripts/count-barrel-exports.mjs --snapshot packages/core/src/index.ts > packages/core/tests/fixtures/barrel-surface.txt
 ABORTED_NOT_STARTED_TOOL_RESULT
@@ -93,6 +93,7 @@ DEFAULT_CACHE_DYING_SOFT_RATIO
 DEFAULT_CACHE_WRITE_READ_RATIO
 DEFAULT_COMPACTION_HEADROOM_TOKENS
 DEFAULT_COMPACTION_THRESHOLD_RATIO
+DEFAULT_DELIVERY_RESERVE_MS
 DEFAULT_GENERIC_RESULT_CONFIG
 DEFAULT_LOG_SLIMMING
 DEFAULT_LONG_OUTPUT

@@ -83,7 +83,7 @@ const SNAPSHOT = join(import.meta.dirname, "fixtures", "barrel-surface.txt");
 /** 125b 撞车吸收：canonical oracle 再生。127 项 1（continue_task 工具面）—
  *  534 = 510 + 24（tools/continue-task.ts 的导出：工具工厂 + baton 纯层 +
  *  常量 + 类型）。 */
-const PINNED_COUNT = 646; // 2026-12-03 §2.3 pet 上下文合成 +1
+const PINNED_COUNT = 647; // 2026-12-09 长程弧：DEFAULT_DELIVERY_RESERVE_MS 导出 +1（0.5.75 发版红根因——快照与计数没随导出同步）
 // （mergeConsecutiveAssistantText——连续无 toolCalls/reasoning 载荷的 assistant
 // 行合成一条的纯函数，落 core 新模块 messages-merge；Task 6 在 loop 接线。
 // 夹具随本提交再生）。前值 645：声音黑名单 +1（spokeNaturally——
