@@ -40,7 +40,7 @@ export function TodoBoard({ done, total, lines }: {
         return (
           <div key={i} className="todo-item">
             <span className={`todo-box${state === "done" ? " done" : ""}`}>
-              {state === "done" ? <IconCheck size={12} /> : null}
+              {state === "done" ? <IconCheck size={11} /> : null}
             </span>
             <span>{stripMark(line)}</span>
           </div>

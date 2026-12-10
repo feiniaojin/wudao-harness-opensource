@@ -117,7 +117,7 @@ export function AdvancedShell(props: {
                   }}
                   onClick={() => setActiveTabIndex(i)}
                 >
-                  {t.isDir ? <IconFolder size={12} /> : <IconFileText size={12} />}
+                  {t.isDir ? <IconFolder size={11} /> : <IconFileText size={11} />}
                   <span className="tname">{t.name}</span>
                   <button
                     type="button"
@@ -129,7 +129,7 @@ export function AdvancedShell(props: {
                       closeTab(i);
                     }}
                   >
-                    <IconClose size={12} />
+                    <IconClose size={11} />
                   </button>
                 </div>
               ))

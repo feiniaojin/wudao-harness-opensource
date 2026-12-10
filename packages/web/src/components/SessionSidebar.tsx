@@ -391,7 +391,7 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
           }
         }}
       >
-        <IconSearch size={12} />
+        <IconSearch size={11} />
         <span>搜索会话…</span>
       </div>
       <div className="sb-list" role="list">
@@ -526,7 +526,7 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
                           家族——静信号，可与等待授权/未读共存）；pet 行永不。 */}
                       {busySessionIds !== undefined && busySessionIds.has(r.id) && r.lane !== "pet" ? (
                         <span className="sb-run" title="任务进行中" role="img" aria-label="任务进行中">
-                          <IconSpinner size={12} className="spin" />
+                          <IconSpinner size={11} className="spin" />
                         </span>
                       ) : null}
                       {/* ω99-313 — 定时标记：该会话被定时任务/提醒绑定（活跃
@@ -566,7 +566,7 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
                           setRenameDraft((r.name ?? "").trim());
                         }}
                       >
-                        <IconPencil size={12} />
+                        <IconPencil size={11} />
                       </button>
                     ) : null}
                     {/* 小精灵会话弧 — hover「追问」（.sb-follow，.sb-act 的同款
@@ -629,7 +629,7 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
             title={archOpen ? "收起已归档" : "展开已归档"}
             onClick={() => setArchOpen((v) => !v)}
           >
-            <span className="sb-arch-caret">{archOpen ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}</span>
+            <span className="sb-arch-caret">{archOpen ? <IconChevronDown size={11} /> : <IconChevronRight size={11} />}</span>
             <span className="sb-arch-t">已归档 {archivedRows.length}</span>
             <span className="sb-arch-hint">可随时恢复</span>
           </button>

@@ -44,7 +44,7 @@ export function ClearConfirm({ onChoose }: { onChoose: (yes: boolean) => void })
         }}
       >
         {/* 116 弧 C：🗑 → trash-2 细线字形（danger 语义色——需确认徽标位）。 */}
-        <h3><Icon name="trash-2" size={14} className="ic-danger" /> 清空历史 —— 清空当前会话？</h3>
+        <h3><Icon name="trash-2" size={13} className="ic-danger" /> 清空历史 —— 清空当前会话？</h3>
         <div className="muted">(y 清空当前会话并开始新对话 · n 保留 — 已保存的会话仍在磁盘,/resume 可恢复)</div>
         <div className="btnrow">
           <button type="button" className="wudao danger" onClick={() => choose(true)}>

@@ -141,7 +141,7 @@
 .act.err { border-color: rgb(var(--danger-rgb) / .4); }
 /* IconSpinner (T3) is a STATIC arc — the .spin class supplies the rotation.
    @keyframes spin did not exist (tree-spin-pulse / msg-ai-fade only). */
-.spin { animation: spin var(--dur-slow) linear infinite; }
+.spin { animation: spin var(--dur-med) linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* --- 墨线 T10 (spec §5): the live tool-flow TIMELINE PANEL — LiveArea's
@@ -209,8 +209,12 @@
    blink utility, exactly one keyframes. */
 .live-answer .caret { color: var(--accent); animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
-details.reasoning { color: var(--text-2); }
-details.reasoning > summary { cursor: pointer; user-select: none; list-style: none; }
+/* 2026-12-10 Task3（D 语言 .think）：思考=微底色圆角带——surface 微底 +
+   md 圆角 + text-3；无线条（.body 的 border-left 发丝线退役，见删除
+   清单）；正文 ui 档 1.55 行高，默认收拢帽 2.6em（展开后 220px 内滚——
+   [open] 覆盖，流式 tail-follow 照旧）。 */
+details.reasoning { background: var(--surface); border-radius: var(--radius-md); padding: var(--sp-2) var(--sp-3); color: var(--text-3); }
+details.reasoning > summary { cursor: pointer; user-select: none; list-style: none; display: flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-caption); }
 /* 0.3.10（用户反馈：思考过程左侧两个三角）：WebKit（Tauri 的
    WKWebView、Safari）里 summary 的原生披露三角只认 ::-webkit-details-marker，
    list-style:none 管不到它——于是原生 ▶ 与自绘 ▸ 同屏。显式关掉原生
@@ -219,9 +223,15 @@ details.reasoning > summary::-webkit-details-marker { display: none; }
 details.reasoning > summary:hover { color: var(--text-1); }
 details.reasoning > summary::before { content: "▸ "; }
 details.reasoning[open] > summary::before { content: "▾ "; }
-/* 0.3.8: the thought is viewport-bounded (same 220px family as the notice
-   detail) — a long stream scrolls inside, tail-followed by the component. */
-details.reasoning .body { white-space: pre-wrap; border-left: 2px solid var(--hair-1); padding-left: var(--sp-2); margin-top: var(--sp-1); max-height: 220px; overflow-y: auto; }
+details.reasoning .body {
+  white-space: pre-wrap;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui); /* D 模板 1.55 → 就近归队 ui 档令牌（ω99-300 M8：裸 1.55 零出现） */
+  margin-top: var(--sp-1);
+  max-height: 2.6em; /* D 默认收拢帽（细带一行半）；展开走下方 [open] 档 */
+  overflow: hidden;
+}
+details.reasoning[open] .body { max-height: 220px; overflow-y: auto; }
 /* 0.3.8: the committed reply card carries the thought ABOVE the body — a
    hairline seam so the two don't fuse. */
 .reply-card > details.reasoning { margin-bottom: var(--sp-2); }
@@ -249,7 +259,7 @@ details.reasoning .body { white-space: pre-wrap; border-left: 2px solid var(--ha
    A warn-tinted card that takes over the composer's slot; the command block
    is the ONLY scroll region — .btns stays outside it. */
 .approval {
-  width: min(calc(var(--content-max) + 32px), calc(100% - 2.5rem));
+  width: min(calc(var(--content-max) + var(--sp-8)), calc(100% - 2.5rem));
   margin: var(--sp-2) auto var(--sp-4);
   background: rgb(var(--warn-rgb) / .07);
   border: 1px solid rgb(var(--warn-rgb) / .3);
@@ -349,7 +359,7 @@ details.reasoning .body { white-space: pre-wrap; border-left: 2px solid var(--ha
        ResumePicker/AskUserCards still ride them (ModelPicker retired with
        the 2026-08-28 model-chip dropdown). --- */
 .permission-card {
-  width: min(calc(var(--content-max) + 32px), calc(100% - 2.5rem));
+  width: min(calc(var(--content-max) + var(--sp-8)), calc(100% - 2.5rem));
   margin: var(--sp-2) auto var(--sp-4);
   background: rgb(var(--warn-rgb) / .07);
   border: 1px solid rgb(var(--warn-rgb) / .3);
@@ -466,16 +476,14 @@ details.reasoning .body { white-space: pre-wrap; border-left: 2px solid var(--ha
   padding: calc(var(--sp-8) + var(--sp-2)) var(--sp-4); /* tokfinish: 2.5rem/1rem=40/16px 精确保留（40 无档，token 合成） */
   color: var(--text-1);
 }
-/* 墨玉 §C2（2026-11-25）：hero 标题升 display 档（28px）——旧 --fs-head
-   20px 在 1000px 宽窗里像脚注（「首屏没主次」= 廉价感）。副文回 body 档
-   并给行宽上限（measure）：一段话铺满 980px 是排版上的廉价。 */
+/* 墨玉 §C2 → Task1 五档字阶后：hero 标题恒用 display 档（Task1 收敛后
+   display＝20px，首屏主次由档位+留白承担，不再靠加大字号）。副文回
+   body 档并给行宽上限（measure）：一段话铺满 980px 是排版上的廉价。 */
 .hero h1 { margin: var(--sp-2) 0 0; font-size: var(--fs-display); line-height: var(--lh-display); }
 .hero p { margin: 0 auto; color: var(--text-2); font-size: var(--fs-body); line-height: var(--lh-body); max-width: 32em; }
-.hero .hero-hint { margin-top: var(--sp-3); color: var(--text-3); font-size: var(--fs-ui); line-height: var(--lh-ui); }
-/* ω99-167: the preset chip rows (.tasks / .hero-asks) are RETIRED by user
-   order (占高频区且太笼统) — the hero now introduces the buddy in benefits
-   terms; this hint line is the only addition (action prompt, 12.5px tier). */
-.hero .hero-hint { margin-top: var(--sp-3); } /* 4px 栅格（conformance 门） */
+/* 2026-12-10 Task3（D 语言·一句引导纪律）：.hero-hint 第二行提示退役
+   （JSX 同步删除）——主标题 + 一句引导（.hero p）+ 单主动作；欢迎面
+   的行动引导由 composer 的 idle placeholder 承担。 */
 
 /* ω99-251: #5 — 欢迎页点名行（.hero-await）：有会话在等你授权时，欢迎面
    点名一行（N=0 零渲染——245 健康行同款零噪音门，缺席时 hero 字节同形）。
@@ -522,6 +530,14 @@ details.reasoning .body { white-space: pre-wrap; border-left: 2px solid var(--ha
   cursor: pointer;
   white-space: nowrap;
 }
+/* 2026-12-10 Task3（D 语言·单主动作纪律）：双入口里「继续上次会话」是
+   主行动（accent 实底），「从历史会话提问」退为描边次行动。 */
+.hero .hero-act:first-child {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-ink);
+}
+.hero .hero-act:first-child:hover { filter: brightness(1.08); }
 .hero .hero-act:hover { color: var(--accent); border-color: var(--accent); }
 .hero .hero-act:focus-visible {
   outline: 2px solid var(--accent);
@@ -595,7 +611,7 @@ details.reasoning .body { white-space: pre-wrap; border-left: 2px solid var(--ha
        .wudao-input / .btnrow / .muted) unchanged — one derivation, two
        shells. No scrim, no entry animation (the inline family's law). --- */
 .ask-card {
-  width: min(calc(var(--content-max) + 32px), calc(100% - 2.5rem));
+  width: min(calc(var(--content-max) + var(--sp-8)), calc(100% - 2.5rem));
   margin: var(--sp-2) auto var(--sp-4);
   background: rgb(var(--accent-rgb) / .06);
   border: 1px solid rgb(var(--accent-rgb) / .3);

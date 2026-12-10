@@ -111,7 +111,7 @@ export function LanguageSelector({
           setOpen(!open);
         }}
       >
-        <IconGlobe size={14} />
+        <IconGlobe size={13} />
         {v.reply === "auto" ? "语言" : replyLabel(v.reply)}
         <span className="caret" aria-hidden={true}>▾</span>
       </button>

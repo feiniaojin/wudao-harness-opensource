@@ -185,8 +185,48 @@ export function ProviderDetail({
   // iter3: the key lanes. A pasted key commits through the single 保存; 测试连接
   // is a probe; 删除 Key (confirm) removes the stored credentials-file key.
   const testConnection = (): void => {
-    if (card === null) return;
     const key = keyDraft.trim();
+    // 新建（尚未保存）：走草稿探活——零落盘，协议自动识别。
+    if (isCreate) {
+      const baseUrl = draft.baseUrl.trim();
+      if (baseUrl === "") return;
+      const firstModel = draft.rows[0]?.name.trim() ?? "";
+      setKeyPending("test");
+      client
+        .settingsProbeDraft({
+          baseUrl,
+          // 新建时 id 可能已与某个已存 provider 同名——把 id 传下去，草稿没填
+          // Key 时由 server 侧回落到它的已存凭据（spec §3.4）。
+          ...(newId.trim() !== "" ? { provider: newId.trim() } : {}),
+          ...(key !== "" ? { key } : {}),
+          ...(draft.wire !== "" ? { wire: draft.wire as "openai-chat" | "anthropic" | "responses" } : {}),
+          ...(firstModel !== "" ? { model: firstModel } : {}),
+        })
+        .then((r) => {
+          setTestResult(r);
+          // 用户裁决（2026-12-09）：探测得 OpenAI → 回写空串（表单的缺省哨兵，
+          // providers.json 不写 wire 字段）；anthropic → 回写 "anthropic"。
+          if (r.ok && r.detectedWire !== undefined) {
+            const wireValue = r.detectedWire === "anthropic" ? "anthropic" : "";
+            editDraft((d) => ({ ...d, wire: wireValue }));
+          }
+          // 2026-12-09 真机反馈（workbuddy）：探活成功但模型列表为空 → 保存后
+          // 模型下拉不显示该 provider。探活已在服务端拉过 /models 并逐候选
+          // 命中——把命中的模型直接回填进表单的行（已配置过则跳过），用户
+          // 点保存即有模型，不再依赖「拉取 → 填入 → 点＋」三步。
+          if (r.ok && r.probeModel !== undefined && r.probeModel !== "") {
+            const hit = r.probeModel;
+            editDraft((d) => {
+              if (d.rows.some((row) => row.name.trim() === hit)) return d;
+              return { ...d, rows: [...d.rows, { name: hit, ctx: "" }] };
+            });
+          }
+        })
+        .catch((e: unknown) => notify(`⚠️ 测试失败：${errText(e)}`))
+        .finally(() => setKeyPending(null));
+      return;
+    }
+    if (card === null) return;
     const model = models[0];
     const opts =
       key !== ""
@@ -641,7 +681,12 @@ export function ProviderDetail({
                 value={keyDraft}
                 onChange={(e) => setKeyDraft(e.target.value)}
               />
-              <button type="button" className="ctl" disabled={keyPending !== null || isCreate} onClick={testConnection}>
+              <button
+                type="button"
+                className="ctl"
+                disabled={keyPending !== null || (isCreate && draft.baseUrl.trim() === "")}
+                onClick={testConnection}
+              >
                 测试连接
               </button>
               {!isCreate && card.keySource === "credentials" ? (
@@ -674,7 +719,11 @@ export function ProviderDetail({
               被顶开——布局跳变正是本次要消除的交互毛刺。 */}
           <div className="test-result-slot">
             {testResult !== null ? (
-              <div className={`test-result ${testResult.ok ? "ok" : `fail ${testResult.state}`}`} data-state={testResult.state}>
+              <div
+                className={`test-result ${testResult.ok ? "ok" : `fail ${testResult.state}`}`}
+                data-state={testResult.state}
+                style={{ whiteSpace: "pre-wrap" }}
+              >
                 {testResult.message}
               </div>
             ) : null}
@@ -784,19 +833,23 @@ export function ProviderDetail({
               value={newCtx}
               onChange={(e) => setNewCtx(e.target.value)}
             />
-            <button
-              type="button"
-              className="ctl model-pull-toggle"
-              aria-label="拉取 /models"
-              aria-expanded={pullOpen}
-              disabled={pulling || isCreate}
-              onClick={togglePull}
-            >
-              {"拉取 ▾"}
-            </button>
-            <button type="button" className="ctl" disabled={!canAdd} onClick={addRow}>
-              {"＋"}
-            </button>
+            {/* 2026-12-10 真机反馈：拉取/＋ 包进 .model-add-actions（占 grid
+                第 3 轨到行尾，右对齐 flex），添加行与 .model-row 同列线。 */}
+            <span className="model-add-actions">
+              <button
+                type="button"
+                className="ctl model-pull-toggle"
+                aria-label="拉取 /models"
+                aria-expanded={pullOpen}
+                disabled={pulling || isCreate}
+                onClick={togglePull}
+              >
+                {"拉取 ▾"}
+              </button>
+              <button type="button" className="ctl model-add-ok" disabled={!canAdd} onClick={addRow}>
+                {"＋"}
+              </button>
+            </span>
           </div>
           {pullOpen && pool !== null ? (
             <div className="model-pull-menu" role="listbox" aria-label="可用模型">
@@ -836,6 +889,9 @@ export function ProviderDetail({
           <div className="detail-group-title">{"行为"}</div>
           <div className="detail-field pair">
             <span className="detail-field-label">{"Persona 绑定"}</span>
+            {/* 批2：label 上置后两个选择器（绑定 + 层限定）并排进一个
+                .detail-pair-inputs 行——纯 JSX 包装，控件与值空间不动。 */}
+            <div className="detail-pair-inputs">
             <select
               className="ctl detail-persona"
               aria-label="Persona 绑定"
@@ -887,6 +943,7 @@ export function ProviderDetail({
                 </option>
               ))}
             </select>
+            </div>
           </div>
           <div className="detail-field">
             <span className="detail-field-label">{"推理档绑定"}</span>

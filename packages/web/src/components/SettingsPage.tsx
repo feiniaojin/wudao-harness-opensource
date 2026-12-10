@@ -210,7 +210,7 @@ export function SettingsPage({
   // banner (they degrade silently on settings=null, so it is their only
   // error surface).
   const pendingAskNotice = pendingAsk ? (
-    <div className="settings-pending-ask" role="status"><Icon name="triangle-alert" size={12} /> 有权限请求待确认 — 关闭设置后处理</div>
+    <div className="settings-pending-ask" role="status"><Icon name="triangle-alert" size={11} /> 有权限请求待确认 — 关闭设置后处理</div>
   ) : null;
   const loadErrorNotice = loadError !== null ? <div className="entry-error">{`无法读取设置:${loadError}`}</div> : null;
   const pageNotices = (
@@ -326,12 +326,12 @@ export function SettingsPage({
         <div className="settings-toasts" role="status" aria-live="polite">
           {toasts.map((t) => {
             // P2 通知变体制（§6.4）：警示/成功/信息前缀渲染面识别剥离，warn/ok
-            // 走语义色 + 12px 细线前导字形，info 中性。新代码不写前缀
-            // （src/notice-variant.ts）。
+            // 走语义色 + 11px 前导细线图标（Task5 尺寸三档的小档），info
+            // 中性。新代码不写前缀（src/notice-variant.ts）。
             const notice = classifyNotice(t.text);
             return (
               <div key={t.id} className="settings-toast" data-variant={notice.variant}>
-                {notice.variant === "warn" ? <Icon name="triangle-alert" size={12} /> : notice.variant === "ok" ? <IconCheck size={12} className="ic" /> : null}
+                {notice.variant === "warn" ? <Icon name="triangle-alert" size={11} /> : notice.variant === "ok" ? <IconCheck size={11} className="ic" /> : null}
                 <span className="settings-toast-text">{notice.text}</span>
                 <button type="button" className="settings-toast-close" aria-label="关闭" onClick={() => dismissToast(t.id)}>
                   ×

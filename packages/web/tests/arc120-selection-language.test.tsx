@@ -40,9 +40,9 @@ describe("120 ① — the segmented pick: recessed track + raised selected pill"
     expect(decl(".segctl-opt", "color")).toBe("var(--text-3)");
   });
 
-  it("the SELECTED option is a raised pill: surface + elev-1 + text-1 + weight 600", () => {
+  it("the SELECTED option is a raised pill: surface + elev-2 + text-1 + weight 600", () => {
     expect(decl(".segctl-opt.on", "background")).toBe("var(--surface)");
-    expect(decl(".segctl-opt.on", "box-shadow")).toBe("var(--elev-1)");
+    expect(decl(".segctl-opt.on", "box-shadow")).toBe("var(--elev-2)");
     expect(decl(".segctl-opt.on", "color")).toBe("var(--text-1)");
     expect(decl(".segctl-opt.on", "font-weight")).toBe("var(--fw-strong)"); // P2 §2.5 字重令牌化（600 同值）
   });

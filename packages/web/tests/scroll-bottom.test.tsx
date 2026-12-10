@@ -163,7 +163,7 @@ describe("chat scroll-to-bottom (M75-ux3 §9)", () => {
     expect(decl(".jump-bottom", "border-radius")).toBe("50%");
     expect(decl(".jump-bottom", "background")).toBe("var(--surface)");
     expect(decl(".jump-bottom", "color")).toBe("var(--text-2)");
-    expect(decl(".jump-bottom", "box-shadow")).toBe("var(--elev-1)");
+    expect(decl(".jump-bottom", "box-shadow")).toBe("var(--elev-2)") /* 2026-12-10 Task1：elev 收敛两档 */;
 
     // Click: smooth scroll to the bottom (the full scrollHeight), hidden.
     const scrollTo = vi.fn();

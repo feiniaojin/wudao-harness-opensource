@@ -26,7 +26,6 @@ import cornerDownLeft from "../assets/icons/corner-down-left.svg?raw";
 import circleHelp from "../assets/icons/circle-help.svg?raw";
 import image from "../assets/icons/image.svg?raw";
 import brain from "../assets/icons/brain.svg?raw";
-import partyPopper from "../assets/icons/party-popper.svg?raw";
 import star from "../assets/icons/star.svg?raw";
 import chartColumn from "../assets/icons/chart-column.svg?raw";
 import film from "../assets/icons/film.svg?raw";
@@ -48,7 +47,6 @@ export type IconName =
   | "circle-help"
   | "image"
   | "brain"
-  | "party-popper"
   | "star"
   | "chart-column"
   | "film"
@@ -69,7 +67,6 @@ const RAW: Readonly<Record<IconName, string>> = {
   "circle-help": circleHelp,
   image,
   brain,
-  "party-popper": partyPopper,
   star,
   "chart-column": chartColumn,
   film,
@@ -111,8 +108,9 @@ export function Icon({
   filled = false,
 }: {
   readonly name: IconName;
-  /** px（0.9 光学缩放前）；缺省 16 与自绘集一致 */
-  readonly size?: number;
+  /** 尺寸三档（2026-12-10 Task5：16=独立控件位 / 13=ui·body 行内 / 11=caption
+   *  行内；0.9 光学缩放前）。缺省 16 与自绘集一致。 */
+  readonly size?: 16 | 13 | 11;
   readonly className?: string;
   /** 实心态（目前唯一消费者：ProviderDetail 启动默认模型的已选星 ★）——
    * fill="currentColor" 填充，描边保留（星形填充后线宽视觉收敛，恰好）。 */

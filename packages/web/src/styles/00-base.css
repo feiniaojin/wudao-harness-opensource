@@ -66,6 +66,12 @@ html.input-pointer :focus-visible {
   outline: none;
   box-shadow: none;
 }
+/* 2026-12-10 UI 弧 Task2（spec §3 四态纪律补全）：.ctl 控件族的两态全局缺口
+   在此收口——focus-visible = 1px accent 外描边（比全局 1.5px 环紧一档，
+   控件内更克制）；disabled = 透明度 .45 + cursor:default，不隐藏（占位
+   维持布局稳定）。基座（40-settings .ctl）与 rest/hover 不动。 */
+.ctl:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+.ctl:disabled { opacity: .45; cursor: default; }
 /* 交互基线：颜色/透明度变化一律走 fast 档（背景类 hover 全局生效）。
    fix-r1 M3：.sb-search 是 DIV（墨线 T8 壳层契约），不在 button 选择器内
    ——其 hover surface+发丝边同样走 fast 档。T9：预埋的 .tb-ico 退役——
@@ -202,8 +208,10 @@ button, .sb-i, .sb-search, .chip, .icobtn, a {
    (--content-max + 32px), so on wide windows the messages stay aligned
    with the card below them instead of spanning the app shell. 116 弧 B：
    --content-max 本身改自适应 clamp（tokens.css），大屏列随窗口舒展。 */
+/* 2026-12-10 Task6 间距归档：32px 字面值 → var(--sp-8)（值不变，档位入册；
+   公式族六位点 .chat/.composer/.set-body/三张列内卡同批归档，见各文件）。 */
 .chat {
-  max-width: calc(var(--content-max) + 32px);
+  max-width: calc(var(--content-max) + var(--sp-8));
   width: 100%;
   margin: 0 auto;
   flex: 1;
@@ -242,22 +250,21 @@ button, .sb-i, .sb-search, .chip, .icobtn, a {
 }
 
 /* --- 墨线 §2 (2026-08-22): conversation flow — user bubble + assistant
-       signature row. 用户气泡：四角档令牌 + 78% 宽帽（ω99-275 起走气泡
-       专用 token——浅色下是 accent 的淡染形，不再是 accent 实底）；
-       padding 10px/14px 是 spec §2 2px 偏移光学例外——4px 网格无一档
-       能表达（令牌门声明级白名单锚定这两条）。 --- */
+       signature row. 用户气泡：四角档令牌 + 78% 宽帽；2026-12-10 Task3
+       （D 语言）：轻气泡——surface-2 中性轻底（accent 淡染底 --bubble-user-bg
+       在气泡上退役）+ text-2 正文级；padding 9px/14px 是 spec §2 2px 偏移
+       光学例外——4px 网格无一档能表达（令牌门声明级白名单锚定这一条）。 --- */
 /* 116 弧 B「回合分隔=留白」：用户气泡行 = 回合的首行，上方加一档额外留白
    （回合间 ~36px vs 回合内 ~24px），回合边界从此由留白+卡尾时间戳细线
    （.reply-meta 的 hair-1 上缘）承担，不再依赖卡片边框。 */
 .msg-user { display: flex; justify-content: flex-end; margin-top: var(--sp-3); }
 .msg-user .bub {
-  background: var(--bubble-user-bg);
-  color: var(--bubble-user-ink);
-  /* 119 用户反馈修正：气泡角从 16px 复合角（16/16/4/16）改 8px 均匀角——
-     与卡片/输入条同族（--radius-md 同值），「会话框圆角与整体语言不搭」
-     收口；语义档 --radius-bubble 保留（对话流气泡族专用名）。 */
+  background: var(--surface-2);
+  color: var(--text-2);
+  /* 2026-12-10 Task3（D 语言）：复合角回位——尾角（右下=对话侧）4px 落回，
+     值在 --radius-bubble 语义档（12px 12px 4px 12px，D 模板钦定）。 */
   border-radius: var(--radius-bubble);
-  padding: 10px 14px; /* 2px 偏移光学例外——见上方注释（白名单锚定） */
+  padding: 9px 14px; /* 2px 偏移光学例外——见上方注释（白名单锚定） */
   max-width: 78%;
   font-size: var(--fs-body);
   line-height: var(--lh-body);
@@ -265,9 +272,11 @@ button, .sb-i, .sb-search, .chip, .icobtn, a {
 }
 /* 助手消息：无气泡，徽标+署名+正文（墨线 §2）*/
 .msg-a { display: flex; flex-direction: column; }
-/* 墨玉 §D6：署名是路标不是标题——medium/文本三级；名字只在会话首回合出现
-   （其余回合只留头像，见 AssistantReply.showName）。 */
-.msg-sig { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); font-size: var(--fs-ui); font-weight: var(--fw-medium); color: var(--text-3); }
+/* 墨玉 §D6：署名是路标不是标题；名字只在会话首回合出现
+   （其余回合只留头像，见 AssistantReply.showName）。
+   2026-12-10 Task3（D 语言 .who）：caption 档 + accent 品牌色 + .03em
+   字距——署名行是回合的路标（旧 text-3/ui 档的中性路标退役）。 */
+.msg-sig { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-1); font-size: var(--fs-caption); font-weight: var(--fw-medium); color: var(--accent); letter-spacing: .03em; }
 .sig-glyph { width: 16px; height: 16px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-caption); font-weight: var(--fw-strong); }
 /* ω99-275: #2 — 助手署名头像=小精灵当前肤（用户令 09-10）：肤由入口在
    <html data-pet-skin> stamp（与 data-theme/data-accent 同一 dataset 开关
@@ -294,10 +303,13 @@ button, .sb-i, .sb-search, .chip, .icobtn, a {
 /* power（力量形态）帧 1:1：16×16 方盒零形变直出，无需几何覆写 */
 [data-pet-skin="power"] .sig-avatar { background-image: url("/pet/skin-power.png"); }
 
-/* 悟道品牌弧（09-15 用户令：悟文字图标→透明底小精灵）——欢迎/断连卡 logo
+/* 悟道品牌弧（09-15 用户令：悟文字图标→透明底小精灵）——断连卡 logo
    换精灵帧，复用 275 单帧裁切家族（200% auto 取左帧、肤随 data-pet-skin、
-   裸帧直出无框线——276 无框化先例）。帧宽高比 390×238≈1.64：64×39 整帧零裁。 */
-.hero .logo, .connect-card .logo {
+   裸帧直出无框线——276 无框化先例）。帧宽高比 390×238≈1.64：64×39 整帧零裁。
+   2026-12-10 Task3 删除清单：欢迎面 logo 的同名规则族（含五肤变体）退役
+   ——EmptyHero 的 JSX 早已不渲染 logo（flow-visual 钉其恒 null），死规则
+   清零，只留断连卡一族。 */
+.connect-card .logo {
   width: 64px;
   height: 40px; /* 4px 栅格；帧比 1.64≈1.6——底图 200% auto 下纵向差 <1px 零可感 */
   background-size: 200% auto;
@@ -305,13 +317,13 @@ button, .sb-i, .sb-search, .chip, .icobtn, a {
   background-repeat: no-repeat;
   background-image: url("/pet/skin-default.png");
 }
-[data-pet-skin="default"] .hero .logo, [data-pet-skin="default"] .connect-card .logo { background-image: url("/pet/skin-default.png"); }
-[data-pet-skin="sakura"] .hero .logo, [data-pet-skin="sakura"] .connect-card .logo { background-image: url("/pet/skin-sakura.png"); }
-[data-pet-skin="lake"] .hero .logo, [data-pet-skin="lake"] .connect-card .logo { background-image: url("/pet/skin-lake.png"); }
-[data-pet-skin="honey"] .hero .logo, [data-pet-skin="honey"] .connect-card .logo { background-image: url("/pet/skin-honey.png"); }
+[data-pet-skin="default"] .connect-card .logo { background-image: url("/pet/skin-default.png"); }
+[data-pet-skin="sakura"] .connect-card .logo { background-image: url("/pet/skin-sakura.png"); }
+[data-pet-skin="lake"] .connect-card .logo { background-image: url("/pet/skin-lake.png"); }
+[data-pet-skin="honey"] .connect-card .logo { background-image: url("/pet/skin-honey.png"); }
 /* power（力量形态）帧 1:1：64 宽盒下 200% auto 会给 61px 高帧→竖向裁切；
    收窄到 40px 方盒（200% auto→帧 40×38.3 恰合 40px 高，4px 栅格不破） */
-[data-pet-skin="power"] .hero .logo, [data-pet-skin="power"] .connect-card .logo {
+[data-pet-skin="power"] .connect-card .logo {
   width: 40px;
   background-image: url("/pet/skin-power.png");
 }
@@ -340,6 +352,10 @@ button, .sb-i, .sb-search, .chip, .icobtn, a {
   font-size: var(--fs-caption);
   color: var(--text-3);
 }
+/* 2026-12-10 Task3（D 语言 .msg-assistant p 的落地形态——正文段 = markdown
+   的 .md-para 块）：段距一档（0 0 sp-2）、text-1、1.6 行高；段落节奏由
+   段距承担（旧 .md-para 零间距挤行）。 */
+.reply-card .md-para { margin: 0; margin-bottom: var(--sp-2); color: var(--text-1); line-height: 1.6; }
 
 /* --- M79b §3: the user bubble's image rail (history thumbnails) --- */
 .msg-user { flex-wrap: wrap; }
@@ -378,18 +394,17 @@ button, .sb-i, .sb-search, .chip, .icobtn, a {
    通知是**阅读单位**不是装饰，所以左对齐、与正文同基线对齐、给足内边距；
    只有「极短的单行状态」（≤1 行）保持居中，长内容一律左起（中文段落居中
    会让每一行的起点都不同，眼睛每次都要重新定位，正是凌乱感的来源）。 */
+/* 0.3.6 反馈：系统通知 = 居中系统气泡（对话设计语言的第四种形态）。
+   2026-12-10 Task3（D 语言 .sysmsg）：胶囊底退役——系统消息是居中细线行
+   （左右各一条 flex:1 的 hair-1 发丝线夹 caption 级 text-3 文案）；
+   surface-2 底/胶囊内边距/圆角全数删除（见删除清单）。变体制（warn/ok
+   语义色）与 detail 展开照旧——语气与信息量不受影响。 */
 .entry-notice { display: flex; flex-direction: column; align-items: stretch; padding: 0 var(--sp-2); }
 .notice-bub {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: var(--sp-1);
-  background: var(--surface-2);
-  color: var(--text-2);
-  /* 119：系统气泡归气泡族 8px（旧胶囊 pill 22px 退役——胶囊帽与 6/8/12
-     scale 不搭）；底仍是 surface-2 小面（对话流里的嵌面胶囊卡）。 */
-  border-radius: var(--radius-md);
-  /* 内边距放大一号：通知块是独立阅读单元，贴着边框会显得挤。 */
-  padding: var(--sp-2) var(--sp-3);
+  gap: var(--sp-2);
+  color: var(--text-3);
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
   max-width: 100%;
@@ -401,11 +416,17 @@ button, .sb-i, .sb-search, .chip, .icobtn, a {
   word-break: normal;
   line-break: auto;
 }
+.notice-bub::before,
+.notice-bub::after { content: ""; flex: 1; height: 1px; background: var(--hair-1); }
 /* §6.4 变体三态：文字色承载语义（warn/ok 在全表面 ≥4.5:1，contrast 门辖），
    字形继承 currentColor（.ic 全局规则已 flex:none）。 */
 /* 0.5.9 多行通知（/context 报告这类结构化数据）：等宽字体 + 保留列对齐，
    否则「system prompt by section」那些 padEnd 出来的列会被比例字体撑歪，
-   看上去就是一坨乱码——这是用户说"凌乱"的直接来源。整宽、独立成块。 */
+   看上去就是一坨乱码——这是用户说"凌乱"的直接来源。整宽、独立成块。
+   真机裁定 2026-12-10（Task7 拍板折入）：多行通知随胶囊收敛——独立成块
+   时带 surface-2 底 + radius-md（Task3 曾留它无底整宽块：无发丝线也无
+   胶囊，形无所归）；作为连续通知组成员时在组胶囊内骑行（见
+   .notice-cluster，列对齐不破）。 */
 .notice-bub[data-multiline] {
   display: block;
   width: 100%;
@@ -414,6 +435,8 @@ button, .sb-i, .sb-search, .chip, .icobtn, a {
   font-size: calc(var(--fs-caption) - 0.5px);
   line-height: 1.6;
   padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-2);
+  border-radius: var(--radius-md);
   tab-size: 4;
 }
 /* 多行块里的图标行内不抢位（warn/ok 前缀仍在句首）。 */
@@ -429,6 +452,33 @@ button, .sb-i, .sb-search, .chip, .icobtn, a {
 }
 .notice-bub[data-variant="warn"] { color: var(--warn); }
 .notice-bub[data-variant="ok"] { color: var(--ok); }
+
+/* 真机裁定 2026-12-10（连续通知花脸）：N 条相邻通知各带左右发丝线 = 2N
+   条线，界面花脸——连续运行时通知收敛为**组级一个安静胶囊**：surface-2
+   底、radius-md、无描边、caption 档 text-3、居中、行距 sp-1（「一组一个
+   视觉单位，不是一行一个胶囊」）。组内单行复用 .notice-bub（变体色/明细
+   展开契约不动），发丝线在胶囊内退役；孤立单条通知仍在胶囊外走细线行
+   （会话级单发消息保留 D 语言的 sysmsg 形——细线行与胶囊的分工见
+   ui-d-language 钉）。 */
+.notice-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+  width: fit-content;
+  max-width: 88%;
+  margin: 0 auto;
+  padding: var(--sp-1) var(--sp-3);
+  background: var(--surface-2);
+  border-radius: var(--radius-md);
+}
+.notice-cluster .entry-notice { padding: 0; align-items: center; }
+.notice-cluster .notice-bub { justify-content: center; text-align: center; }
+.notice-cluster .notice-bub::before,
+.notice-cluster .notice-bub::after { content: none; }
+/* 多行通知（mono 对齐块）在胶囊内不居中——列对齐优先（0.5.9 契约）。 */
+.notice-cluster .notice-bub[data-multiline] { text-align: left; }
+.notice-cluster .notice-detail { max-width: 100%; }
 .notice-exp {
   display: inline-flex;
   padding: 0;

@@ -46,7 +46,7 @@ import {
 } from "../protocol/wire.js";
 export type { LongtermMemoryEntryWire };
 import type { SlashCommandInfo } from "../protocol/slash.js";
-import type { SettingsStatus, SaveKeyResult, DeleteKeyResult, TestConnectionResult, SettingsSetResult, SaveProviderResult, DeleteProviderResult, ListModelsResult, CreatePresetResult, RecentWorkspacesResult, FileTreeResult, FileReadResult, FileWriteResult, FileRevertResult, SideQuestionResult, PanelRootSetResult, AgentRootStatusResult, AgentRootSwitchResult, CtxInfoResult, RecapPayload, SessionAnatomyResult } from "../protocol/ops.js";
+import type { SettingsStatus, SaveKeyResult, DeleteKeyResult, TestConnectionResult, ProbeDraftPayload, ProbeDraftResult, SettingsSetResult, SaveProviderResult, DeleteProviderResult, ListModelsResult, CreatePresetResult, RecentWorkspacesResult, FileTreeResult, FileReadResult, FileWriteResult, FileRevertResult, SideQuestionResult, PanelRootSetResult, AgentRootStatusResult, AgentRootSwitchResult, CtxInfoResult, RecapPayload, SessionAnatomyResult } from "../protocol/ops.js";
 import { ES_OPEN, ES_CLOSED, type EventSourceLike, type FetchLike } from "../ports/http-transport.js";
 
 /** POST /op 的客户端超时（毫秒）——H1 交接裁定：服务端 POST 无超时，挂起
@@ -781,6 +781,11 @@ export class HttpSseClient {
       ...(opts?.key !== undefined ? { key: opts.key } : {}),
       ...(opts?.model !== undefined ? { model: opts.model } : {}),
     });
+  }
+
+  /** 草稿探活：不保存即测（零落盘；spec 2026-12-09）。 */
+  settingsProbeDraft(input: ProbeDraftPayload): Promise<ProbeDraftResult> {
+    return this.sendOp<ProbeDraftResult>({ op: "settingsProbeDraft", ...input });
   }
 
   /** Write one allowlisted personal preference (ui.defaultMode / memoryEnabled). */

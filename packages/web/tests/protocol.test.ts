@@ -556,6 +556,7 @@ describe("ω-3a reconnect replay (mutation idempotency)", () => {
       { op: "tree" },
       { op: "settingsStatus" },
       { op: "settingsTestConnection", provider: "glm" },
+      { op: "settingsProbeDraft", baseUrl: "http://127.0.0.1:8788" },
       // Provider management §5: delete converges (an absent row is the goal
       // state — replaying it changes nothing) and the /models probe is a read.
       { op: "settingsDeleteProvider", id: "my-gw" },
@@ -726,7 +727,7 @@ describe("ω-3a reconnect replay (mutation idempotency)", () => {
     // 2026-12-01 provider-page rebuild: settingsDeleteKey (read — the
     // converging credentials delete, settingsDeleteProvider precedent)
     // joined the reads above → 81 + 1.
-    expect(actions.size).toBe(83); // M85-pet §2 工具栏四 op 入表（77→81，写）；settingsDeleteKey 入读表（81→82）；settingsCreatePreset 入写表（82→83，重放不收敛=新 id）
+    expect(actions.size).toBe(84); // 2026-12-09 草稿探活 op（83→84） // M85-pet §2 工具栏四 op 入表（77→81，写）；settingsDeleteKey 入读表（81→82）；settingsCreatePreset 入写表（82→83，重放不收敛=新 id）
 
     // Report-86 review M1 (report 89 item 1): the count pin above is
     // RUNTIME-only — a new ClientOp action that never enters the lists trips

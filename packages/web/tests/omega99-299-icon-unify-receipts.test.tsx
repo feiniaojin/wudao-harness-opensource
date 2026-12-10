@@ -131,7 +131,7 @@ describe("ω99-299 图标统一收据", () => {
     expect(del.getAttribute("aria-label")).toBe("删除这个会话");
   });
 
-  it("M4 (✎): 侧栏重命名钮持 svg——无裸 ✎ 字形；家族缩放律 0.9×12=10.8 在场", async () => {
+  it("M4 (✎): 侧栏重命名钮持 svg——无裸 ✎ 字形；家族缩放律 0.9×11=9.9 在场（2026-12-10 Task5 尺寸三档 16/13/11：caption 行内档 12→11）", async () => {
     const c = mountSidebar([srow({ id: "row-a-0001", name: "甲" })]);
     await act(async () => {});
     const rename = c.querySelector(".sb-i .sb-rename") as HTMLButtonElement;
@@ -139,7 +139,7 @@ describe("ω99-299 图标统一收据", () => {
     const svg = rename.querySelector("svg");
     expect(svg).not.toBeNull();
     expect(rename.textContent).not.toContain("✎");
-    expect(svg?.getAttribute("width")).toBe("10.8");
+    expect(svg?.getAttribute("width")).toBe("9.9");
     expect(svg?.getAttribute("aria-hidden")).toBe("true");
   });
 

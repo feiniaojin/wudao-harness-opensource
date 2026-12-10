@@ -43,8 +43,8 @@ const MANIFEST = [
   "image",
   // 🧠 记忆确认标题（MemoryReviewCard .memory-review-title）
   "brain",
-  // 🎉 向导完成标题（Wizard h3）
-  "party-popper",
+  // 2026-12-10 Task5（噪声预算）：🎉 party-popper 退役——完成态由标题文字
+  // 自身承担，纯装饰图标删除（干净原则：删图标）。
   // ★/☆ 启动默认模型星（ProviderDetail .model-star；实心态由 Icon 的
   // filled 属性画 fill="currentColor"）
   "star",

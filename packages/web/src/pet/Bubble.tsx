@@ -22,7 +22,8 @@ import { PET_SKIN_SHEETS } from "./skins/index.js";
 // 模块：零 App 依赖，ime-guard 同款先例——ω99-97 隔离钉的是主壳 App/styles.css，
 // 不是 components/ 下的叶子）。EFFORT_LEVELS 与主窗供应商绑定选择器同一事实源
 // （宠物窗无 WS 拿不到 settings 快照的 efforts 能力表，常量档位是降级面）。
-import { IconBolt, IconFolder, IconPlus } from "../components/icons.js";
+import { IconBolt, IconFile, IconFolder, IconPlus } from "../components/icons.js";
+import { Icon } from "../components/Icon.js";
 import { EFFORT_LEVELS } from "../components/provider-detail-fields.js";
 import { imeEnd, imeStart, imeSwallows, type ImeGuardState } from "../components/ime-guard.js";
 import { PetMarkdown } from "./pet-md.js";
@@ -712,7 +713,7 @@ export function Bubble(props: BubbleProps) {
           aria-label="新会话"
           onClick={toolbarNewSession}
         >
-          <IconPlus size={12} />
+          <IconPlus size={11} />
         </button>
         <div className="pet-pop">
           <button
@@ -784,7 +785,7 @@ export function Bubble(props: BubbleProps) {
             aria-expanded={toolbarMenu === "effort"}
             onClick={() => openToolbarMenu("effort")}
           >
-            <IconBolt size={12} />
+            <IconBolt size={11} />
             <span className="pet-chip-label">{toolbarEffort ?? "思考"}</span>
             <span className="pet-caret" aria-hidden={true}>▾</span>
           </button>
@@ -816,7 +817,7 @@ export function Bubble(props: BubbleProps) {
             aria-expanded={toolbarMenu === "workspace"}
             onClick={() => openToolbarMenu("workspace")}
           >
-            <IconFolder size={12} />
+            <IconFolder size={11} />
             <span className="pet-chip-label">{toolbarWorkspace ?? "工作区"}</span>
             <span className="pet-caret" aria-hidden={true}>▾</span>
           </button>
@@ -907,9 +908,11 @@ export function Bubble(props: BubbleProps) {
             })}
           </div>
           <div className="pet-bubble-input">
-            {/* pet-file-command v1 — 拖入文件 chip 行（textarea 上方）：图片 🖼 /
-                文档 📄 + 各自 ✕（onRemoveChip→PetApp removeChip 归约）。两轨
-                皆空时整行不渲染（旧装配零演进）。 */}
+            {/* pet-file-command v1 — 拖入文件 chip 行（textarea 上方）：图片/文档
+                细线字形 + 各自 ✕（onRemoveChip→PetApp removeChip 归约）。两轨
+                皆空时整行不渲染（旧装配零演进）。2026-12-10 Task6 图标收敛：
+                🖼/📄 emoji 位图退役 → Icon 细线字形（116 弧 C 主窗先例：
+                emoji 位图是廉价感来源；两套 svg 同规格零落差）。 */}
             {((): null | ReactElement => {
               const fc = props.fileChips ?? null;
               if (fc === null || (fc.images.length === 0 && fc.files.length === 0)) return null;
@@ -917,7 +920,7 @@ export function Bubble(props: BubbleProps) {
                 <div className="pet-bubble-chips" data-bubble-chips="">
                   {fc.images.map((c) => (
                     <span className="pet-bubble-chip" data-bubble-chip="image" key={c.id}>
-                      {"🖼 "}
+                      <Icon name="image" size={11} />
                       <span className="pet-bubble-chip-name" data-chip-name="">
                         {c.name}
                       </span>
@@ -933,7 +936,7 @@ export function Bubble(props: BubbleProps) {
                   ))}
                   {fc.files.map((c) => (
                     <span className="pet-bubble-chip" data-bubble-chip="file" key={c.id}>
-                      {"📄 "}
+                      <IconFile size={11} />
                       <span className="pet-bubble-chip-name" data-chip-name="">
                         {c.name}
                       </span>

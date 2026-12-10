@@ -52,23 +52,23 @@ describe("116 弧 B — adaptive content width (the dsh clamp recipe)", () => {
   });
 
   it("every var(--content-max) consumer is in the census (6 sites, one formula family)", () => {
-    // census（随钉列出）：六位点两族——「+32px 派生」（.chat/.composer/.set-body
+    // census（随钉列出）：六位点两族——「+sp-8 派生」（2026-12-10 Task6 间距归档：32px 字面值 → var(--sp-8)，值不变）（.chat/.composer/.set-body
     // 的 max-width）与「+32px 且让位 2.5rem 边距」的列内卡族（.approval/
     // .permission-card/.ask-card 的 width）。
     const sites = [...stylesCss.matchAll(/var\(--content-max\)/g)];
     expect(sites).toHaveLength(6);
-    expect(decl(".chat", "max-width")).toBe("calc(var(--content-max) + 32px)");
-    expect(decl(".composer", "max-width")).toBe("calc(var(--content-max) + 32px)");
-    expect(decl(".set-body", "max-width")).toBe("calc(var(--content-max) + 32px)");
+    expect(decl(".chat", "max-width")).toBe("calc(var(--content-max) + var(--sp-8))");
+    expect(decl(".composer", "max-width")).toBe("calc(var(--content-max) + var(--sp-8))");
+    expect(decl(".set-body", "max-width")).toBe("calc(var(--content-max) + var(--sp-8))");
     // 列内卡族的 min() 让位形（与 .chat 同源派生，窗口再窄也不贴边）。
-    const inline = "min(calc(var(--content-max) + 32px), calc(100% - 2.5rem))";
+    const inline = "min(calc(var(--content-max) + var(--sp-8)), calc(100% - 2.5rem))";
     expect(decl(".approval", "width")).toBe(inline);
     expect(decl(".permission-card", "width")).toBe(inline);
     expect(decl(".ask-card", "width")).toBe(inline);
   });
 
   it("the settings body column follows the SAME cap and centers (设置页正文列同步自适应)", () => {
-    expect(decl(".set-body", "max-width")).toBe("calc(var(--content-max) + 32px)");
+    expect(decl(".set-body", "max-width")).toBe("calc(var(--content-max) + var(--sp-8))");
     expect(decl(".set-body", "margin")).toBe("0 auto");
   });
 
@@ -109,10 +109,11 @@ describe("116 弧 B — the de-framed conversation surface", () => {
   });
 
   it("the user bubble keeps its neutral arc-A form untouched (用户消息保留中性气泡)", () => {
-    expect(decl(".msg-user .bub", "background")).toBe("var(--bubble-user-bg)");
+    // 2026-12-10 Task3（D 语言）：轻气泡底 surface-2（accent 淡染底退役）。
+    expect(decl(".msg-user .bub", "background")).toBe("var(--surface-2)");
     // 119 用户反馈修正（圆角统一）：--radius-bubble 的值在本弧后改 8px 均匀角
     // （旧 16px 复合角退役）——本钉按语义档（var 引用）执法故不动，值的
-    // 重钉在 arc119-visual-unification.test.ts（气泡 8px 均匀角钉）。
+    // 重钉在 arc119-visual-unification.test.ts（Task3 后为 12/12/4/12 复合角）。
     expect(decl(".msg-user .bub", "border-radius")).toBe("var(--radius-bubble)");
     // 零 border（radius 不算——圆角是气泡形不是框）：以 border: 三长手执法。
     expect(stylesCss).not.toMatch(/\.msg-user \.bub\s*\{[^}]*\bborder(?:\s*:|-width|-style|-color)/s);

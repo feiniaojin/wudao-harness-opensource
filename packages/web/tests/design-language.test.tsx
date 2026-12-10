@@ -60,7 +60,7 @@ describe("墨玉 §B —— 受光（反塑料承重律）", () => {
     expect(tokensCss).toContain("--inset-sh:inset 0 1px 2px 0");
   });
   it("每一档 elevation 都带顶光（var(--edge-hi) 前置）", () => {
-    for (const tier of ["--elev-1", "--elev-2", "--elev-3"]) {
+    for (const tier of ["--elev-2", "--elev-3"]) /* 2026-12-10 Task1：elev 收敛两档 */ {
       expect(prop(tier).startsWith("var(--edge-hi)"), tier).toBe(true);
     }
   });
@@ -92,10 +92,10 @@ describe("墨玉 §A2 —— 青玉配给", () => {
 
 describe("墨玉 §C —— 字", () => {
   it("字阶有顶：display 28 在场；hero 骑 display；正文骑 body", () => {
-    expect(tokensCss).toContain("--fs-display:28px");
+    expect(tokensCss).toContain("--fs-display:20px");
     expect(decl(".hero h1", "font-size")).toBe("var(--fs-display)");
     expect(decl("body", "font-size")).toBe("var(--fs-body)");
-    expect(tokensCss).toContain("--fs-body:15px");
+    expect(tokensCss).toContain("--fs-body:14px");
   });
   it("块有呼吸：markdown 块距 sp-3、标题再加 sp-2（旧 .35rem≈5.6px 退役）", () => {
     expect(decl(".md", "gap")).toBe("var(--sp-3)");

@@ -111,7 +111,7 @@ describe("改动面板命令归因 (ω99-319)", () => {
     ]);
   });
 
-  it("cmd 行渲染「命令改动」徽标，title=命令原文；无 cmd 行零徽标", async () => {
+  it("「命令改动」徽标退役（2026-12-10 Task5 噪声预算）——归因由组头叙事 + title=命令原文承担", async () => {
     const h = mountedApp([
       receipt([
         { path: "plain.ts", op: "modified", writes: 2 },
@@ -119,10 +119,10 @@ describe("改动面板命令归因 (ω99-319)", () => {
       ]),
     ]);
     await openPanel(h);
-    const badges = [...h.container.querySelectorAll(".chg-cmd-badge")];
-    expect(badges).toHaveLength(1);
-    expect(badges[0]!.textContent).toBe("命令改动");
-    expect(badges[0]!.getAttribute("title")).toBe("sed -i s/a/b/ cmd-a.ts");
+    expect(h.container.querySelectorAll(".chg-cmd-badge")).toHaveLength(0);
+    const head = h.container.querySelector(".chg-cmd-h");
+    expect(head?.getAttribute("title")).toBe("sed -i s/a/b/ cmd-a.ts");
+    expect(head?.textContent).toContain("这条命令改了");
   });
 
   it("同一命令的足迹文件连续分组：组头「这条命令改了 N 个文件」+ tooltip=命令原文；两个命令两组", async () => {
@@ -242,7 +242,6 @@ describe("改动面板命令归因 (ω99-319)", () => {
       h.container.querySelector(".chg-cmd-h")?.textContent ?? "",
       h.container.querySelector(".chg-cmd-undo")?.textContent ?? "",
       h.container.querySelector(".chg-cmd-undo")?.getAttribute("title") ?? "",
-      h.container.querySelector(".chg-cmd-badge")?.textContent ?? "",
     ].join(" ");
     for (const banned of ["sha256", "content-addressed", "blob", "hash", "footprint", "snapshot"]) {
       expect(fixed.toLowerCase()).not.toContain(banned);

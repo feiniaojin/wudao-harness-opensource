@@ -526,6 +526,7 @@ export type ClientOp =
    *  会话即 interrupt，删除对下一次请求即刻生效，无需重启). */
   | { op: "settingsDeleteKey"; provider: string }
   | { op: "settingsTestConnection"; provider: string; key?: string; model?: string }
+  | { op: "settingsProbeDraft"; baseUrl: string; key?: string; model?: string; wire?: string; provider?: string; keyless?: boolean }
   | { op: "settingsSet"; key: string; value: unknown }
   /** Provider management §5: register/update one provider in the machine
    *  registry (~/.wudao/providers.json) — a custom or a builtin overlay.

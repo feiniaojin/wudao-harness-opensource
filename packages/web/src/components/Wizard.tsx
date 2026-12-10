@@ -279,9 +279,13 @@ export function Wizard({
       {/* 墨线 T13: the ink-line card — the 2px accent progress line (inline
           width = step/total) + the head (mono "01/06" counter, step title)
           replace the old six-dot row; overflow:hidden clips the bar to the
-          12px radius and the per-step .wiz-body owns the card's scroll. */}
+          12px radius and the per-step .wiz-body owns the card's scroll.
+          批2: --wiz-total lives on the CARD — the segment ticks ride .wiz::after
+          (a track-wide overlay), so the custom property must inherit from the
+          card, not the fill bar. Display-only; the state machine reads its
+          own step. */}
       {/* 墨线 T14: the entry animation rides the shared .pop-in companion. */}
-      <div className="wiz pop-in">
+      <div className="wiz pop-in" style={{ "--wiz-total": String(dispTotal) } as React.CSSProperties}>
         <div className="wiz-bar" aria-hidden={true} style={{ width: dispWidth }} />
         <div className="wiz-head">
           <span className="wiz-step">{dispCounter}</span>
@@ -443,19 +447,21 @@ export function Wizard({
 
         {step === 6 ? (
           <div className="wiz-body" data-step="done">
-            {/* 116 弧 C：🎉 → party-popper 细线字形（完成仪式保留，位图退役）。 */}
-            <h3>完成 <Icon name="party-popper" size={15} /></h3>
+            {/* 批2：完成步的庆祝装饰字形删除（116 弧 C 的位图字形退役收尾——
+                仪式感由文案独担；批3 同判定，资产与导出已随 Task5 删除）。 */}
+            <h3>完成</h3>
             <p className="wizard-sub">{`已配置 ${card?.label ?? providerChoice}/${modelChoice ?? ""} —— 从一句话开始试试：说说你想做什么。`}</p>
             {receipts.length > 0 ? (
               <div className="settings-receipts">
                 {receipts.map((r, i) => {
                   // P2 通知变体制（§6.4）：回执行渲染面识别剥离警示/成功/信息前缀，
-                  // warn/ok 语义色 + 12px 细线字形，info 中性（旧「整条一律
-                  // warn 琥珀」退役）。新代码不写前缀（src/notice-variant.ts）。
+                  // warn/ok 语义色 + 11px 前导细线图标（Task5 尺寸三档 16/13/11
+                  // 的小档），info 中性（旧「整条一律 warn 琥珀」退役）。新代码
+                  // 不写前缀（src/notice-variant.ts）。
                   const notice = classifyNotice(r);
                   return (
                     <div key={`${i}-${r.slice(0, 12)}`} data-variant={notice.variant}>
-                      {notice.variant === "warn" ? <Icon name="triangle-alert" size={12} /> : notice.variant === "ok" ? <IconCheck size={12} className="ic" /> : null}
+                      {notice.variant === "warn" ? <Icon name="triangle-alert" size={11} /> : notice.variant === "ok" ? <IconCheck size={11} className="ic" /> : null}
                       <span>{notice.text}</span>
                     </div>
                   );

@@ -4,13 +4,18 @@
 //   win/linux → host default (nsis / AppImage+deb; CI picks explicitly)
 // Override: DESKTOP_TAURI_TARGET=a,b,c (comma list, passed through).
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runSync } from "./spawn.mjs";
 
 const APPS_DIR = dirname(dirname(fileURLToPath(import.meta.url)));
+/** 仓根（apps/desktop → 上两级）：wudao-pack/ 的锚点。 */
+// 注意：固定打包目录是**工作区根**的 wudao-pack/（repo 外一层——与
+// 0.5.62 起的既有约定一致），不是 git 仓内的 wudao-pack/（那是历史误拷，
+// 已清）。ROOT 上跳三级：apps/desktop → wudao-harness → 工作区根。
+const ROOT = dirname(dirname(dirname(APPS_DIR)));
 // On win32 the .bin tauri shim is a .CMD spawnSync can't exec — spawn.mjs
 // resolves the command through the shim machinery; elsewhere use the path.
 const cli = process.platform === "win32" ? "tauri" : join(APPS_DIR, "node_modules", ".bin", "tauri");
@@ -86,4 +91,37 @@ const targets = process.env.DESKTOP_TAURI_TARGET
 const args = ["build", ...targets.flatMap((t) => ["--target", t])];
 process.stdout.write(`[tauri] ${args.join(" ")}\n`);
 const res = runSync(cli, args, { stdio: "inherit", cwd: APPS_DIR });
-process.exit(res.status ?? 1);
+if ((res.status ?? 1) !== 0) process.exit(res.status ?? 1);
+
+// 2026-12-09：产物归位到固定目录 wudao-pack/<version>/（与 0.5.62 起的既有
+// 约定一致），并生成 SHA256SUMS。产物本体仍在 target/ 下（tauri 管），这里
+// 只做「固定位置的一份拷贝」——用户与脚本不必再去 target 深处找。
+try {
+  const pkgVersion = JSON.parse(readFileSync(join(APPS_DIR, "package.json"), "utf8")).version;
+  const packRoot = join(ROOT, "wudao-pack", pkgVersion);
+  mkdirSync(packRoot, { recursive: true });
+  const copied = [];
+  for (const t of targets) {
+    const dmgDir = join(APPS_DIR, "src-tauri", "target", t, "release", "bundle", "dmg");
+    if (!existsSync(dmgDir)) continue;
+    for (const f of readdirSync(dmgDir)) {
+      if (!f.endsWith(".dmg") || f.startsWith("rw.")) continue;
+      const src = join(dmgDir, f);
+      copyFileSync(src, join(packRoot, f));
+      copied.push(f);
+    }
+  }
+  // SHA256SUMS：macOS 用 shasum -a 256（sha256sum 在 darwin 上不存在）。
+  if (copied.length > 0) {
+    const lines = copied.map((f) => {
+      const out = spawnSync("shasum", ["-a", "256", join(packRoot, f)], { encoding: "utf8" });
+      return (out.stdout ?? "").trim();
+    }).filter((l) => l !== "");
+    writeFileSync(join(packRoot, "SHA256SUMS"), lines.join("\n") + "\n");
+  }
+  process.stdout.write(`[pack] ${copied.length} dmg → ${packRoot}\n`);
+  for (const f of copied) process.stdout.write(`[pack]   ${join(packRoot, f)}\n`);
+} catch (err) {
+  process.stdout.write(`[pack] WARN: 归位失败（${err instanceof Error ? err.message : String(err)}）——产物仍在 target/ 下\n`);
+}
+process.exit(0);

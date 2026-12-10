@@ -106,7 +106,7 @@ export function AttachmentFiles({ files }: { readonly files: readonly FileBlockW
     <div className="hist-file-rail">
       {files.map((b, i) => (
         <span key={`${b.attachmentId}#${i}`} className="hist-file-chip" title={`${b.name} · ${b.attachmentId.slice(0, 19)}…`}>
-          <span aria-hidden={true}><Icon name="file-text" size={12} /></span>
+          <span aria-hidden={true}><Icon name="file-text" size={11} /></span>
           <span className="name">{b.name}</span>
           <span className="size">{histSize(b.bytes)}</span>
         </span>

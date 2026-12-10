@@ -787,7 +787,7 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
             title="添加图片(最多 9 张,总量 ≤ 20MiB;也可直接拖入)"
             aria-label="添加图片"
           >
-            <IconPaperclip size={14} />
+            <IconPaperclip size={13} />
             {images.length > 0 ? <span className="n">{images.length}</span> : null}
           </button>
           {/* ω99-55: the file lane's chip — any file kind, name+size cards. */}
@@ -799,7 +799,7 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
             title="添加文件(最多 9 个,总量 ≤ 50MiB;也可直接拖入)"
             aria-label="添加文件"
           >
-            <IconFile size={14} />
+            <IconFile size={13} />
             {fileDrafts.length > 0 ? <span className="n">{fileDrafts.length}</span> : null}
           </button>
           {controlsPrefix}
@@ -862,7 +862,7 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
               不占每条消息都扫视的高频面（09-09 用户指令 ④）。 */}
           {busy ? (
             <button type="button" className="chip interrupt" onClick={onInterrupt} disabled={!connected}>
-              <IconSlash size={12} />
+              <IconSlash size={11} />
               {/* ω99-152: 中文动作 + (Esc) 注记，与「保留 (Esc)」同款 */}
               停止 (Esc)
             </button>
@@ -876,7 +876,7 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
               disabled={!connected || sending || (value.trim() === "" && images.length === 0)}
               aria-label="发送"
             >
-              <IconArrowUp size={14} />
+              <IconArrowUp size={13} />
             </button>
           </div>
         </div>

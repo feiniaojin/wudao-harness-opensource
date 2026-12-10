@@ -30,6 +30,9 @@
   padding-left: var(--sp-3);
   padding-right: var(--sp-2);
   border-bottom: 1px solid var(--hair-1);
+  /* 2026-12-10 Task5（批 3 工具面）：查看器头套终端卡顶条（.tcard .top
+     同款 surface-2 分层）——代码面是工具卡语境，头行即卡顶。 */
+  background: var(--surface-2);
 }
 .fv-file {
   min-width: 0;
@@ -83,7 +86,7 @@
   font-size: var(--fs-caption);
   color: var(--accent-ink);
   background: var(--accent); /* CTA 家族（改这段 = 发起动作），accent 实底保留 */
-  box-shadow: var(--elev-1); /* 116 弧 A：小浮件低档（重投影退役） */
+  box-shadow: var(--elev-2); /* 2026-12-10 Task1：elev 收敛两档，低档消费归中档 */
   cursor: pointer;
 }
 /* The empty state (spec §3: centered, --text-3). */
@@ -130,7 +133,7 @@
 .fileviewer .viewer-dir td { padding: var(--sp-1) var(--sp-3); border-bottom: 1px solid var(--hair-1); }
 .fileviewer .viewer-err {
   margin: var(--sp-6) auto;
-  padding: var(--sp-3) var(--sp-5);
+  padding: var(--sp-3) var(--sp-4);
   color: var(--danger);
   border: 1px solid var(--danger);
   border-radius: var(--radius-md);
@@ -297,8 +300,10 @@
   line-height: 1;
   padding: calc(var(--sp-1) / 2) calc(var(--sp-1));
   border-radius: var(--radius-sm);
-  background: var(--bubble-user-bg);
-  color: var(--bubble-user-ink);
+  /* 2026-12-10 final-fix：--bubble-user-* 退役，问/答徽标同走 surface-2
+     中性轻底（.ans 同款语义；答侧 text-1、问侧 text-2 半档弱）。 */
+  background: var(--surface-2);
+  color: var(--text-2);
   font-weight: var(--fw-strong);
 }
 .search-pop .session-item .session-kind.ans { background: var(--surface-2); color: var(--text-1); }
@@ -367,11 +372,11 @@
   border: 0;
   border-radius: 50%;
   /* 墨玉 §D7：滚动是导航不是活信号——旧 accent 实底圆钮与发送钮抢同一份配额。
-     中性浮起圆钮（--elev-1 自带顶光/描边入影）。 */
+     中性浮起圆钮（--elev-2 自带顶光/描边入影；Task1 两档收敛后最低档）。 */
   background: var(--surface);
   color: var(--text-2);
-  box-shadow: var(--elev-1);
-  font-size: 16px;
+  box-shadow: var(--elev-2);
+  font-size: var(--fs-title);
   line-height: 1;
   padding: 0;
   cursor: pointer;

@@ -48,14 +48,15 @@ function spacingViolations(cssRaw: string): string[] {
   for (const m of css.matchAll(/(?:margin|padding|gap)[^:;{}]*:\s*([^;}]+)/g)) {
     const d = m[0].trim();
     // 白名单（声明级精确锚定，task-6）：spec §2 2px-offset optical exception ——
-    // 用户气泡 padding 10px/14px 与行内 code chip padding 1px/5px 是圆角件
-    // 内文的偏移补偿（tokfinish 后圆角走 --radius-sm/lg 令牌，这两条 px
-    // 内边距仍是 4px 网格无一档能表达的光学值）；按整条
-    // 声明（属性名+值）锚定，非 substring——吞不掉相邻规则的间距字面量。
+    // 用户气泡 padding 与行内 code chip padding 1px/5px 是圆角件内文的偏移
+    // 补偿（tokfinish 后圆角走 --radius-sm/lg 令牌，这两条 px 内边距仍是
+    // 4px 网格无一档能表达的光学值）；按整条声明（属性名+值）锚定，非
+    // substring——吞不掉相邻规则的间距字面量。
     // 2026-08-26 §3.1：助手回复卡 .reply-card 的 padding 10px 14px 曾是同
-    // 一光学家族的第二个消费者——116 弧 B 去框化后该卡壳退役（padding:0），
-    // 用户气泡是这条声明级锚定剩下的唯一消费者（单向收紧，白名单保留）。
-    if (/^padding:\s*10px 14px$/.test(d)) continue;
+    // 一光学家族的第二个消费者——116 弧 B 去框化后该卡壳退役（padding:0）。
+    // 2026-12-10 Task3（D 语言）：用户气泡 10px 14px → 9px 14px（D 模板
+    // 钦定的轻气泡内边距），白名单随迁——仍是该家族的唯一消费者。
+    if (/^padding:\s*9px 14px$/.test(d)) continue;
     if (/^padding:\s*1px 5px$/.test(d)) continue;
     // ui-sweep M4（UI-1 defer 清偿）：task-7 的 composer radius-alignment 白名单
     // 已删除 —— 该条锚定的 `padding: var(--sp-1) … calc(var(--sp-2) + 6px)` 属于
@@ -315,11 +316,15 @@ describe("gate machinery regressions (fix-r1)", () => {
     expect(durationViolations(".a { animation: other 1s infinite; }")).toEqual(["1s"]);
   });
   it("task-6: the 2px-offset spacing whitelist matches its own declarations only", () => {
-    const css = ".a {\n  padding: 10px 14px;\n  margin: 6px;\n}\n.b { padding: 1px 5px; margin: 10px 14px; }";
+    // 2026-12-10 Task3：气泡光学例外随 D 语言迁到 9px 14px——旧值 10px 14px
+    // 已无消费者，形态上照常违规（单向收紧判别）。
+    const css = ".a {\n  padding: 9px 14px;\n  margin: 6px;\n}\n.b { padding: 1px 5px; margin: 10px 14px; }\n.c { padding: 10px 14px; }";
     expect(spacingViolations(css)).toEqual([
       "margin: 6px @ 6px",
       "margin: 10px 14px @ 10px",
       "margin: 10px 14px @ 14px",
+      "padding: 10px 14px @ 10px",
+      "padding: 10px 14px @ 14px",
     ]);
   });
   it("ui-sweep M4: the retired composer radius-alignment whitelist is GONE — the dead idiom now flags", () => {

@@ -77,7 +77,9 @@
 .provider-detail .detail-field .ctl { flex: 1; min-width: 8rem; }
 .provider-detail .detail-field .card-endpoint { flex: 1; }
 .model-manager { display: flex; flex-direction: column; gap: var(--sp-1); }
-.model-manager-head { display: flex; align-items: baseline; gap: var(--sp-2); font-size: var(--fs-ui); color: var(--text-2); }
+/* 2026-12-10 批2：模型组头并入 .detail-group-title 语言（caption 档 +
+   text-3 + 字距）——同一弹窗里两种组头字级是「凌乱」成分队列。 */
+.model-manager-head { display: flex; align-items: baseline; gap: var(--sp-2); font-size: var(--fs-caption); color: var(--text-3); letter-spacing: .08em; }
 /* ②: the LIVE session model wears 当前 — the live mark stays muted (text-2)
    so the accent stays with the boot-default state mark. */
 .model-badge { color: var(--accent); font-size: var(--fs-ui); white-space: nowrap; text-align: center; }
@@ -102,12 +104,15 @@
   flex: 1;
   min-height: 0px; /* 0px (not 0): the CSSOM pin reads the serialized unit */
   overflow-y: auto;
-  scrollbar-width: thin;
+  /* 2026-12-10 真机反馈：非最大化窗口里弹窗出滚动条非常难看。滚动能力保留
+     （滚轮/触控板/键盘仍可滚），滚动条本体全部隐藏——「所有弹窗不出现
+     滚动条」：视觉零轨，功能不丢。 */
+  scrollbar-width: none;
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
 }
-.pvd-body::-webkit-scrollbar { width: 6px; }
+.pvd-body::-webkit-scrollbar { width: 0; display: none; }
 .pvd-body::-webkit-scrollbar-track { background: transparent; }
 .pvd-foot { flex: none; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--hair-1); }
 /* 2026-12-03 §1: .provider-detail is the modal's middle segment now (the
@@ -123,15 +128,8 @@ body.pvd-open .set-body { overflow: hidden; }
    scrim/Esc 套路) — the persona-form inside the modal body drops its own
    card chrome too, mirroring .provider-detail. */
 .pvd-body .persona-form { border: 0; background: transparent; padding: 0; }
-/* 窄窗：420px 档只补行距——上置的标签与输入分开呼吸。并成一列的堆叠来自
-   下方 720px 视口断点档，不是本块（本块曾写的 grid-template-columns 是
-   死码：下方 0.3.12 段的无条件网格规则同特异性且位置在后，恒胜出——
-   2026-12-03 终审 Minor 删除死声明，注记收敛到实际交付的行距）。 */
-@media (max-width: 420px) {
-  .provider-detail .detail-field {
-    row-gap: var(--sp-1);
-  }
-}
+/* 窄窗：420px 行距补丁随批2 删除——基座单列网格自带 row-gap（上方 0.3.12 段），
+   该媒体块只剩死码。 */
 /* statecover C5 — the provider tab's load-failure row: the error text rides
    the shared .entry-error semantics; the inline 重试 sits beside it on the
    page's refresh() seam. */
@@ -188,13 +186,10 @@ body.pvd-open .set-body { overflow: hidden; }
 .persona-row .persona-layers { color: var(--text-3); }
 .persona-row .persona-src {
   margin-left: auto;
-  border: 1px solid var(--hair-1);
-  border-radius: var(--radius-sm);
-  padding:  0 var(--sp-1);
   font-size: var(--fs-caption);
   line-height: 1.5;
   color: var(--text-2);
-}
+} /* 2026-12-10 批2：来源徽章的边框/圆角/padding 退役——plain meta */
 /* The master list's ＋ 新建 lane — the provider add-form's dashed idiom. */
 .settings-section > button.ctl.persona-add { align-self: flex-start; border-style: dashed; color: var(--text-2); }
 .settings-section > button.ctl.persona-add:hover { border-color: var(--hair-2); color: var(--text-1); } /* 116 弧 A：hover 去品牌色 */
@@ -204,8 +199,8 @@ body.pvd-open .set-body { overflow: hidden; }
 .prefrow.persona-default .persona-pick { min-width: 13rem; }
 .prefrow.persona-default .persona-pick-layer { flex: 0 0 9.5rem; }
 .persona-form { display: flex; flex-direction: column; gap: var(--sp-2); }
-.persona-form .prefrow { align-items: center; }
-.persona-form .prefrow .pref-label { min-width: 5.5rem; white-space: nowrap; }
+.persona-form .prefrow { flex-direction: column; align-items: stretch; } /* 批2：label 上置（gap 见段尾批2 块） */
+.persona-form .prefrow .pref-label { min-width: 0; white-space: nowrap; }
 .persona-form textarea.persona-prompt {
   border: 1px solid var(--hair-1);
   border-radius: var(--radius-sm);
@@ -218,7 +213,7 @@ body.pvd-open .set-body { overflow: hidden; }
   resize: vertical;
 }
 .persona-form textarea.persona-prompt:focus { border-color: var(--accent); }
-.persona-form textarea.persona-prompt:disabled { opacity: .5; cursor: default; }
+.persona-form textarea.persona-prompt:disabled { opacity: .45; cursor: default; } /* 批2：归队 .ctl:disabled 全局 .45（原 .5 私值退役） */
 .persona-wire-tabs { display: flex; gap: calc(var(--sp-1) / 2); flex-wrap: wrap; padding: var(--sp-1); border-radius: var(--radius-md); background: var(--surface-2); width: max-content; } /* 120：wire 分页=分段选择器（凹槽轨道），与设置页 .segctl 同族 */
 .persona-wire-tabs .segctl-opt { font-family: var(--mono); } /* wire ids = code */
 .persona-layer { display: flex; flex-direction: column; gap: var(--sp-1); }
@@ -262,7 +257,7 @@ button.ctl.persona-del { border-color: var(--danger); color: var(--danger); }
   margin-bottom: var(--sp-2);
   font-size: var(--fs-ui);
 }
-.persona-delete-confirm ul { margin: var(--sp-1) 0; padding-left: var(--sp-5); color: var(--text-2); }
+.persona-delete-confirm ul { margin: var(--sp-1) 0; padding-left: var(--sp-4); color: var(--text-2); }
 .persona-delete-confirm li { margin: 1px 0; }
 .persona-delete-confirm .keyrow { margin-top: var(--sp-1); }
 
@@ -291,9 +286,10 @@ select.ctl {
   background-size: 10px 6px;
   cursor: pointer;
 }
-select.ctl:disabled { cursor: default; }
 /* ω99-297 (I9): select 的 accent 边焦点态退役 —— picker 不是打字面，
-   键盘焦点走全局唯一环（表头 :focus-visible）；旧边+环双指示器不再。 */
+   键盘焦点走全局唯一环（00-base .ctl:focus-visible）；旧边+环双指示器不再。
+   select.ctl:disabled 的 cursor 覆写退役（2026-12-10 Task2）——全局
+   .ctl:disabled 已持有 opacity+cursor。 */
 .provider-detail .detail-field { flex-wrap: wrap; }
 .provider-detail .detail-field .ctl { max-width: 100%; }
 .provider-detail .detail-field .detail-persona-layer { flex-shrink: 1; min-width: 0; max-width: 100%; }
@@ -331,10 +327,11 @@ select.ctl:disabled { cursor: default; }
 .provider-detail .detail-head { padding-bottom: var(--sp-1); border-bottom: 1px solid var(--hair-1); }
 .provider-detail .detail-field {
   display: grid;
-  grid-template-columns: 6.5rem minmax(0, 1fr);
-  flex-wrap: nowrap; /* the 3188 wrap rule was the flex layout's escape; grid shrinks instead */
+  /* 2026-12-10 批2 表单模板：label 上置 + 1fr 输入——6.5rem 侧标签列退役
+     （spec §8 对齐模板）；行距走 2px token 合成。 */
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: calc(var(--sp-1) / 2);
 }
-.provider-detail .detail-field.pair { grid-template-columns: 6.5rem minmax(0, 1fr) 9.5rem; }
 .provider-detail .detail-field .ctl { min-width: 0; }
 .provider-detail .detail-field .detail-persona-layer { min-width: 0; }
 .provider-detail .detail-field .keyrow { min-width: 0; }
@@ -342,13 +339,8 @@ select.ctl:disabled { cursor: default; }
 /* 2026-12-03 §1: the commit row's old hairline/padding riders moved onto
    .pvd-foot (the modal section above) with the three-segment rewrite. */
 button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
-/* Very narrow panes stack the label above its input (the pair's layer select
-   drops to its own row) — no horizontal cram at any width. */
-@media (max-width: 720px) {
-  .provider-detail .detail-field,
-  .provider-detail .detail-field.pair { grid-template-columns: minmax(0, 1fr); }
-  .provider-detail .detail-field .detail-field-label { color: var(--text-3); }
-}
+/* 2026-12-10 批2：Very narrow panes 的 720px 堆叠断点删除——基座已是
+   label 上置的单列网格，窄窗不再需要第二套形状。 */
 
 /* --- ui-review-r2 I6 → inkline (2026-08-22 spec §1.4): the ONE
        reduced-motion block — transitions AND animations both collapse to
@@ -394,8 +386,9 @@ button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
 .provider-detail .detail-head strong { font-size: var(--fs-body); }
 .provider-detail .detail-group { display: flex; flex-direction: column; gap: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--hair-1); }
 .provider-detail .detail-group .detail-group-title { font-size: var(--fs-caption); color: var(--text-3); letter-spacing: .08em; }
-.provider-detail .detail-group .detail-field-label { min-width: 4.5rem; color: var(--text-2); }
-.provider-detail .detail-field.pair .detail-field-label { min-width: 0; }
+/* （批2 评审修复：本条 (0,3,0) 的 color/min-width 覆写整条删除——它压过了
+   批2 的上置标签弱档色（同为 0,2,0 时恒胜）。上置标签的单一事实源是段尾
+   批2 块的同形 (0,3,0) 规则。） */
 
 /* Toolbar: the add button takes the persona-add dashed idiom (a create
    affordance, not a committing action). */
@@ -419,13 +412,13 @@ button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
 .provider-detail .detail-head-id strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .provider-detail .detail-head-tags { display: flex; align-items: center; gap: var(--sp-1); flex: none; }
 .provider-detail .detail-head-tags .meta.mono-id { font-family: var(--mono); font-size: var(--fs-caption); color: var(--text-3); }
-.provider-detail .detail-head-tags .meta.tag { font-size: var(--fs-caption); color: var(--text-2); border: 1px solid var(--hair-2); border-radius: var(--radius-sm); padding: 0 var(--sp-1); }
+.provider-detail .detail-head-tags .meta.tag { font-size: var(--fs-caption); color: var(--text-2); } /* 2026-12-10 批2：徽章边框退役，plain meta */
 /* The read-row state lane (the name/ctx/state grid itself is restyled by the
    round-6 layer below — this flex rule survived every DOM shape since). */
 .provider-detail .model-row-state { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); min-width: 0; }
-/* The connect/result strip: a tinted card with a state spine, readable in
-   both themes without new tokens. */
-.provider-detail .test-result { padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-sm); background: var(--surface-2); border-left: 2px solid var(--text-3); }
+/* 2026-12-10 批2：connect/result 的 tinted 卡铬退役（border-left 状态脊线 +
+   surface-2 底 + 圆角 + padding 全删）——结论走 40-settings 的语义色纯文本，
+   状态由 ok/fail 的字色独自承担（红字/绿字律不变）。 */
 /* 2026-12-03 Task 10 — the verdict's FIXED slot under the Key row: min-height
    常驻预留一整行结果的高度（约 2.5rem），verdict 到达时填的是已占好的位，
    下方的组（模型/行为）不再被顶开。选常驻而非「有结果才 min-height」：
@@ -433,9 +426,8 @@ button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
    跳变。消息超长时槽可自然长高（min-height 是下限不是帽子，失败详情不能
    被裁掉）。 */
 .provider-detail .test-result-slot { min-height: 2.5rem; }
-.provider-detail .test-result.ok { border-left-color: var(--ok); }
-.provider-detail .test-result.fail { border-left-color: var(--danger); }
-.provider-detail .test-result.fail.network, .provider-detail .test-result.fail.no-endpoint { border-left-color: var(--warn); }
+/* （批2：.test-result.ok/.fail 的 border-left-color 变体色规则随卡铬一并退役——
+   语义色已由 40-settings 的 .test-result.ok/.fail 字色持有。） */
 
 /* --- 0.3.24 provider/model detail round 4 (用户反馈「供应商和模型详情还是
        不满意」, three rearrangement rounds later): the fix is STRUCTURAL.
@@ -449,15 +441,9 @@ button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
        :focus-visible, and the global reduced-motion block collapses the
        fade). Everything here is a later-position additive override on the
        provider surface; the round-3 aligned grid survives underneath. --- */
-/* Row actuators fade until the row is addressed. The disabled 使用 on the
-   CURRENT row stays invisible (it is a no-op; the 当前 badge says why). */
-.provider-detail .model-row .model-use {
-  opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease);
-}
-.provider-detail .model-row:hover .model-use,
-.provider-detail .model-row:focus-within .model-use,
-.provider-detail .model-row .model-use:focus-visible { opacity: 1; }
+/* Row actuators: 常显低调（2026-12-10 真机反馈：hover 才显影在桌面端
+   等于「看不见」——鼠标不在行上按钮就消失，可发现性为零）。text-3 静默常显，
+   hover/focus 提亮到 accent。 */
 .provider-detail .model-row .model-use { padding: 1px var(--sp-2); font-size: var(--fs-caption); color: var(--text-3); }
 .provider-detail .model-row .model-use:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
 /* The commit edge's honesty mark (left of 保存; the buttons sit right). */
@@ -495,11 +481,7 @@ button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
    button's exact ghost idiom. */
 .provider-detail .model-row .model-star { width: 1.9rem; padding-inline: 0; text-align: center; color: var(--text-3); }
 .provider-detail .model-row .model-star:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
-.provider-detail .model-row .model-star { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
-.provider-detail .model-row:hover .model-star,
-.provider-detail .model-row:focus-within .model-star,
-.provider-detail .model-row .model-star:focus-visible,
-.provider-detail .model-row .model-star:disabled { opacity: 1; }
+/* 设为默认（星）同律常显（2026-12-10）：不再 hover 才显影。 */
 /* The boot-default ★ is STATE, not an actuator — it never fades and carries
    the accent (the star is the row's 默认 mark, visible at a glance). */
 .provider-detail .model-row .model-star:disabled { color: var(--accent); border: none; background: none; }
@@ -512,10 +494,15 @@ button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
    round-4/5 fade until addressed — EXCEPT the model section is now always a
    form, so the ✕ (a form control, not an action) stays visible. --- */
 .provider-detail .detail-switch { align-self: flex-start; }
-/* Each model row: name (1fr) / ctx (8rem) / state (max-content) / ✕ (1.9rem). */
+/* Each model row: name (1fr) / ctx (8rem) / state (FIXED 9rem) / ✕ (1.9rem).
+   2026-12-10 真机反馈「模型名、上下文长度两列每行不对齐」：state 列原是
+   max-content——每行按钮组合不同（默认星/当前徽标/使用/全空），列宽逐行
+   变化，把 name/ctx 挤得每行错位。固定 9rem（最宽组合 星1.9+当前2.5+
+   使用3.5+两隙），内容右对齐（.model-row-state 已 justify-content:flex-end），
+   空态占位不塌——所有行的两列输入严格同一竖线。 */
 .provider-detail .model-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 8rem max-content 1.9rem;
+  grid-template-columns: minmax(0, 1fr) 8rem 9rem 1.9rem;
   align-items: center;
   column-gap: var(--sp-2);
   padding: var(--sp-1) 0;
@@ -540,14 +527,35 @@ button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
   color: var(--text-3);
 }
 .provider-detail .model-row .model-remove:hover:not(:disabled) { color: var(--danger); border-color: var(--danger); }
-/* The add row: name / ctx / 拉取 ▾ / ＋ (the dual-channel add, inline). */
+/* The add row: name / ctx / 拉取 ▾ / ＋ (the dual-channel add, inline).
+   2026-12-10 真机反馈「添加行的模型名/上下文输入与上方各行对不齐」：添加行原用
+   max-content×2 收尾，按钮簇宽度 ≠ 行内 state(9rem)+✕(1.9rem)，共享的 1fr
+   name 列与 8rem ctx 列被顶到不同 x 位置——每条竖线在添加行断裂。改用与
+   .model-row 完全相同的四轨模板，拉取/＋两钮包进 grid-column:3/-1 的右对齐
+   flex span（.model-row-state 同款手法），所有行的输入严格同列线。 */
 .provider-detail .model-add {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 8rem max-content max-content;
+  grid-template-columns: minmax(0, 1fr) 8rem 9rem 1.9rem;
   align-items: center;
   column-gap: var(--sp-2);
   padding-top: var(--sp-1);
 }
+.provider-detail .model-add-actions {
+  grid-column: 3 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.provider-detail .model-add-actions .model-add-ok {
+  width: 1.9rem;
+  padding-inline: 0;
+  text-align: center;
+  flex: none;
+  color: var(--text-3);
+}
+.provider-detail .model-add-actions .model-add-ok:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
 .provider-detail .model-add input.model-add-name { width: 100%; min-width: 0; font-family: var(--mono); }
 .provider-detail .model-add input.model-add-ctx {
   width: 100%;
@@ -556,7 +564,15 @@ button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
-.provider-detail .model-pull-toggle { white-space: nowrap; color: var(--text-2); }
+.provider-detail .model-pull-toggle {
+  /* 2026-12-10 真机反馈：拉取钮与模型行状态列（当前+使用）同宽——actions
+     span 跨 3/-1 两轨，拉取 flex:1 吃满 9rem 状态轨，＋ 钉 1.9rem 尾轨，
+     添加行与模型行的列块完全同宽对齐。 */
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  color: var(--text-2);
+}
 .provider-detail .model-pull-toggle:not(:disabled):hover { color: var(--text-1); border-color: var(--hair-2); }
 /* The inline /models menu — capped + scrollable (OpenRouter-sized catalogs
    must not blow the form open). 2026-12-03 Task 10: 12rem → 16rem per the
@@ -567,9 +583,10 @@ button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
 .provider-detail .model-pull-menu {
   max-height: 16rem;
   overflow-y: auto;
-  background: var(--glass-fill);
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  backdrop-filter: blur(var(--glass-blur));
+  /* 2026-12-10 Task2 玻璃审计：这是设置表单内的内容区面（非系统浮层）——
+     按方向 D 实底律转 var(--surface)，blur 两行删除（半透明叠内容是
+     「塑料感」主源，spec §6）。 */
+  background: var(--surface);
   border: 0;
   border-radius: var(--radius-lg);
   box-shadow: var(--elev-2);
@@ -615,3 +632,18 @@ button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
   .provider-detail .model-row input.model-row-ctx { grid-column: 1 / -1; text-align: left; }
 }
 
+
+/* --- 2026-12-10 UI 批2（设置面）-------------------------------------------
+   表单模板统一（spec §8）：label 上置 + 1fr 输入。上方 0.3.12 段的
+   .detail-field 已改单列网格；本块补齐批2 的其余随动：
+   · 上置标签降 caption 弱档（text-3），与 .detail-group-title 同族；
+   · pair 行的两个选择器（persona 绑定 + 层限定）并排进 .detail-pair-inputs；
+   · persona 表单 prefrow 的 2px 行距 + 提交排右对齐（与 .pvd-foot 同律，
+     弹窗尾行统一 flex-end）。 */
+/* 评审修复：选择器升为 (0,3,0)（含 .detail-group）——所有 .detail-field 都
+   住在 detail-group 里；与被删的旧覆写同档且位置在后，cascade 必胜。 */
+.provider-detail .detail-group .detail-field-label { color: var(--text-3); font-size: var(--fs-caption); }
+.provider-detail .detail-pair-inputs { display: flex; gap: var(--sp-2); }
+.provider-detail .detail-pair-inputs .ctl { flex: 1; min-width: 0; }
+.persona-form .prefrow { row-gap: calc(var(--sp-1) / 2); }
+.persona-form > .keyrow { justify-content: flex-end; flex-wrap: wrap; border-top: 1px solid var(--hair-1); padding-top: var(--sp-2); }

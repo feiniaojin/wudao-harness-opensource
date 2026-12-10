@@ -45,7 +45,7 @@ export function WorkspaceChip({ client, root, connected, bootRoot, onPick, onOpe
         disabled={!connected}
         onClick={() => setMenu((v) => !v)}
       >
-        <IconFolder size={14} /> <span className="chip-label">{labelName ?? rootBasename(root)}</span> <IconChevronDown size={12} />
+        <IconFolder size={13} /> <span className="chip-label">{labelName ?? rootBasename(root)}</span> <IconChevronDown size={11} />
       </button>
       {menu ? (
         <>

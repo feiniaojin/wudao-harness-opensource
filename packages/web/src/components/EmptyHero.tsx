@@ -46,8 +46,10 @@ export function EmptyHero({ awaiting, onOpenSession, onResumeLatest, onAskFromHi
   return (
     <div className="hero">
       <h1>你好呀，我是悟道Harness</h1>
+      {/* 2026-12-10 Task3（D 语言·一句引导纪律）：第二行 hero-hint 提示退役
+          （「想到什么，直接打字吩咐我就行」与 composer 的 idle placeholder
+          同义）——主标题 + 一句引导 + 单主动作。 */}
       <p>你的桌面 AI 搭子——读文件、写代码、改 bug、查资料，都能直接在你电脑上替你干完；聊出来的东西也能顺手做成文档和表格。</p>
-      <p className="hero-hint">想到什么，直接打字吩咐我就行。</p>
       {onResumeLatest !== undefined || onAskFromHistory !== undefined ? (
         <div className="hero-actions">
           {onResumeLatest !== undefined ? (

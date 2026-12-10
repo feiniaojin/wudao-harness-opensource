@@ -63,7 +63,7 @@ export function CodeEditor({ path, value, language, dirty, saving, conflict, onC
       </div>
       {conflict !== null ? (
         <div className="fv-conflict" role="alert">
-          <span><Icon name="triangle-alert" size={12} /> 文件已被外部修改</span>
+          <span><Icon name="triangle-alert" size={11} /> 文件已被外部修改</span>
           <button type="button" className="fv-btn" disabled={saving} onClick={() => onReopen(conflict)}>用磁盘内容重开</button>
           <button type="button" className="fv-btn primary" disabled={saving} onClick={onOverwrite}>覆盖保存</button>
         </div>

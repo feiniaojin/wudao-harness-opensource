@@ -122,7 +122,7 @@ describe("116 弧 A — the surface system across the four theme combos", () => 
 
     it(`${name}: the elevation trio resolves (stroke-in-shadow, both soft layers ≤ .05)`, () => {
       setup();
-      for (const tier of ["--elev-1", "--elev-2", "--elev-3"]) {
+      for (const tier of ["--elev-2", "--elev-3"]) /* 2026-12-10 Task1：elev 收敛两档 */ {
         const v = prop(tier);
         // 墨玉 §B1：elev 三件套的第一段是顶光（--edge-hi），其后才是一贯的
         // 0.5px 发丝描边与两层柔光——浮起面「受光」是反塑料的承重律。
@@ -135,23 +135,24 @@ describe("116 弧 A — the surface system across the four theme combos", () => 
       }
     });
 
-    it(`${name}: the user bubble is NEUTRAL and accent-independent (气泡去品牌色)`, () => {
+    it(`${name}: the retired bubble pair stays retired (气泡去品牌色 → surface-2/text-2)`, () => {
       setup();
-      const dark = name === "dark";
-      // 墨玉 §A1：气泡对随玉灰阶梯（暗：白 alpha 叠层 + #E9ECEB 墨；亮：
-      // #E8EEEA 底 / #1B211F 墨）——气泡仍与 accent 无关（116 弧 A 的定性保留）。
-      expect(prop("--bubble-user-bg")).toBe(dark ? "rgba(255,255,255,.09)" : "#E8EEEA");
-      expect(prop("--bubble-user-ink")).toBe(dark ? "#E9ECEB" : "#1B211F");
+      // 2026-12-10 final-fix：--bubble-user-* 已随最后消费迁移而删除——
+      // D 语言下气泡底/墨即 surface-2/text-2，116 弧 A 的「与 accent
+      // 无关」由中性面令牌天然继承（prop 解析不到=已退役）。
+      expect(prop("--bubble-user-bg")).toBe("");
+      expect(prop("--bubble-user-ink")).toBe("");
     });
   }
 
-  // 气泡与 accent 无关的「组合间」证明：同主题不同 accent 解析值逐字节同。
-  it("the bubble does not re-key with the accent picker (dark: green≡blue≡black)", () => {
+  // 气泡与 accent 无关的「组合间」证明：同主题不同 accent 解析值逐字节同
+  // （2026-12-10 final-fix 起气泡底/墨＝surface-2/text-2，断言随迁）。
+  it("the bubble pair (surface-2/text-2) does not re-key with the accent picker (dark: green≡blue≡black)", () => {
     applyTheme("dark");
-    const green = [prop("--bubble-user-bg"), prop("--bubble-user-ink")];
+    const green = [prop("--surface-2"), prop("--text-2")];
     for (const a of ["blue", "black"] as const) {
       applyAccent(a);
-      expect([prop("--bubble-user-bg"), prop("--bubble-user-ink")]).toEqual(green);
+      expect([prop("--surface-2"), prop("--text-2")]).toEqual(green);
     }
   });
 });

@@ -35,7 +35,7 @@ export function SpoofReveal({ spoof }: { spoof?: SpoofInspection }): React.JSX.E
   if (spoof.text.length === 0 && spoof.urls.length === 0) return null;
   return (
     <div className="spoof">
-      <div className="spoof-title"><Icon name="triangle-alert" size={12} /> 视觉欺骗检查（仅显形，不影响按钮与按键）</div>
+      <div className="spoof-title"><Icon name="triangle-alert" size={11} /> 视觉欺骗检查（仅显形，不影响按钮与按键）</div>
       {spoof.text.map((entry) => (
         <div className="spoof-row" key={`t:${entry.key}`}>
           <span className="spoof-key">{entry.key}</span>

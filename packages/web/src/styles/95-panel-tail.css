@@ -38,11 +38,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-sm); /* 119：胶囊归 chip 档 */
-  background: rgb(var(--accent-rgb) / .14);
   color: var(--accent);
   font-size: var(--fs-caption);
   line-height: 1;
+  /* 2026-12-10 Task6 装饰删除：accent 淡染底 + 圆角徽章盒退役——⑂ 裸字符
+     化（行首的岔开标记是信息不是徽章；干净原则 §2.5 噪声预算）。 */
 }
 
 /* The armed-branch banner — action state above the composer it steers. */
@@ -129,10 +129,11 @@
   gap: var(--sp-1);
   margin: var(--sp-1) var(--sp-3) 0;
   padding: var(--sp-2) var(--sp-3);
-  border: 1px solid rgb(var(--accent-rgb) / .3);
-  border-left: 3px solid var(--accent);
+  border: 1px solid var(--hair-1);
   border-radius: var(--radius-md); /* 119：卡面归 md（lg=浮层专用） */
   background: var(--surface); /* ω99-295: 未定义令牌归队（见 .armed-branch 注） */
+  /* 2026-12-10 Task6 装饰删除：3px accent 左饰条 + accent 淡染描边退役——
+     待审卡与恢复横幅同走 hair-1 卡面语言（身份在标题/动作，不在色条）。 */
 }
 .memory-review-head {
   display: flex;
@@ -256,9 +257,8 @@
 .sch-row[data-state="breaker"] .sch-last { color: var(--danger); }
 .sch-session {
   color: var(--accent);
-  background: rgb(var(--accent-rgb) / .08);
-  border-radius: var(--radius-sm);
-  padding: 0 var(--sp-1);
+  /* 2026-12-10 Task6 装饰删除：accent 淡染底/圆角小帽退役——meta 行里的
+     会话名是引用色文字，不是 chip（sch-meta 的 caption 节奏不被打断）。 */
 }
 .sch-acts { display: flex; align-items: center; gap: var(--sp-1); }
 .sch-act {
@@ -286,9 +286,9 @@
 }
 .sideqa-lane { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) 0; }
 .sideqa {
-  border: 1px dashed rgb(var(--accent-rgb) / .45);
+  border: 1px solid var(--hair-1); /* 2026-12-10 Task6 装饰删除：虚线 accent 边 → hair-1 发丝线（旁路问答是内容块不是装饰彩带） */
   border-radius: var(--radius-md);
-  background: rgb(var(--accent-rgb) / .05);
+  background: transparent; /* accent 淡染底退役——平铺裸底（.pet-bubble-a 同策） */
   padding: var(--sp-2) var(--sp-3);
   font-size: var(--fs-caption);
   line-height: var(--lh-body);

@@ -151,6 +151,8 @@ export interface UiDriverPort {
   settingsDeleteKey?(provider: string): Promise<unknown>;
   /** One minimal request through the target provider; human failure states. */
   settingsTestConnection?(provider: string, opts?: { readonly key?: string; readonly model?: string }): Promise<unknown>;
+  /** 草稿探活：不落盘、双协议自动识别（spec 2026-12-09）。 */
+  settingsProbeDraft?(input: unknown): Promise<unknown>;
   /** Write one allowlisted settings key — the 13 writable keys (ω99-237: #2 —
    *  see settingsSet's unknown-key error in driver/settings-ops.ts, the
    *  single source of truth; this mirror once drifted to "8" when the

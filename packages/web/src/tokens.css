@@ -29,11 +29,10 @@
      (hovered chips, sig-glyph) the old value sat at 4.25:1; the lift clears
      4.71 on the worst surface and the ink pair only improves (5.88). */
   --accent: #12A874; --accent-ink: #141917; --accent-weak: #12A8741A;
-  /* 116 弧 A「accent 收权」：用户气泡去品牌色 → 中性灰（dsh：气泡从不用
-     品牌色）。暗色 = 白 alpha 叠层（对 --bg 合成 ≈ rgb(41,42,46)，墨
-     #EAEAE6 合成对比 11.9:1）。三 accent 的气泡自此同值——气泡不再是
-     accent 的消费角色（逐 accent 覆写块随之退役）。 */
-  --bubble-user-bg: rgba(255,255,255,.09); --bubble-user-ink: #E9ECEB;
+  /* 2026-12-10 final-fix：--bubble-user-bg/--bubble-user-ink 令牌对整体
+     退役——D 语言下气泡底/墨＝surface-2/text-2（116 弧 A「气泡与 accent
+     无关」由中性面令牌天然继承）；最后消费 .search-pop .session-kind
+     已迁移。 */
   --ok: #4ADE80; --warn: #FBBF24; --danger: #F87171;
   /* 桌面 WebKit 兼容层：styles.css 全面退役 color-mix（旧 WKWebView 在
      计算值时刻判其无效，边框色会静默回落 currentColor＝近黑描边）。
@@ -72,12 +71,17 @@
      (the gate rounds at 4.5); the nudge buys 4.90 with no visible shift. */
   --tok-key: #c678dd; --tok-str: #98c379; --tok-com: #848e9a;
   --tok-num: #d19a66; --tok-fn: #61afef;
-  /* —— 墨线工艺层（2026-08-22 spec §1）—— 字号五档/行高 */
-  --fs-caption:12px; --fs-ui:13px; --fs-body:15px; --fs-title:17px; --fs-head:22px; --fs-display:28px;
+  /* —— 墨线工艺层（2026-08-22 spec §1）—— 字号五档/行高。
+     2026-12-10 UI 弧 Task1（方向 D 令牌收敛）：档值收到 11/12/13/15/20，
+     旧 head 档并入 display；行高的 head 档随之退役。全产品 var(--fs-*)
+     引用零改动——值只在 tokens.css 单文件调。 */
+  --fs-caption:11px; --fs-ui:12px; --fs-body:14px; --fs-title:16px; --fs-display:20px;
+  /* 2026-12-10 真机反馈（会话流偏小废眼）：正文 13→14、标题 15→16——
+     档距保持 2/2/2/4 的健康梯度，主阅读面回一档。 */
   /* 0.5.9 阅读密度（用户反馈：文字太紧凑、行距小、压抑）——
      正文 1.55→1.72（中文正文的舒适区），UI 行 1.4→1.5，caption 1.4→1.45。
      只放松行高，不动字号（字号是既有视觉基线，动它会连带所有布局）。 */
-  --lh-caption:1.45; --lh-ui:1.5; --lh-body:1.72; --lh-title:1.4; --lh-head:1.25; --lh-display:1.2;
+  --lh-caption:1.45; --lh-ui:1.5; --lh-body:1.72; --lh-title:1.4; --lh-display:1.2;
   /* DESIGN-SYSTEM P1：字重三令牌（此前 600/700 散落 ~50 处无管理） */
   --fw-regular:400; --fw-medium:500; --fw-strong:600;
   /* DESIGN-SYSTEM P2 预置：浮层玻璃令牌（先定义，Phase 2 消费） */
@@ -88,10 +92,14 @@
      消费面不写裸 shadow。 */
   --edge-hi:inset 0 1px 0 0 rgb(255 255 255 / .06);
   --inset-sh:inset 0 1px 2px 0 rgb(0 0 0 / .35);
-  /* 间距网格 4px 基数；组件内 2-3 档、组件间 3-4 档、区块间 6-8 档 */
-  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-8:32px;
-  /* 动效三档 + 统一缓动（快出慢停）；prefers-reduced-motion 见 styles.css */
-  --dur-fast:120ms; --dur-med:180ms; --dur-slow:240ms; --ease:cubic-bezier(.2,.8,.2,1);
+  /* 间距网格 4px 基数；组件内 2-3 档、组件间 3-4 档、区块间 6-8 档。
+     2026-12-10 Task1：梯子收敛 4/8/12/16/24/32 六档——中间值 20px 档退役，
+     引用就近归档（spec §2.2 间距）。 */
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-6:24px; --sp-8:32px;
+  /* 动效三档 + 统一缓动（快出慢停）；prefers-reduced-motion 见 styles.css。
+     2026-12-10 Task1（spec §7）：时长收敛两档 120/200——slow 档退役，唯一
+     消费（.spin）归 med。 */
+  --dur-fast:120ms; --dur-med:200ms; --ease:cubic-bezier(.2,.8,.2,1);
   /* DESIGN-SYSTEM P3：加载呼吸语言的两个循环节拍（shimmer 1.5s / sweep 2.6s） */
   --dur-shimmer:1.5s; --dur-sweep:2.6s;
   /* —— 119 用户反馈修正（0.4.2「会话区直角/会话框圆角不统一」）：圆角
@@ -101,11 +109,16 @@
      气泡族留位）。--radius-pill(22px) 与 999px 胶囊帽全量退役——16px 复合
      气泡角与胶囊帽是「不统一」感的两个主源；直角(0)仅保留给全出血容器
      （页面/侧栏/主列边界，与大区同色后自然无边角感）。 */
-  --radius-sm:6px; --radius-md:8px; --radius-lg:12px;
+  --radius-sm:6px; --radius-md:10px; --radius-lg:14px;
   /* 119：气泡改 8px 均匀角（旧值 16px 16px 4px 16px 的复合角与整体 6/8
      语言不搭——用户点名「不统一」的主源）。语义档保留：对话流气泡族
-     （.msg-user .bub）专用名，值与 --radius-md 同族同值。 */
-  --radius-bubble: 8px;
+     （.msg-user .bub）专用名，值与 --radius-md 同族同值。
+     2026-12-10 Task1：三档收到 6/10/14（spec §2.2 圆角——小控件/中卡片/
+     大弹窗），bubble 随 md 同值 10。
+     2026-12-10 Task3（UI 专业重设计 D 语言）：气泡回复合角 12/12/4/12
+     ——尾角（右下，对话侧）落回，D 模板钦定的用户轻气泡签名；语义档
+     单名单独承载（sm/md/lg 三单值档不变，gate 只认 var 消费形态）。 */
+  --radius-bubble: 12px 12px 4px 12px;
   /* ω99-243: #1 — z-index 层级表（九档）：styles.css 的 18 处 z-index 从散落
      字面量（4~61）收编到此——同层 click-away backdrop = calc(主层 - 1)。
      层级语义：jump=会话列跳底钮 / float=局部浮起（pop 菜单、mcm 下拉、
@@ -121,13 +134,11 @@
      （单档 0 6px 20px rgba(0,0,0,.45)）已退役，那是 Web 2.0 廉价感的
      最大单一来源（116 报告 §0-2）。
      ★ 边框与投影不同用（dsh 成文律）：凡消费 --elev-* 的表面一律
-     border:0——描边已在影里，再画边框就是双重轮廓。低=小浮件（选中
-     chip/图例）；中=菜单/composer/浮卡；高=模态/向导/命令面板。
-     --elev-2-soft 是中档去描形态：composer 的 focus/dragover 态用它 +
-     accent 环，替代已退役的「1px 边 + 投影」叠加位点。 */
-  --elev-1: var(--edge-hi), 0 0 0 .5px rgba(255,255,255,.09), 0 2px 6px 0 rgba(0,0,0,.05), 0 0 12px 0 rgba(0,0,0,.02);
+     border:0——描边已在影里，再画边框就是双重轮廓。
+     2026-12-10 Task1（spec §2.2 阴影/海拔两档）：收敛为 elev-2（浮层：
+     菜单/composer/浮卡）/ elev-3（模态/向导/命令面板）——elev-1 与
+     elev-2-soft 退役，内容区一律无阴影；旧 elev-1 消费归 elev-2。 */
   --elev-2: var(--edge-hi), 0 0 0 .5px rgba(255,255,255,.11), 0 4px 16px 0 rgba(0,0,0,.05), 0 0 24px 0 rgba(0,0,0,.03);
-  --elev-2-soft: var(--edge-hi), 0 4px 16px 0 rgba(0,0,0,.05), 0 0 24px 0 rgba(0,0,0,.03);
   --elev-3: var(--edge-hi), 0 0 0 .5px rgba(255,255,255,.13), 0 8px 24px 0 rgba(0,0,0,.05), 0 0 40px 0 rgba(0,0,0,.04);
   /* ω99-295: mono 单一事实源 —— 更全栈（ui-monospace 打头）从 styles.css 的
      覆写行收编至此（该覆写本就是级联赢家，渲染字节零变化）；styles.css 不再
@@ -151,14 +162,15 @@
   --ok: #146C38; --warn: #92600A; --danger: #C81E1E;
   /* 通道令牌（浅色侧覆写；accent-rgb 沿用上方暗色缺省，浅色不改 accent） */
   --ok-rgb: 20 108 56; --warn-rgb: 146 96 10; --danger-rgb: 200 30 30; --bg-rgb: 247 249 247;
-  /* 116 弧 A：浅色用户气泡同去品牌色 → 中性冷灰对（墨 #1B1C22 对底
-     #E9EAEF ≈14.1:1）。三 accent 同值——accent 块不再覆写气泡。 */
-  --bubble-user-bg: #E8EEEA; --bubble-user-ink: #1B211F;
-  /* elevation 三件套（浅色侧）：描边翻黑，柔光配方与暗色同（黑影在浅底
-     上可读，承担更多分离；档位语义同上方暗色注释）。 */
-  --elev-1: var(--edge-hi), 0 0 0 .5px rgba(0,0,0,.09), 0 2px 6px 0 rgba(0,0,0,.04), 0 0 12px 0 rgba(0,0,0,.02);
+  /* 2026-12-10 UI 弧 Task1（颜色对偶补全）：暗色 :root 定义而亮色块缺的
+     accent 四件在此成对——亮色规律不是反转：绿在浅底要更深一档（ω99-303
+     测得白墨 5.34:1，缺省绿 #12A874 作浅底文字只有 3.0-3.4:1）。三个
+     [data-accent] 覆写块特异性更高且排在其后，主题色切换不受影响；无
+     data-accent 属性的亮色启动态从此也拿到可读绿。 */
+  --accent: #0B7A55; --accent-ink: #FFFFFF; --accent-weak: #0B7A551A; --accent-rgb: 11 122 85;
+  /* elevation（浅色侧）：描边翻黑，柔光配方与暗色同（黑影在浅底
+     上可读，承担更多分离；2026-12-10 Task1 两档收敛，同暗色）。 */
   --elev-2: var(--edge-hi), 0 0 0 .5px rgba(0,0,0,.11), 0 4px 16px 0 rgba(0,0,0,.05), 0 0 24px 0 rgba(0,0,0,.03);
-  --elev-2-soft: var(--edge-hi), 0 4px 16px 0 rgba(0,0,0,.05), 0 0 24px 0 rgba(0,0,0,.03);
   --elev-3: var(--edge-hi), 0 0 0 .5px rgba(0,0,0,.13), 0 8px 24px 0 rgba(0,0,0,.05), 0 0 40px 0 rgba(0,0,0,.04);
   /* One Light counterparts — same roles, readable on the light bg. ω99-303: the
      stock palette's str/com/fn sat 3.21/2.58/4.05 on the .pre surface — the

@@ -90,9 +90,10 @@ describe("App conversation surface", () => {
     expect(text).toContain("── resumed wudao-liv · 3 messages ──");
     expect(text).toContain("fix the bug …"); // first-line echo (M64-visual §3: the › marker left with the bubble)
     expect(text).toContain("Done"); // the heading text — the literal `#` prefix left with the 2026-08-26 §3.2 change
-    expect(text).toContain("✓ edit(src/a.ts)"); // fix round 1: mockup-v2 glyphs
+    expect(text).toContain("edit(src/a.ts)"); // Task3（D 语言）：状态角移右缘
     expect(text).toContain("↳ ok");
-    expect(text).toContain("✕ shell(npm t)");
+    expect(text).toContain("shell(npm t)");
+    expect(text).toContain("✕");
     expect(text).toContain("[error]");
     // 0.3.82（0.3.81 凌乱反馈）: the edit entry renders the shared collapsed
     // EditCard now (one card language on both faces) — the diff lives behind

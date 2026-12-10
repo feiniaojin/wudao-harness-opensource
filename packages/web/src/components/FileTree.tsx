@@ -334,8 +334,8 @@ export function FileTree({ client, workspaceRoot, bootRoot, selectedPath, onSele
               {Array.from({ length: depth }, (_, i) => (
                 <span key={i} className="ft-indent" />
               ))}
-              <span className="caret">{isDir ? (isOpen ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />) : null}</span>
-              <span className="ico">{isDir ? (isOpen ? <IconFolderOpen size={14} /> : <IconFolder size={14} />) : <IconFile size={14} />}</span>
+              <span className="caret">{isDir ? (isOpen ? <IconChevronDown size={11} /> : <IconChevronRight size={11} />) : null}</span>
+              <span className="ico">{isDir ? (isOpen ? <IconFolderOpen size={13} /> : <IconFolder size={13} />) : <IconFile size={13} />}</span>
               <span className="name">{e.name}</span>
               {isDir ? null : (
                 <button
@@ -380,7 +380,7 @@ export function FileTree({ client, workspaceRoot, bootRoot, selectedPath, onSele
           aria-expanded={wsMenu}
           onClick={() => setWsMenu((v) => !v)}
         >
-          <span className="tree-root"><IconFolder size={14} /> {baseName(workspaceRoot)} <IconChevronDown size={12} /></span>
+          <span className="tree-root"><IconFolder size={13} /> {baseName(workspaceRoot)} <IconChevronDown size={11} /></span>
         </button>
         <button
           type="button"
@@ -390,7 +390,7 @@ export function FileTree({ client, workspaceRoot, bootRoot, selectedPath, onSele
           title={showHidden ? "隐藏隐藏项" : "显示隐藏项"}
           onClick={() => setShowHidden((v) => !v)}
         >
-          <IconMenu size={14} />
+          <IconMenu size={13} />
         </button>
         <button
           type="button"
@@ -402,7 +402,7 @@ export function FileTree({ client, workspaceRoot, bootRoot, selectedPath, onSele
             onManualRefresh?.(); // M76-ux2 §1: the user's ⟳ clears the agent-modified marks
           }}
         >
-          <IconRefresh size={14} />
+          <IconRefresh size={13} />
         </button>
         {wsMenu ? (
           <>

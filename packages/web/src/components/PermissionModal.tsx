@@ -109,19 +109,19 @@ export function PermissionModal({ ask, onChoose }: {
             {ask.warning !== undefined ? <div className="warn">{ask.warning}</div> : null}
             {ask.sidecar !== undefined ? (
               <div className="warn">
-                <Icon name="key" size={12} /> {`(sidecar: ${ask.sidecar})`}
+                <Icon name="key" size={11} /> {`(sidecar: ${ask.sidecar})`}
               </div>
             ) : null}
             <h3>
               {ask.settingsFile !== undefined ? (
                 <>
                   {/* ω99-154: 标题中文化——策略文件变体的问句说中文，全角冒号/问号与 152 键道说明行基调一致 */}
-                  <Icon name="key" size={14} /> 允许 {ask.toolName}：<span className="warn">策略文件 {ask.settingsFile}</span>
+                  <Icon name="key" size={13} /> 允许 {ask.toolName}：<span className="warn">策略文件 {ask.settingsFile}</span>
                   {ask.summary && ask.summary !== ask.settingsFile ? ` (${ask.summary})` : ""}？
                 </>
               ) : (
                 // ω99-154: 标题中文化——常规变体同款
-                <><Icon name="key" size={14} /> 允许 {ask.toolName}{ask.summary ? `：${ask.summary}` : ""}？</>
+                <><Icon name="key" size={13} /> 允许 {ask.toolName}{ask.summary ? `：${ask.summary}` : ""}？</>
               )}
             </h3>
             <div className="muted">
@@ -162,7 +162,7 @@ export function PermissionModal({ ask, onChoose }: {
         <>
           <div className="pc-scroll">
             {/* ω99-154: 理由视图标题中文化 */}
-            <h3><Icon name="key" size={14} /> {`拒绝 ${ask.toolName} — 理由（可选）`}</h3>
+            <h3><Icon name="key" size={13} /> {`拒绝 ${ask.toolName} — 理由（可选）`}</h3>
           </div>
           <input
             ref={reasonRef}

@@ -192,8 +192,8 @@ const ICONS_DIR = join(SRC, "assets", "icons");
 describe("116 弧 C ② — vendored 集（lucide-static v1.48.0, ISC）归一律", () => {
   const files = readdirSync(ICONS_DIR).filter((f) => f.endsWith(".svg")).sort();
 
-  it("集非空（19 字形）且 @license 行保留（溯源）", () => {
-    expect(files.length).toBe(19);
+  it("集非空（18 字形——2026-12-10 Task5 party-popper 装饰位退役）且 @license 行保留（溯源）", () => {
+    expect(files.length).toBe(18);
     for (const f of files) {
       expect(readFileSync(join(ICONS_DIR, f), "utf8")).toContain("@license lucide-static");
     }
@@ -246,7 +246,7 @@ describe("116 弧 C ③ — Icon 组件契约", () => {
   });
 
   it("className 合并保留 .ic 前缀（语义着位如 ic-danger 叠加）；filled 实心态", () => {
-    const c = mount(createElement(Icon, { name: "trash-2", size: 14, className: "ic-danger" }));
+    const c = mount(createElement(Icon, { name: "trash-2", size: 13, className: "ic-danger" }));
     expect((c.querySelector("svg") as SVGSVGElement).getAttribute("class")).toBe("ic ic-danger");
     const f = mount(createElement(Icon, { name: "star", size: 13, filled: true }));
     expect((f.querySelector("svg") as SVGSVGElement).getAttribute("fill")).toBe("currentColor");

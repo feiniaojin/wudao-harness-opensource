@@ -85,7 +85,7 @@ export function EffortSelector({
           setOpen(!open);
         }}
       >
-        <IconBolt size={14} />
+        <IconBolt size={13} />
         {current ?? "强度"}
         <span className="caret" aria-hidden={true}>▾</span>
       </button>

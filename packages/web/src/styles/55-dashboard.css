@@ -23,9 +23,13 @@
   gap: var(--sp-2);
   flex: none;
 }
+/* 2026-12-10 Task5（批 3 工具面）：卡族套终端卡语法——surface 卡身
+   （原透明浮在 --bg 上，靠描边撑形）+ 面板头 surface-2 顶条（.tcard .top
+   同款分层）。 */
 .dash-kpi {
   border: 1px solid var(--hair-1);
   border-radius: var(--radius-md);
+  background: var(--surface);
   padding: var(--sp-2) var(--sp-3);
   display: flex;
   flex-direction: column;
@@ -38,6 +42,7 @@
 .dash-chart {
   border: 1px solid var(--hair-1);
   border-radius: var(--radius-md);
+  background: var(--surface);
   padding: var(--sp-2) var(--sp-3);
   flex: none;
   display: flex;
@@ -57,6 +62,7 @@
 .dash-panel {
   border: 1px solid var(--hair-1);
   border-radius: var(--radius-md);
+  background: var(--surface);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -68,6 +74,7 @@
   gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-3);
   border-bottom: 1px solid var(--hair-1);
+  background: var(--surface-2); /* Task5：终端卡顶条（.tcard .top 同款） */
   font-size: var(--fs-ui);
   color: var(--text-2);
   flex: none;
@@ -82,7 +89,7 @@ table.dash-tools th, table.dash-tools td {
   white-space: nowrap;
 }
 table.dash-tools th:first-child, table.dash-tools td:first-child { text-align: left; }
-table.dash-tools th { color: var(--text-2); position: sticky; top: 0; background: var(--bg-1); }
+table.dash-tools th { color: var(--text-2); position: sticky; top: 0; background: var(--surface-2); } /* Task5：--bg-1 从未定义（var 失效回落透明）→ 归 surface-2 顶条族 */
 .dash-cat-chips { display: flex; gap: var(--sp-1); }
 .dash-cat-chips button {
   border: 1px solid var(--hair-1);
@@ -94,7 +101,7 @@ table.dash-tools th { color: var(--text-2); position: sticky; top: 0; background
   cursor: pointer;
 }
 .dash-cat-chips button.on { color: var(--text-1); border-color: var(--acc, currentColor); }
-.dash-stream { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-caption); line-height: 1.7; padding: var(--sp-1) 0; }
+.dash-stream { font-family: var(--mono); font-size: var(--fs-caption); line-height: 1.7; padding: var(--sp-1) 0; } /* Task5：mono 走单一事实源令牌（裸栈退役） */
 .dash-row { display: flex; gap: var(--sp-2); padding: 0 var(--sp-3); white-space: nowrap; }
 .dash-row .t { color: var(--text-2); flex: none; }
 .dash-row .c { flex: none; width: 52px; }
@@ -106,7 +113,8 @@ table.dash-tools th { color: var(--text-2); position: sticky; top: 0; background
   align-items: center;
   gap: var(--sp-2);
   border: 1px solid var(--hair-1);
-  border-left: 2px solid var(--warn, currentColor);
+  /* 2026-12-10 Task5（干净原则：删边框）：warn 左缘 2px 粗边退役——
+     警示语义由文字色承担，双描边是装饰性重复。 */
   border-radius: var(--radius-md);
   padding: var(--sp-2) var(--sp-3);
   font-size: var(--fs-caption);

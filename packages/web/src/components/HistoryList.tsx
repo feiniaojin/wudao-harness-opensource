@@ -198,7 +198,7 @@ function InjectedCard({ entry }: { readonly entry: NoticeEntry }): React.JSX.Ele
     <>
       <span className="inject-line">{entry.text}</span>
       {hasDetail ? (
-        <span className="inject-chev">{open ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}</span>
+        <span className="inject-chev">{open ? <IconChevronDown size={11} /> : <IconChevronRight size={11} />}</span>
       ) : null}
     </>
   );
@@ -242,11 +242,11 @@ function NoticeBubble({ entry }: { readonly entry: NoticeEntry }): React.JSX.Ele
         data-multiline={notice.text.includes("\n") ? "" : undefined}
         data-receipt={isReceiptNotice(notice.text) ? "" : undefined}
       >
-        {notice.variant === "warn" ? <Icon name="triangle-alert" size={12} /> : notice.variant === "ok" ? <IconCheck size={12} className="ic" /> : null}
+        {notice.variant === "warn" ? <Icon name="triangle-alert" size={11} /> : notice.variant === "ok" ? <IconCheck size={11} className="ic" /> : null}
         {notice.text}
         {hasDetail ? (
           <button type="button" className="notice-exp" aria-expanded={open} aria-label={open ? "收起通知全文" : "展开通知全文"} onClick={() => setOpen(!open)}>
-            {open ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}
+            {open ? <IconChevronDown size={11} /> : <IconChevronRight size={11} />}
           </button>
         ) : null}
       </span>
@@ -313,7 +313,6 @@ function ToolCard({ entry, onOpenFile, onAction }: { readonly entry: ToolEntry; 
   return (
     <div className={`toolcard${entry.isError ? " err" : ""}`} data-status={status} data-open={open}>
       <button type="button" className="head" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="mark">{`${MARK[status]} `}</span>
         <span className="name">{entry.name}</span>
         {entry.summary ? (
           <span className="args">
@@ -335,7 +334,9 @@ function ToolCard({ entry, onOpenFile, onAction }: { readonly entry: ToolEntry; 
             {`)`}
           </span>
         ) : null}
-        <span className="chev" aria-hidden={true}>{open ? "▾" : "▸"}</span>
+        {/* 2026-12-10 Task3（D 语言 .tcard .ok）：状态角移右缘（margin-left:
+            auto），旧 ▾/▸ 折叠角标退役——aria-expanded 仍是可及性状态源。 */}
+        <span className="mark" aria-hidden={true}>{MARK[status]}</span>
       </button>
       {open ? <ToolResult entry={entry} onAction={onAction} /> : null}
     </div>
@@ -404,15 +405,19 @@ export function editTargetAt(history: readonly HistoryEntry[], index: number): n
 export type HistoryRow =
   | { readonly kind: "entry"; readonly entry: HistoryEntry }
   | { readonly kind: "toolgroup"; readonly name: string; readonly entries: readonly ToolEntry[] }
-  | { readonly kind: "noticegroup"; readonly text: string; readonly entries: readonly NoticeEntry[] };
+  | { readonly kind: "noticegroup"; readonly text: string; readonly entries: readonly NoticeEntry[] }
+  | { readonly kind: "noticerun"; readonly entries: readonly NoticeEntry[] };
 
 /** M72 §3 — the O(n) transform: maximal runs (≥2) of consecutive
  * collapsible same-name tools become one group row; everything else passes
  * through in order. r7 I3: runs (≥2) of consecutive IDENTICAL notice texts
  * fold the same way — a hook that warns once per fire (the driver's
- * hookWarnSink appends one notice each) no longer spams a row per fire; a
- * differing text breaks the run, so interleaved distinct notices each keep
- * their own row. Pure — tests pin the exact row shapes. */
+ * hookWarnSink appends one notice each) no longer spams a row per fire.
+ * 真机裁定 2026-12-10（连续通知花脸）：MIXED runs (≥2) of consecutive
+ * non-card notices ALSO fold — into one `noticerun` capsule row (N 条相邻
+ * 通知各带左右发丝线 = 2N 条线，界面花脸；一组一个安静胶囊，组内一行
+ * 一条通知)。单条孤立通知不折（仍走细线行——会话级单发消息保留 sysmsg
+ * 形）。Pure — tests pin the exact row shapes. */
 export function groupToolRuns(history: readonly HistoryEntry[]): HistoryRow[] {
   const rows: HistoryRow[] = [];
   let i = 0;
@@ -432,11 +437,20 @@ export function groupToolRuns(history: readonly HistoryEntry[]): HistoryRow[] {
       let j = i + 1;
       while (j < history.length) {
         const next = history[j] as HistoryEntry;
-        if (!(next.kind === "notice" && next.card !== true && next.text === entry.text)) break;
+        if (!(next.kind === "notice" && next.card !== true)) break;
         j++;
       }
       const run = history.slice(i, j) as NoticeEntry[];
-      rows.push(run.length >= 2 ? { kind: "noticegroup", text: entry.text, entries: run } : { kind: "entry", entry });
+      // 真机裁定 2026-12-10：先按「同文重复」折叠（×N 展开契约不动），
+      // 否则混合连续段（≥2 条、文不同）折为一个 noticerun 胶囊行——
+      // 每条通知是胶囊内的一行（变体色/明细展开契约照旧，纯视觉收敛）。
+      if (run.length >= 2 && run.every((e) => e.text === entry.text)) {
+        rows.push({ kind: "noticegroup", text: entry.text, entries: run });
+      } else if (run.length >= 2) {
+        rows.push({ kind: "noticerun", entries: run });
+      } else {
+        rows.push({ kind: "entry", entry });
+      }
       i = j;
     } else {
       rows.push({ kind: "entry", entry });
@@ -461,7 +475,7 @@ function ToolGroup({ name, entries, onOpenFile }: { readonly name: string; reado
             the chevron pair rides the shared 1.5-stroke SVG set now. T5:
             the row/chrome class names are the activity card's (.act-row/
             .act-tail/.act-chev) — the two modes share one row language. */}
-        <span className="exp act-chev">{open ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}</span>
+        <span className="exp act-chev">{open ? <IconChevronDown size={11} /> : <IconChevronRight size={11} />}</span>
       </button>
       {open ? entries.map((entry, i) => <HistoryItem key={historyKey(entry, i)} entry={entry} onOpenFile={onOpenFile} />) : null}
     </div>
@@ -480,12 +494,26 @@ function NoticeGroup({ text, entries }: { readonly text: string; readonly entrie
   return (
     <div className="noticegroup" data-open={open}>
       <button type="button" className="grp-head" data-variant={notice.variant} aria-expanded={open} onClick={() => setOpen(!open)}>
-        {notice.variant === "warn" ? <Icon name="triangle-alert" size={12} /> : notice.variant === "ok" ? <IconCheck size={12} className="ic" /> : null}
+        {notice.variant === "warn" ? <Icon name="triangle-alert" size={11} /> : notice.variant === "ok" ? <IconCheck size={11} className="ic" /> : null}
         <span className="text">{notice.text}</span>
         <span className="count">{` ×${entries.length}`}</span>
-        <span className="exp">{open ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}</span>
+        <span className="exp">{open ? <IconChevronDown size={11} /> : <IconChevronRight size={11} />}</span>
       </button>
       {open ? entries.map((entry, i) => <HistoryItem key={historyKey(entry, i)} entry={entry} />) : null}
+    </div>
+  );
+}
+
+/** 真机裁定 2026-12-10（连续通知花脸）：N 条连续运行时通知收敛为组级
+ *  一个安静胶囊——surface-2 底、radius-md、无描边、caption 档 text-3、
+ *  居中、行距 sp-1（「一组一个视觉单位，不是一行一个胶囊」）。组内每条
+ *  通知复用自己的 NoticeBubble 行（变体色/明细展开契约不动），只是发丝线
+ *  在胶囊内退役（CSS 侧 .notice-cluster 抑制 ::before/::after）；孤立
+ *  单条通知仍在胶囊外走细线行。纯视觉：视图侧折叠，历史条目不可变。 */
+function NoticeCluster({ entries }: { readonly entries: readonly NoticeEntry[] }): React.JSX.Element {
+  return (
+    <div className="notice-cluster">
+      {entries.map((entry, i) => <HistoryItem key={historyKey(entry, i)} entry={entry} />)}
     </div>
   );
 }
@@ -572,7 +600,8 @@ export const HistoryList = React.memo(function HistoryList({ history, onAction, 
         const key =
           row.kind === "entry" ? historyKey(row.entry, i)
           : row.kind === "toolgroup" ? `grp#${row.name}#${i}#${row.entries.length}`
-          : `ngrp#${row.text.slice(0, 8)}#${i}#${row.entries.length}`;
+          : row.kind === "noticegroup" ? `ngrp#${row.text.slice(0, 8)}#${i}#${row.entries.length}`
+          : `nrun#${i}#${row.entries.length}`;
         return (
           <React.Fragment key={key}>
             {vi > 0 ? <div className="entry-gap" /> : null}
@@ -587,7 +616,9 @@ export const HistoryList = React.memo(function HistoryList({ history, onAction, 
                 ? <ToolGroup name={row.name} entries={row.entries} onOpenFile={onOpenFile} />
                 : row.kind === "noticegroup"
                   ? <NoticeGroup text={row.text} entries={row.entries} />
-                  : <HistoryItem
+                  : row.kind === "noticerun"
+                    ? <NoticeCluster entries={row.entries} />
+                    : <HistoryItem
                       entry={row.entry}
                       onAction={onAction}
                       onOpenFile={onOpenFile}

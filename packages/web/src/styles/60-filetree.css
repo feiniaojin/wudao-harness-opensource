@@ -76,7 +76,9 @@
   overflow-y: auto;
   background: var(--surface);
   /* 116 弧 A：浮层菜单 elevation 中档（描边入影），边框退役。
-     119：浮层圆角归 lg 12 档。 */
+     119：浮层圆角归 lg 12 档。
+     2026-12-10 Task5 玻璃走查：保持实底——arc119 已裁决 ws-menu 是「换世界」
+     卡（.connect-card 同族），不入 §2.12 玻璃清单（Task2 审计表同口径）。 */
   border: 0;
   border-radius: var(--radius-lg);
   padding: var(--sp-1);
@@ -407,6 +409,6 @@
   overflow: auto;
   padding: var(--sp-2) var(--sp-4);
   font-family: var(--font);
-  font-size: 14px;
+  font-size: var(--fs-body);
 }
 

@@ -597,3 +597,45 @@ describe("fileWrite op (高亮/编辑 spec §3)", () => {
     expect(r.err).toBe("sensitive path");
   });
 });
+
+// 2026-12-09 草稿探活（终审复审的钉子补位）：此前修复的断链在 server 这一跳——
+// 重建 payload 时丢掉 provider/keyless，导致「回落已存凭据」在生产里永不触发。
+// 下面的钉子直接打 WS 入口，删掉转发即红。
+describe("settingsProbeDraft over the protocol", () => {
+  it("provider 与 keyless 原样抵达 driver（不在 server 重建 payload 时丢失）", async () => {
+    let seen: Record<string, unknown> | undefined;
+    const driver = {
+      ...baseDriver(),
+      settingsProbeDraft: async (input: unknown) => {
+        seen = input as Record<string, unknown>;
+        return { ok: true, state: "ok", message: "ok", detectedWire: "openai-chat", detectedAuth: "bearer+x-api-key", attempts: [], effectiveBaseUrl: "http://h:1" };
+      },
+    };
+    const server = await createUiServer({ driver, token: "t" });
+    servers.push(server);
+    const r = await opRoundTrip(server.port, "t", {
+      op: "settingsProbeDraft",
+      baseUrl: "http://h:1",
+      key: "sk-x",
+      provider: "workbuddy",
+      keyless: true,
+    });
+    expect(r.err).toBeUndefined();
+    expect(seen).toMatchObject({ baseUrl: "http://h:1", key: "sk-x", provider: "workbuddy", keyless: true });
+  });
+
+  it("baseUrl 缺失 / 非 http(s) 被拒", async () => {
+    const driver = { ...baseDriver(), settingsProbeDraft: async () => ({ ok: true }) };
+    const server = await createUiServer({ driver, token: "t" });
+    servers.push(server);
+    expect((await opRoundTrip(server.port, "t", { op: "settingsProbeDraft" })).err).toMatch(/baseUrl/);
+    expect((await opRoundTrip(server.port, "t", { op: "settingsProbeDraft", baseUrl: "ftp://x" })).err).toMatch(/http/);
+  });
+
+  it("driver 缺该 op 时明确降级，不静默", async () => {
+    const server = await createUiServer({ driver: baseDriver(), token: "t" });
+    servers.push(server);
+    const r = await opRoundTrip(server.port, "t", { op: "settingsProbeDraft", baseUrl: "http://h:1" });
+    expect(r.err).toMatch(/not supported/);
+  });
+});

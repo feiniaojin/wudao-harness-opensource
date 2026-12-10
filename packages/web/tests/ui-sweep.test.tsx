@@ -173,14 +173,15 @@ describe("ui-sweep B/M4 — the dead tokens-conformance whitelist entry is retir
     // The machinery's own regression (tokens-conformance.test.ts, ui-sweep
     // M4 block) proves the removal is one-way: the retired idiom now FLAGS.
     // Here we pin the whitelist inventory itself — exactly two `continue`
-    // exemptions survive (bubble 10px/14px, inline-code 1px/5px).
+    // exemptions survive (bubble 9px/14px — 2026-12-10 Task3 D 值随迁,
+    // inline-code 1px/5px).
     const gate = readFileSync(
       join(fileURLToPath(import.meta.url), "../tokens-conformance.test.ts"),
       "utf8",
     );
     const exemptions = [...gate.matchAll(/^\s*if \(\/\^padding:[^\n]*\.test\(d\)\) continue;\s*$/gm)];
     expect(exemptions).toHaveLength(2);
-    expect(gate).toMatch(/padding:\\s\*10px 14px/);
+    expect(gate).toMatch(/padding:\\s\*9px 14px/);
     expect(gate).toMatch(/padding:\\s\*1px 5px/);
   });
 });

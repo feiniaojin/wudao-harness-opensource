@@ -10,7 +10,7 @@
   padding: var(--sp-1) 0 var(--sp-1); /* 09-27：侧 padding 已撤；底也收紧 sp-3→sp-1（高级模式与中间预览面板底对齐） */
 }
 .composer {
-  max-width: calc(var(--content-max) + 32px);
+  max-width: calc(var(--content-max) + var(--sp-8));
   width: 100%;
   margin: 0 auto;
   background: var(--surface);
@@ -153,24 +153,25 @@
   color: var(--danger);
 }
 
-/* fix round 1 (mockup-v2): the send is the 34px accent CIRCLE (was the
-   墨线 28px square-round) — the pill card's right-edge commit button. */
-.send {
-  width: 34px;
-  height: 34px;
+/* 2026-12-10 Task3（D 语言 .composer .send）：发送钮=右下角主题色箭头
+   图标钮——30px 方圆（md 档）accent 实底 + accent-ink，margin-left:auto
+   右贴；旧形 34px 正圆（50%）与顶光投影 --edge-hi 退役（见删除清单）。
+   图标本就是 IconArrowUp（aria-label=发送，无文字）。 */
+.composer .send {
+  margin-left: auto;
+  width: 30px;
+  height: 30px;
   flex: none;
-  border-radius: 50%;
+  border-radius: var(--radius-md);
   border: 0;
   background: var(--accent);
   color: var(--accent-ink);
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
   padding: 0;
   cursor: pointer;
 }
-/* 墨玉 §B：实底圆钮也受光（顶光一枚，物理按键感；色不动）。 */
-.send { box-shadow: var(--edge-hi); }
 .send:hover:not(:disabled) { filter: brightness(1.08); }
 .send.off { opacity: .4; pointer-events: none; }
 .send:disabled { cursor: default; }
@@ -426,7 +427,7 @@ textarea.wudao-input:focus { border-color: var(--hair-3); }
   border: 1px solid var(--hair-1);
   background: var(--surface-2);
 }
-.file-card .glyph { flex: none; font-size: 16px; line-height: 1; }
+.file-card .glyph { flex: none; font-size: var(--fs-title); line-height: 1; }
 .file-card .meta { display: flex; flex-direction: column; min-width: 0; }
 .file-card .name {
   font-size: var(--fs-ui);
@@ -530,7 +531,7 @@ textarea.wudao-input:focus { border-color: var(--hair-3); }
   text-align: center;
   max-width: 400px;
 }
-.connect-card .connect-title { color: var(--text-1); font-size: var(--fs-title); }
+.connect-card .connect-title { color: var(--text-1); font-size: var(--fs-display); }
 .connect-card .connect-row { display: flex; align-items: center; gap: var(--sp-2); }
 .connect-card .connect-row .spin { color: var(--text-2); flex: none; } /* 116 弧 A：连接 spinner 中性化（live 态的 accent 留给会话内 run 标记） */
 .connect-card .connect-msg { color: var(--text-2); font-size: var(--fs-ui); }

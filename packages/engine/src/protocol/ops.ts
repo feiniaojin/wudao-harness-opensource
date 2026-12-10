@@ -236,6 +236,38 @@ export interface TestConnectionResult {
   readonly message: string;
 }
 
+/** 草稿探活的单次尝试记录（spec 2026-12-09 §3.1）。 */
+export interface ProbeAttempt {
+  readonly wire: string;
+  readonly url: string;
+  readonly status: number | null;
+  readonly bodySnippet: string;
+}
+
+/** settingsProbeDraft 的回执：协议自动识别结论 + 可归因的失败尝试。 */
+export interface ProbeDraftResult {
+  readonly ok: boolean;
+  readonly state: TestConnectionState;
+  readonly message: string;
+  readonly detectedWire?: "openai-chat" | "anthropic";
+  readonly detectedAuth?: "bearer+x-api-key";
+  readonly probeModel?: string;
+  readonly attempts: readonly ProbeAttempt[];
+  readonly effectiveBaseUrl: string;
+}
+
+/** settingsProbeDraft 的请求载荷。 */
+export interface ProbeDraftPayload {
+  readonly baseUrl: string;
+  readonly wire?: "openai-chat" | "anthropic" | "responses";
+  readonly key?: string;
+  readonly model?: string;
+  /** 用于回落该 provider 的已存凭据（只读，不落盘）。 */
+  readonly provider?: string;
+  /** keyless 端点（本地 Ollama/vLLM）允许无 Key 探活。 */
+  readonly keyless?: boolean;
+}
+
 /** settingsSet's reply. */
 export interface SettingsSetResult {
   readonly key: string;

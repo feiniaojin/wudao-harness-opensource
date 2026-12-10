@@ -164,8 +164,11 @@ describe("ui-parity B — the advanced tool card (.act paradigm)", () => {
     const head = c.querySelector(".toolcard .head") as HTMLButtonElement;
     expect(head.tagName).toBe("BUTTON");
     expect(head.getAttribute("aria-expanded")).toBe("true");
-    expect(head.textContent).toContain("✓ read_file(src/a.ts)"); // fix round 1: the mockup-v2 glyph set
-    expect(c.querySelector(".toolcard .chev")?.textContent).toBe("▾");
+    // 2026-12-10 Task3（D 语言 .tcard）：头行=命令条（name+args），状态角
+    //（✓）移右缘；旧 ▾/▸ 折叠角标退役（aria-expanded 仍是状态源）。
+    expect(head.textContent).toContain("read_file(src/a.ts)");
+    expect(c.querySelector(".toolcard .mark")?.textContent).toBe("✓");
+    expect(c.querySelector(".toolcard .chev")).toBeNull();
   });
 
   it("data-status drives the mark color: ok green / run accent / err danger", () => {
@@ -178,7 +181,7 @@ describe("ui-parity B — the advanced tool card (.act paradigm)", () => {
     // never ◐ run. The run derivation stays for the CSS contract only.
     const done = mount(<HistoryItem entry={{ kind: "tool", name: "shell", summary: "npm t" }} />);
     expect(done.querySelector(".toolcard")?.getAttribute("data-status")).toBe("ok");
-    expect(done.querySelector(".toolcard .mark")?.textContent).toBe("✓ ");
+    expect(done.querySelector(".toolcard .mark")?.textContent).toBe("✓");
     // fix round 1: the mockup-v2 GLYPHS — ✓ ok / ◐ run / ✕ err (the inkline
     // ⏺/⏹ text marks retired by the coordinator ruling).
     expect(decl('.toolcard[data-status="run"] .mark', "color")).toBe("var(--accent)");
@@ -194,7 +197,6 @@ describe("ui-parity B — the advanced tool card (.act paradigm)", () => {
       head.dispatchEvent(new Event("click", { bubbles: true }));
     });
     expect(head.getAttribute("aria-expanded")).toBe("false");
-    expect(c.querySelector(".toolcard .chev")?.textContent).toBe("▸");
     expect(c.querySelector(".toolcard .result")).toBeNull();
     act(() => {
       head.dispatchEvent(new Event("click", { bubbles: true }));
@@ -216,8 +218,8 @@ describe("ui-parity B — the advanced tool card (.act paradigm)", () => {
     const card = c.querySelector(".toolcard") as HTMLElement;
     expect(card.classList.contains("err")).toBe(true);
     expect(card.getAttribute("data-status")).toBe("err");
-    expect(card.querySelector(".mark")?.textContent).toBe("✕ ");
-    expect(card.textContent).toContain("✕ shell(npm t)");
+    expect(card.querySelector(".mark")?.textContent).toBe("✕");
+    expect(card.textContent).toContain("shell(npm t)");
     expect(card.textContent).toContain("↳ [error]");
   });
 
@@ -248,16 +250,18 @@ describe("ui-parity B — shell chrome", () => {
     expect(decl(".composer", "border-radius")).toBe("var(--radius-md)");
     expect(decl(".composer", "box-shadow")).toBe("var(--elev-2)");
     expect(decl(".composer", "border")).toBe("0");
-    expect(decl(".send", "width")).toBe("34px");
-    expect(decl(".send", "height")).toBe("34px");
-    expect(decl(".send", "border-radius")).toBe("50%");
+    // 2026-12-10 Task3（D 语言 .composer .send）：34px 正圆 → 30px 方圆
+    //（md 档）主题色箭头图标钮；顶光投影退役。
+    expect(decl(".send", "width")).toBe("30px");
+    expect(decl(".send", "height")).toBe("30px");
+    expect(decl(".send", "border-radius")).toBe("var(--radius-md)");
     // the tokens themselves: the 119 scale + BOTH theme shadows (inkline-tokens re-pin).
-    expect(prop("--radius-md")).toBe("8px");
+    expect(prop("--radius-md")).toBe("10px") /* 2026-12-10 Task1 */;
   });
 
-  it("119 — the user bubble rides the uniform 8px bubble tier (气泡与卡片同族)", () => {
+  it("119 — the user bubble rides the D-language composed bubble tier (12/12/4/12 尾角)", () => {
     expect(decl(".msg-user .bub", "border-radius")).toBe("var(--radius-bubble)");
-    expect(prop("--radius-bubble")).toBe("8px");
+    expect(prop("--radius-bubble")).toBe("12px 12px 4px 12px");
   });
 
   it("the composer chips are the quiet chips (transparent at rest; the 999px cap override retired in 119)", () => {

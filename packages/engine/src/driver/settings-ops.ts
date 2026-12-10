@@ -474,16 +474,9 @@ export function readStoredModelDefaults(
   return out;
 }
 
-// The three human failure states (spec §B/§C wording families) + the two
-// precondition states and the generic HTTP bucket.
-export type TestConnectionState =
-  | "ok"
-  | "auth" // 401/403 → Key 无效或无余额
-  | "network" // timeout / refused / DNS → 网络不通
-  | "model" // 404 or a model-not-found body → 模型名不存在
-  | "no-key"
-  | "no-endpoint"
-  | "http"; // anything else
+// 失败态实体迁入 test-connection-types.ts（draft-probe 需此类型但不能回指本文件）。
+import type { TestConnectionState } from "./test-connection-types.js";
+export type { TestConnectionState };
 
 export interface TestConnectionResult {
   readonly ok: boolean;
@@ -491,15 +484,9 @@ export interface TestConnectionResult {
   readonly message: string;
 }
 
-export const TEST_MESSAGES: Readonly<Record<TestConnectionState, string>> = {
-  ok: "连接成功",
-  auth: "Key 无效或无余额——检查是否复制完整、账户是否有余额",
-  network: "网络不通——检查网络或稍后再试",
-  model: "模型名不存在——试试推荐模型",
-  "no-key": "请先保存或粘贴 Key 再测试",
-  "no-endpoint": "请先设置端点地址(WUDAO_BASE_URL)",
-  http: "服务返回异常",
-};
+// 2026-12-09：常量实体迁入 draft-probe.ts（本文件已顶帽，禁止净增）。
+import { probeDraft, TEST_MESSAGES, type ProbeDraftInput, type ProbeDraftResult } from "./draft-probe.js";
+export { TEST_MESSAGES };
 
 // 拆分运动（弧 δ 顺带件）：classifyTestResponse 纯分类器外提至
 // test-response.ts（逐字节搬家；本行 re-export 维持既有公共面）。
@@ -564,6 +551,8 @@ export interface SettingsOps {
    *  state (`deleted:false`), never an error. The reply is counts only. */
   settingsDeleteKey(provider: string): Promise<{ readonly provider: string; readonly deleted: boolean; readonly keyCount: number }>;
   settingsTestConnection(provider: string, opts?: { readonly key?: string; readonly model?: string }): Promise<TestConnectionResult>;
+  /** 草稿探活：不落盘、双协议自动识别（spec 2026-12-09）。 */
+  settingsProbeDraft(input: ProbeDraftInput): Promise<ProbeDraftResult>;
   settingsSet(key: string, value: unknown): Promise<{ readonly key: string; readonly saved: boolean }>;
   /** M75-ux1 §2: the workspace switcher's recents — read the list, or (with
    *  `add`) unshift + persist + read. No separate write op exists: the switch
@@ -1027,6 +1016,20 @@ export function createSettingsOps(deps: SettingsOpsDeps): SettingsOps {
       } finally {
         clearTimeout(timer);
       }
+    },
+
+    // spec §3.4：表单没填 Key 时回落到该 provider 的已存凭据（只读；probe 本身零落盘）。
+    settingsProbeDraft: async (input) => {
+      const stored = (input.key ?? "").trim() === "" && input.provider !== undefined
+        ? ((await readCredentialsFile(deps.env ?? process.env))[input.provider] ?? "").trim()
+        : "";
+      return probeDraft(
+        {
+          ...(deps.fetchImpl !== undefined ? { fetchImpl: deps.fetchImpl } : {}),
+          ...(deps.testTimeoutMs !== undefined ? { timeoutMs: Math.min(deps.testTimeoutMs, 3_000) } : {}),
+        },
+        { ...input, ...(stored !== "" ? { storedKey: stored } : {}) },
+      );
     },
 
     async settingsSet(key, value) {
@@ -1656,14 +1659,11 @@ export function withSettingsOps(driver: AgentDriver, deps: SettingsOpsDeps): UiD
       }
       return out;
     },
-    settingsTestConnection: ops.settingsTestConnection,
+    settingsTestConnection: ops.settingsTestConnection, settingsProbeDraft: ops.settingsProbeDraft,
     // 2026-12-01 provider-page rebuild: a landed delete re-emits the status so
-    // the web card flips to missing-key (the matrix is rebuilt from the file
-    // on every settingsStatus — no restart). No refresh submit here: the
-    // live-resolver leg (a per-request read of the credentials file, spec
-    // §4.1) lands in its own task; this wrapper owns only the READ-side view
-    // refresh. An absent id (deleted:false) emits nothing — a no-op delete
-    // must not churn the view.
+    // the web card flips to missing-key (the matrix is rebuilt from the file on
+    // every settingsStatus — no restart). This wrapper owns only the READ-side
+    // view refresh; an absent id emits nothing (a no-op delete must not churn).
     //
     // 凭证删除失效弧（OSS PR#5 eb560b49 语义移植，2026-12-07）：删除必须
     // 让「正用着它」的 live 会话立即失效——不能只删磁盘。删除【前】先快照

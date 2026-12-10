@@ -93,11 +93,13 @@ describe("119b ③ 圆角全走 scale（零复合角零裸值）", () => {
     const radii = [...petCode.matchAll(/border-radius:\s*([^;]+);/g)].map((m) => m[1]!.trim());
     expect(radii.length).toBeGreaterThanOrEqual(20); // 旧 census 43 处声明中的 21 条圆角
     // 119a 退役 --radius-pill 后，满圆帽唯一合法形态是 50%（滚动条 thumb 族）。
-    for (const r of radii) expect(r).toMatch(/^var\(--radius-(sm|md|lg)\)$|^50%$/);
+    // 2026-12-10 Task6：D 对话语法把 q 气泡归 --radius-bubble 复合角（与主窗
+    // .msg-user .bub 同族），气泡复合角档入册。
+    for (const r of radii) expect(r).toMatch(/^var\(--radius-(sm|md|lg|bubble)\)$|^50%$/);
   });
 
-  it("气泡族 8px 均匀角：q/a/thinking 全 --radius-md，旧 10/10/3 复合角零残留", () => {
-    expect(ruleBody(petCss, ".pet-bubble-q {")).toContain("border-radius: var(--radius-md)");
+  it("气泡族角形：q 走 --radius-bubble 复合角（D 对话语法），a/thinking 平铺裸底仍 --radius-md，旧 10/10/3 复合角零残留", () => {
+    expect(ruleBody(petCss, ".pet-bubble-q {")).toContain("border-radius: var(--radius-bubble)");
     expect(ruleBody(petCss, ".pet-bubble-a {")).toContain("border-radius: var(--radius-md)");
     expect(ruleBody(petCss, ".pet-bubble-thinking {")).toContain("border-radius: var(--radius-md)");
     expect(petCode.includes("10px 10px")).toBe(false);
@@ -157,8 +159,8 @@ describe("119b ⑥ 浅色覆写块退役（主题=令牌翻转，非第二套色
   it("中性面/字色走全局令牌（四主题组合下随 tokens.css 翻转）", () => {
     expect(ruleBody(petCss, ".pet-bubble {")).toContain("background: var(--surface)");
     expect(ruleBody(petCss, ".pet-bubble {")).toContain("color: var(--text-1)");
-    expect(ruleBody(petCss, ".pet-bubble-q {")).toContain("background: var(--bubble-user-bg)");
-    expect(ruleBody(petCss, ".pet-bubble-q {")).toContain("color: var(--bubble-user-ink)");
+    expect(ruleBody(petCss, ".pet-bubble-q {")).toContain("background: var(--surface-2)"); /* 2026-12-10 Task6：--bubble-user-* 退役，D 对话语法 surface-2/text-2 */
+    expect(ruleBody(petCss, ".pet-bubble-q {")).toContain("color: var(--text-2)");
   });
 
   it("CSSOM：共享令牌在两主题下确翻转（--surface/--text-1/--hair-1 各得两组值）", () => {

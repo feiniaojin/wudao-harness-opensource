@@ -109,7 +109,8 @@ describe("M72 §3 HistoryList collapse (advanced tool stream)", () => {
     expect(head?.getAttribute("aria-expanded")).toBe("true");
     const cards = c.querySelectorAll(".toolcard");
     expect(cards).toHaveLength(3);
-    expect(cards[0]?.textContent).toContain("✓ read_file(a)"); // fix round 1: mockup-v2 glyphs
+    expect(cards[0]?.textContent).toContain("read_file(a)"); // 2026-12-10 Task3（D 语言）：状态角（✓）移右缘——头行=name(args)+右缘状态
+    expect(cards[0]?.textContent).toContain("✓");
     expect(cards[2]?.textContent).toContain("↳ c:1");
     act(() => {
       head?.dispatchEvent(new Event("click", { bubbles: true }));
@@ -136,7 +137,7 @@ describe("M72 §3 HistoryList collapse (advanced tool stream)", () => {
     // 0.3.3 标题去 # 前缀后的正确 pin：标题文本渲染、无字面 #（旧断言
     // "# found it" 红了一个版本周期——0.3.5 ui-review-r7 同款漏扫）。
     expect(text).toContain("found it"); // assistant markdown still rendered
-    expect(text).toContain("✓ edit(src/a.ts)"); // write-class card NOT grouped
+    expect(text).toContain("edit(src/a.ts)"); // write-class card NOT grouped（Task3：状态角移右缘）
     expect(c.querySelector(".msg-user .bub")?.textContent).toBe("look");
   });
 

@@ -245,16 +245,17 @@ describe("M64-visual §5 — composer/send token snapshot", () => {
     expect(decl(".composer", "border-radius")).toBe("var(--radius-md)");
     expect(decl(".composer", "box-shadow")).toBe("var(--elev-2)");
     expect(decl(".composer", "border")).toBe("0");
-    // The send (fix round 1): the 34px accent CIRCLE, `.off` on an empty
-    // draft (markup seam — a fresh InputBox renders it .off right away).
+    // The send — 2026-12-10 Task3（D 语言 .composer .send）：30px 方圆
+    //（md 档）accent 箭头图标钮，`.off` on an empty draft (markup seam —
+    // a fresh InputBox renders it .off right away)。
     const send = c.querySelector("button.send") as HTMLButtonElement;
     expect(send).not.toBeNull();
     expect(send.className).toContain("off");
     expect(decl(".send", "background")).toBe("var(--accent)");
     expect(decl(".send", "color")).toBe("var(--accent-ink)");
-    expect(decl(".send", "width")).toBe("34px");
-    expect(decl(".send", "height")).toBe("34px");
-    expect(decl(".send", "border-radius")).toBe("50%");
+    expect(decl(".send", "width")).toBe("30px");
+    expect(decl(".send", "height")).toBe("30px");
+    expect(decl(".send", "border-radius")).toBe("var(--radius-md)");
     expect(decl(".send.off", "opacity")).toBe(".4");
     // The full chain: var(--accent) → the green default's hex → the browser
     // value the mockup specced. ω99-303: the green default lifted

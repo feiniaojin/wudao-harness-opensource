@@ -284,13 +284,9 @@ function RunGroup({ run, ordinal, onRevert, onGroupRevert }: {
         恢复到这里
       </span>
     ) : null;
-  // ω99-319: 命令归因徽标（title=命令原文——数据面，不属术语文案）。
-  const cmdBadge = (f: HistoryChange): React.JSX.Element | null =>
-    f.cmd !== undefined ? (
-      <span className="chg-cmd-badge" title={f.cmd}>
-        命令改动
-      </span>
-    ) : null;
+  // 2026-12-10 Task5（噪声预算）：「命令改动」徽标退役——组头叙事
+  // 「这条命令改了 N 个文件」（title=命令原文）已含归因，行内徽标是重复
+  // 信号（干净原则：删徽章）。
   // ω99-319: 单个文件行（wrap 承接行距；cmd 徽标与恢复钮是行本体的兄弟交互件）。
   const fileRow = (f: HistoryChange): React.JSX.Element => (
     // ω99-314: 行外再包一层 wrap——恢复钮与行本体是兄弟交互件（嵌套
@@ -315,7 +311,6 @@ function RunGroup({ run, ordinal, onRevert, onGroupRevert }: {
           <ChangeBadge f={f} />
         </div>
       )}
-      {cmdBadge(f)}
       {revertBtn(f)}
     </div>
   );
@@ -378,7 +373,7 @@ function RunGroup({ run, ordinal, onRevert, onGroupRevert }: {
           onClick={() => setOpen(!open)}
         >
           <span>{open ? "收起改动明细" : "展开改动明细"}</span>
-          {open ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}
+          {open ? <IconChevronDown size={11} /> : <IconChevronRight size={11} />}
         </button>
       ) : null}
       {open && hasDetail ? <DiffText detail={run.detail ?? ""} className="chg-detail" as="pre" /> : null}

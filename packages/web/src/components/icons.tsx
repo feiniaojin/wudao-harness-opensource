@@ -7,7 +7,9 @@ import React from "react";
 // (default and explicit call-site tiers alike); remove to restore 16px.
 const ICON_SCALE = 0.9;
 
-const base = (props: { size?: number; className?: string }): React.SVGProps<SVGSVGElement> => ({
+// 尺寸三档（2026-12-10 Task5）：16=独立控件位 / 13=ui·body 行内 / 11=caption
+// 行内——与 components/Icon.tsx（vendored 集）同一档表，两套字形同屏同律。
+const base = (props: { size?: 16 | 13 | 11; className?: string }): React.SVGProps<SVGSVGElement> => ({
   width: (props.size ?? 16) * ICON_SCALE,
   height: (props.size ?? 16) * ICON_SCALE,
   viewBox: "0 0 24 24",
@@ -22,7 +24,7 @@ const base = (props: { size?: number; className?: string }): React.SVGProps<SVGS
   ...(props.className !== undefined ? { className: props.className } : {}),
 });
 
-export function IconFolder(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconFolder(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
@@ -30,7 +32,7 @@ export function IconFolder(props: { size?: number; className?: string }): React.
   );
 }
 
-export function IconFolderOpen(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconFolderOpen(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
@@ -39,7 +41,7 @@ export function IconFolderOpen(props: { size?: number; className?: string }): Re
   );
 }
 
-export function IconFile(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconFile(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
@@ -48,7 +50,7 @@ export function IconFile(props: { size?: number; className?: string }): React.JS
   );
 }
 
-export function IconFileText(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconFileText(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
@@ -58,7 +60,7 @@ export function IconFileText(props: { size?: number; className?: string }): Reac
   );
 }
 
-export function IconChevronRight(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconChevronRight(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M9 6l6 6-6 6" />
@@ -66,7 +68,7 @@ export function IconChevronRight(props: { size?: number; className?: string }): 
   );
 }
 
-export function IconChevronDown(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconChevronDown(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M6 9l6 6 6-6" />
@@ -74,7 +76,7 @@ export function IconChevronDown(props: { size?: number; className?: string }): R
   );
 }
 
-export function IconPlus(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconPlus(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M12 5v14M5 12h14" />
@@ -82,7 +84,7 @@ export function IconPlus(props: { size?: number; className?: string }): React.JS
   );
 }
 
-export function IconChart(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconChart(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M3 20h18" />
@@ -91,7 +93,7 @@ export function IconChart(props: { size?: number; className?: string }): React.J
   );
 }
 
-export function IconRefresh(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconRefresh(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M21 12a9 9 0 1 1-2.64-6.36" />
@@ -100,7 +102,7 @@ export function IconRefresh(props: { size?: number; className?: string }): React
   );
 }
 
-export function IconClose(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconClose(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M18 6L6 18M6 6l12 12" />
@@ -108,7 +110,7 @@ export function IconClose(props: { size?: number; className?: string }): React.J
   );
 }
 
-export function IconSettings(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconSettings(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       {/* 品牌弧补丁（用户令「小太阳像亮度，应该用齿轮」）——feather settings
@@ -119,7 +121,7 @@ export function IconSettings(props: { size?: number; className?: string }): Reac
   );
 }
 
-export function IconTheme(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconTheme(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <circle cx="12" cy="12" r="9" />
@@ -130,7 +132,7 @@ export function IconTheme(props: { size?: number; className?: string }): React.J
 
 // ui-review-r1 P3: the remaining emoji glyphs' counterparts — session list,
 // paperclip, hamburger menu (same stroke convention, zero dependencies).
-export function IconSessions(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconSessions(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M9 6h12M9 12h12M9 18h12" />
@@ -139,7 +141,7 @@ export function IconSessions(props: { size?: number; className?: string }): Reac
   );
 }
 
-export function IconPaperclip(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconPaperclip(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.2-9.19a4 4 0 0 1 5.65 5.66l-9.2 9.19a2 2 0 0 1-2.82-2.83l8.49-8.48" />
@@ -147,7 +149,7 @@ export function IconPaperclip(props: { size?: number; className?: string }): Rea
   );
 }
 
-export function IconMenu(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconMenu(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M4 6h16M4 12h16M4 18h16" />
@@ -160,7 +162,7 @@ export function IconMenu(props: { size?: number; className?: string }): React.JS
 // (IconSearch, IconArrowUp: Task 8/7; IconSlash, IconShield: Task 7;
 // IconCheck, IconSpinner: Tasks 5/11). Same base() convention — lucide
 // 24-grid paths hand-written, zero dependencies.
-export function IconSearch(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconSearch(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <circle cx="11" cy="11" r="7" />
@@ -168,14 +170,14 @@ export function IconSearch(props: { size?: number; className?: string }): React.
     </svg>
   );
 }
-export function IconArrowUp(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconArrowUp(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />
     </svg>
   );
 }
-export function IconSlash(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconSlash(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M5 19 19 5" />
@@ -183,21 +185,21 @@ export function IconSlash(props: { size?: number; className?: string }): React.J
     </svg>
   );
 }
-export function IconShield(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconShield(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M12 2.5 4.5 5.5v6c0 4.5 3 7.5 7.5 9 4.5-1.5 7.5-4.5 7.5-9v-6z" />
     </svg>
   );
 }
-export function IconCheck(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconCheck(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M4.5 12.5 9.5 17.5 19.5 7" />
     </svg>
   );
 }
-export function IconSpinner(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconSpinner(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M12 3a9 9 0 1 0 9 9" />
@@ -206,7 +208,7 @@ export function IconSpinner(props: { size?: number; className?: string }): React
 }
 /** The 推理强度 chip's glyph (lucide zap) — the composer-chips arc's
  *  effort switcher. */
-export function IconBolt(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconBolt(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />
@@ -216,7 +218,7 @@ export function IconBolt(props: { size?: number; className?: string }): React.JS
 /** 2026-08-26 §3.3 — 审查专注: a panel-left glyph (the viewer-hogging
  * geometry the toggle enters). Static — the button's aria-pressed carries
  * the on/off state, the glyph never swaps. */
-export function IconPanelLeft(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconPanelLeft(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M4 4.5h16v15H4z" />
@@ -227,7 +229,7 @@ export function IconPanelLeft(props: { size?: number; className?: string }): Rea
 
 /** The 语言 chip's glyph (lucide globe) — the language switcher's double
  *  knob: 回答/思考. */
-export function IconGlobe(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconGlobe(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <circle cx="12" cy="12" r="9" />
@@ -239,7 +241,7 @@ export function IconGlobe(props: { size?: number; className?: string }): React.J
 /** ω99-299 (M4): the session-delete row button's glyph — the last emoji
  *  face on an interactive control (🗑 retired; chrome = SVG, content =
  *  text is the family line). */
-export function IconTrash(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconTrash(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M3 6h18" />
@@ -252,7 +254,7 @@ export function IconTrash(props: { size?: number; className?: string }): React.J
 }
 /** ω99-299 (M4): the sidebar row's hover-rename glyph (✎ retired to the
  *  same SVG family). */
-export function IconPencil(props: { size?: number; className?: string }): React.JSX.Element {
+export function IconPencil(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>
       <path d="M12 20h9" />

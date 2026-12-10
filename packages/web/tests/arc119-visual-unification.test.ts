@@ -161,15 +161,17 @@ describe("119 ② — the surface re-allocation (floats/cards vs insets vs canva
     const GLASS: ReadonlyArray<readonly [string, string]> = [
       [".menu", "var(--elev-2)"],
       [".pop .menu", "var(--elev-2)"],
-      [".provider-detail .model-pull-menu", "var(--elev-2)"], // 2026-12-01 §2: the inline model pull (was .mcm-drop)
       [".settings-toast", "var(--elev-2)"],
-      [".ctxmeter-legend", "var(--elev-1)"],
+      [".ctxmeter-legend", "var(--elev-2)"] /* 2026-12-10 Task1：elev 收敛两档 */,
       [".search-pop", "var(--elev-3)"],
     ];
     const SOLID: ReadonlyArray<readonly [string, string]> = [
       [".ws-menu", "var(--elev-2)"],
       [".connect-card", "var(--elev-2)"],
       [".modal-card", "var(--elev-3)"],
+      /* 2026-12-10 Task2 玻璃审计：.model-pull-menu 是设置表单内的内容区面
+         （非系统浮层）——按 spec §6 实底律转 surface，移出 GLASS。 */
+      [".provider-detail .model-pull-menu", "var(--elev-2)"],
     ];
     for (const [sel, elev] of GLASS) {
       expect(decl(sel, "background"), `${sel} rides the P2 glass fill`).toBe("var(--glass-fill)");
@@ -306,10 +308,10 @@ describe("119 ③ — the radius census (one scale, every consumer classified)",
       ".branch-panel",
       ".cap-run",
       ".chat",
-      ".chg-cmdgroup",
       ".chg-detail",
       ".chg-run",
       ".composer",
+      ".composer .send", // 2026-12-10 Task3（D 语言）：34px 正圆（50%）→ 30px 方圆归 md 档
       ".dash-banner",
       ".dash-chart",
       ".dash-kpi",
@@ -319,9 +321,18 @@ describe("119 ③ — the radius census (one scale, every consumer classified)",
       ".installed-row",
       ".market-row",
       ".memory-review-card",
-      ".notice-bub",
+      // 2026-12-10 Task3（D 语言 .sysmsg）：.notice-bub 退卡入「居中细线行」
+      // ——胶囊底/圆角退役（单条孤立通知仍是细线行，不入本档）。
+      ".notice-bub[data-multiline]",
+      // 真机裁定 2026-12-10（连续通知花脸）：连续运行时通知收敛为组级
+      // 安静胶囊——.notice-cluster（混合连续段）与 .noticegroup > .grp-head
+      // （同文折叠头）随判归入胶囊族（surface-2 + md 档）；多行通知块
+      // （/context 报告）随 Task7 拍板同入。
+      ".notice-cluster",
       ".notice-detail",
       ".noticegroup > .grp-head",
+      // 2026-12-10 Task5（终端卡语法）：.perm-guide 套卡入 md 层。
+      ".perm-guide",
       ".permission-card",
       ".persona-row",
       ".persona-wire-tabs",
@@ -341,15 +352,16 @@ describe("119 ③ — the radius census (one scale, every consumer classified)",
       ".toolcard",
       ".toolgroup",
       ".wizard-provider-card",
+      "details.reasoning", // 2026-12-10 Task3（D 语言 .think）：思考带=微底色圆角带（md 档）
     ]);
   });
 
-  it("the bubble tier is the semantic alias pinned at 8px uniform (气泡与卡片同族)", () => {
+  it("the bubble tier is the semantic alias — 2026-12-10 Task3 (D 语言) 复合角 12/12/4/12", () => {
     expect(tiersOf(stylesCss, "bubble")).toEqual([".msg-user .bub"]);
     expect(decl(".msg-user .bub", "border-radius")).toBe("var(--radius-bubble)");
-    // 均匀角：令牌是单值（旧 16px 16px 4px 16px 复合角退役）。
-    expect(prop("--radius-bubble")).toBe("8px");
-    expect(prop("--radius-bubble")).not.toContain(" ");
+    // D 模板钦定的轻气泡签名：尾角（右下=对话侧）4px 落回；语义档单名
+    // 承载（值不再是 md 同值的单值——Task3 后为四值复合角）。
+    expect(prop("--radius-bubble")).toBe("12px 12px 4px 12px");
   });
 
   it("square corners survive only as seamless members (0) and circles as 50%", () => {
@@ -364,7 +376,6 @@ describe("119 ③ — the radius census (one scale, every consumer classified)",
       ".filetree .tree-spin",
       ".jump-bottom",
       ".segctl-dot",
-      ".send",
       "input.wudao-switch::before",
     ]);
   });

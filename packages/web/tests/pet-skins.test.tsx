@@ -124,13 +124,17 @@ describe("力量形态（power）几何契约钉（0.3.78 教训：DOM 形断言
     expect(petApp).toContain("usePetLayoutSync(layoutMode, skinId)");
   });
 
-  it("00-base.css：power 的 sig-avatar 与 hero/connect logo 规则在（URL 同 PET_SKIN_SHEETS）", () => {
+  it("00-base.css：power 的 sig-avatar 与 connect logo 规则在（URL 同 PET_SKIN_SHEETS）", () => {
     const base = read("../src/styles/00-base.css");
     expect(base).toContain('[data-pet-skin="power"] .sig-avatar { background-image: url("/pet/skin-power.png"); }');
-    // hero 盒 64×40 容不下 1:1 帧：power 收窄 width 40px（200% auto 下帧恰合盒高）
-    expect(base).toContain('[data-pet-skin="power"] .hero .logo, [data-pet-skin="power"] .connect-card .logo {');
-    expect(base).toMatch(/\[data-pet-skin="power"\] \.hero \.logo[^}]*width: 40px;/s);
+    // connect 盒 64×40 容不下 1:1 帧：power 收窄 width 40px（200% auto 下帧恰合盒高）。
+    // 2026-12-10 Task3 删除清单：.hero .logo 死规则族退役（EmptyHero 早已
+    // 不渲染 logo）——钉收窄到 connect-card 一族。
+    expect(base).toContain('[data-pet-skin="power"] .connect-card .logo {');
+    expect(base).toMatch(/\[data-pet-skin="power"\] \.connect-card \.logo[^}]*width: 40px;/s);
     expect(base).toContain('url("/pet/skin-power.png")');
+    // 防复活：欢迎面 logo 选择器零出现。
+    expect(base).not.toContain(".hero .logo");
   });
 
   it("sheet 资产在场：public/pet/skin-power.png（2 帧 1:1，两帧同图）", async () => {

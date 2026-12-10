@@ -94,7 +94,7 @@
   /* 116 弧 A：浮在内容上的小图例走 elevation 低档（描边入影），边框退役。
      119：浮层圆角归 lg 12 档。 */
   border: 0;
-  box-shadow: var(--elev-1);
+  box-shadow: var(--elev-2);
   border-radius: var(--radius-lg);
   padding: var(--sp-1) var(--sp-2);
   font-family: var(--mono); /* M64-visual §4: token counts = data */
@@ -158,7 +158,7 @@
    窄了挤），列帽随窗口舒展并在导航右侧居中；max-width 帽住 flex 项后
    margin auto 吸收剩余空隙（flex 行内 auto 边距=居中，flex:1 的 grow 停在
    帽上）。scrollbar-gutter 随列走，滚动条贴列缘。 */
-.set-body { flex: 1; min-width: 0; overflow-y: auto; scrollbar-gutter: stable; padding: var(--sp-6) var(--sp-8); max-width: calc(var(--content-max) + 32px); margin: 0 auto; }
+.set-body { flex: 1; min-width: 0; overflow-y: auto; scrollbar-gutter: stable; padding: var(--sp-6) var(--sp-8); max-width: calc(var(--content-max) + var(--sp-8)); margin: 0 auto; }
 /* The page-level load error / env-key hint ride the top of EVERY tab panel
    (iter4: the transient receipts moved to the floating .settings-toasts
    stack — only the persistent notices stay inline). */
@@ -244,7 +244,8 @@
    the wudao class onto this base). */
 .ctl { height: 28px; padding: 0 var(--sp-2); border: 1px solid var(--hair-1); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-1); font-family: inherit; font-size: var(--fs-ui); }
 .ctl:hover { border-color: var(--hair-2); }
-.ctl:disabled { opacity: .5; cursor: default; }
+/* 2026-12-10 Task2：.ctl:disabled 退役——四态的 disabled 态由 00-base 的
+   全局 .ctl:disabled 单一规则持有（opacity .45）。 */
 /* The T7 chips' selected edge for the pickers (spec §6 三选芯片) — 116 弧 A：
    该覆写退役，三选芯片的选中态走全局 .chip.on 的中性语（surface-2 + hair-2
    + text-1），芯片底不再是 accent 的消费角色。 */
@@ -296,7 +297,7 @@
   background: var(--surface);
   color: var(--text-1);
   font-weight: var(--fw-strong);
-  box-shadow: var(--elev-1);
+  box-shadow: var(--elev-2);
 }
 /* 键盘环走全局 :focus-visible（00-base 1px accent + input-pointer 门），
    不在此重画——全局环已覆盖 seg-opt 与 switch。 */
@@ -333,7 +334,7 @@ input.wudao-switch::before {
   height: 16px;
   border-radius: 50%;
   background: var(--surface);
-  box-shadow: var(--elev-1);
+  box-shadow: var(--elev-2);
   transition: transform var(--dur-fast) var(--ease);
 }
 input.wudao-switch:checked { background: var(--accent); }
@@ -556,6 +557,7 @@ input.wudao-input.key-input:focus { border-color: var(--accent); }
        ".wizard-step-dot"), and no existing decl() query is a substring of
        any selector here. --- */
 .wiz {
+  position: relative; /* 批2：顶缘分段刻度 overlay（.wiz::after）的定位锚 */
   width: min(40rem, calc(100vw - 2rem));
   max-height: calc(100vh - 2rem);
   display: flex;
@@ -572,6 +574,23 @@ input.wudao-input.key-input:focus { border-color: var(--accent); }
    是 dsh 也放行品牌色的「仪式时刻」（116 §3.g-4），且全 app 只此一条非语义
    进度线。工具卡的 .todo-bar 则迁 ok 语义色（完成度≠品牌）。 */
 .wiz-bar { height: 2px; background: var(--accent); transition: width var(--dur-med) var(--ease); }
+/* 2026-12-10 批2：细线分段进度——刻度 overlay 铺满卡片顶缘（track 域，
+   不是 fill 域：.wiz-bar 的 inline width 只是 step/total 的填充段，把
+   background-size 挂它身上会把 6 个刻度挤进 1/6 宽的填充里）。段宽 =
+   卡宽 / 步数（--wiz-total 由 Wizard 内联传给 .wiz 卡，overlay 经继承
+   读到）；未填充区的 surface 刻度与卡底同色自隐，只在填充段上显影。
+   轨道本色/高度/宽度机械不动（墨线 T13 的钉原样）。 */
+.wiz::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background-image: linear-gradient(90deg, var(--surface) 0 1px, transparent 1px);
+  background-size: calc(100% / var(--wiz-total, 6)) 100%;
+  pointer-events: none;
+}
 .wiz-head { display: flex; align-items: baseline; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--hair-1); }
 .wiz-step { font-family: var(--mono); font-size: var(--fs-caption); letter-spacing: .4px; color: var(--text-3); }
 .wiz-title { font-size: var(--fs-title); font-weight: var(--fw-strong); color: var(--text-1); }
@@ -584,9 +603,9 @@ input.wudao-input.key-input:focus { border-color: var(--accent); }
   gap: var(--sp-2);
   padding: var(--sp-4);
 }
-/* tokfinish: 1.15rem(18.4px)→--fs-head(20px) 取近档（控制器裁定），
-   h3 1rem→--fs-title —— h2/h3 的层级关系保持 20/16。 */
-.wiz-body h2 { margin: 0; font-size: var(--fs-head); }
+/* tokfinish: h2 取 display 档、h3 取 title 档——h2/h3 保持两档差。
+   2026-12-10 Task1：head 档并入 display，h2 随迁。 */
+.wiz-body h2 { margin: 0; font-size: var(--fs-display); }
 .wiz-body h3 { margin: 0; font-size: var(--fs-title); }
 .wizard-sub { margin: 0; color: var(--text-2); }
 .wizard-points { margin: 0; padding-left: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-1); }
@@ -637,16 +656,12 @@ input.wudao-input.key-input:focus { border-color: var(--accent); }
   padding: var(--sp-1); /* tokfinish: .2/.3rem→4px 单档 */
 }
 .wizard-skip:hover { color: var(--text-1); }
-/* ui-review-r3 I1: the missing-endpoint card's badge (需 BASE_URL) — the
-   warn token's weak tint, mono to sit with the .meta row it guards. */
+/* ui-review-r3 I1: the missing-endpoint card's badge (需 BASE_URL)。批2：
+   warn 底徽章退役——纯 warn 文本 + mono，随 .meta 行安静提示。 */
 .wizard-badge {
   font-family: var(--mono);
   font-size: var(--fs-caption);
   color: var(--warn);
-  background: rgb(var(--warn-rgb) / .12);
-  border: 1px solid rgb(var(--warn-rgb) / .35);
-  border-radius: var(--radius-sm);
-  padding: 0 var(--sp-1);
   white-space: nowrap;
 }
 /* ui-review-r3 I2: the actions row's right side — 上一步 + the primary

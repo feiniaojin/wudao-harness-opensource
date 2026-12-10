@@ -106,7 +106,7 @@ export function McpTab({
       </div>
       {loadError !== null ? <div className="entry-error">{`无法读取 MCP 配置:${loadError}`}</div> : null}
       {data !== null && data.warnings.length > 0
-        ? data.warnings.map((w) => <div key={w} className="entry-error"><Icon name="triangle-alert" size={12} /> {w}</div>)
+        ? data.warnings.map((w) => <div key={w} className="entry-error"><Icon name="triangle-alert" size={11} /> {w}</div>)
         : null}
       {data !== null && servers.length === 0 && loadError === null ? (
         <div className="hint">尚未配置任何 MCP 服务器——把配置写入下面任一文件即可（保存后新会话生效）</div>

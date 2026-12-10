@@ -75,7 +75,7 @@ export function AskUserCards({ question, options, onAnswer, onDismiss, inline = 
           onDismiss();
         }}
       >
-        <h3><Icon name="circle-help" size={14} /> {question}</h3>
+        <h3><Icon name="circle-help" size={13} /> {question}</h3>
         {hasOptions ? (
           <div
             className="optioncards"

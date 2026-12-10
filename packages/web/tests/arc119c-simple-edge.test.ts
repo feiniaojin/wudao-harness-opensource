@@ -30,8 +30,8 @@ describe("arc119c 极简模式贴边", () => {
 
   it("③ buddy/advanced 的自适应中列原样（.chat/.composer 基线帽不动）", () => {
     // 基线规则仍在（无 .simple 前缀的原始形）
-    expect(BASE).toMatch(/\.chat \{\s*max-width: calc\(var\(--content-max\) \+ 32px\);/);
-    expect(COMPOSER).toMatch(/\.composer \{\s*max-width: calc\(var\(--content-max\) \+ 32px\);/);
+    expect(BASE).toMatch(/\.chat \{\s*max-width: calc\(var\(--content-max\) \+ var\(--sp-8\)\);/);
+    expect(COMPOSER).toMatch(/\.composer \{\s*max-width: calc\(var\(--content-max\) \+ var\(--sp-8\)\);/);
     // tokens 的 clamp 值不动（116b 收据的锚继续有效）
     const tokens = readFileSync(join(SRC, "../tokens.css"), "utf8");
     expect(tokens).toContain("--content-max: clamp(680px, 64%, 920px)");

@@ -174,7 +174,7 @@ export function MemoryReviewCard({ client, memorySignature }: { readonly client:
           const n = classifyNotice(note);
           return (
             <div className="mem-note" data-variant={n.variant}>
-              {n.variant === "warn" ? <Icon name="triangle-alert" size={12} /> : n.variant === "ok" ? <IconCheck size={12} className="ic" /> : null}
+              {n.variant === "warn" ? <Icon name="triangle-alert" size={11} /> : n.variant === "ok" ? <IconCheck size={11} className="ic" /> : null}
               {n.text}
             </div>
           );

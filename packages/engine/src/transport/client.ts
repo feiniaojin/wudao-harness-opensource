@@ -28,7 +28,7 @@ import {
 } from "../protocol/wire.js";
 export type { LongtermMemoryEntryWire };
 import type { SlashCommandInfo } from "../protocol/slash.js";
-import type { SettingsStatus, SaveKeyResult, DeleteKeyResult, TestConnectionResult, SettingsSetResult, SaveProviderResult, DeleteProviderResult, ListModelsResult, CreatePresetResult, RecentWorkspacesResult, FileTreeResult, FileReadResult, FileWriteResult, FileRevertResult, SideQuestionResult, PanelRootSetResult, AgentRootStatusResult, AgentRootSwitchResult, CtxInfoResult, RecapPayload, SessionAnatomyResult } from "../protocol/ops.js";
+import type { SettingsStatus, SaveKeyResult, DeleteKeyResult, TestConnectionResult, ProbeDraftPayload, ProbeDraftResult, SettingsSetResult, SaveProviderResult, DeleteProviderResult, ListModelsResult, CreatePresetResult, RecentWorkspacesResult, FileTreeResult, FileReadResult, FileWriteResult, FileRevertResult, SideQuestionResult, PanelRootSetResult, AgentRootStatusResult, AgentRootSwitchResult, CtxInfoResult, RecapPayload, SessionAnatomyResult } from "../protocol/ops.js";
 import { WS_OPEN, type WebSocketLike } from "../ports/socket-factory.js";
 export interface WudaoClientOptions {
   readonly url: string;
@@ -756,6 +756,11 @@ export class WudaoClient {
       ...(opts?.key !== undefined ? { key: opts.key } : {}),
       ...(opts?.model !== undefined ? { model: opts.model } : {}),
     });
+  }
+
+  /** 草稿探活：不保存即测（零落盘；spec 2026-12-09）。 */
+  settingsProbeDraft(input: ProbeDraftPayload): Promise<ProbeDraftResult> {
+    return this.sendOp<ProbeDraftResult>({ op: "settingsProbeDraft", ...input });
   }
 
   /** Write one allowlisted personal preference (ui.defaultMode / memoryEnabled). */

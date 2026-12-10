@@ -146,7 +146,7 @@ function ActHead({ status, verb, file, note, open, onToggle }: {
       <span className="act-verb">{verb}</span>
       {file !== "" ? <span className="act-file">{file}</span> : null}
       <span className="act-tail">{note}</span>
-      <IconChevronDown size={12} className="act-chev" />
+      <IconChevronDown size={11} className="act-chev" />
     </button>
   );
 }

@@ -129,7 +129,7 @@ export function SimpleComposer(props: {
               <div className="parked-row">
                 {parked.map((t, i) => (
                   <span key={i} className="parked-chip">
-                    <Icon name="hourglass" size={12} />
+                    <Icon name="hourglass" size={11} />
                     {`${t.slice(0, 24)}${t.length > 24 ? "…" : ""}`}
                     <button type="button" className="drop" aria-label="放弃这条排队消息" onClick={() => onDropParked(i)}>
                       ×

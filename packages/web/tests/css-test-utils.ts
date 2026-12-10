@@ -35,7 +35,13 @@ export const unmount = (): void => {
 
 /** Declared value of `prop` on the FIRST mounted rule whose selector
  *  contains `selector` (substring, so pseudo-classes/overrides stay
- *  matchable) — pins the token derivation exactly. */
+ *  matchable) — pins the token derivation exactly.
+ *
+ *  Known limitation (final-fix note): decl walks only TOP-LEVEL cssRules —
+ *  rules nested inside @media/@supports (or any grouping rule) are invisible
+ *  to it. Pins that must see inside a media query use a source-regex
+ *  workaround instead (see the wizard media-query pin); same applies to the
+ *  per-suite local declsOf helpers (e.g. ui-settings-batch). */
 export function decl(selector: string, prop: string): string {
   for (const sheet of [...document.styleSheets] as CSSStyleSheet[]) {
     for (const rule of [...sheet.cssRules]) {

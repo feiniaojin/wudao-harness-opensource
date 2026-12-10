@@ -84,6 +84,8 @@ describe("ω-3a vaulted-mutation mirror (isVaultedMutation)", () => {
       { op: "tree" },
       { op: "settingsStatus" },
       { op: "settingsTestConnection", provider: "glm" },
+      // 2026-12-09 草稿探活：只读探针（不落盘、幂等）→ 与 web 镜像同步入 reads。
+      { op: "settingsProbeDraft", baseUrl: "http://127.0.0.1:8788" },
       // Provider management §5: delete converges (an absent row is the goal
       // state — replaying it changes nothing) and the /models probe is a read.
       { op: "settingsDeleteProvider", id: "my-gw" },
@@ -220,6 +222,6 @@ describe("ω-3a vaulted-mutation mirror (isVaultedMutation)", () => {
     // joined the reads above → 68 + 1; settingsCreatePreset (mutation — a
     // mint is not convergent, each call lands a new id) joined the mutations
     // above → 69 + 1.
-    expect(actions.size).toBe(70);
+    expect(actions.size).toBe(71); // 2026-12-09 草稿探活 op（70→71）
   });
 });

@@ -21,12 +21,6 @@
 import { describe, expect, it } from "vitest";
 import tokensCss from "../src/tokens.css?raw";
 
-/** hex → [r,g,b] (the composite helper's operand form). */
-const hex = (h: string): number[] => {
-  const n = Number.parseInt(h.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-};
-
 /** `--name: #AABBCC;` → name→hex for ONE rule block's body. */
 function blockVars(block: string): Map<string, string> {
   const out = new Map<string, string>();
@@ -91,38 +85,16 @@ describe("ui-review-r1 I2 — WCAG AA contrast gate (tokens.css)", () => {
     expect(misses, misses.join("; ")).toEqual([]);
   });
 
-  // 116 弧 A「accent 收权」：用户气泡去品牌色 → 中性灰。浅色对单一源自
-  // light 块（#E9EAEF/#1B1C22 ≈14.1:1）；三个 accent 块不再覆写气泡——
-  // 气泡从此与主色选择无关（dsh：气泡从不用品牌色）。暗色气泡 = 白 alpha
-  // 叠层（对 --bg 合成后校对比，非裸 hex）。
-  it("the LIGHT user-bubble pair is NEUTRAL, single-sourced, and clears 4.5:1; no accent block overrides it (116 弧 A)", () => {
-    const ink = light.get("bubble-user-ink");
-    const bg = light.get("bubble-user-bg");
-    // 墨玉（DESIGN-LANGUAGE §A1）：浅色气泡随玉灰阶梯（#E8EEEA / #1B211F）。
-    expect(ink).toBe("#1B211F");
-    expect(bg).toBe("#E8EEEA");
-    expect(contrast(ink as string, bg as string)).toBeGreaterThanOrEqual(4.5);
-    // The per-accent light overrides retired with the tint — the bubble must
-    // not re-key with the accent picker.
-    for (const sel of ['\\[data-accent="black"\\]\\[data-theme="light"\\]', '\\[data-accent="blue"\\]']) {
-      const block = blockVars(ruleBlock(sel));
-      expect(block.has("bubble-user-bg"), `${sel} still overrides the bubble`).toBe(false);
-      expect(block.has("bubble-user-ink"), `${sel} still overrides the bubble ink`).toBe(false);
+  // 2026-12-10 final-fix：--bubble-user-* 令牌对整体退役（116 弧 A 的中性
+  // 气泡收尾）——D 语言下气泡底/墨＝surface-2/text-2，其 4.5:1 由上方
+  // text 阶梯 × surface 矩阵门天然覆盖；此处只钉「不还魂」（声明形断言，
+  // 退役说明注释里的令牌名不算还魂）。
+  it("the retired bubble pair stays retired (116 弧 A → surface-2/text-2)", () => {
+    expect(tokensCss.match(/--bubble-user-(bg|ink)\s*:/)).toBeNull();
+    for (const vars of [dark, light]) {
+      expect(vars.has("bubble-user-bg")).toBe(false);
+      expect(vars.has("bubble-user-ink")).toBe(false);
     }
-  });
-
-  // 116 弧 A: the DARK bubble is a white-alpha overlay — the gate must check
-  // the COMPOSITE over --bg (what WKWebView paints), not a bare hex. Ink
-  // #EAEAE6 over bg + 9% white ≈ 11.9:1.
-  it("the DARK user-bubble alpha composite clears 4.5:1 (116 弧 A neutral bubble)", () => {
-    const m = tokensCss.match(/--bubble-user-bg:\s*rgba\(255,255,255,(\.\d+)\);\s*--bubble-user-ink:\s*(#[0-9a-fA-F]{6})/);
-    expect(m).not.toBeNull();
-    const alpha = Number.parseFloat(m![1] as string);
-    const ink = m![2] as string;
-    const base = dark.get("bg") as string;
-    const composite = hex(base).map((c) => c + (255 - c) * alpha);
-    const compositeHex = `#${composite.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
-    expect(contrast(ink, compositeHex)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("the text ladder stays a LADDER — text-1 > text-2 > text-3 in contrast against the theme bg", () => {

@@ -1482,6 +1482,56 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
           );
           return;
         }
+        case "settingsProbeDraft": {
+          if (opts.driver.settingsProbeDraft === undefined) {
+            reply(undefined, "settingsProbeDraft not supported by this driver");
+            return;
+          }
+          if (typeof o.baseUrl !== "string" || o.baseUrl.trim() === "") {
+            reply(undefined, "settingsProbeDraft needs a baseUrl string");
+            return;
+          }
+          let probeBase: URL;
+          try {
+            probeBase = new URL(o.baseUrl);
+          } catch {
+            reply(undefined, "settingsProbeDraft baseUrl is not a valid URL");
+            return;
+          }
+          if (probeBase.protocol !== "http:" && probeBase.protocol !== "https:") {
+            reply(undefined, "settingsProbeDraft baseUrl must be an http(s) URL");
+            return;
+          }
+          if (o.key !== undefined && typeof o.key !== "string") {
+            reply(undefined, "settingsProbeDraft key must be a string");
+            return;
+          }
+          if (o.model !== undefined && typeof o.model !== "string") {
+            reply(undefined, "settingsProbeDraft model must be a string");
+            return;
+          }
+          if (o.wire !== undefined && typeof o.wire !== "string") {
+            reply(undefined, "settingsProbeDraft wire must be a string");
+            return;
+          }
+          if ((o.provider !== undefined && typeof o.provider !== "string") || (o.keyless !== undefined && typeof o.keyless !== "boolean")) {
+            reply(undefined, "settingsProbeDraft provider must be a string, keyless a boolean");
+            return;
+          }
+          const probePayload = {
+            baseUrl: o.baseUrl.trim(),
+            ...(typeof o.key === "string" ? { key: o.key } : {}),
+            ...(typeof o.model === "string" ? { model: o.model } : {}),
+            ...(typeof o.wire === "string" ? { wire: o.wire } : {}),
+            ...(typeof o.provider === "string" ? { provider: o.provider } : {}),
+            ...(typeof o.keyless === "boolean" ? { keyless: o.keyless } : {}),
+          };
+          void opts.driver.settingsProbeDraft(probePayload).then(
+            (result) => reply(stripSecrets(result)),
+            (err) => reply(undefined, errText(err)),
+          );
+          return;
+        }
         case "settingsSet": {
           if (opts.driver.settingsSet === undefined) {
             reply(undefined, "settings ops not supported by this driver");

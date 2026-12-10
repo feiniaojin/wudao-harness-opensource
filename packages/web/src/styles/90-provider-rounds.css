@@ -4,10 +4,8 @@
        `.model-row`/`.model-add` in 80-provider.css); the round-6 READ row
        (.model-read-row + its ✕-less grid) retired with the modal. Only the
        section head + the empty hint survive here. --- */
-.provider-detail .model-manager-head {
-  font-size: var(--fs-ui);
-  color: var(--text-2);
-}
+/* （80-provider.css 的 .model-manager-head 基座已随批2 并入 caption 档——
+   本文件的重复覆写删除，单一事实源归 80。） */
 .provider-detail .model-empty { padding: var(--sp-2) 0; font-size: var(--fs-ui); color: var(--text-3); }
 
 /* 2026-12-01 Task 11: the ModelConfigModal (.mcm-*) is DELETED — the model
@@ -96,16 +94,29 @@
   flex-direction: column;
   gap: var(--sp-3);
 }
+/* 2026-12-10 Task5（批 3 工具面）：.chg-run 套终端卡语法（D 模板 .tcard）——
+   surface 卡身 + hair-1 描边 + .chg-run-h 顶条（surface-2 底 + hair-1 下缘，
+   卡体 padding 归零、内距移入头/体两段）。头行是中文人话（墨玉 §C1：人话
+   用人字），不随 .tcard .top 的 mono——终端卡的「顶条分层 + 发丝分隔」结构
+   在场即语法成立。 */
 .chg-run {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
   border: 1px solid var(--hair-1);
   border-radius: var(--radius-md);
-  padding: var(--sp-3);
+  background: var(--surface);
+  padding: 0;
 }
-.chg-run-h { flex: none; color: var(--text-2); font-size: var(--fs-ui); font-weight: var(--fw-strong); }
-.chg-files { display: flex; flex-direction: column; gap: var(--sp-1); }
+.chg-run-h {
+  flex: none;
+  color: var(--text-2);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-strong);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--hair-1);
+  padding: var(--sp-1) var(--sp-3);
+}
+.chg-files { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); }
 .chg-file { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 /* ω99-314: 行 wrap——行本体（锚定 button / 降级 div）与恢复钮是兄弟交互件
    （嵌套交互件非法 HTML）；wrap 承接行距，行本体吃满剩余宽。 */
@@ -171,15 +182,16 @@
    命令改了 N 个文件」+ 组级撤销钮）；行级「命令改动」徽标走新建同款
    accent-weak 通道（归因是状态不是动作，与 .chg-revert 的动作弱调分开）。
    全走既有令牌，零新色槽（color-mix 禁用——WKWebView 兼容律）。 */
+/* 2026-12-10 Task5（干净原则：删底色）：命令组的嵌套 surface-2 底与圆角
+   退役——run 顶条已承 surface-2 分层，卡内再嵌一块底是「塑料感」的嵌套
+   洗色；分组改由 hair-1 上缘分隔（终端卡列表缝 idiom，.branch-row 同律）。 */
 .chg-cmdgroup {
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
-  padding: var(--sp-2);
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
+  border-top: 1px solid var(--hair-1);
+  padding: var(--sp-2) 0 0;
 }
-.chg-cmdgroup .chg-file-wrap { padding: 0 var(--sp-1); }
 .chg-cmd-h {
   display: flex;
   align-items: center;
@@ -195,20 +207,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.chg-cmd-badge {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  height: 16px;
-  padding: 0 var(--sp-1);
-  margin-left: var(--sp-1);
-  border-radius: var(--radius-sm); /* 119：胶囊归 chip 档 */
-  background: rgb(var(--ok-rgb) / .12); /* 116 弧 A：命令改动归因=改动语义 → ok 弱染 */
-  color: var(--text-1);
-  font-size: var(--fs-caption);
-  line-height: 1;
-  white-space: nowrap;
-}
+/* 2026-12-10 Task5（干净原则：删徽章）：命令改动徽标退役——
+   组头叙事（chg-cmd-label，title=命令原文）已含归因，行内徽标是重复信号。 */
 .chg-cmd-undo {
   flex: none;
   display: inline-flex;
@@ -309,16 +309,26 @@ button.chg-file:hover .chg-path { text-decoration: underline dotted; }
   flex-direction: column;
   gap: var(--sp-3);
 }
+/* 2026-12-10 Task5（批 3 工具面）：.cap-run 套终端卡语法（.chg-run 同款——
+   surface 卡身 + .cap-run-h surface-2 顶条）。 */
 .cap-run {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
   border: 1px solid var(--hair-1);
   border-radius: var(--radius-md);
-  padding: var(--sp-3);
+  background: var(--surface);
+  padding: 0;
 }
-.cap-run-h { flex: none; color: var(--text-2); font-size: var(--fs-ui); font-weight: var(--fw-strong); }
-.cap-acts { display: flex; flex-direction: column; gap: var(--sp-1); }
+.cap-run-h {
+  flex: none;
+  color: var(--text-2);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-strong);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--hair-1);
+  padding: var(--sp-1) var(--sp-3);
+}
+.cap-acts { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); }
 .cap-act {
   display: flex;
   align-items: baseline;
@@ -360,3 +370,27 @@ button.chg-file:hover .chg-path { text-decoration: underline dotted; }
   font-size: var(--fs-caption);
 }
 
+
+/* 2026-12-10 Task5（批 3 工具面）：电脑操作权限引导卡（ComputerPermGuide）
+   此前零样式——裸 DOM 直出会话流。套终端卡语法：surface 卡身 + hair-1 描边，
+   头行 surface-2 顶条（.chg-run/.cap-run 同族）；步骤表与重试钮归卡体内距。
+   重试钮本体是 button.wudao（既有全局钮），.perm-retry 只补卡内边距。 */
+.perm-guide {
+  border: 1px solid var(--hair-1);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  max-width: 100%;
+}
+.perm-guide .perm-head {
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--hair-1);
+  padding: var(--sp-1) var(--sp-3);
+  color: var(--text-2);
+  font-size: var(--fs-ui);
+}
+.perm-guide ol.perm-steps {
+  margin: var(--sp-2) 0 0;
+  padding-left: calc(var(--sp-3) * 2);
+  color: var(--text-2);
+}
+.perm-guide .perm-retry { margin: var(--sp-2) var(--sp-3); }

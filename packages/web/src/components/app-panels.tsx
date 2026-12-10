@@ -617,7 +617,7 @@ export function SessionDelButton({ rowKey, id, onArm }: {
         e.stopPropagation();
         onArm({ key: rowKey, id });
       }}
-    ><IconTrash size={12} /></button>
+    ><IconTrash size={11} /></button>
   );
 }
 

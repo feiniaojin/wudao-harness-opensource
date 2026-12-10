@@ -68,16 +68,17 @@ describe("M64-visual §3 — user bubble (.msg-user .bub)", () => {
 
   // ω99-275: #13 — 气泡底/字改走专用 token（浅色=accent 淡染形；decl 读声明
   // 值不解析 var()——实际色值的对比度由 omega99-275 测试的直算门守）。
-  it("rides the tokens: bubble-user bg/ink, the bubble composed tier, 78% cap, right-aligned", () => {
+  it("rides the tokens: the D-language light bubble (surface-2/text-2), the composed bubble tier, 78% cap, right-aligned", () => {
     mount(<HistoryItem entry={{ kind: "user", text: "x" }} />);
-    expect(decl(".msg-user .bub", "background")).toBe("var(--bubble-user-bg)");
-    expect(decl(".msg-user .bub", "color")).toBe("var(--bubble-user-ink)");
-    // 119 用户反馈修正（圆角统一）: 气泡角改 8px 均匀角（旧 16px 复合角
-    // 与整体 6/8 语言不搭，「会话区直角/会话框圆角不统一」主源）——语义档
-    // --radius-bubble 保留，与 --radius-md 同值同族。
+    // 2026-12-10 Task3（D 语言）：轻气泡——中性 surface-2 轻底 + text-2
+    //（accent 淡染底 --bubble-user-bg 退役）。
+    expect(decl(".msg-user .bub", "background")).toBe("var(--surface-2)");
+    expect(decl(".msg-user .bub", "color")).toBe("var(--text-2)");
+    // 2026-12-10 Task3（D 语言）：复合角回位（12 12 4 12——尾角落回对话
+    // 侧，D 模板钦定；语义档 --radius-bubble 单名承载）。
     expect(decl(".msg-user .bub", "border-radius")).toBe("var(--radius-bubble)");
-    expect(prop("--radius-bubble")).toBe("8px");
-    expect(decl(".msg-user .bub", "padding")).toBe("10px 14px"); // spec §2 2px-offset optical exception
+    expect(prop("--radius-bubble")).toBe("12px 12px 4px 12px");
+    expect(decl(".msg-user .bub", "padding")).toBe("9px 14px"); // spec §2 2px-offset optical exception（Task3 D 值）
     expect(decl(".msg-user .bub", "max-width")).toBe("78%");
     expect(decl(".msg-user", "justify-content")).toBe("flex-end");
   });
@@ -109,11 +110,13 @@ describe("墨线 §2 — assistant (.msg-a)", () => {
 
   // 墨玉 §D6（2026-11-25）：署名降噪——字重 600→500、色 text-2→text-3：
   // 署名是路标不是标题；名字只在会话首回合出现（AssistantReply.showName）。
-  it("the signature row is fs-ui/500 on --text-3; inline code rides var(--surface-2), not the accent", () => {
+  it("the signature row is the D-language .who: fs-caption on --accent; inline code rides var(--surface-2), not the accent", () => {
     mount(<HistoryItem entry={{ kind: "assistant", text: "`x`" }} />);
-    expect(decl(".msg-sig", "font-size")).toBe("var(--fs-ui)");
+    // 2026-12-10 Task3（D 语言 .who）：署名=accent 路标、caption 档
+    //（旧 fs-ui/text-3 中性路标退役）；字重与头像不变。
+    expect(decl(".msg-sig", "font-size")).toBe("var(--fs-caption)");
     expect(decl(".msg-sig", "font-weight")).toBe("var(--fw-medium)"); // P2 §2.5 字重令牌化 → 墨玉 §D6 降噪
-    expect(decl(".msg-sig", "color")).toBe("var(--text-3)");
+    expect(decl(".msg-sig", "color")).toBe("var(--accent)");
     expect(decl(".sig-glyph", "background")).toBe("var(--surface-2)");
     expect(decl(".sig-glyph", "color")).toBe("var(--accent)");
     expect(decl("code.inline", "background-color")).toBe("var(--surface-2)");
@@ -186,7 +189,7 @@ describe("M64-visual §3 — activity card (.act)", () => {
     expect(c.querySelector(".act .act-row .sr-only")?.textContent).toBe("完成");
     // cssstyle drops var()-bearing `animation:` shorthands — pin the raw sheet
     // (the suite's no-raw-color guard precedent) for name/duration/iteration.
-    expect(STYLES_CSS).toMatch(/\.spin\s*\{\s*animation:\s*spin var\(--dur-slow\) linear infinite;\s*\}/);
+    expect(STYLES_CSS).toMatch(/\.spin\s*\{\s*animation:\s*spin var\(--dur-med\) linear infinite;\s*\}/);
     expect(STYLES_CSS).toMatch(/@keyframes spin\s*\{/);
   });
 
@@ -334,7 +337,9 @@ describe("M64-visual §3 — EmptyHero", () => {
     expect(c.querySelectorAll(".hero .task").length).toBe(0);
     expect(c.querySelectorAll(".hero .hero-ask").length).toBe(0);
     expect(c.querySelectorAll(".hero button").length).toBe(0); // 修个 bug/写个页面/常用吩咐 一颗都不许回来
-    expect(c.querySelector(".hero .hero-hint")?.textContent).toContain("直接打字吩咐我");
+    // 2026-12-10 Task3（D 语言·一句引导纪律）：hero-hint 第二行提示退役
+    //（主标题 + 一句引导 .hero p + 单主动作；行动引导归 composer）。
+    expect(c.querySelector(".hero .hero-hint")).toBeNull();
   });
 });
 
@@ -473,9 +478,9 @@ describe("M64-visual §3 — deferred hex migration + red-discipline sweep", () 
 // messages never misalign with the 752px card on wide windows.
 // ---------------------------------------------------------------------------
 describe("final-review F1 — the .chat column cap", () => {
-  it(".chat's max-width IS the composer's (both center on --content-max + 32px)", () => {
+  it(".chat's max-width IS the composer's (both center on --content-max + var(--sp-8))", () => {
     expect(decl(".chat", "max-width")).toBe(decl(".composer", "max-width"));
-    expect(decl(".chat", "max-width")).toBe("calc(var(--content-max) + 32px)");
+    expect(decl(".chat", "max-width")).toBe("calc(var(--content-max) + var(--sp-8))");
     // The column fills that cap and centers in the shell, like the card.
     expect(decl(".chat", "width")).toBe("100%");
     expect(decl(".chat", "margin")).toBe("0 auto");
@@ -818,9 +823,13 @@ describe("0.3.8 — ReasoningBlock: the thought is visible while it streams", ()
     expect(c2.querySelector("details.reasoning")).toBeNull();
   });
 
-  it("css pins: the thought body is viewport-bounded (220px internal scroll) with a seam inside the reply card", () => {
-    expect(decl("details.reasoning .body", "max-height")).toBe("220px");
-    expect(decl("details.reasoning .body", "overflow-y")).toBe("auto");
+  it("css pins: the D-language think band (2.6em collapsed cap; 220px internal scroll when open) with a seam inside the reply card", () => {
+    // 2026-12-10 Task3（D 语言 .think）：无线条圆角带——默认收拢帽 2.6em，
+    // 展开档 [open] 220px 内滚（流式 tail-follow 照旧）。
+    expect(decl("details.reasoning .body", "max-height")).toBe("2.6em");
+    expect(decl("details.reasoning .body", "overflow")).toBe("hidden");
+    expect(decl("details.reasoning[open] .body", "max-height")).toBe("220px");
+    expect(decl("details.reasoning[open] .body", "overflow-y")).toBe("auto");
     expect(decl(".reply-card > details.reasoning", "margin-bottom")).toBe("var(--sp-2)");
   });
 });

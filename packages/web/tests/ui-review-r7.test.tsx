@@ -5,8 +5,9 @@
 // folded only COLLAPSIBLE_TOOLS. The fold now extends to runs (≥2) of
 // CONSECUTIVE IDENTICAL notice texts: `text ×N`, the same expand/collapse
 // contract the tool runs render. View-side only (the history entries stay
-// immutable); a differing text breaks the run — interleaved distinct
-// warnings each keep their own row.
+// immutable). 真机裁定 2026-12-10（连续通知花脸）：混合连续段（≥2 条、
+// 文不同）不再各自成行——折为一个 noticerun 胶囊行（组级一个安静胶囊，
+// 组内一行一条通知）；同文重复段的 ×N 折叠契约不动。
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -55,9 +56,11 @@ describe("r7 I3 — groupToolRuns folds repeated identical notices", () => {
     }
   });
 
-  it("interleaved different texts never fold", () => {
+  it("真机裁定 2026-12-10：混合连续段（文不同）折为一个 noticerun 胶囊行", () => {
     const rows = groupToolRuns([warnText("a"), warnText("b"), warnText("a")]);
-    expect(rows.map((r) => r.kind)).toEqual(["entry", "entry", "entry"]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.kind).toBe("noticerun");
+    if (rows[0]?.kind === "noticerun") expect(rows[0].entries).toHaveLength(3);
   });
 
   it("a lone notice stays a plain row; a 2-run folds (the tool runs' ≥2 rule)", () => {
@@ -109,12 +112,14 @@ describe("r7 I3 — HistoryList renders the folded notice run", () => {
     expect(c.querySelector(".noticegroup")?.getAttribute("data-open")).toBe("false");
   });
 
-  it("interleaved different warn texts render one row each — no fold", () => {
+  it("真机裁定 2026-12-10：混合连续警示渲染为一个组级胶囊（组内一行一条）", () => {
     const c = mount(
       <HistoryList history={[warnText("⚠️ warn A"), warnText("⚠️ warn B"), warnText("⚠️ warn A")]} />,
     );
     expect(c.querySelector(".noticegroup")).toBeNull();
-    const rows = c.querySelectorAll(".entry-notice");
+    // 组级一个安静胶囊；组内每条通知仍是自己的 .notice-bub 行（契约不动）。
+    expect(c.querySelectorAll(".notice-cluster")).toHaveLength(1);
+    const rows = c.querySelectorAll(".notice-cluster .entry-notice");
     expect(rows).toHaveLength(3);
     expect(rows[0]?.textContent).toBe("warn A"); // P2：前缀已剥
     expect(rows[1]?.textContent).toBe("warn B");

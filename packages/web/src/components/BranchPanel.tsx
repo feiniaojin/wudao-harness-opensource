@@ -98,7 +98,7 @@ export function BranchBar({ client, refreshTick }: { readonly client: UiClient; 
               const n = classifyNotice(switchNote);
               return (
                 <div className="branch-note" data-variant={n.variant}>
-                  {n.variant === "warn" ? <Icon name="triangle-alert" size={12} /> : n.variant === "ok" ? <IconCheck size={12} className="ic" /> : null}
+                  {n.variant === "warn" ? <Icon name="triangle-alert" size={11} /> : n.variant === "ok" ? <IconCheck size={11} className="ic" /> : null}
                   {n.text}
                 </div>
               );

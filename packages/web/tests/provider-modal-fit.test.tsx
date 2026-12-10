@@ -13,8 +13,11 @@ describe("§1 弹框自适应（decl 钉）", () => {
     expect(decl(".pvd-body", "overflow-y")).toBe("auto");
     expect(decl(".pvd-body", "min-height")).toBe("0px");
   });
-  it("滚动条细条不占内容宽", () => {
-    expect(decl(".pvd-body::-webkit-scrollbar", "width")).toBe("6px");
+  it("滚动条零轨（2026-12-10 真机反馈：弹窗出滚动条非常难看）", () => {
+    expect(decl(".pvd-body::-webkit-scrollbar", "width")).toBe("0");
+    expect(decl(".pvd-body", "scrollbar-width")).toBe("none");
+    // 家族级：所有 .modal-card 弹窗同样零轨
+    expect(decl(".modal-card", "scrollbar-width")).toBe("none");
   });
   it("页面滚动锁：scrim 开启期间 .set-body 停滚", () => {
     expect(decl("body.pvd-open .set-body", "overflow")).toBe("hidden");

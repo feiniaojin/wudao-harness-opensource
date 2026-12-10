@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 // ω99-275: #12 — 三合一收据（用户令 09-10「浅色气泡太深 / 助手头像换小精灵
 // / 主窗切主题小精灵也切」）：
-// ① 浅色用户气泡：三 accent 的浅色淡染对对比度 ≥4.5:1（hex 字面量直算）；
-//    暗色走 var(--accent) 懒解析（源级收据——三 accent 暗色气泡与改造前
-//    逐字节同，无需逐 accent 复写）。
+// ① 浅色用户气泡（2026-12-10 final-fix 起＝D 语言 surface-2/text-2）：
+//    浅色对对比度 ≥4.5:1（hex 字面量直算）；--bubble-user-* 令牌对已整体
+//    退役（见下方「不还魂」钉）。
 // ② 助手消息头像：AssistantReply 挂 .sig-avatar 空挂点（16px 单帧裁切）；
 //    styles.css 四肤规则 URL === PET_SKIN_SHEETS（单一事实源防漂移）；
 //    主窗入口双通路 stamp html[data-pet-skin]（boot get_pet_skin + 换肤
@@ -65,9 +65,9 @@ const contrast = (fg: string, bg: string): number => {
   return (hi !== undefined && lo !== undefined ? (hi + 0.05) / (lo + 0.05) : 1);
 };
 
-// 浅色用户气泡（116 弧 A 起为中性对——气泡去品牌色，三 accent 同值）。
+// 浅色用户气泡（2026-12-10 final-fix 起＝D 语言 surface-2/text-2 字面量）。
 // 此表钉值——sheet 改色本测试红。
-const LIGHT_BUBBLE: readonly [string, string] = ["#1B211F", "#E8EEEA"]; // 墨玉 §A1：玉灰气泡对
+const LIGHT_BUBBLE: readonly [string, string] = ["#4C5752", "#EEF3EF"]; // text-2 on surface-2（浅色块）
 
 afterEach(unmount);
 
@@ -77,19 +77,12 @@ describe("ω99-275 ① 浅色用户气泡可读性（token 化；116 弧 A 起�
     expect(contrast(ink, bg), `${ink} on ${bg}`).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("① 气泡对单一源自主题块（dark=白 alpha 叠层 / light=中性冷灰对），accent 块零覆写（116 弧 A）", () => {
+  it("① 气泡令牌对已整体退役（2026-12-10 final-fix）——D 语言＝surface-2/text-2，accent 零覆写天然成立", () => {
     const tokens = readSrc("tokens.css");
-    // 暗色：白 alpha 叠层 + 浅色：中性冷灰对（字面量锚；bubble 语义收据）。
-    // 墨玉 §A1（2026-11-25）：气泡对随玉灰阶梯（暗：白 alpha + #E9ECEB；亮：
-    // #E8EEEA / #1B211F）——气泡仍与 accent 无关（116 弧 A 的定性保留）。
-    expect(tokens).toContain("--bubble-user-bg: rgba(255,255,255,.09); --bubble-user-ink: #E9ECEB;");
-    expect(tokens).toContain("--bubble-user-bg: #E8EEEA; --bubble-user-ink: #1B211F;");
-    // 逐 accent 的气泡覆写全数退役（气泡与主色选择无关）。
-    expect(tokens).not.toContain("--bubble-user-bg: var(--accent)");
-    expect(tokens).not.toContain("--bubble-user-bg: #E3F4EB");
-    expect(tokens).not.toContain("--bubble-user-bg: #E8EDFE");
-    expect(tokens).not.toContain("--bubble-user-bg: #E7E7E4");
-    expect(tokens).not.toContain('[data-accent="blue"][data-theme="light"]');
+    // --bubble-user-bg/ink 随最后消费（.search-pop .session-kind）迁移而删除
+    // （声明形断言——退役说明注释里的令牌名不算还魂）；对比度由
+    // tokens-contrast 的 text 阶梯 × surface 矩阵门守（116 弧 A 定性保留）。
+    expect(tokens).not.toMatch(/--bubble-user-(bg|ink)\s*:/);
   });
 
   it("① blue 块仍声明于 black-light 块之后（ruleBlock 首匹配——tokens-contrast 的 blue --accent 仍读纯块）", () => {

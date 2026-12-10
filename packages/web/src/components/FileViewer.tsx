@@ -152,7 +152,7 @@ export function FileViewer({ client, path, isDir, onOpenPath, onReadFailed, refr
   // 墨线 T11: the head's close chip — one shell, every non-empty state.
   const closeBtn = (
     <button type="button" className="fv-close" aria-label="关闭" title="关闭" onClick={() => onClose?.()}>
-      <IconClose size={14} />
+      <IconClose size={13} />
     </button>
   );
 
@@ -190,7 +190,7 @@ export function FileViewer({ client, path, isDir, onOpenPath, onReadFailed, refr
             <tbody>
               {state.entries.map((e) => (
                 <tr key={e.name}>
-                  <td className="viewer-entry-name">{e.type === "dir" ? <><IconFolder size={14} /> {e.name}</> : <><IconFile size={14} /> {e.name}</>}</td>
+                  <td className="viewer-entry-name">{e.type === "dir" ? <><IconFolder size={13} /> {e.name}</> : <><IconFile size={13} /> {e.name}</>}</td>
                   <td>{e.type === "dir" ? "目录" : "文件"}</td>
                   <td>{e.type === "file" && e.size !== undefined ? `${e.size} bytes` : "—"}</td>
                 </tr>
