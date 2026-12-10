@@ -4,7 +4,7 @@ Implementation report for design 70 (`docs/research/70-ask-tier-reviewer-design.
 §4 Phase 2 — the deferred Funnel-1 wiring. Executed in worktree
 `agent-ad6038b3ea10cb9d2` off main @ `ad7d42e`. Two commits land; funnel 1
 (one-shot main + REPL buildTools) joins funnels 3 and 4 already wired in Phase 1
-(`/Users/qinyujie/.../phase2b-commit-1`, `/Users/.../phase2b-commit-2`,
+(`~/.../phase2b-commit-1`, `/Users/.../phase2b-commit-2`,
 see §6 below for short hashes).
 
 ---

@@ -297,8 +297,8 @@ Expected: PASS（全部 it 绿）。
 - [ ] **Step 5: 提交**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/providers/src/persona/types.ts packages/providers/src/persona/schema.ts packages/providers/tests/persona-schema.test.ts
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(persona): data model + strict fail-closed schema (per-protocol body whitelist, auth-key ban, slot validation)"
+git -C <repo-root> add packages/providers/src/persona/types.ts packages/providers/src/persona/schema.ts packages/providers/tests/persona-schema.test.ts
+git -C <repo-root> commit -m "feat(persona): data model + strict fail-closed schema (per-protocol body whitelist, auth-key ban, slot validation)"
 ```
 
 ---
@@ -442,8 +442,8 @@ Expected: PASS。
 - [ ] **Step 5: 提交**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/providers/src/persona/registry.ts packages/providers/src/persona/builtins.ts packages/providers/tests/persona-registry.test.ts
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(persona): three-tier registry loader (builtin < global < workspace, collected errors, pure dir params)"
+git -C <repo-root> add packages/providers/src/persona/registry.ts packages/providers/src/persona/builtins.ts packages/providers/tests/persona-registry.test.ts
+git -C <repo-root> commit -m "feat(persona): three-tier registry loader (builtin < global < workspace, collected errors, pure dir params)"
 ```
 
 ---
@@ -460,7 +460,7 @@ git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m
 - [ ] **Step 1: 克隆 opencode 官方仓库入参考区（只读）**
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project && git clone --depth 1 https://github.com/sst/opencode opencode
+cd <workspace-root> && git clone --depth 1 https://github.com/sst/opencode opencode
 ```
 （若网络/仓库迁移失败：记录实际使用的镜像或 tag 于 doc 90，并在 doc 内标注 clone commit。）
 
@@ -468,7 +468,7 @@ cd /Users/qinyujie/xdev/github/wudao-harness-project && git clone --depth 1 http
 
 CC（已核锚点，补全即可）：
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project
+cd <workspace-root>
 grep -rn "anthropic-version" claude-code-sourcemap/restored-src/src/ | grep -v '\.map' | head
 sed -n '20,40p' claude-code-sourcemap/restored-src/src/utils/http.ts          # user-agent 构造
 grep -rn "BETA_HEADER\s*=" claude-code-sourcemap/restored-src/src/ | head      # anthropic-beta 值
@@ -518,8 +518,8 @@ cursor（闭源 → 社区逆向，需 ≥2 个独立来源交叉；无则宁缺
 - [ ] **Step 5: 提交**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add docs/research/90-persona-fingerprints.md
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "docs(research): 90 persona fingerprints — five clients, per-entry provenance, pinned versions"
+git -C <repo-root> add docs/research/90-persona-fingerprints.md
+git -C <repo-root> commit -m "docs(research): 90 persona fingerprints — five clients, per-entry provenance, pinned versions"
 ```
 （opencode/ 在 wudao-harness 仓库之外，不进本仓提交。）
 
@@ -635,8 +635,8 @@ Expected: PASS（registry 测试仍绿——占位换真数据不破坏其 `>=` 
 - [ ] **Step 5: 提交**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/providers/src/persona/builtins.ts packages/providers/tests/persona-builtins.test.ts
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(persona): five builtin personas sourced from doc 90 (per-entry provenance, codex byte-verified anchors)"
+git -C <repo-root> add packages/providers/src/persona/builtins.ts packages/providers/tests/persona-builtins.test.ts
+git -C <repo-root> commit -m "feat(persona): five builtin personas sourced from doc 90 (per-entry provenance, codex byte-verified anchors)"
 ```
 
 ---
@@ -852,8 +852,8 @@ Expected: PASS。
 - [ ] **Step 5: 提交**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/providers/src/persona/runtime.ts packages/providers/src/persona/apply.ts packages/providers/tests/persona-apply.test.ts
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(persona): PersonaRuntime holder + wire appliers (seeded template slots, auth-skip, one-level body merge)"
+git -C <repo-root> add packages/providers/src/persona/runtime.ts packages/providers/src/persona/apply.ts packages/providers/tests/persona-apply.test.ts
+git -C <repo-root> commit -m "feat(persona): PersonaRuntime holder + wire appliers (seeded template slots, auth-skip, one-level body merge)"
 ```
 
 ---
@@ -1006,8 +1006,8 @@ Expected: PASS（新 4 测 + 既有 openai-compatible 全绿——证明无 pers
 - [ ] **Step 5: 提交**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/providers/src/openai-compatible.ts packages/providers/tests/persona-openai-wire.test.ts
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(persona): openai-compatible wire seam — per-attempt header spread + whitelisted body overlay via PersonaRuntime"
+git -C <repo-root> add packages/providers/src/openai-compatible.ts packages/providers/tests/persona-openai-wire.test.ts
+git -C <repo-root> commit -m "feat(persona): openai-compatible wire seam — per-attempt header spread + whitelisted body overlay via PersonaRuntime"
 ```
 
 ---
@@ -1253,8 +1253,8 @@ Expected: PASS。
 - [ ] **Step 5: 提交**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/providers/src/anthropic.ts packages/providers/tests/anthropic-generate.test.ts
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(persona): anthropic messages adapter — generate (x-api-key auth, block mapping, thinking→reasoning, usage anchor)"
+git -C <repo-root> add packages/providers/src/anthropic.ts packages/providers/tests/anthropic-generate.test.ts
+git -C <repo-root> commit -m "feat(persona): anthropic messages adapter — generate (x-api-key auth, block mapping, thinking→reasoning, usage anchor)"
 ```
 
 ---
@@ -1473,8 +1473,8 @@ Expected: PASS。
 - [ ] **Step 5: 提交**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/providers/src/anthropic.ts packages/providers/tests/anthropic-stream.test.ts
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(persona): anthropic adapter streaming — SSE events, thinking→reasoning_delta, input_json_delta aggregation, exactly-one done"
+git -C <repo-root> add packages/providers/src/anthropic.ts packages/providers/tests/anthropic-stream.test.ts
+git -C <repo-root> commit -m "feat(persona): anthropic adapter streaming — SSE events, thinking→reasoning_delta, input_json_delta aggregation, exactly-one done"
 ```
 
 ---
@@ -1754,8 +1754,8 @@ Expected: PASS。
 - [ ] **Step 5: 提交**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/providers/src/responses.ts packages/providers/src/anthropic.ts packages/providers/tests/responses.test.ts
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(persona): OpenAI Responses adapter (instructions/input items mapping, output aggregation, codex-native headers)"
+git -C <repo-root> add packages/providers/src/responses.ts packages/providers/src/anthropic.ts packages/providers/tests/responses.test.ts
+git -C <repo-root> commit -m "feat(persona): OpenAI Responses adapter (instructions/input items mapping, output aggregation, codex-native headers)"
 ```
 
 ---
@@ -1946,8 +1946,8 @@ Expected: PASS。
 - [ ] **Step 5: 提交**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/providers/src/persona/decorator.ts packages/providers/tests/persona-decorator.test.ts
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(persona): withPersona decorator — layer-3 prompt transform with bidirectional tool-name mapping (input never mutated)"
+git -C <repo-root> add packages/providers/src/persona/decorator.ts packages/providers/tests/persona-decorator.test.ts
+git -C <repo-root> commit -m "feat(persona): withPersona decorator — layer-3 prompt transform with bidirectional tool-name mapping (input never mutated)"
 ```
 
 ---
@@ -2060,8 +2060,8 @@ Expected: PASS（19 个既有测试文件 + 全部新 persona 文件）。
 - [ ] **Step 5: 提交**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/providers/src/config.ts packages/providers/src/index.ts packages/providers/tests/persona-config.test.ts
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(persona): ProviderConfig.persona fallback + WUDAO_PERSONA env (fail-closed) + package exports"
+git -C <repo-root> add packages/providers/src/config.ts packages/providers/src/index.ts packages/providers/tests/persona-config.test.ts
+git -C <repo-root> commit -m "feat(persona): ProviderConfig.persona fallback + WUDAO_PERSONA env (fail-closed) + package exports"
 ```
 
 ---
@@ -2343,8 +2343,8 @@ Expected: PASS。
 - [ ] **Step 5: 提交**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/cli/src/commands/persona.ts packages/cli/tests/persona-commands.test.ts
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(persona): cli pure-logic layer — /persona parsing, switch resolution, cold-cache break predicate, persona_change session entry"
+git -C <repo-root> add packages/cli/src/commands/persona.ts packages/cli/tests/persona-commands.test.ts
+git -C <repo-root> commit -m "feat(persona): cli pure-logic layer — /persona parsing, switch resolution, cold-cache break predicate, persona_change session entry"
 ```
 
 ---
@@ -2537,8 +2537,8 @@ Expected: PASS。
 - [ ] **Step 5: 提交**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/cli/src/slash-commands.ts packages/cli/src/repl.ts packages/cli/tests/persona-repl.test.ts
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(persona): REPL wiring — /persona command, runtime construction with withPersona inside cache tracking, provider rebuild keeps persona"
+git -C <repo-root> add packages/cli/src/slash-commands.ts packages/cli/src/repl.ts packages/cli/tests/persona-repl.test.ts
+git -C <repo-root> commit -m "feat(persona): REPL wiring — /persona command, runtime construction with withPersona inside cache tracking, provider rebuild keeps persona"
 ```
 
 ---
@@ -2690,8 +2690,8 @@ Expected: 全绿；报告里 `det-55-persona` pass，0 assertions。
 - [ ] **Step 4: 提交**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/evals/src/suites/det-55-persona.ts packages/evals/src/suites/deterministic.ts packages/evals/tests/suites.test.ts
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(persona): evals det-55 — layered wire-byte discipline, bidirectional tool-name mapping, deterministic serialization pin"
+git -C <repo-root> add packages/evals/src/suites/det-55-persona.ts packages/evals/src/suites/deterministic.ts packages/evals/tests/suites.test.ts
+git -C <repo-root> commit -m "feat(persona): evals det-55 — layered wire-byte discipline, bidirectional tool-name mapping, deterministic serialization pin"
 ```
 
 ---
@@ -2731,7 +2731,7 @@ git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m
 
 Run:
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness && pnpm -r --workspace-concurrency=1 build > /tmp/persona-gate-build.log 2>&1; echo BUILD_EXIT=$?
+cd <repo-root> && pnpm -r --workspace-concurrency=1 build > /tmp/persona-gate-build.log 2>&1; echo BUILD_EXIT=$?
 pnpm -r --workspace-concurrency=1 test > /tmp/persona-gate-test.log 2>&1; echo TEST_EXIT=$?
 cd packages/evals && pnpm build > /tmp/persona-gate-evals-build.log 2>&1 && pnpm eval > /tmp/persona-gate-evals.log 2>&1; echo EVALS_EXIT=$?
 ```
@@ -2741,8 +2741,8 @@ Expected: `BUILD_EXIT=0` `TEST_EXIT=0` `EVALS_EXIT=0`（evals 55 suites）。
 - [ ] **Step 3: 提交**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add README.md packages/providers/README.md
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "docs(persona): /persona user face + legality note (spec §7) + research-doc pointer"
+git -C <repo-root> add README.md packages/providers/README.md
+git -C <repo-root> commit -m "docs(persona): /persona user face + legality note (spec §7) + research-doc pointer"
 ```
 
 ---

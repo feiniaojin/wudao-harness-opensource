@@ -486,7 +486,7 @@ options.onResult?.({
 ## 10. 运行命令（重现）
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/packages/core
+cd <repo-root>/packages/core
 
 # 8 钉基线（未变动）
 ./node_modules/.bin/vitest run tests/arc133-denial-circuit.test.ts

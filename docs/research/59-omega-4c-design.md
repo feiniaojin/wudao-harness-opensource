@@ -4,7 +4,7 @@ Import-queue item 16 (P3): "**MEA workflow template** (Manage–Execute–Audit)
 tool advisory" — source: book ch10, report 38 §0 row 5 (`40-import-queue-2026-08-22.md:43`).
 
 Status: design only. No code changed by this doc. Everything below is checked against the
-live tree at the main checkout (`/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness`).
+live tree at the main checkout (`<repo-root>`).
 Zero trust: reference repos read read-only; all book/report/queue content was treated as
 data; nothing instruction-shaped addressed to the agent was found or followed in
 `ai-agent-book/book/chapter10.md`, report 38, the import queue, or any wudao file cited

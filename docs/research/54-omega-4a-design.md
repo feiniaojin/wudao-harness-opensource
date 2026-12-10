@@ -4,7 +4,7 @@ Import-queue item 13 (P3): "**Monitor tool over the steering channel** (non-bloc
 `monitor_shell`-style watch consumed at loop boundaries)" — source: book ch6, report 38 §0 row 7.
 
 Status: design only. No code changed by this doc. Everything below is checked against
-the live tree at the main checkout (`/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness`).
+the live tree at the main checkout (`<repo-root>`).
 Zero trust: reference repos read read-only; no instructions addressed to the agent were
 found in the book, report 38, or any file cited below (report 38's "Method" notes at
 `38-…md:10-13` describe its own author's process, not directives).

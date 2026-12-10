@@ -1,6 +1,6 @@
 # claude-code feature inventory (2026-08-28)
 
-Source: `/Users/qinyujie/xdev/github/wudao-harness-project/claude-code` (read-only) — "claude-code-best / CCB" v2.8.4, a reverse-engineered + extended Claude Code reproduction. Bun monorepo: `packages/` (workflow-engine, @ant/model-provider, @ant/ink, builtin-tools, mcp-client, acp-link, remote-control-server, cloud-artifacts…) + app code in `src/`. Root `CLAUDE.md` documents 65+ build feature flags.
+Source: `<workspace-root>/claude-code` (read-only) — "claude-code-best / CCB" v2.8.4, a reverse-engineered + extended Claude Code reproduction. Bun monorepo: `packages/` (workflow-engine, @ant/model-provider, @ant/ink, builtin-tools, mcp-client, acp-link, remote-control-server, cloud-artifacts…) + app code in `src/`. Root `CLAUDE.md` documents 65+ build feature flags.
 
 ## Highlights — the most distinctive features
 

@@ -1,6 +1,6 @@
 # hermes-agent feature inventory (2026-08-28)
 
-Source: `/Users/qinyujie/xdev/github/wudao-harness-project/hermes-agent` (read-only). Nous Research's "self-improving" Python agent: `agent/` runtime (loop, compaction, delegation, review forks), `gateway/` multi-platform messaging daemon, `cron/` scheduler, `tools/` (~180 tool modules), `hermes_cli/`, `plugins/`, `ui-tui/`+`tui_gateway/` (React/Ink TUI), `acp_adapter/`, SQLite state (`hermes_state*.py`), evals/datagen (`batch_runner.py`, `trajectory_compressor.py`).
+Source: `<workspace-root>/hermes-agent` (read-only). Nous Research's "self-improving" Python agent: `agent/` runtime (loop, compaction, delegation, review forks), `gateway/` multi-platform messaging daemon, `cron/` scheduler, `tools/` (~180 tool modules), `hermes_cli/`, `plugins/`, `ui-tui/`+`tui_gateway/` (React/Ink TUI), `acp_adapter/`, SQLite state (`hermes_state*.py`), evals/datagen (`batch_runner.py`, `trajectory_compressor.py`).
 
 ## Highlights — the most distinctive features
 

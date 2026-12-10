@@ -1,6 +1,6 @@
 # UI Review Round 1 — Fix Brief (2026-08-21)
 
-Repo: `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness` (work on branch `ui-review-r1-fixes`, cut from `main`).
+Repo: `<repo-root>` (work on branch `ui-review-r1-fixes`, cut from `main`).
 Package: `packages/web`. Run `pnpm --filter @wudao-org/web test` (baseline 377/377) — must stay green, and you will ADD tests where noted.
 
 All colors must come from `packages/web/src/tokens.css` tokens (`var(--t-*)`). No new raw hex/rgba/named-color keywords in styles.css (the hex-guard test matches `#hex` and `rgba(` and — after your I6 fix — named colors/hsl inside color-mix too).

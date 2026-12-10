@@ -263,7 +263,7 @@ expect(threw).toBeUndefined();  // 当前 throws — 修复后应通过
 ## 复现命令
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/packages/cli
+cd <repo-root>/packages/cli
 ./node_modules/.bin/vitest run tests/deep-t008/                     # 27 钉（确定性）
 ./node_modules/.bin/vitest run tests/workflow-import-cache.test.ts  # 8 钉（参照）
 ```

@@ -36,5 +36,5 @@ Branch: `feat/cc-plugins` (worktree `.worktrees/cc-plugins`)
 
 ## Files
 
-- `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/.worktrees/cc-plugins/packages/cli/src/plugins.ts`
-- `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/.worktrees/cc-plugins/packages/cli/tests/plugins.test.ts`
+- `<repo-root>/.worktrees/cc-plugins/packages/cli/src/plugins.ts`
+- `<repo-root>/.worktrees/cc-plugins/packages/cli/tests/plugins.test.ts`

@@ -113,7 +113,7 @@ describe("sanity", () => {
 
 - [ ] **Step 6: install + run + build**
 
-Run: `cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness && pnpm install && pnpm --filter @wudao-org/providers test && pnpm --filter @wudao-org/providers build`
+Run: `cd <repo-root> && pnpm install && pnpm --filter @wudao-org/providers test && pnpm --filter @wudao-org/providers build`
 Expected: 1 test passes; `dist/index.js` emitted.
 
 - [ ] **Step 7: commit**
@@ -504,7 +504,7 @@ Expected: run.test passes; tsc clean; dist built.
 
 - [ ] **Step 8: verify no-key + banner behavior manually**
 
-Run: `cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness && pnpm --filter @wudao/cli build && env -u WUDAO_API_KEY -u OPENAI_API_KEY node packages/cli/dist/index.js "hello"`
+Run: `cd <repo-root> && pnpm --filter @wudao/cli build && env -u WUDAO_API_KEY -u OPENAI_API_KEY node packages/cli/dist/index.js "hello"`
 Expected: prints the "No API key found..." message, exit 0.
 Run: `node packages/cli/dist/index.js`
 Expected: prints banner + usage.
@@ -524,7 +524,7 @@ git commit -m "feat(cli): run mode with real provider + graceful no-key fallback
 
 - [ ] **Step 1: from repo root**
 
-Run: `cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness && pnpm install && pnpm build && pnpm test && pnpm demo`
+Run: `cd <repo-root> && pnpm install && pnpm build && pnpm test && pnpm demo`
 Expected: all 3 packages build; core (23) + providers (5) + cli (2) tests pass; `pnpm demo` prints the deterministic final answer.
 
 - [ ] **Step 2: confirm dependency direction** — `grep -R "@wudao-org/providers" packages/core/src` should return nothing (core must not import providers).

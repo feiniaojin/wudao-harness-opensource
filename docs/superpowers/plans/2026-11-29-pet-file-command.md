@@ -211,7 +211,7 @@ Expected: PASS 全绿
 - [ ] **Step 5: 提交**
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness && git add packages/web/src/pet/pet-files.ts packages/web/tests/pet-files.test.ts && git commit -q -F - -- packages/web/src/pet/pet-files.ts packages/web/tests/pet-files.test.ts <<'MSG'
+cd <repo-root> && git add packages/web/src/pet/pet-files.ts packages/web/tests/pet-files.test.ts && git commit -q -F - -- packages/web/src/pet/pet-files.ts packages/web/tests/pet-files.test.ts <<'MSG'
 feat(web): pet-file-command 纯函数层——分类/锚行/chip 归约（表驱动测试）
 MSG
 ```

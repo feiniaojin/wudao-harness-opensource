@@ -1,6 +1,6 @@
 # claude-code-sourcemap feature inventory（波次 5, 2026-08-28）
 
-Source: `/Users/qinyujie/xdev/github/wudao-harness-project/claude-code-sourcemap`（read-only）—— 真·Claude Code v2.1.88 还原源码，`restored-src/src` 1903 文件 / 33M。与 CCB（`claude-code/`，复刻+扩展）互补：CCB inventory 覆盖的是复刻面；本盘是真源独有的机制。架构级 DNA（5 层权限、fail-closed 工具、JSONL、缓存不变量）已在调研文档 01-03 深挖过，本盘聚焦**机制级 delta**。
+Source: `<workspace-root>/claude-code-sourcemap`（read-only）—— 真·Claude Code v2.1.88 还原源码，`restored-src/src` 1903 文件 / 33M。与 CCB（`claude-code/`，复刻+扩展）互补：CCB inventory 覆盖的是复刻面；本盘是真源独有的机制。架构级 DNA（5 层权限、fail-closed 工具、JSONL、缓存不变量）已在调研文档 01-03 深挖过，本盘聚焦**机制级 delta**。
 
 方法：2 个只读 Explore（核心运行时 + 特性面）带全量"已覆盖清单"过滤器，只报增量、要求 file:line 证据、负结果有效。已剔除复刻重叠项（buildTool fail-closed = wudao M2 已有；fork 冻结父 prompt 字节 = DNA §3.3 已有）。
 

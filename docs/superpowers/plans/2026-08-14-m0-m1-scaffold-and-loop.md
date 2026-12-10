@@ -18,7 +18,7 @@
 - All code, comments, and identifiers in English; commit messages follow Conventional Commits (`feat:`/`chore:`/`test:`/`refactor:`).
 - Work happens in `wudao-harness/` (the git repo). Do not touch any sibling reference project.
 
-**Design source of truth:** `/Users/qinyujie/xdev/github/wudao-harness-project/CLAUDE.md` (§3 Design DNA, §5 Roadmap M0/M1).
+**Design source of truth:** `<workspace-root>/CLAUDE.md` (§3 Design DNA, §5 Roadmap M0/M1).
 
 ---
 

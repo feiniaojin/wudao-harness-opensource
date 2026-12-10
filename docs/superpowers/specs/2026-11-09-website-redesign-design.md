@@ -84,7 +84,7 @@ Provider/上下文 等卖方或技术词；每幕标题是用户结果语言（"
 
 - `wudao-harness/website/index.html` 单文件重写（保留：平台自动切换脚本、下载直链
   v0.5.1 开源仓、npm meta 行、footer GitHub 链接——今晨已上线的口径原样继承）
-- 部署：scp 覆盖 `/var/www/harness/index.html`（117.50.197.23:23 root，nginx 免重启）
+- 部署：scp 覆盖 `/var/www/harness/index.html`（`root@<deploy-host> -p <deploy-port>`，nginx 免重启；内部部署参数见团队记忆，不入库）
 - 验收：用户浏览器过一遍（浅色底+四幕+下载链接可点）；推广前留验收窗口
 
 ## 刻意不做

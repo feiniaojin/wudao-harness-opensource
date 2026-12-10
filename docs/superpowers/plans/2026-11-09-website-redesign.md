@@ -174,6 +174,6 @@ Expected: 全过。
 **Files:** 无代码改动（部署任务）。
 
 - [ ] **Step 1: 本地终检** `open website/index.html`：浅色底/四幕/CTA 深绿横条/问答折叠/按钮链接 hover 状态/移动宽 375px（DevTools）单列。
-- [ ] **Step 2: 部署** `scp -P 23 website/index.html root@117.50.197.23:/var/www/harness/index.html`
+- [ ] **Step 2: 部署** `scp -P <deploy-port> website/index.html root@<deploy-host>:/var/www/harness/index.html`（内部部署参数见团队记忆，不入库）
 - [ ] **Step 3: 线上验收** `curl -s https://harness.wudaoxiezuo.com/ | grep -oE "今天，把不想干的活交出去|releases/download/v0.5.1/[A-Za-z0-9._-]+|npm i -g wudao-harness|class=\"act\""` → 四幕≥4、直链≥2、npm 命中、新标题命中。
 - [ ] **Step 4: 通知用户浏览器验收**（推广前最后人眼把关）。

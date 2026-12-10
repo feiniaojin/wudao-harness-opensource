@@ -85,11 +85,11 @@ No instructions or directives addressed to the reviewer were found in any file o
 
 ## Files (absolute)
 
-- `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/.worktrees/cc-plugins/packages/cli/src/hooks-config.ts`
-- `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/.worktrees/cc-plugins/packages/cli/src/plugins.ts`
-- `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/.worktrees/cc-plugins/packages/cli/src/marketplace.ts`
-- `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/.worktrees/cc-plugins/packages/cli/src/repl.ts`
-- `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/.worktrees/cc-plugins/packages/cli/src/index.ts`
-- `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/.worktrees/cc-plugins/packages/cli/src/driver/agent-driver.ts` (I1)
-- `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/.worktrees/cc-plugins/packages/core/src/loop.ts`
-- `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/.worktrees/cc-plugins/packages/evals/src/suites/det-52-cc-plugins.ts` (C1 fix verified)
+- `<repo-root>/.worktrees/cc-plugins/packages/cli/src/hooks-config.ts`
+- `<repo-root>/.worktrees/cc-plugins/packages/cli/src/plugins.ts`
+- `<repo-root>/.worktrees/cc-plugins/packages/cli/src/marketplace.ts`
+- `<repo-root>/.worktrees/cc-plugins/packages/cli/src/repl.ts`
+- `<repo-root>/.worktrees/cc-plugins/packages/cli/src/index.ts`
+- `<repo-root>/.worktrees/cc-plugins/packages/cli/src/driver/agent-driver.ts` (I1)
+- `<repo-root>/.worktrees/cc-plugins/packages/core/src/loop.ts`
+- `<repo-root>/.worktrees/cc-plugins/packages/evals/src/suites/det-52-cc-plugins.ts` (C1 fix verified)

@@ -1,6 +1,6 @@
 # codex feature inventory (2026-08-28)
 
-Source: /Users/qinyujie/xdev/github/wudao-harness-project/codex (OpenAI Codex CLI, Rust workspace `codex-rs/`, ~130 crates). All paths below relative to that repo root unless absolute. Docs in `docs/` mostly delegate to developers.openai.com; source is the real evidence.
+Source: <workspace-root>/codex (OpenAI Codex CLI, Rust workspace `codex-rs/`, ~130 crates). All paths below relative to that repo root unless absolute. Docs in `docs/` mostly delegate to developers.openai.com; source is the real evidence.
 
 ## Highlights — the most distinctive features
 

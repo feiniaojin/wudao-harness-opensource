@@ -6,7 +6,7 @@ the interleaved-message edge beyond our contiguous `alignedCutoff` walk" — sou
 commit `b5bd0dd` via report 39 §0.6.
 
 Status: design only. No code changed by this doc. Everything below was verified against the live tree
-(`/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness`, worktree HEAD `194d449`; queue
+(`<repo-root>`, worktree HEAD `194d449`; queue
 records main @ `0389b44`); reference repos were read-only.
 
 ---

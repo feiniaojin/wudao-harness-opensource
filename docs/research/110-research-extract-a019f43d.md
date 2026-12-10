@@ -20,7 +20,7 @@
 
 ## 二、8 个候选引进项
 
-（已对照 `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/packages/core/src` 实际代码确认缺口，grep 证实 LSP/OTel 零命中；后台任务、detach、steering、会话分支、unicode 清理、agent 邮件面 **我们已有**，不在列）
+（已对照 `<repo-root>/packages/core/src` 实际代码确认缺口，grep 证实 LSP/OTel 零命中；后台任务、detach、steering、会话分支、unicode 清理、agent 邮件面 **我们已有**，不在列）
 
 ### 1. LSP 诊断/符号作为结构化上下文源
 - **问题定义**：上下文源只有文件读取+grep/glob，无语言服务器通道；错误定位靠模型读整个文件猜。

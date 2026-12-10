@@ -404,7 +404,7 @@ Add the imports at the top: `import { runAgentLoop, createReadFileTool, createWr
 
 - [ ] **Step 3: build + test everything**
 
-Run: `cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness && pnpm build && pnpm test`
+Run: `cd <repo-root> && pnpm build && pnpm test`
 Expected: all packages build; core (now +12 tool/workspace tests) + providers (7) + cli (2) all green.
 
 - [ ] **Step 4: commit** `feat(cli): wire write_file/edit/run_command tools into the CLI (M2)`.

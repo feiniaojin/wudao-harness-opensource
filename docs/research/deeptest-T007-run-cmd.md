@@ -432,7 +432,7 @@ console.log(after.cmds.length);  // 3 条同 seq=0 的 cmd-finished (v1, v2, v3)
 ## 附录 B：跑测试命令
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/packages/cli
+cd <repo-root>/packages/cli
 ./node_modules/.bin/vitest run tests/workflow-run-cmd.test.ts  # 参照 9 钉
 # ln -sf /tmp/m11-deeptest-T007/probes/probe{N}-{name}.test.ts tests/audit-t007-probeN.test.ts
 ./node_modules/.bin/vitest run tests/audit-t007-probe{1..9}.test.ts

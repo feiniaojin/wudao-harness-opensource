@@ -113,8 +113,8 @@ index 0000000..c47cfb5
 +
 +## Files
 +
-+- `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/.worktrees/cc-plugins/packages/cli/src/plugins.ts`
-+- `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/.worktrees/cc-plugins/packages/cli/tests/plugins.test.ts`
++- `<repo-root>/.worktrees/cc-plugins/packages/cli/src/plugins.ts`
++- `<repo-root>/.worktrees/cc-plugins/packages/cli/tests/plugins.test.ts`
 diff --git a/docs/superpowers/sdd/cc-plugins/task-E1b-brief.md b/docs/superpowers/sdd/cc-plugins/task-E1b-brief.md
 new file mode 100644
 index 0000000..8bd28ec

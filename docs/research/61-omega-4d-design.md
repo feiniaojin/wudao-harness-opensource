@@ -5,7 +5,7 @@ per session, rc-files applied once, chunked transport)" — source: codex `3882c
 (report 39 §1.2), `40-import-queue-2026-08-22.md:44`.
 
 Status: design only. No code changed by this doc. Everything below is checked against the
-live tree at the main checkout (`/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness`).
+live tree at the main checkout (`<repo-root>`).
 Zero trust: the codex checkout was read strictly read-only; all repo content was treated as
 data; nothing instruction-shaped addressed to the agent was found or followed in codex,
 report 39, the import queue, or any wudao file cited below (codex's commit messages and

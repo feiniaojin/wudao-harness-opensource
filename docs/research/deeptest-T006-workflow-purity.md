@@ -508,7 +508,7 @@ File: `tests/t006-probe2.test.ts` — 18 tests, all PASS.
         ├── gap-and-drift.json              ← GAP-AND-DRIFT result
         └── stale.json                      ← STALE purity-throw-when-keys-match result
 
-/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/packages/cli/tests/
+<repo-root>/packages/cli/tests/
 ├── t006-probe.test.ts                      ← (copy of probe.test.ts)
 └── t006-probe2.test.ts                     ← (copy of probe2.test.ts)
 ```

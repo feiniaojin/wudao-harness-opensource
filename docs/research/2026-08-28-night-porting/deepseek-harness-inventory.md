@@ -1,6 +1,6 @@
 # deepseek-harness feature inventory (2026-08-28)
 
-Reference: `/Users/qinyujie/xdev/github/wudao-harness-project/deepseek-harness` (paths below are relative to that root).
+Reference: `<workspace-root>/deepseek-harness` (paths below are relative to that root).
 Product name: DeepSeek Harness (`dsh`), by DeepSeek AI. TS monorepo on vendored Cordis ("everything is a plugin"). Primary surface is a Web GUI (`dsh web`) plus a headless one-shot profile; CLI (`apps/cli`) is a profile launcher. Docs: `README.md`, `AGENTS.md`, `docs/architecture.md`.
 
 ## Highlights — the most distinctive features

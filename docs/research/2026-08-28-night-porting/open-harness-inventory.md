@@ -1,6 +1,6 @@
 # open-harness feature inventory (2026-08-28)
 
-Source: `/Users/qinyujie/xdev/github/wudao-harness-project/open-harness` (read-only). MaxGfeller's TS agent toolkit on Vercel AI SDK 5: `packages/core` (Agent/Session/Conversation/Runner+middleware/tools/skills/MCP/subagents/UI-stream), `packages/provider-chatgpt` (ChatGPT/Codex OAuth), `packages/provider-vfs` (virtual FS), `packages/{react,vue}` (chat UI bindings), `examples/{cli,nextjs-demo,nuxt-demo}`, `apps/{docs,web}`.
+Source: `<workspace-root>/open-harness` (read-only). MaxGfeller's TS agent toolkit on Vercel AI SDK 5: `packages/core` (Agent/Session/Conversation/Runner+middleware/tools/skills/MCP/subagents/UI-stream), `packages/provider-chatgpt` (ChatGPT/Codex OAuth), `packages/provider-vfs` (virtual FS), `packages/{react,vue}` (chat UI bindings), `examples/{cli,nextjs-demo,nuxt-demo}`, `apps/{docs,web}`.
 
 ## Highlights — the most distinctive features
 

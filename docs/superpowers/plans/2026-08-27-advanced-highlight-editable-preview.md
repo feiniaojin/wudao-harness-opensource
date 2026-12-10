@@ -342,8 +342,8 @@ Expected: PASS（既有 describe 全绿 = 通用路径零回归）。
 - [ ] **Step 5: Commit**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/web/src/highlight.ts packages/web/tests/markdown-diff.test.ts
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(web): highlight 三族词法 SQL/HTML/CSS + languageFromPath（高亮 spec §2）"
+git -C <repo-root> add packages/web/src/highlight.ts packages/web/tests/markdown-diff.test.ts
+git -C <repo-root> commit -m "feat(web): highlight 三族词法 SQL/HTML/CSS + languageFromPath（高亮 spec §2）"
 ```
 
 ---
@@ -545,8 +545,8 @@ Expected: PASS（file-viewer 全绿 = Tokens 换用无回归）。
 - [ ] **Step 5: Commit**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/web/src/components/Tokens.tsx packages/web/src/components/DiffView.tsx packages/web/src/components/FileViewer.tsx packages/web/src/styles.css packages/web/tests/diff-view-highlight.test.tsx
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(web): DiffView 行级高亮 + path chip + 共享 TokenSpans（高亮 spec §2 落点 1/3）"
+git -C <repo-root> add packages/web/src/components/Tokens.tsx packages/web/src/components/DiffView.tsx packages/web/src/components/FileViewer.tsx packages/web/src/styles.css packages/web/tests/diff-view-highlight.test.tsx
+git -C <repo-root> commit -m "feat(web): DiffView 行级高亮 + path chip + 共享 TokenSpans（高亮 spec §2 落点 1/3）"
 ```
 
 ---
@@ -726,8 +726,8 @@ Expected: PASS（m72 折叠组测试全绿 = 透传无回归）。
 - [ ] **Step 5: Commit**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/web/src/components/HistoryList.tsx packages/web/src/components/App.tsx packages/web/tests/history-tool-chips.test.tsx
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(web): 工具卡参数行着色 + 路径 chip 点击打开（高亮 spec §2 落点 2/4）"
+git -C <repo-root> add packages/web/src/components/HistoryList.tsx packages/web/src/components/App.tsx packages/web/tests/history-tool-chips.test.tsx
+git -C <repo-root> commit -m "feat(web): 工具卡参数行着色 + 路径 chip 点击打开（高亮 spec §2 落点 2/4）"
 ```
 
 ---
@@ -834,8 +834,8 @@ Expected: PASS。
 - [ ] **Step 5: Commit**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/web/src/protocol.ts packages/web/src/file-ops.ts packages/web/tests/protocol.test.ts
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(web): fileWrite op wire + 客户端方法（高亮/编辑 spec §3，additive 不 vault）"
+git -C <repo-root> add packages/web/src/protocol.ts packages/web/src/file-ops.ts packages/web/tests/protocol.test.ts
+git -C <repo-root> commit -m "feat(web): fileWrite op wire + 客户端方法（高亮/编辑 spec §3，additive 不 vault）"
 ```
 
 ---
@@ -969,8 +969,8 @@ Expected: PASS（server 全量 60 个，秒级——顺带钉 idempotency/vaulte
 - [ ] **Step 5: Commit**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/server/src/index.ts packages/server/tests/settings-ops.test.ts packages/server/PROTOCOL.md
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(server): fileWrite case + UiDriverPort 可选方法（高亮/编辑 spec §3）"
+git -C <repo-root> add packages/server/src/index.ts packages/server/tests/settings-ops.test.ts packages/server/PROTOCOL.md
+git -C <repo-root> commit -m "feat(server): fileWrite case + UiDriverPort 可选方法（高亮/编辑 spec §3）"
 ```
 
 ---
@@ -1145,8 +1145,8 @@ Expected: PASS（panel-root 顺带绿 = settings-ops 装配无回归）。
 - [ ] **Step 5: Commit**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/cli/src/driver/agent-driver.ts packages/cli/src/driver/settings-ops.ts packages/cli/tests/file-ops.test.ts
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(cli): fileWriteContent 守卫链 + CAS + 原子写（高亮/编辑 spec §3）"
+git -C <repo-root> add packages/cli/src/driver/agent-driver.ts packages/cli/src/driver/settings-ops.ts packages/cli/tests/file-ops.test.ts
+git -C <repo-root> commit -m "feat(cli): fileWriteContent 守卫链 + CAS + 原子写（高亮/编辑 spec §3）"
 ```
 
 ---
@@ -1505,8 +1505,8 @@ Expected: PASS（tokens-conformance 绿 = 无新裸色值）。
 - [ ] **Step 5: Commit**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/web/src/components/CodeEditor.tsx packages/web/src/styles.css packages/web/tests/code-editor.test.tsx
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(web): CodeEditor 零依赖 overlay 编辑器（高亮/编辑 spec §4）"
+git -C <repo-root> add packages/web/src/components/CodeEditor.tsx packages/web/src/styles.css packages/web/tests/code-editor.test.tsx
+git -C <repo-root> commit -m "feat(web): CodeEditor 零依赖 overlay 编辑器（高亮/编辑 spec §4）"
 ```
 
 ---
@@ -1808,8 +1808,8 @@ Expected: PASS。
 - [ ] **Step 5: Commit**
 
 ```bash
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness add packages/web/src/components/FileViewer.tsx packages/web/src/styles.css packages/web/tests/file-viewer.test.tsx
-git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m "feat(web): FileViewer 编辑模式——门控/保存/冲突流 + 客户端语言派生（高亮/编辑 spec §4）"
+git -C <repo-root> add packages/web/src/components/FileViewer.tsx packages/web/src/styles.css packages/web/tests/file-viewer.test.tsx
+git -C <repo-root> commit -m "feat(web): FileViewer 编辑模式——门控/保存/冲突流 + 客户端语言派生（高亮/编辑 spec §4）"
 ```
 
 ---
@@ -1821,7 +1821,7 @@ git -C /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness commit -m
 - [ ] **Step 1: web 全量 + server 全量 + cli 聚焦**
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness
+cd <repo-root>
 pnpm -C packages/web test -- --run
 pnpm -C packages/server test -- --run
 pnpm -C packages/cli test -- tests/file-ops.test.ts tests/panel-root.test.ts --no-file-parallelism --run

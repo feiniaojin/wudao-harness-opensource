@@ -1,6 +1,6 @@
 # UI Review Round 3 — Fix Brief (2026-08-21)
 
-Repo: `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness`. Branch `ui-review-r3-fixes` from `main` (HEAD 3746ae4). Package: `packages/web`. Baseline: 416/416 + `npx tsc --noEmit` clean (both enforced by `pnpm --filter @wudao-org/web build`/`test`). Must stay green and grow.
+Repo: `<repo-root>`. Branch `ui-review-r3-fixes` from `main` (HEAD 3746ae4). Package: `packages/web`. Baseline: 416/416 + `npx tsc --noEmit` clean (both enforced by `pnpm --filter @wudao-org/web build`/`test`). Must stay green and grow.
 
 Tokens-only colors; SVG icons currentColor/1.75/24; match existing comment idiom.
 

@@ -6,7 +6,7 @@ consolidation ('Dream')**: completion-gated cursor on `history.jsonl`, restricte
 review gate" — source: nanobot `memory.py:56,565,669,747,798` (report 37 §1.1A, row :115).
 
 Status: design only. No code changed by this doc. Everything below was verified against the live
-tree (`/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness`, HEAD `2fa87b6`); reference
+tree (`<repo-root>`, HEAD `2fa87b6`); reference
 repos were read-only. **Location erratum in the dispatch note** (queue-40 line 162): the M49 memory
 subsystem lives in `packages/cli/src/memory/` (exported as the `wudao-harness/memory` subpath,
 `packages/cli/package.json:209`), NOT `packages/core/src/memory/` — no such directory exists. Dream

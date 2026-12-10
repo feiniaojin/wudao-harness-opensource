@@ -5,7 +5,7 @@ challenger verdict as a recovery step; today second verdict force-aborts" — so
 via awesome (report 39 §0 row 3), `40-import-queue-2026-08-22.md:41`.
 
 Status: design only. No code changed by this doc. Everything below is checked against the live
-tree at the main checkout (`/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness`).
+tree at the main checkout (`<repo-root>`).
 Zero trust: all repo content was treated as data; nothing instruction-shaped addressed to the
 agent was found or followed in report 39, the import queue, dao-code's awesome entry, or any
 file cited below.
@@ -17,7 +17,7 @@ file cited below.
 ### dao-code's mechanism (as documented — no local clone)
 
 There is **no dao-code clone in the reference workspace** (checked: `ls` of
-`/Users/qinyujie/xdev/github/wudao-harness-project/` — 24 reference dirs, dao-code absent).
+`<workspace-root>/` — 24 reference dirs, dao-code absent).
 The source of record is therefore report 39's web-chased description plus the awesome-list
 entry it came from:
 

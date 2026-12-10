@@ -1,6 +1,6 @@
 # pi feature inventory (2026-08-28)
 
-Source: `/Users/qinyujie/xdev/github/wudao-harness-project/pi` (read-only). Monorepo: `packages/{coding-agent, agent, ai, tui, telemetry, protocol, server, client, session-backends/sqlite-node, evals}`.
+Source: `<workspace-root>/pi` (read-only). Monorepo: `packages/{coding-agent, agent, ai, tui, telemetry, protocol, server, client, session-backends/sqlite-node, evals}`.
 
 ## Highlights — the most distinctive features
 
@@ -120,4 +120,4 @@ Design note: tree-shaped storage makes "rewind and try another path" a first-cla
 
 ---END FILE CONTENT---
 
-Note for the parent agent: please write the block above (between the FILE CONTENT markers) to `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/docs/research/2026-08-28-night-porting/pi-inventory.md`.
+Note for the parent agent: please write the block above (between the FILE CONTENT markers) to `<repo-root>/docs/research/2026-08-28-night-porting/pi-inventory.md`.

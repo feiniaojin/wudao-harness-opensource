@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Repo: `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness` — commit with **explicit file paths** (`git add website/index.html`), never `git add -A` (workspace has untracked user files: `flower.html`, `sorting_benchmark.py`, etc. — do NOT commit them).
+- Repo: `<repo-root>` — commit with **explicit file paths** (`git add website/index.html`), never `git add -A` (workspace has untracked user files: `flower.html`, `sorting_benchmark.py`, etc. — do NOT commit them).
 - Single file `website/index.html`, **≤ 600 lines total**, **zero `<script>` tags**, no external CSS/JS.
 - `<!DOCTYPE html>` + `<html lang="zh-CN">`.
 - `<title>` exactly: `wudao-harness — 从零打造的生产级 agent harness`.
@@ -25,7 +25,7 @@
 - Version string throughout: `v0.3.38`.
 - Chinese copy verbatim from spec §Decisions (hero H1/lede, stats tokens, 6 capability cards, 6 frontend cards, download meta, footer).
 - No analytics, no language toggle, no multi-page.
-- Reference file for visual idiom (READ-ONLY, never modify): `/Users/qinyujie/xdev/github/open-termi-proj/open-termi/website/index.html`.
+- Reference file for visual idiom (READ-ONLY, never modify): `<dev-root>/open-termi-proj/open-termi/website/index.html`.
 - Visual verification: `open website/index.html` (darwin). Browser opens on the implementer's machine — do it, look, then move on.
 
 ---
@@ -42,7 +42,7 @@
 - [ ] **Step 1: Write the structural check (it must fail — file absent)**
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness
+cd <repo-root>
 test -f website/index.html && grep -q '<title>wudao-harness — 从零打造的生产级 agent harness</title>' website/index.html
 echo "exit=$?"   # expect non-zero (nothing exists yet)
 ```
@@ -174,7 +174,7 @@ echo "exit=$?"   # expect non-zero (nothing exists yet)
 - [ ] **Step 4: Run the structural check (must pass now) + visual smoke**
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness
+cd <repo-root>
 grep -q '<title>wudao-harness — 从零打造的生产级 agent harness</title>' website/index.html
 grep -q 'lang="zh-CN"' website/index.html
 grep -q 'id="top"' website/index.html
@@ -205,7 +205,7 @@ git commit -m "feat(website): scaffold landing page — tokens, glow bg, sticky 
 - [ ] **Step 1: Write the failing check**
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness
+cd <repo-root>
 grep -q '从零打造的生产级 agent harness' website/index.html && grep -q 'data-platform="windows"' website/index.html
 echo "exit=$?"   # expect 1 (hero not written yet — title tag has the string? NOTE: title DOES contain it…
 ```
@@ -348,7 +348,7 @@ NOTE on the hero mac CTA: it links to `#downloads` (in-page anchor), NOT `href="
 - [ ] **Step 4: Run the check (must pass) + visual smoke**
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness
+cd <repo-root>
 grep -q '<h1>' website/index.html
 grep -q 'data-platform="mac"' website/index.html
 grep -q 'data-platform="windows"' website/index.html
@@ -380,7 +380,7 @@ git commit -m "feat(website): hero with CSS-mock TUI preview + trust stats band"
 - [ ] **Step 1: Write the failing check**
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness
+cd <repo-root>
 test "$(grep -c 'class="feat"' website/index.html)" -eq 6
 echo "exit=$?"   # expect 1 (0 cards now)
 ```
@@ -458,7 +458,7 @@ echo "exit=$?"   # expect 1 (0 cards now)
 - [ ] **Step 4: Run the check (must pass) + visual smoke**
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness
+cd <repo-root>
 test "$(grep -c 'class="feat"' website/index.html)" -eq 6
 grep -q 'id="capabilities"' website/index.html
 grep -q 'Agent Loop' website/index.html && grep -q 'buildTool()' website/index.html
@@ -489,7 +489,7 @@ git commit -m "feat(website): six capability cards from harness design DNA"
 - [ ] **Step 1: Write the failing check**
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness
+cd <repo-root>
 test "$(grep -c 'class="fx"' website/index.html)" -eq 6
 echo "exit=$?"   # expect 1
 ```
@@ -552,7 +552,7 @@ echo "exit=$?"   # expect 1
 - [ ] **Step 4: Run the check (must pass) + visual smoke**
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness
+cd <repo-root>
 test "$(grep -c 'class="fx"' website/index.html)" -eq 6
 grep -q 'id="frontends"' website/index.html
 grep -q 'One-shot' website/index.html && grep -q 'wudao ui' website/index.html && grep -q 'wudao slack' website/index.html
@@ -582,7 +582,7 @@ git commit -m "feat(website): six frontend entry cards"
 - [ ] **Step 1: Write the failing check**
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness
+cd <repo-root>
 grep -q 'data-platform="mac" href="#"' website/index.html && grep -q '<footer>' website/index.html
 echo "exit=$?"   # expect 1
 ```
@@ -681,7 +681,7 @@ echo "exit=$?"   # expect 1
 - [ ] **Step 5: Run the check (must pass) + visual smoke**
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness
+cd <repo-root>
 grep -q 'data-platform="mac" href="#"' website/index.html
 grep -q 'disabled>Windows 即将推出' website/index.html
 grep -q 'macOS 10.15+' website/index.html
@@ -713,7 +713,7 @@ git commit -m "feat(website): download cards (mac placeholder + windows disabled
 - [ ] **Step 1: Write the failing checks**
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness
+cd <repo-root>
 grep -q 'prefers-reduced-motion' website/index.html && test -f website/README.md
 echo "exit=$?"   # expect 1
 ```
@@ -793,7 +793,7 @@ echo "exit=$?"   # expect 1
 - [ ] **Step 4: Full acceptance sweep (all must pass)**
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness
+cd <repo-root>
 set -e
 F=website/index.html
 # no JS at all
@@ -832,7 +832,7 @@ echo "ALL ACCEPTANCE CHECKS PASS"
 - [ ] **Step 5: Visual spot-check at 4 viewports**
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness
+cd <repo-root>
 open website/index.html
 ```
 In the browser DevTools device toolbar check: 1920×1080 (hero two-column, 3-col grids), 1280×800, 768×1024 (2-col grids, stacked download), 375×667 (1-col everything, full-width CTAs). Confirm sticky header, glow breathing, TUI mock float animation.

@@ -1,6 +1,6 @@
 # hive feature inventory (2026-08-28)
 
-Source: `/Users/qinyujie/xdev/github/wudao-harness-project/hive` (read-only). Python 3.11 runtime ("OpenHive", uv workspace): `core/framework/` (agent_loop, host, tracker, sentinel, skills, tools, pipeline, server), `tools/` (MCP tool servers), `examples/templates/` (11 business-agent templates). ~1080 Python files.
+Source: `<workspace-root>/hive` (read-only). Python 3.11 runtime ("OpenHive", uv workspace): `core/framework/` (agent_loop, host, tracker, sentinel, skills, tools, pipeline, server), `tools/` (MCP tool servers), `examples/templates/` (11 business-agent templates). ~1080 Python files.
 
 ## Highlights — the most distinctive features
 

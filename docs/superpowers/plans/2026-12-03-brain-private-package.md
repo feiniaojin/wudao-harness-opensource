@@ -17,7 +17,7 @@
 
 ## Global Constraints（每个任务的隐含要求）
 
-- 私有仓路径 `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-brain`，
+- 私有仓路径 `<workspace-root>/wudao-brain`，
   `git init` 为独立仓，**不配置任何远端**；README 首行写明「私有，不公开」。
 - 迁完后 `wudao-harness/` 内不得再有 `packages/companion` 或
   `packages/cli/src/companion-*.ts` 源码；连接组数据随私有仓，不入公开仓。

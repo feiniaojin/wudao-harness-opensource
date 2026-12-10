@@ -17,7 +17,7 @@
 克隆命令（Step 1 原样执行成功，无镜像/tag 替代）：
 
 ```bash
-cd /Users/qinyujie/xdev/github/wudao-harness-project && git clone --depth 1 https://github.com/sst/opencode opencode
+cd <workspace-root> && git clone --depth 1 https://github.com/sst/opencode opencode
 ```
 
 ---
@@ -314,7 +314,7 @@ cd /Users/qinyujie/xdev/github/wudao-harness-project && git clone --depth 1 http
 
 registry 级不变量（persona-builtins.test.ts）：任何 builtin header 值不得含未解析 `${…}`。
 
-`git -C /Users/qinyujie/xdev/github/wudao-harness-project/opencode rev-parse HEAD` = `3a31c4ea801915c0b050df4b3842997ea62b6e93`（已记入头部钉定版本）。
+`git -C <workspace-root>/opencode rev-parse HEAD` = `3a31c4ea801915c0b050df4b3842997ea62b6e93`（已记入头部钉定版本）。
 
 ## Task 4 使用注意
 

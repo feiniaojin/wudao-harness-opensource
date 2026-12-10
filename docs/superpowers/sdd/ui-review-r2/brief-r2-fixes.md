@@ -1,6 +1,6 @@
 # UI Review Round 2 — Fix Brief (2026-08-21)
 
-Repo: `/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness`. Branch `ui-review-r2-fixes` cut from `main` (HEAD has everything — no stale-base trap this time). Package: `packages/web` (+ one protocol.ts touch). Baseline `pnpm --filter @wudao-org/web test` = 393/393; must stay green and grow.
+Repo: `<repo-root>`. Branch `ui-review-r2-fixes` cut from `main` (HEAD has everything — no stale-base trap this time). Package: `packages/web` (+ one protocol.ts touch). Baseline `pnpm --filter @wudao-org/web test` = 393/393; must stay green and grow.
 
 All colors from tokens.css only. Icons: SVG currentColor/1.75/24. Match existing comment idiom (WHY-comments, terse bilingual style).
 

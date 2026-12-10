@@ -190,7 +190,7 @@ OpenAI 兼容 image_url——**providers 现有 ImageRequestContext 零改动可
 
 ## ⑧ 参考项目借鉴点（引进不许照搬：问题定义 / 优缺点 / 超越点）
 
-### 1. goose — Peekaboo CLI 直通（`/Users/qinyujie/xdev/github/wudao-harness-project/goose/crates/goose-mcp/src/computercontroller/mod.rs`）
+### 1. goose — Peekaboo CLI 直通（`<workspace-root>/goose/crates/goose-mcp/src/computercontroller/mod.rs`）
 - **问题定义**：macOS AX 编程门槛高，怎么最快让模型控屏？goose 的答案：不写 AX，
   shell 出第三方 CLI（Peekaboo），`see --annotate` 出 B1/T2 标注截图后 `click --on B1`。
 - **优点**：一周级工作量；annotate 后是 **ref 寻址**（和我们 browser 包同构）；
@@ -201,7 +201,7 @@ OpenAI 兼容 image_url——**providers 现有 ImageRequestContext 零改动可
   （ax_click/ax_type），坐标/元素二选一，绝不透传命令行。学它的「先 annotate
   拿 ref，再按 ref 动作」两段式协议，不学它的传输层。
 
-### 2. claude-code CCB — 采集/输入/门控三包分层（`/Users/qinyujie/xdev/github/wudao-harness-project/claude-code/packages/@ant/computer-use-swift/src/types.ts`、`computer-use-input/src/index.ts`、`computer-use-mcp/src/toolCalls.ts`）
+### 2. claude-code CCB — 采集/输入/门控三包分层（`<workspace-root>/claude-code/packages/@ant/computer-use-swift/src/types.ts`、`computer-use-input/src/index.ts`、`computer-use-mcp/src/toolCalls.ts`）
 - **问题定义**：把「看见（截图+app 管理）」「动手（键鼠模拟）」「敢不敢（安全
   门）」拆成三个正交包，门控只挂在 dispatch 层。**优点**：采集后端可换
   （darwin/win32/linux 三实现同接口）；InputBackend 是 8 方法小接口，enigo 原生
@@ -240,7 +240,7 @@ OpenAI 兼容 image_url——**providers 现有 ImageRequestContext 零改动可
   （对齐 M24：凡进历史的字节确定性可测），Ref/坐标双轨中 ref 优先（文本模型
   零成本兜底，vision 仅在 ref 失明时启用——比 Anthropic 纯视觉路线更省缓存）。
 
-### 6. 自家 screenshot.rs / selection.rs（`/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness/apps/desktop/src-tauri/src/screenshot.rs`、`selection.rs`）
+### 6. 自家 screenshot.rs / selection.rs（`<repo-root>/apps/desktop/src-tauri/src/screenshot.rs`、`selection.rs`）
 - **问题定义**（自我借鉴）：TCC 双权限引导、诚实错误、零 crate FFI 的纪律先例
   已在仓内。**超越点**：M-CU3 的 ax_* command 直接复用这两个文件的形态（pure
   层可测 + FFI 薄层不测 + guide payload 权限卡），不再新发明模式。

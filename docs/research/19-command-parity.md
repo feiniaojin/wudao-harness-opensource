@@ -1,6 +1,6 @@
 # Slash-Command Parity Inventory (authoritative)
 
-Date: 2026-08-17. Sources (all read-only, under `/Users/qinyujie/xdev/github/wudao-harness-project/`):
+Date: 2026-08-17. Sources (all read-only, under `<workspace-root>/`):
 
 - **CC** = real Claude Code, `claude-code-sourcemap/restored-src/src/` — registry: `src/commands.ts:258-346` (`COMMANDS()`), internal-only list at `commands.ts:225-254`.
 - **CCB** = `claude-code/src/` (fork + extensions; superset of CC) — registry `src/commands.ts`, extras noted separately.

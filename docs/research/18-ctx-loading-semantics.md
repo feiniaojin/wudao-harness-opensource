@@ -3,7 +3,7 @@
 > Question: EXACTLY how do the reference harnesses load project-context instruction files
 > (CLAUDE.md / AGENTS.md)? How does our root-only + alphabetical M54 loader compare, and
 > what should we change?
-> Date: 2026-08-17. All paths relative to `/Users/qinyujie/xdev/github/wudao-harness-project/`.
+> Date: 2026-08-17. All paths relative to `<workspace-root>/`.
 > Sources with file:line evidence: `claude-code-sourcemap` (real CC), `deepseek-harness` (dsh),
 > `claude-code` (CCB). `learn-claude-code` checked and ruled out (see §4). No Codex repo
 > in the workspace (see §5).

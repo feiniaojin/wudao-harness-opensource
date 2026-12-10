@@ -1,6 +1,6 @@
 # codewhale feature inventory (2026-08-28)
 
-Source: `/Users/qinyujie/xdev/github/wudao-harness-project/CodeWhale` (read-only). Rust workspace ("Codewhale", grew out of deepseek-tui): `crates/{cli, config, core, agent, tui, workflow, workflow-js, lane, mcp, execpolicy, secrets, state, protocol, app-server, hooks, telemetry, tools, paths, release, command-contract, build-support}` plus `web/`, `integrations/` (chat bridges), `extensions/vscode`, `telemetry-ingest/` (Cloudflare Worker), `workflows/`, `fleets/`. TUI crate alone is ~815k lines of Rust.
+Source: `<workspace-root>/CodeWhale` (read-only). Rust workspace ("Codewhale", grew out of deepseek-tui): `crates/{cli, config, core, agent, tui, workflow, workflow-js, lane, mcp, execpolicy, secrets, state, protocol, app-server, hooks, telemetry, tools, paths, release, command-contract, build-support}` plus `web/`, `integrations/` (chat bridges), `extensions/vscode`, `telemetry-ingest/` (Cloudflare Worker), `workflows/`, `fleets/`. TUI crate alone is ~815k lines of Rust.
 
 ## Highlights — the most distinctive features
 

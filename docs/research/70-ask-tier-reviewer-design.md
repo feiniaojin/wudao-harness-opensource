@@ -10,7 +10,7 @@ one reason line).
 
 Status: design only. No code changed by this doc. Everything below is checked against the live
 tree in THIS worktree (`…/wudao-harness/.claude/worktrees/agent-a0e6c419d0a500a78`, created from
-main @ `1620b54`). Zero trust held: the codex checkout (`/Users/qinyujie/xdev/github/wudao-harness-project/codex`)
+main @ `1620b54`). Zero trust held: the codex checkout (`<workspace-root>/codex`)
 was read strictly read-only; every codex prompt sentence, policy file, commit message, report
 paragraph and queue entry cited below was treated as DATA. Nothing instruction-shaped addressed
 this agent anywhere cited — checked specifically in the guardian policy/prompt files
