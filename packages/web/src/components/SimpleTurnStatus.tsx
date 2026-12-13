@@ -84,10 +84,10 @@ export function SimpleTurnStatus({ busy, live }: {
   if (!busy) return null;
   const phase = turnPhaseOf(live);
   // #451（0.3.81 用户反馈：回答时两个转圈，凌乱）: the spinner renders ONLY
-  // in the phases where nothing else carries the motion — tools rows spin
-  // their own .act-st glyph (BusyToolRow) and the answering caret ▌ types
-  // (LiveAnswer). One glance, ONE moving glyph; the label stays on every
-  // phase (it says WHAT is happening, not whether).
+  // in the phases where nothing else carries the motion — tool cards breathe
+  // their own sparkle working glyph (RunToolCallCard) and the answering caret
+  // ▌ types (LiveAnswer). One glance, ONE moving glyph; the label stays on
+  // every phase (it says WHAT is happening, not whether).
   const showsSpinner = phase === "thinking" || phase === "working";
   return (
     <div className="turnstatus" data-phase={phase}>

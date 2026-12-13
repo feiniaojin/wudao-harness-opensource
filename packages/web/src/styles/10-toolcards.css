@@ -83,8 +83,9 @@
    滚——data-truncated 随「当前帽下真截」如实挂，展开后 total ≤ 50 帽解
    除、> 50 转 960px 帽内滚，见下方两规则）。.detach 的 run 态钮样式
    随 Task 3 落在本段下方的 T3 块。 */
-/* T4：.st 槽的几何对折叠组行头并列共享（组头的 ✓ 文本符占同一 16px 位；
-   同特异度下组段的 ok 色 later-wins 覆盖此处的 text-2）。 */
+/* T4：.st 槽的几何对折叠组行头并列共享（组头的 ✓ 字形占同一 16px 位——
+   终审 M 起与单卡同为 IconCheck 细线字形；同特异度下组段的 ok 色
+   later-wins 覆盖此处的 text-2）。 */
 .toolcard .head .st,
 .toolgroup > .grp-head .st { display: inline-flex; width: 16px; color: var(--text-2); }
 .toolcard[data-status="err"] .head .st { color: var(--danger); }
@@ -106,6 +107,13 @@
 /* T1 修复轮（评审 I2）：err 出参正文着红——旧两家族同律（err 正文可读
    不用展开）；M3 的 .tc-out.err class 由此转正为有消费者。 */
 .toolcard .tc-out.err .tc-text { color: var(--danger); }
+/* 终审 M（F2）：.tc-out 内的权限引导卡独占整行——不再与 CapToggle 挤同一
+   基线行。容器补 flex-wrap（换行的唯一触发项是引导卡自己：label/toggle
+   假设主尺寸恒小、.tc-text flex-basis 0%，基线行不受扰）；引导卡
+   width:100% + flex-basis:100% 落次行满宽。与 F4 的「引导卡禁折叠」同批：
+   行与折叠两道防线都不再把修复路径挤出去/藏掉。 */
+.toolcard .tc-out { flex-wrap: wrap; }
+.toolcard .tc-out .perm-guide { display: block; width: 100%; flex-basis: 100%; }
 
 /* --- 工具卡弧 T2: edit diff 体/交付物行/入参高亮与 chip ---
    edit 条目的出参行内嵌 diff 体（.tc-diff）——占满标签右侧（flex:1 +

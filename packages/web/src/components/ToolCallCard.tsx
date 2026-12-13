@@ -213,6 +213,13 @@ export function ToolCallCard(props: {
   // UI-5 C7-A：状态只看完成态（isError 单独决定 err）——completed-but-empty
   // 的结果读 ✓，不再有 preview-presence 启发式。
   const status: "ok" | "err" = entry.isError ? "err" : "ok";
+  // 终审 M：err 且命中引导卡（机器标记）的卡禁用折叠——引导卡的修复路径
+  //（打开哪、勾选谁、回来点重试）不能被一次头行点击整卡藏掉（aria-expanded
+  // 恒 true、onClick 直返）。判定镜像 ToolOutBody 的渲染谓词（err + 非空
+  // preview + computerPermGuideFor 命中）。
+  const permLock = entry.isError === true && (entry.resultPreview ?? "") !== ""
+    ? computerPermGuideFor(entry.resultPreview ?? "") !== null
+    : false;
   // 耗时格式照抄旧 ToolCard（UI-4 C10）：一位小数、sub-0.1s 如实读 <0.1s；
   // durationMs 缺席（老 server / pre-I21 历史）→ 无 .dur。err 卡不渲染耗时
   // （红律——失败首行是该卡的摘要，耗时不是）。
@@ -220,7 +227,7 @@ export function ToolCallCard(props: {
   const dur = entry.durationMs !== undefined && !entry.isError ? `· ${seconds < 0.1 ? "<0.1" : seconds.toFixed(1)}s` : "";
   return (
     <div className={`toolcard${entry.isError ? " err" : ""}`} data-status={status} data-open={open}>
-      <button type="button" className="head" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="head" aria-expanded={permLock ? true : open} onClick={() => { if (permLock) return; setOpen(!open); }}>
         <span className="st" aria-hidden={true}>{entry.isError ? "✕" : <IconCheck size={13} />}</span>
         <span className="sr-only">{status === "err" ? "出错" : "完成"}</span>
         <span className="name">{entry.name}</span>

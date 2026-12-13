@@ -98,7 +98,12 @@ describe("工具卡弧 — edit 条目与交付物行", () => {
     const c = mount(<ToolCallCard entry={{ kind: "edit", path: "src/a.ts", oldString: "x", newString: "y" }} running={false} />);
     expect(c.querySelector(".head .name")?.textContent).toBe("edit");
     expect(c.querySelector(".tc-in .tc-val")?.textContent).toBe("src/a.ts");
-    expect(c.querySelector(".tc-out .diffview, .tc-out .diffwrap") !== null || (c.querySelector(".tc-out") !== null)).toBe(true);
+    // 终审 M（F5）：旧断言恒真（`A !== null || .tc-out !== null`）。改钉
+    // 出参体的实际形——EditOutBody 的 .tc-diff.diffwrap 壳 + DiffView 的
+    // del/add 行。
+    expect(c.querySelector(".tc-out .tc-diff.diffwrap")).not.toBeNull();
+    expect(c.querySelector(".tc-out .tc-diff .del")?.textContent).toContain("x");
+    expect(c.querySelector(".tc-out .tc-diff .add")?.textContent).toContain("y");
     expect(c.querySelector(".toolcard")!.getAttribute("data-status")).toBe("ok");
     const c2 = mount(<ToolCallCard entry={{ kind: "edit", path: "src/a.ts", oldString: "x", newString: "y" }} running={true} />);
     expect(c2.querySelector(".toolcard")!.getAttribute("data-status")).toBe("run");
@@ -114,8 +119,17 @@ describe("工具卡弧 — edit 条目与交付物行", () => {
     const c = mount(<ToolCallCard entry={{ kind: "tool", name: "make_xlsx", summary: "", resultPreview: "ok", file: { path: "/tmp/报表.xlsx", name: "报表.xlsx", bytes: 1536 } }} />);
     expect(c.querySelector(".act-file-card")?.textContent).toContain("报表.xlsx");
     expect(c.querySelector(".act-file-card")?.textContent).toContain("1.5 KB");
-    const c2 = mount(<ToolCallCard entry={{ kind: "tool", name: "shell", summary: "make test", resultPreview: "ok" }} />);
-    expect(c2.querySelector(".tc-in .tokens, .tc-in [class*=token]") !== null || c2.querySelector(".tc-in .tc-val") !== null).toBe(true);
+    // 终审 M（F5）：旧断言是恒真形（`A !== null || .tc-val !== null`——
+    // TokenSpans 分支本身包在 .tc-val 里，右侧恒真）。改钉 TokenSpans 的
+    // 实际渲染输出：.tc-val 下的分类 span（tok-key/tok-str/tok-com——
+    // highlight.ts 的 shell 族对 `echo "hi" # tail` 的逐 token 切分），
+    // 纯文本段仍是裸文本节点。
+    const c2 = mount(<ToolCallCard entry={{ kind: "tool", name: "shell", summary: 'echo "hi" # tail', resultPreview: "ok" }} />);
+    const val = c2.querySelector(".tc-in .tc-val") as HTMLElement;
+    expect(val.querySelector(".tok-key")?.textContent).toBe("echo");
+    expect(val.querySelector(".tok-str")?.textContent).toBe('"hi"');
+    expect(val.querySelector(".tok-com")?.textContent).toBe("# tail");
+    expect(val.textContent).toBe('echo "hi" # tail');
   });
 });
 
@@ -372,5 +386,35 @@ describe("终审 M-1 — 入参行 title 全文悬浮（spec §1）", () => {
     expect((chip.querySelector(".tc-in .fv-chip") as HTMLElement).getAttribute("title")).toBe("src/new.ts");
     expect(chip.querySelector(".tc-in .tc-val")).toBeNull(); // chip 分支无 .tc-val——title 不重复挂
     expect(chip.querySelector(".tc-in")!.getAttribute("title")).toBeNull(); // 行级也不重复挂
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 终审 M 批（F4，2026-12-13）—— err 且命中引导卡（机器标记）的卡禁用折叠：
+// 引导卡的修复路径（打开哪、勾选谁、回来点重试）不能被一次头行点击整卡
+// 藏掉。head 点击直返、aria-expanded 恒 true；无机器标记的 err / ok 卡
+// 折叠纪律不变（只让位给引导卡）。
+// ---------------------------------------------------------------------------
+describe("终审 M（F4）— err 引导卡禁折叠", () => {
+  it("err+机器标记卡：head 点击不折——aria-expanded 恒 true、.tc-out 与 .perm-guide 仍在场", () => {
+    const c = mount(
+      <ToolCallCard entry={{ kind: "tool", name: "computer.type", summary: "type", resultPreview: "computer.type: [wudao-perm:accessibility] 不允许辅助访问 (-1743)", isError: true }} />,
+    );
+    const head = c.querySelector(".toolcard .head") as HTMLElement;
+    act(() => { head.click(); });
+    expect(head.getAttribute("aria-expanded")).toBe("true");
+    expect(c.querySelector(".toolcard")!.getAttribute("data-open")).toBe("true");
+    expect(c.querySelector(".tc-out")).not.toBeNull();
+    expect(c.querySelector(".tc-out .perm-guide")).not.toBeNull();
+  });
+  it("对照：无机器标记的 err 卡与 ok 卡折叠纪律不变", () => {
+    const err = mount(<ToolCallCard entry={{ kind: "tool", name: "shell", summary: "ls", resultPreview: "boom", isError: true }} />);
+    act(() => { (err.querySelector(".toolcard .head") as HTMLElement).click(); });
+    expect((err.querySelector(".toolcard .head") as HTMLElement).getAttribute("aria-expanded")).toBe("false");
+    expect(err.querySelector(".tc-out")).toBeNull();
+    const ok = mount(<ToolCallCard entry={{ kind: "tool", name: "grep", summary: "x", resultPreview: "y" }} />);
+    act(() => { (ok.querySelector(".toolcard .head") as HTMLElement).click(); });
+    expect((ok.querySelector(".toolcard .head") as HTMLElement).getAttribute("aria-expanded")).toBe("false");
+    expect(ok.querySelector(".tc-out")).toBeNull();
   });
 });

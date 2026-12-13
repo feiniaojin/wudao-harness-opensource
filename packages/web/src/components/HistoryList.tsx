@@ -430,14 +430,15 @@ export function groupToolRuns(history: readonly HistoryEntry[]): HistoryRow[] {
  * a data-open class hook only — no data-flow change.
  * 工具卡弧 T4：组行头换 .toolcard .head 同款皮（grp-head + head 双类，
  * surface-2 命令条 + 下缘发丝线——皮在 10-toolcards.css 的共享选择器里）；
- * 状态符进 .st 槽（✓ 文案不变，aria-hidden）、计数顶右缘（margin-left:auto
+ * 状态符进 .st 槽（终审 M：✓ 文本符换 IconCheck 细线字形——与单卡 ok 态
+ * 同形，aria-hidden）、计数顶右缘（margin-left:auto
  * 替 .act-tail）。折叠判定/键不变。 */
 function ToolGroup({ name, entries, onOpenFile }: { readonly name: string; readonly entries: readonly ToolEntry[]; onOpenFile?(path: string): void }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   return (
     <div className="toolgroup" data-open={open}>
       <button type="button" className="grp-head head" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="st" aria-hidden={true}>{"✓"}</span>
+        <span className="st" aria-hidden={true}><IconCheck size={13} /></span>
         {/* T4 修复轮（评审 I1）：T1 的状态可及性范式补全——字形 aria-hidden
             时读屏只靠 sr-only 状态词（卡头同款；缺它组头完成态对读屏消失）。 */}
         <span className="sr-only">{"完成"}</span>

@@ -97,7 +97,8 @@ describe("M72 §3 HistoryList collapse (advanced tool stream)", () => {
     const head = c.querySelector(".toolgroup .grp-head");
     expect(head?.textContent).toContain("read_file ×3");
     // T4 修复轮（评审 I1）：✓ 字形 aria-hidden，读屏完成态只靠 sr-only 词。
-    expect(head?.querySelector(".st")?.textContent).toBe("✓");
+    // 终审 M（F3）：✓ 文本符换 IconCheck 细线字形——与单卡 ok 态同形。
+    expect(head?.querySelector(".st svg")).not.toBeNull();
     expect(head?.querySelector(".sr-only")?.textContent).toBe("完成");
     expect(c.querySelectorAll(".toolcard")).toHaveLength(0); // collapsed: no cards
     expect(head?.getAttribute("aria-expanded")).toBe("false");

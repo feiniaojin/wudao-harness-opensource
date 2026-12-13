@@ -1198,4 +1198,22 @@ describe("工具卡弧 T6 — 极简面统一卡", () => {
     const chip = h.container.querySelector(".simple .toolcard .tc-in .fv-chip") as HTMLElement;
     expect(chip?.textContent).toBe("src/made.ts"); // 在场 = 缝到了（缺席渲染纯文本 .tc-val）
   });
+
+  it("终审 M（F1）：极简面 chip 点击跳高级面开 tab——极简壳卸下、IDE 壳顶上、文件 tab 在场", async () => {
+    const h = mountedApp();
+    await act(async () => {
+      authOk(h.server.socket, {}, [{ kind: "tool", name: "write_file", summary: "src/made.ts", resultPreview: "done" }]);
+    });
+    await replySettings(h, "simple");
+    expect(h.container.querySelector("[data-mode='simple']")).not.toBeNull(); // 前置：确在极简面
+    const chip = h.container.querySelector(".simple .toolcard .tc-in .fv-chip") as HTMLElement;
+    await act(async () => { chip.click(); });
+    // 极简壳卸下、高级面（IDE 三栏壳）顶上——极简面无 IDE 壳，chip 的
+    // 文件 tab 无处落，跳高级面兑现「点开文件」的承诺。
+    expect(h.container.querySelector("[data-mode='simple']")).toBeNull();
+    expect(h.container.querySelector(".ide")).not.toBeNull();
+    // 文件 tab 打开（onHistoryOpenFile 同缝）+ 跳转说明在场。
+    expect(h.container.querySelector(".tabbar .tab[data-path='src/made.ts']")).not.toBeNull();
+    expect(h.container.textContent).toContain("已切换到高级模式打开 src/made.ts");
+  });
 });

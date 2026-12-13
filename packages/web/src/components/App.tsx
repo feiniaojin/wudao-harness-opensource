@@ -1098,7 +1098,15 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
           // onHistoryOpenFile line ChatColumn's advanced assembly rides (the
           // App's stable open-tab callback; fv-chip / edit diff path chip →
           // 文件 tab).
-          onOpenFile={onHistoryOpenFile}
+          // 终审 M：极简面无 IDE 壳，chip 的文件 tab 无处落——切回高级面再开
+          // tab（承诺兑现），toast 说明跳转。
+          onOpenFile={(path: string): void => {
+            if (uiMode === "simple") {
+              setUiMode("advanced");
+              notify(`已切换到高级模式打开 ${path}`);
+            }
+            onHistoryOpenFile(path);
+          }}
           onSideAsk={askSideQuestion}
           sideQas={sideQas}
           onPromoteSideQa={promoteSideQa}

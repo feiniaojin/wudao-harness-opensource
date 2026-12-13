@@ -1,7 +1,7 @@
 // SimpleMode — M63 §D's 简洁模式 shell (research 35): the single-column
 // conversation flow novices get by default. It renders from the SAME driver
 // state as the advanced two-pane view (no second data path — one store, two
-// projections). The shell owns: the empty-state hero vs the activity-card
+// projections). The shell owns: the empty-state hero vs the unified tool-card
 // history, the live turn status, the input-area swap between the composer
 // and the approval card, and (会话流四修 Task5/6) the ⏳ queued bubbles at
 // the history tail — the queue's ONE face on either shell. Every sub-widget
@@ -235,7 +235,7 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
                 "run"]——sparkle 工作符 + 工具名 + 常驻入参行 + 流式 tail 的末
                 3 行出参)，与 settled 卡同壳。Completion lands in history as
                 the expandable ToolCallCard (✓/✕) — the run card's head is
-                not a button (in-flight 无体可展，BusyToolRow 的既有立场)。
+                not a button (in-flight 无体可展——统一卡 run 态头行的纪律)。
                 Interior order mirrors LiveArea: reasoning → answer → run cards.
                 UI-5 C7-A: write-class busy rows whose CARD already sits in
                 history are deduped (busyToolHasCard) — the running ◐ rides
