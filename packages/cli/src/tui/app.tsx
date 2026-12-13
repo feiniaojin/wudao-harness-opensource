@@ -73,7 +73,8 @@ import { FileCard } from "./file-card.js";
 import { Spinner } from "./spinner.js";
 import { StatusBar } from "./status-bar.js";
 import { TextInput } from "./input.js";
-import { createInputHistory } from "./input-state.js";
+import { createInputHistory, mergeLoadedHistory, INPUT_HISTORY_MAX } from "./input-state.js";
+import type { InputHistory } from "./input-state.js";
 import { bindingMatches, DEFAULT_RESOLVED_KEYBINDINGS, DOUBLE_ESC_WINDOW_MS, loadKeybindings } from "./keybindings.js";
 import type { ResolvedKeybindings } from "./keybindings.js";
 import { PermissionPrompt } from "./permission.js";
@@ -104,7 +105,7 @@ import { gitRiskAskWarning } from "../git-safety.js";
 import { askDigestPrefix } from "../ask-evidence.js";
 import { askReviewIntroForRelay } from "../ask-reviewer.js";
 import { createCacheTrackingModel, type CacheTrackingModel } from "../cache.js";
-import { collectSessionRows, formatResumePickerLine, ensureSessionName, firstUserMessage, deriveSessionName, defaultSessionListFilter } from "../session-list.js";
+import { collectSessionRows, formatResumePickerLine, ensureSessionName, firstUserMessage, deriveSessionName, defaultSessionListFilter, sessionUserPrompts } from "../session-list.js";
 import type { SessionRow } from "../session-list.js";
 import { summarizeToolCall, truncate, modelLabel } from "../log.js";
 import { selectMessagesToPersist } from "../persist.js";
@@ -174,7 +175,18 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
   // M44 §2: the session's submitted-prompt history, held HERE (not inside
   // TextInput) so it survives the input's unmounts while a permission ask /
   // ask_user question / clear confirm owns the screen.
-  const [inputHistory, setInputHistory] = useState(createInputHistory);
+  // doc-138 root cause 2 — a REOPENED session seeds its own user prompts up
+  // front (the JSONL's real user turns; the driver's resume projection hands
+  // them in as resumeHistory), so ↑ recalls THIS session's instructions even
+  // when the project-level 100-entry window has moved past them.
+  const [inputHistory, setInputHistory] = useState<InputHistory>(() => {
+    const prompts = resumeHistory !== undefined ? sessionUserPrompts(resumeHistory) : [];
+    return prompts.length > 0 ? { entries: prompts, pointer: prompts.length, draft: null } : createInputHistory();
+  });
+  // doc-138 — the project-level list once the mount load lands (a /resume
+  // rotation rebuilds the seed against it: session prompts newest, project
+  // prompts the older extension).
+  const projectPromptsRef = useRef<readonly string[]>([]);
   // cc-plugins A3: the live extension overlay. Boot props stay the fallback;
   // a rescanExtensions() swap replaces skills/plugin commands/plugin agents/
   // hooks in place (React state re-derives the prompt/menus/routing), and the
@@ -210,15 +222,19 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
     // Seed once for the resumed session; /resume rotates through loadSession.
   }, []);
 
-  // M58 §C#10: preload the up-arrow history with this project's cross-session
-  // prompts (newest last). Only seeds an EMPTY history — a fast first submit
-  // must not be clobbered by the async load landing late.
+  // M58 §C#10 + doc-138: preload the up-arrow history with this project's
+  // cross-session prompts (newest last) as the OLDER segment under whatever
+  // is already held — the reopened session's own seed (above) or a fast
+  // first submit that raced this async load (the old skip clobbered the
+  // whole session's recall in that race; mergeLoadedHistory merges instead,
+  // and never yanks the list while a recall is mid-walk).
   useEffect(() => {
     let cancelled = false;
     void loadPromptHistory(workspaceRoot)
       .then((texts) => {
         if (cancelled || texts.length === 0) return;
-        setInputHistory((cur) => (cur.entries.length > 0 ? cur : { entries: [...texts], pointer: texts.length, draft: null }));
+        projectPromptsRef.current = texts;
+        setInputHistory((cur) => mergeLoadedHistory(cur, texts));
       })
       .catch(() => {});
     return () => {
@@ -827,6 +843,16 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
     loadedRef.current = [...messages];
     sessionRef.current = id;
     setSessionId(id);
+    // doc-138: the reopened session's OWN prompts seed the recall history
+    // (newest segment), the project-level list (if the mount load has
+    // landed) extends it older — the same shape a startup resume seeds.
+    const prompts = sessionUserPrompts(messages);
+    if (prompts.length > 0) {
+      const sessionSet = new Set(prompts);
+      const entries = [...projectPromptsRef.current.filter((t) => !sessionSet.has(t)), ...prompts];
+      if (entries.length > INPUT_HISTORY_MAX) entries.splice(0, entries.length - INPUT_HISTORY_MAX);
+      setInputHistory({ entries, pointer: entries.length, draft: null });
+    }
     // M35 §2: the loaded session's deferred_loaded count seeds the bar.
     setDeferredLoaded(countEntriesOfType(entries, DEFERRED_LOADED_TYPE));
     apiRef.current?.loadHistory(messages, id);

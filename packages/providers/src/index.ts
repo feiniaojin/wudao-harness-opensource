@@ -151,6 +151,11 @@ export {
 // into content; the splitter routes a turn-initial block into reasoning).
 export { InbandThinkSplitter, resolveSplitInbandThinking } from "./split-inband-thinking.js";
 export type { SplitOutput } from "./split-inband-thinking.js";
+// 调研 137 B1 (2026-12-14): Qwen XML 内带 tool-call 泄漏治疗 — Ollama/
+// OpenAI 兼容网关把 chat-template 标记泄漏进可见文本时，治疗器把完整段
+// 治愈回真 tool call（string 参数逐字、无调用段保持字面、未终止段可见）。
+export { InbandToolCallHealer, buildStringArgsResolver, resolveHealInbandToolCalls } from "./split-inband-toolcalls.js";
+export type { HealOutput, HealFlush } from "./split-inband-toolcalls.js";
 export type {
   ProviderConfig,
   ProviderConfigResult,
@@ -195,6 +200,18 @@ export {
   reasoningContentStreams,
   MODEL_EFFORT_PINS,
 } from "./effort-catalog.js";
+// 调研 137 D1（2026-12-14）：模型选择的单一读边界——退役别名解析 + 伴随
+// 参数按活动模型目录逐项核（目录拒绝的剥掉）。切换/落地路径（/model、
+// /provider、停泊轮界落地、applyModelSelection 数据面）共这一个纯函数。
+export {
+  sanitizeModelSelection,
+  RETIRED_MODEL_ALIASES,
+} from "./model-selection.js";
+export type {
+  ModelCompanionParams,
+  SanitizedModelSelection,
+  RetiredModelAliases,
+} from "./model-selection.js";
 // Qwen Code round 8（42-qwen-code.md B1）— reasoning profile × host 矩阵：
 // host 维度的 effort 档名映射与线约覆盖 + stands-down 律（用户显式钉
 // effort 时内置 host 规范化器让位）。

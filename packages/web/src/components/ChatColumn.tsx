@@ -34,6 +34,7 @@ import { PermissionModal } from "./PermissionModal.js";
 import { AskUserCards } from "./AskUserCards.js";
 import { SideQaLane } from "./SideQaLane.js";
 import { InputBox } from "./InputBox.js";
+import type { InputHistory } from "../input-state.js";
 import { WorkspaceChip } from "./WorkspaceChip.js";
 import { isConversationEmpty } from "./SimpleMode.js";
 import { providerCardLabel } from "./app-panels.js";
@@ -89,6 +90,11 @@ export function ChatColumn(props: {
   readonly resumeRows: readonly { readonly id: string }[] | null;
   readonly clearPending: boolean;
   readonly refreshGateStatus: () => void;
+  /** doc-138 — the App-held submitted-prompt history (the InputBox
+   *  controlled pair, threaded: the composer remounts on every ask/modal
+   *  takeover; the App-level holder survives them). */
+  readonly inputHistory: InputHistory;
+  readonly onInputHistory: (h: InputHistory) => void;
 }): React.JSX.Element {
   const {
     client, notify, status, view, gateStatus, viewModel, composerVM, recap, history,
@@ -97,7 +103,7 @@ export function ChatColumn(props: {
     onMentionApplied, onHistoryOpenFile, onErrorAction, onRecallSteer, onSteerNow, onDetachTool,
     onPickSession, onResumeLatest, onAskFromHistory, recoveryMorning, recoveryLine,
     commands, connected, composerTip, uiMode, editDraft, mentionArm, resumeRows,
-    clearPending, refreshGateStatus,
+    clearPending, refreshGateStatus, inputHistory, onInputHistory,
   } = props;
   const { viewingMain } = view;
   const { onScroll: onChatScroll, jump: jumpToBottom, show: showJumpBottom } = jump;
@@ -290,6 +296,8 @@ export function ChatColumn(props: {
           onCycleMode={onCycleMode}
           onDraftApplied={onDraftApplied}
           onMentionApplied={onMentionApplied}
+          history={inputHistory}
+          onHistoryChange={onInputHistory}
           onBufferChange={onBufferChange}
           onImagesChange={onImagesChange}
           onImageSeedApplied={onImageSeedApplied}

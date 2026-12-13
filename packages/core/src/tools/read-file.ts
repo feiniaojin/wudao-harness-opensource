@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, stat, realpath } from "node:fs/promises";
+import { relative, resolve, sep } from "node:path";
+import { execFile } from "node:child_process";
 import { buildTool } from "./tool.js";
 import type { AgentMessage } from "../types.js";
 import { resolveWorkspacePath } from "./workspace.js";
@@ -10,6 +12,101 @@ import { readStateEntry, type ReadStateTable } from "./read-state.js";
 // to page the rest with offset=.
 const MAX_LINES = 2000;
 const MAX_BYTES = 50 * 1024;
+
+// 137 B3 (rev reads): `git show <rev>:./<rel>` blob cap. The child gets 4x
+// headroom so a merely-over-cap blob still arrives whole and the cut below
+// (line boundary + marker) is the deterministic one; the windowed result then
+// flows through the SAME readTextWindow ladder as a live read.
+const REV_BLOB_CAP_BYTES = 2 * 1024 * 1024;
+const REV_TIMEOUT_MS = 15_000;
+
+/** Discipline ②: a rev is a single git revision token (branch/tag/SHA or a
+ *  space-free reflog form like HEAD~2). Reject anything that could reshape
+ *  the argv: a leading `-` (option smuggling), a `:` (moves the `<rev>:<path>`
+ *  split point), whitespace/control characters, or `A..B` (git show would
+ *  render a commit RANGE, not one blob). Throws; execute's catch converts. */
+function revToken(rev: unknown): string {
+  if (typeof rev !== "string") throw new Error("rev must be a non-empty git revision (branch/tag/SHA)");
+  const fail = (why: string): never => {
+    throw new Error(`rev must be ${why} (got ${JSON.stringify(rev).slice(0, 40)})`);
+  };
+  if (rev.trim() === "") fail("a non-empty git revision (branch/tag/SHA)");
+  if (/\s/.test(rev) || /[\u0000-\u001f\u007f-\u009f]/.test(rev)) fail("a single git revision token without whitespace or control characters");
+  if (rev.startsWith("-")) fail("a git revision that does not start with '-'");
+  if (rev.includes(":")) fail("a git revision without ':' — rev:path would reshape the request");
+  if (rev.includes("..")) fail("a single git revision, not a commit range");
+  return rev;
+}
+
+interface RevBlob {
+  readonly content: string;
+  readonly truncated: boolean;
+  readonly error?: string;
+}
+
+/** One `git show <rev>:./<rel>` at the workspace root. Fixed argv (never a
+ *  shell — the `./` prefix also keeps the path from parsing as an option),
+ *  C-locale env so stderr diagnostics are deterministic across hosts (the
+ *  mapping below matches on English text), wall-clock timeout, explicit
+ *  child buffer cap. */
+function gitShowAtRev(cwd: string, rev: string, relPath: string): Promise<RevBlob> {
+  return new Promise((done) => {
+    execFile(
+      "git",
+      ["show", `${rev}:./${relPath}`],
+      {
+        cwd,
+        timeout: REV_TIMEOUT_MS,
+        maxBuffer: REV_BLOB_CAP_BYTES * 4,
+        windowsHide: true,
+        env: { ...process.env, LC_ALL: "C" },
+      },
+      (err, stdout, stderr) => {
+        const out = String(stdout ?? "");
+        if (err === null) return done(capRevBlob(out));
+        const e = err as NodeJS.ErrnoException & { killed?: boolean; signal?: string };
+        if (/maxBuffer length exceeded/.test(e.message) || e.code === "ENOBUFS") {
+          return done(capRevBlob(out)); // head kept — cut deterministically below
+        }
+        if (e.code === "ENOENT") {
+          return done({ content: "", truncated: false, error: "git executable not found — rev reads shell out to git" });
+        }
+        if (e.killed === true || e.signal === "SIGTERM") {
+          return done({ content: "", truncated: false, error: `git show timed out after ${REV_TIMEOUT_MS}ms (rev ${rev})` });
+        }
+        return done({ content: "", truncated: false, error: mapGitShowError(String(stderr ?? ""), rev, relPath) });
+      },
+    );
+  });
+}
+
+/** Deterministic in-process cap: cut at the last newline within the cap (a
+ *  mid-line/mid-character cut is nothing to page through) and flag the blob
+ *  as truncated so every returned window carries the marker. */
+function capRevBlob(content: string): RevBlob {
+  if (Buffer.byteLength(content, "utf8") <= REV_BLOB_CAP_BYTES) return { content, truncated: false };
+  const slice = Buffer.from(content, "utf8").subarray(0, REV_BLOB_CAP_BYTES);
+  const lastNl = slice.lastIndexOf(0x0a);
+  const head = (lastNl >= 0 ? slice.subarray(0, lastNl + 1) : slice).toString("utf8");
+  return { content: head, truncated: true };
+}
+
+/** Discipline ⑤: git's fatal diagnostics become clean harness errors, each
+ *  with the next step — the shell tool is the escape hatch for everything
+ *  git knows that this wrapper does not. */
+function mapGitShowError(stderr: string, rev: string, relPath: string): string {
+  const first = stderr.split("\n")[0]?.trim() ?? "";
+  if (/not a git repository/i.test(first)) {
+    return "not a git repository — 'rev' reads need the workspace root to sit inside a git repo (check with: git rev-parse --show-toplevel)";
+  }
+  if (/invalid object name|unknown revision|bad revision|ambiguous argument/i.test(first)) {
+    return `git revision not found: ${rev} — list candidates with the shell tool (e.g. git log --oneline -10, git branch -a, git tag)`;
+  }
+  if (/does not exist in/i.test(first)) {
+    return `path '${relPath}' does not exist in rev ${rev} — it was added later or removed before that rev; trace it with the shell tool: git log --oneline -- ${relPath}`;
+  }
+  return first === "" ? "git show failed" : first;
+}
 
 /** The read window read_file serves — shared verbatim by the CLI's @-mention
  *  expansion (M34 §2), so a mention carries exactly what a read_file of the
@@ -82,7 +179,8 @@ export function createReadFileTool(options?: {
     ],
     description:
       "Read a file as UTF-8 text. By default returns the first 2000 lines (or 50KB) — when the result is truncated it ends with a hint like '… (N more lines / M more KB — call again with offset=<next>)'. Use offset (1-based line number) and limit (line count) to page through larger files. Re-reading content you already have returns a short '[elided]' stub — pass force=true to re-read it anyway (e.g. when the file changed). " +
-      "Example: {path: 'src/config.ts'} for a first look; {path: 'debug.log', offset: 1200, limit: 100} to page deep into a long file. " +
+      "Pass rev (a git branch/tag/SHA) to read the file as of that revision instead of the working tree — no checkout; requires a git repo. " +
+      "Example: {path: 'src/config.ts'} for a first look; {path: 'debug.log', offset: 1200, limit: 100} to page deep into a long file; {path: 'src/config.ts', rev: 'HEAD~1'} to see the previous version. " +
       "Do NOT use read_file to test whether a file exists (glob is cheaper), and do NOT re-read bytes an '[elided]' stub says you already have — force=true is only for content that changed on disk.",
     parameters: {
       type: "object",
@@ -91,13 +189,14 @@ export function createReadFileTool(options?: {
         offset: { type: "number", description: "1-based line number to start reading from (for paging through long files)." },
         limit: { type: "number", description: "Maximum number of lines to return from offset." },
         force: { type: "boolean", description: "Re-read even when the identical content is already in your context (skips elision)." },
+        rev: { type: "string", description: "Git revision (branch/tag/SHA) — read the file as of that rev, no checkout needed." },
       },
       required: ["path"],
       additionalProperties: false,
     },
     isReadOnly: () => true,
     isConcurrencySafe: () => true,
-    async execute({ path, offset, limit, force }) {
+    async execute({ path, offset, limit, force, rev }) {
       try {
         const positiveInt = (name: string, v: unknown): number | undefined => {
           if (v === undefined) return undefined;
@@ -111,6 +210,49 @@ export function createReadFileTool(options?: {
 
         let absPath = path as string;
         const workspaceRoot = options?.workspaceRoot;
+
+        // 137 B3: historical read. The path goes through the SAME
+        // resolveWorkspacePath gate as a live read, and git only ever sees
+        // the workspace-relative form with an explicit ./ prefix — the
+        // boundary is the workspace, not the repo.
+        if (rev !== undefined) {
+          const gitRev = revToken(rev);
+          if (workspaceRoot === undefined) {
+            return { content: "read_file failed: rev requires a workspace root (this session has none configured)", isError: true };
+          }
+          const r = await resolveWorkspacePath(workspaceRoot, path as string);
+          if (!r.ok) return { content: `read_file failed: ${r.error}`, isError: true };
+          // resolveWorkspacePath anchors the result at the REAL root (symlink
+          // walk) — derive the git-relative form against that same real root,
+          // or /var → /private/var style aliases read as escapes.
+          const realRoot = await realpath(resolve(workspaceRoot)).catch(() => resolve(workspaceRoot));
+          const relPath = relative(realRoot, r.absPath).split(sep).join("/");
+          if (relPath === "" || relPath === ".." || relPath.startsWith("../")) {
+            return { content: `read_file failed: path escapes workspace: ${path}`, isError: true };
+          }
+          const blob = await gitShowAtRev(realRoot, gitRev, relPath);
+          if (blob.error !== undefined) return { content: `read_file failed: ${blob.error}`, isError: true };
+          // Discipline ③: NO readState recording — the freshness table
+          // describes the LIVE file; a historical view must not satisfy (or
+          // poison) the edit/write freshness gate.
+          // Discipline ④: NO zero-repeat elision — the stub says "unchanged",
+          // which misleads for a historical window; a rev read always
+          // returns the full window. Pagination (readTextWindow) is shared
+          // verbatim with live reads.
+          if (blob.content === "") return { content: blob.content, provenance: "user-file" };
+          let out: string;
+          try {
+            out = readTextWindow(blob.content, offsetLine, limitLines);
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            return { content: `read_file failed: ${message}`, isError: true };
+          }
+          if (blob.truncated) {
+            out += `\n[rev read truncated at ${Math.round(REV_BLOB_CAP_BYTES / 1024)}KB — the file at ${gitRev} is larger; page the rest with the shell tool: git show ${gitRev}:./${relPath} | sed -n '<start>,<end>p']`;
+          }
+          return { content: out, provenance: "user-file" };
+        }
+
         if (workspaceRoot !== undefined) {
           const r = await resolveWorkspacePath(workspaceRoot, path as string);
           if (!r.ok) return { content: `read_file failed: ${r.error}`, isError: true };

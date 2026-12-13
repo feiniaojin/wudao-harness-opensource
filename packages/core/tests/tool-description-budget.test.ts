@@ -15,8 +15,10 @@ import { createTaskTool } from "../src/tools/task.js";
  *  most ~1.2k total). ω99-30 (F): +120 for glob's one-sentence dot-dir
  *  semantics note (the sanctioned release-time append — pattern-as-intent
  *  must be legible to the model, and a hidden reachability rule it cannot
- *  read is a trap it cannot avoid). */
-const TOTAL_DESCRIPTION_BUDGET_CHARS = 4_320;
+ *  read is a trap it cannot avoid). 137 B3: +180 for read_file's rev
+ *  sentence + example (historical reads without checkout — the capability
+ *  must be legible to the model or it shells out to git instead). */
+const TOTAL_DESCRIPTION_BUDGET_CHARS = 4_500;
 
 describe("tool description audit budget (M53 §5)", () => {
   const tools = [

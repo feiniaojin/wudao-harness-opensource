@@ -104,6 +104,19 @@ export async function interruptAndWaitPetIdle(pet: UiPetDriverPort, capMs: numbe
   });
 }
 
+/** doc-138 — the host-mounted prompt-history face (the ui host closes over
+ *  the launch workspaceRoot and the engine's history.jsonl helpers; the
+ *  server stays transport-only). append is fire-and-forget BY CONTRACT: the
+ *  implementation swallows its own failures — a history write must never
+ *  break a submit, and a broken history must never break a read. */
+export interface UiPromptHistoryPort {
+  /** Record one submitted prompt (server-side, at the submit op's dispatch —
+   *  the web's equivalent of the TUI's client-side append). */
+  append(text: string): void;
+  /** This project's prompts, oldest→newest (the up-arrow walk direction). */
+  load(): Promise<readonly string[]>;
+}
+
 export interface UiServerOptions {
   readonly driver: UiDriverPort;
   /** ω99-235: the pet lane's driver (the desktop sprite's own isolated
@@ -120,6 +133,13 @@ export interface UiServerOptions {
    *  invalidation call is skipped, and the orphan self-exit exits exactly as
    *  before (byte-identical legacy behavior). */
   readonly recovery?: UiRecoveryPort;
+  /** doc-138 — the composer's cross-session prompt history (the SAME
+   *  `<WUDAO_GLOBAL_HOME>/history.jsonl the TUI/REPL keep; ui.ts closes over
+   *  the launch workspaceRoot). OPTIONAL like petDriver/recovery: absent →
+   *  the promptHistory op answers "prompt history not supported by this
+   *  server" and submits append nothing (byte-identical legacy behavior —
+   *  history must never break a submit, in either direction). */
+  readonly promptHistory?: UiPromptHistoryPort;
   /** 多 driver 并发弧 B —— 副车道表（key=sessionId）：同一宿主进程并发的
    *  第二…第 N 个 driver 会话（每车道独立会话/租约/run）。OPTIONAL like
    *  petDriver：缺省（undefined/空表）= 今日单车道行为字节不变——状态帧
@@ -729,6 +749,12 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
           // 消的是「用户接管的主会话」的待恢复；副车道的 submit 落在另一个
           // 会话上，不碰主会话的恢复意图。
           if (lane === opts.driver && opts.recovery !== undefined) opts.recovery.noteUserInput();
+          // doc-138 root cause 1 — the web submit's server-side ledger: every
+          // well-formed submit lands in the project's cross-session prompt
+          // history (the file the TUI/REPL already keep). Inside the vaulted
+          // execution path, so a mid-flap replay joins the ORIGINAL execution
+          // and never double-appends; the port is fire-and-forget by contract.
+          opts.promptHistory?.append(o.text);
           reply(lane.submit(o.text, {
             ...(o.plan === true ? { plan: true } : {}),
             ...(o.expand === false ? { expand: false } : {}),
@@ -1682,6 +1708,22 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
           );
           return;
         }
+        // doc-138 — the composer's cross-session prompt history (read face).
+        // Server-answered (the host-mounted promptHistory port, recoveryStatus
+        // precedent — no driver round-trip); OPTIONAL like petDriver/recovery:
+        // an old host answers a clean error the client swallows (recall stays
+        // session-local). A READ — never vaulted (a TTL-cached history would
+        // serve stale prompts).
+        case "promptHistory":
+          if (opts.promptHistory === undefined) {
+            reply(undefined, "prompt history not supported by this server");
+            return;
+          }
+          void opts.promptHistory.load().then(
+            (texts) => reply(texts),
+            (err) => reply(undefined, errText(err)),
+          );
+          return;
         // M74-ide §1 — the file-panel data ops. Same op contract as the
         // settings ops (auth-gated, exactly one result, optional on the
         // driver port); validation here is shape-only — containment and the

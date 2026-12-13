@@ -12,6 +12,7 @@ import type { DriverStatus, Mode } from "../protocol.js";
 import type { RecentModel } from "../recent-models-store.js";
 import type { SlashCommandInfo } from "../slash.js";
 import type { ComposerImageDraft, ComposerFileDraft, SubmitWithImages } from "../attachments.js";
+import type { InputHistory } from "../input-state.js";
 import { InputBox } from "./InputBox.js";
 import { ContextMeter } from "./ContextMeter.js";
 import type { ShieldMode } from "./ShieldSelector.js";
@@ -67,8 +68,13 @@ export function SimpleComposer(props: {
    *  forwarded the same way — busy/idle the side lane bypasses 排队/注入
    *  routing). Absent keeps the composer byte-identical. */
   readonly onSideAsk?: (text: string) => void;
+  /** doc-138 — the App-held submitted-prompt history (InputBox's controlled
+   *  pair, forwarded so the App-level holder survives this composer's
+   *  remounts). */
+  readonly history?: InputHistory;
+  readonly onHistoryChange?: (h: InputHistory) => void;
 }): React.JSX.Element {
-  const { busy, mode, commands, connected, ctx, onSubmit, onSideAsk, onInterrupt, onCycleMode, onShield, onDraftApplied, draft, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault, controlsLead } = props;
+  const { busy, mode, commands, connected, ctx, onSubmit, onSideAsk, onInterrupt, onCycleMode, onShield, onDraftApplied, draft, history, onHistoryChange, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault, controlsLead } = props;
   return (
     <div className="simple-composer">
       <InputBox
@@ -108,6 +114,7 @@ export function SimpleComposer(props: {
         {...(imageSeed !== undefined ? { imageSeed } : {})}
         {...(fileSeed !== undefined ? { fileSeed } : {})}
         {...(draft !== undefined ? { draft } : {})}
+        {...(history !== undefined ? { history, ...(onHistoryChange !== undefined ? { onHistoryChange } : {}) } : {})}
       />
     </div>
   );

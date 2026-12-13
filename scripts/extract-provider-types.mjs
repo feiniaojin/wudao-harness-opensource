@@ -19,6 +19,7 @@ const SEEDS = [
   "WirePersona", "CredentialsMap", "ProviderConfigResult", "KeyPoolOptions",
   "PersonaRuntimeSlots", "PriceSource", "CachePricing", "ProviderRegistryFile",
   "ProviderProfile", "ProviderOptions", "InputModality", "CachePricing",
+  "ModelCompanionParams", "SanitizedModelSelection", "RetiredModelAliases",
 ];
 
 function walk(dir, acc = []) {

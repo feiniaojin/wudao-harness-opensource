@@ -11,6 +11,7 @@ import type { DriverStatus, HistoryEntry, LiveBusyTool, PendingAskUser, PendingP
 import type { RecentModel } from "../recent-models-store.js";
 import type { SlashCommandInfo } from "../slash.js";
 import type { ComposerImageDraft, ComposerFileDraft, SubmitWithImages } from "../attachments.js";
+import type { InputHistory } from "../input-state.js";
 // ui-review-r5 I3: the shared jump seam (the advanced column's ↓ button,
 // extracted so the simple shell rides the same rule).
 import { JumpBottomButton, useJumpBottom } from "../use-jump-bottom.js";
@@ -136,6 +137,11 @@ export interface SimpleModeProps {
    *  App 的 onHistoryOpenFile 同源线，与 ChatColumn 的 advanced 装配同缝；
    *  缺席 → 卡内路径渲染纯文本，fv-chip 不渲染）。 */
   readonly onOpenFile?: (path: string) => void;
+  /** doc-138 — the App-held submitted-prompt history（SimpleMode →
+   *  SimpleComposer → InputBox 穿层，onShield 同款；App 持有使
+   *  ask/modal 接管 composer 重挂载后历史不丢）。 */
+  readonly inputHistory?: InputHistory;
+  readonly onInputHistory?: (h: InputHistory) => void;
 }
 
 /** Does the conversation have real content? Notices/dividers/boards alone
@@ -145,7 +151,7 @@ export function isConversationEmpty(history: readonly HistoryEntry[]): boolean {
 }
 
 export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
-  const { status, history, connected, commands, onSubmit, onInterrupt, onCycleMode, onAnswerPermission, onRecallSteer, onSteerNow, onDetachTool, pendingAsk, onAnswerAskUser, onShield, notify, onDraftApplied, draft, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault, workspaceRoot, bootRoot, onSwitchWorkspace, onOpenOtherWorkspace, rootCard, onAgentRootSwitch, onAgentRootKeep, fileOpsClient, onSideAsk, sideQas, onPromoteSideQa, onOpenFile } = props;
+  const { status, history, connected, commands, onSubmit, onInterrupt, onCycleMode, onAnswerPermission, onRecallSteer, onSteerNow, onDetachTool, pendingAsk, onAnswerAskUser, onShield, notify, onDraftApplied, draft, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault, workspaceRoot, bootRoot, onSwitchWorkspace, onOpenOtherWorkspace, rootCard, onAgentRootSwitch, onAgentRootKeep, fileOpsClient, onSideAsk, sideQas, onPromoteSideQa, onOpenFile, inputHistory, onInputHistory } = props;
   const busy = status?.busy ?? false;
   const ask = status?.pendingPermission ?? null;
   const chatRef = useRef<HTMLDivElement>(null);
@@ -302,6 +308,7 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
           onCycleMode={onCycleMode}
           onShield={onShield}
           onDraftApplied={onDraftApplied}
+          {...(inputHistory !== undefined ? { history: inputHistory, onHistoryChange: onInputHistory } : {})}
           onBufferChange={onBufferChange}
           onImagesChange={onImagesChange}
           onImageSeedApplied={onImageSeedApplied}

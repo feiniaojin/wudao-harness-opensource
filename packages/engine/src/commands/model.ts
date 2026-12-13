@@ -187,11 +187,29 @@ export function asMutableConfig(config: ProviderConfig): MutableProviderConfig {
   return { ...config };
 }
 
-/** Apply a selection to the live config object (mutates in place). */
+/** Apply a selection to the live config object (mutates in place).
+ *  调研 137 D1 —— 模型落地后，config 的伴随参数按 (provider, model) 目录再核
+ *  一遍（与 model-switch.ts 的显示面同一纯边界、单一规则）：目录拒绝的参数
+ *  字段**删除**，绝不携带（不删则下一请求按旧档发——kimi-k2.7-code 拒
+ *  effort none 即每 400）。纯 /effort（无模型落地）不经此边界——边界只管
+ *  「落新模型时的携带」，effort 命令语义不变。 */
 export function applyModelSelection(config: MutableProviderConfig, sel: ModelSelection): void {
   if (sel.model !== undefined) config.model = sel.model;
   if (sel.provider !== undefined) config.provider = sel.provider;
   if (sel.effort !== undefined) config.reasoningEffort = sel.effort;
+  if (sel.model !== undefined) {
+    const landed = providerPort().sanitizeModelSelection(
+      config.provider,
+      config.model,
+      config.reasoningEffort !== undefined ? { reasoningEffort: config.reasoningEffort } : {},
+      loadEffectiveProfiles(),
+    );
+    // 退役别名落替代名（上游已解析则原样——幂等）；拒绝的伴随参数删字段。
+    config.model = landed.model;
+    if (landed.companions.reasoningEffort === undefined && config.reasoningEffort !== undefined) {
+      delete config.reasoningEffort;
+    }
+  }
 }
 
 /** The M28 entries for a switch, in record order (model first, then effort —

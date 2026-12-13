@@ -653,6 +653,10 @@ describe("ω-3a reconnect replay (mutation idempotency)", () => {
       { op: "probeStream" },
       { op: "probeRecent", limit: 10 },
       { op: "probeStats" },
+      // doc-138 — 提交框跨会话历史入读表（census 85→86；与 server 侧读表
+      // 刻意一致）：纯读 history.jsonl（写面骑 submit 服务端落账），重放=
+      // 重读，零副作用，never vaulted。
+      { op: "promptHistory" },
     ] as const satisfies readonly ClientOp[];
     for (const op of mutations) expect(isRetryableMutation(op), op.op).toBe(true);
     for (const op of reads) expect(isRetryableMutation(op), op.op).toBe(false);
@@ -732,7 +736,7 @@ describe("ω-3a reconnect replay (mutation idempotency)", () => {
     // 2026-12-01 provider-page rebuild: settingsDeleteKey (read — the
     // converging credentials delete, settingsDeleteProvider precedent)
     // joined the reads above → 81 + 1.
-    expect(actions.size).toBe(85); // 会话流四修 steerNow op（84→85，写） // 2026-12-09 草稿探活 op（83→84） // M85-pet §2 工具栏四 op 入表（77→81，写）；settingsDeleteKey 入读表（81→82）；settingsCreatePreset 入写表（82→83，重放不收敛=新 id）
+    expect(actions.size).toBe(86); // doc-138 提交框历史读 op（85→86，读） // 会话流四修 steerNow op（84→85，写） // 2026-12-09 草稿探活 op（83→84） // M85-pet §2 工具栏四 op 入表（77→81，写）；settingsDeleteKey 入读表（81→82）；settingsCreatePreset 入写表（82→83，重放不收敛=新 id）
 
     // Report-86 review M1 (report 89 item 1): the count pin above is
     // RUNTIME-only — a new ClientOp action that never enters the lists trips

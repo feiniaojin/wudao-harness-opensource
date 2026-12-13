@@ -671,6 +671,11 @@ export interface ProviderConfig {
    *  Default: derived from the format (`qwen-chat-template` on, everything
    *  else off) — see resolveSplitInbandThinking. */
   readonly splitInbandThinking?: boolean;
+  /** 调研 137 B1 (2026-12-14): heal Qwen chat-template tool-call markup that
+   *  Ollama / OpenAI-compatible gateways leak into visible text back into
+   *  real tool calls. Default: derived from the model name (/qwen/i) — see
+   *  resolveHealInbandToolCalls. */
+  readonly healInbandToolCalls?: boolean;
   /** effort → native level mapping; resolved from the profile when omitted. */
   readonly thinkingLevelMap?: Readonly<Record<string, string | null>>;
   /** Explicit rider gate; defaults to the profile pin, then the baseUrl sniff. */

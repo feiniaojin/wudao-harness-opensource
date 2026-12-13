@@ -65,7 +65,10 @@ import type { LoadedSkill } from "../services/skills.js";
 import type { PluginCommand } from "../services/plugins.js";
 import { collectSessionRows, defaultSessionListFilter, isErrorTail, isUnfinishedTail, sessionNameSource } from "../services/session-list.js";
 // ω99-277: #2 — 会话全文搜索纯层（切换会话弹框的搜索车道；searchSessions 的引擎）。
-import { searchSessionFiles, type SessionSearchHit } from "./session-search.js";
+// 调研 137 A1：驱动装配换投影优先路径（raw-scan 保留为 fail-open 回落腿，
+// 语义/编排同源；SessionSearchHit 形状不变，server/web 零改动）。
+import type { SessionSearchHit } from "./session-search.js";
+import { searchSessionFilesWithProjection } from "./session-search-cache.js";
 // ω99-279: #4 — 回收站式删除纯层（切换会话弹框的清理车道；deleteSession 的引擎）。
 import { deleteSessionFile, sessionLeaseAlive, restoreSessionFile, listTrashedSessions, type SessionDeleteResult, type SessionRestoreResult } from "./session-delete.js";
 // 夜移 005: the background title call's pure helpers.
@@ -3546,7 +3549,8 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     emit,
     sessionIo: {
       collectSessionRows, defaultSessionListFilter, isUnfinishedTail, isErrorTail, sessionNameSource,
-      searchSessionFiles, countQuotaParkEntries,
+      // 调研 137 A1：投影优先（惰性建暖 + 增量 + fail-open 回落 raw-scan）。
+      searchSessionFiles: searchSessionFilesWithProjection, countQuotaParkEntries,
       deleteSessionFile, sessionLeaseAlive, restoreSessionFile, listTrashedSessions,
       resumeEntries, resumeEntriesAnchored, receiptNoticesFromEntries, receiptAnchorsFromEntries, rebaseAnchorsToWindow, chainFileIndexesFromEntries,
       // DurableTask 形状不跨文件镜像（分层门）——装配侧一次收窄，体内逐字。

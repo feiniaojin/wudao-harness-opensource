@@ -170,12 +170,73 @@ export function buildModelSwitch(core: ModelSwitchCore): ModelSwitch {
           (c) => c.model === selection.model && c.provider === (selection.provider ?? core.modelLive.provider),
         )?.contextLength;
 
+  // 调研 137 D1（2026-12-14）—— 模型选择的落地读边界（显示面 + 递交 seam 的
+  // selection）：退役别名先解析（条目/泊车/显示面全用替代名），携带的伴随
+  // 参数按目标目录逐项核，目录拒绝的剥（kimi-k2.7-code 拒 effort none 这类
+  // ——不剥则下一请求即 400）。effort 语义不变：值仍来自会话叠加/新链推导，
+  // 边界只负责「陈旧参数不得携带」。数据面孪生在 applyModelSelection
+  // （commands/model.ts）跑同一边界删字段——单一规则、两处读（纯函数同输入
+  // 同结论）。纯 /effort（无模型落地）不经此边界。
+  const landModelSelection = (raw: ModelSelection): { sel: ModelSelection; note: string; clearedEffort: boolean } => {
+    if (raw.model === undefined) return { sel: raw, note: "", clearedEffort: false };
+    const provider = raw.provider ?? core.modelLive.provider;
+    const carried = raw.effort ?? core.modelLive.effort;
+    const hasCarried = carried !== undefined && carried !== "";
+    const landed = providerPort().sanitizeModelSelection(
+      provider,
+      raw.model,
+      hasCarried ? { reasoningEffort: carried } : {},
+      loadEffectiveProfiles(),
+    );
+    let sel = raw;
+    let note = "";
+    if (landed.model !== raw.model) {
+      sel = { ...sel, model: landed.model };
+      note += `\n  （退役模型名 ${raw.model} → ${landed.model}——按映射表落替代模型，旧参数不携带）`;
+    }
+    if (hasCarried && landed.companions.reasoningEffort === undefined) {
+      sel = { ...sel, effort: undefined };
+      note += `\n  （effort ${carried} 已剥——${landed.model} 的能力目录不接受该档；/effort 可再选）`;
+      return { sel, note, clearedEffort: true };
+    }
+    return { sel, note, clearedEffort: false };
+  };
+
+  // 调研 137 D1 —— 供应商落地配置的边界读（纯）：退役别名解析 + 伴随参数按
+  // (provider, model) 目录逐项核，拒绝的剥（构建/条目/泊车/显示面全用边界后
+  // 的 config）。effort 语义不变：值仍来自新链推导（resolveProviderSwitch 的
+  // env > binding > global 折叠），边界只负责「陈旧参数不得携带」——并兜住
+  // 不经该缝的显式档（configureModel 的 next 展开就是一例）。idle 落地与
+  // 轮界停泊落地两处读，同一边界。
+  const landedProviderConfig = (config: ProviderConfig): { config: ProviderConfig; note: string } => {
+    const { reasoningEffort, ...rest } = config;
+    const landed = providerPort().sanitizeModelSelection(
+      config.provider,
+      config.model,
+      reasoningEffort !== undefined ? { reasoningEffort } : {},
+      loadEffectiveProfiles(),
+    );
+    const out: ProviderConfig = {
+      ...rest,
+      model: landed.model,
+      ...(landed.companions.reasoningEffort !== undefined ? { reasoningEffort: landed.companions.reasoningEffort } : {}),
+    };
+    let note = "";
+    if (landed.replaced) note += `\n  （退役模型名 ${config.model} → ${landed.model}——按映射表落替代模型，旧参数不携带）`;
+    if (landed.stripped.includes("reasoningEffort")) note += `\n  （effort ${reasoningEffort} 已剥——${config.provider ?? "?"}/${landed.model} 的能力目录不接受该档；/effort 可再选）`;
+    return { config: out, note };
+  };
+
   // M55 §B7 — the shared /model //effort switch path: record the M28 entries
   // (the JSONL is the transcript's model-state record), overlay the live
   // labels, and hand the selection to the frontend. Idle → applied now (the
   // NEXT request carries it); mid-run → parked for run settle so the in-flight
   // run's requests stay provider-consistent.
-  const applyModelSwitch = (selection: ModelSelection, label: string): SubmitOutcome => {
+  const applyModelSwitch = (rawSelection: ModelSelection, label: string): SubmitOutcome => {
+    // 调研 137 D1: 落地读边界先行——条目、泊车、递交 seam、显示面全用边界
+    // 后的 selection（替代模型名 + 剥参后的档）。
+    const landing = landModelSelection(rawSelection);
+    const selection = landing.sel;
     // M58 §C#13: the cache-cost note rides MODEL switches only (see the
     // constant's doc — effort prefixes don't move).
     const cacheNote = selection.model !== undefined ? `\n${MODEL_SWITCH_CACHE_NOTE}` : "";
@@ -190,13 +251,14 @@ export function buildModelSwitch(core: ModelSwitchCore): ModelSwitch {
     const finish = (): void => {
       if (selection.model !== undefined) core.modelLive = { ...core.modelLive, model: selection.model, ...(selection.provider !== undefined ? { provider: selection.provider } : {}) };
       if (selection.effort !== undefined) core.modelLive = { ...core.modelLive, effort: selection.effort };
+      else if (landing.clearedEffort) core.modelLive = { ...core.modelLive, effort: undefined }; // 调研 137 D1: 剥参清显示档
       try {
         core.o.onModelSwitch?.(selection);
       } catch {
         // a frontend seam failure must not eat the switch — the entry is written
       }
       emit();
-      appendHistory({ kind: "notice", text: `${label} —— 已记录（model_change 条目）并应用；下一个模型请求即生效${guard.note}${cacheNote}` }); // ω99-166f-ii: #6
+      appendHistory({ kind: "notice", text: `${label} —— 已记录（model_change 条目）并应用；下一个模型请求即生效${guard.note}${cacheNote}${landing.note}` }); // ω99-166f-ii: #6
     };
     if (core.o.workspaceRoot !== undefined) {
       void recordModelSwitch({ workspaceRoot: core.o.workspaceRoot, sessionId: core.sessionId, selection })
@@ -210,7 +272,7 @@ export function buildModelSwitch(core: ModelSwitchCore): ModelSwitch {
       // 停泊槽（agent-driver buildStatus），订阅者立刻看到「下一条请求将
       // 用什么」；与空闲路径 finish() 内的 emit() 同缝（:198）。
       emit();
-      appendHistory({ kind: "notice", text: `${label} —— 已记录；有运行在飞，切换在其收束时落地（下一轮）${guard.note}${cacheNote}` }); // ω99-166f-ii: #7
+      appendHistory({ kind: "notice", text: `${label} —— 已记录；有运行在飞，切换在其收束时落地（下一轮）${guard.note}${cacheNote}${landing.note}` }); // ω99-166f-ii: #7
       return "notice";
     }
     finish();
@@ -236,7 +298,11 @@ export function buildModelSwitch(core: ModelSwitchCore): ModelSwitch {
     extra?: string,
   ): SubmitOutcome => {
     const from = core.modelLive.provider ?? core.o.statusline?.provider;
-    const model = config.model;
+    // 调研 137 D1: 落地读边界先行——构建/条目/泊车/显示面全用边界后的
+    // config（替代模型名 + 目录核后的伴随参数）。
+    const landed = landedProviderConfig(config);
+    const landedConfig = landed.config;
+    const model = landedConfig.model;
     // 0.3.31 context guard: BEFORE the park/build — a refused switch never
     // parks, never builds, never records. The target's window comes from
     // the same resolver the compactor's window uses (profile catalog >
@@ -263,16 +329,16 @@ export function buildModelSwitch(core: ModelSwitchCore): ModelSwitch {
       if (core.pendingProviderApply !== null && core.pendingProviderApply.provider !== provider) {
         appendHistory({ kind: "notice", text: `（取代排队的到 ${core.pendingProviderApply.provider} 的切换——它永不构建，也不记录任何条目）` }); // ω99-166f-ii: #8
       }
-      core.pendingProviderApply = { config, provider, model, from, writeEntry };
+      core.pendingProviderApply = { config: landedConfig, provider, model, from, writeEntry };
       // 泊车显示律（报障 2026-12-13）：泊车即 emit——last-wins 的第二次泊车
       // 同样经此刷新显示面到最新选择；与空闲路径落地后的 emit()（:294）同缝。
       emit();
-      appendHistory({ kind: "notice", text: `${label} —— 已排队；有运行在飞，切换在其收束时构建、落地并记录条目（下一轮界）${guard.note}\n${core.providerCmd.PROVIDER_SWITCH_CACHE_NOTE}${extra ?? ""}` }); // ω99-166f-ii: #9
+      appendHistory({ kind: "notice", text: `${label} —— 已排队；有运行在飞，切换在其收束时构建、落地并记录条目（下一轮界）${guard.note}${landed.note}\n${core.providerCmd.PROVIDER_SWITCH_CACHE_NOTE}${extra ?? ""}` }); // ω99-166f-ii: #9
       return "notice";
     }
     let client: ModelClient | undefined;
     try {
-      client = core.o.onProviderSwitch?.build(config);
+      client = core.o.onProviderSwitch?.build(landedConfig);
     } catch (err) {
       appendHistory({ kind: "notice", text: `⚠️ provider 切换到 ${provider} 失败：${err instanceof Error ? err.message : String(err)}——会话仍留在 ${from ?? "当前 provider"}（未记录切换）` }); // ω99-166c-i: #4 特款（动词前移款镜像 repl :2851；err 三元原样；全角括号收尾子句；m63:924 整句钉随改）。
       return "notice";
@@ -288,9 +354,14 @@ export function buildModelSwitch(core: ModelSwitchCore): ModelSwitch {
     // the endpoint change — the intentional behavior change of this arc; a
     // post-switch /effort re-overrides. Fresh construction (not a spread):
     // the reset must also DROP a stale effort when the new chain is empty.
+    // 调研 137 D1: 落值经边界目录核——链推导值被目录剥时只出剥参行（重置行
+    // 会谎称「绑定 ?? 全局」）。
     const fromEffort = core.modelLive.effort;
-    core.modelLive = { provider, model, ...(config.reasoningEffort !== undefined ? { effort: config.reasoningEffort } : {}) };
-    const effortNote = effortResetNote(fromEffort, core.modelLive.effort);
+    core.modelLive = { provider, model, ...(landedConfig.reasoningEffort !== undefined ? { effort: landedConfig.reasoningEffort } : {}) };
+    const strippedEffort = config.reasoningEffort !== undefined && landedConfig.reasoningEffort === undefined;
+    const effortNote = strippedEffort
+      ? landed.note
+      : effortResetNote(fromEffort, core.modelLive.effort) + landed.note;
     emit();
     appendHistory({ kind: "notice", text: `${label} —— 已记录（provider_change 条目）并应用；下一轮的请求即生效\n  （task 工具的子代理在下次会话前仍走原端点）${guard.note}${effortNote}\n${core.providerCmd.PROVIDER_SWITCH_CACHE_NOTE}${extra ?? ""}` }); // ω99-166f-ii: #10
     return "notice";
@@ -310,8 +381,12 @@ export function buildModelSwitch(core: ModelSwitchCore): ModelSwitch {
     // M55 §B7: a /model //effort switch parked while this run was in
     // flight lands HERE — the next run's first request carries it.
     if (core.pendingModelApply !== null) {
-      const sel = core.pendingModelApply;
+      const parked = core.pendingModelApply;
       core.pendingModelApply = null;
+      // 调研 137 D1: 轮界落地再读一次边界（纯函数——停泊期目录可能演化，
+      // 注册表写会使 memo 失效）。落地/递交/显示面全用再核后的 selection。
+      const landing = landModelSelection(parked);
+      const sel = landing.sel;
       // 0.3.31 re-check: the run may have grown the context past the
       // parked target — dropping the switch at the boundary beats a
       // guaranteed overflow on the next request. The submit-time entry
@@ -324,12 +399,13 @@ export function buildModelSwitch(core: ModelSwitchCore): ModelSwitch {
       } else {
         if (sel.model !== undefined) core.modelLive = { ...core.modelLive, model: sel.model, ...(sel.provider !== undefined ? { provider: sel.provider } : {}) };
         if (sel.effort !== undefined) core.modelLive = { ...core.modelLive, effort: sel.effort };
+        else if (landing.clearedEffort) core.modelLive = { ...core.modelLive, effort: undefined }; // 调研 137 D1: 剥参清显示档
         try {
           core.o.onModelSwitch?.(sel);
         } catch {
           // the entry is written; a frontend seam failure must not wedge the run end
         }
-        appendHistory({ kind: "notice", text: `模型切换已在运行收束时落地——下一个请求即生效${settleGuard.note}` }); // ω99-166f-ii: #3
+        appendHistory({ kind: "notice", text: `模型切换已在运行收束时落地——下一个请求即生效${settleGuard.note}${landing.note}` }); // ω99-166f-ii: #3
       }
     }
     // M63 §A: a provider switch parked while this run was in flight
@@ -342,11 +418,16 @@ export function buildModelSwitch(core: ModelSwitchCore): ModelSwitch {
     if (core.pendingProviderApply !== null) {
       const p = core.pendingProviderApply;
       core.pendingProviderApply = null;
+      // 调研 137 D1: 轮界落地再读一次边界（同 landModelSelection 的再核理由）。
+      // 构建/显示面用再核后的 config；条目闭包记的是泊车时刻的落地值
+      // （writeEntry 在泊车时捕获 model——停泊期目录演化导致再核改名时，
+      // 条目与落地可能分叉，接受：条目是「泊了什么」的记录）。
+      const landed = landedProviderConfig(p.config);
       // 0.3.31 re-check (same rule as the parked model switch): a run
       // that outgrew the parked target drops the switch here — the
       // build never runs, so the entry never records (LOW 2 symmetry).
       const settleGuard = contextSwitchGuard(
-        providerPort().resolveContextWindowTokens(loadEffectiveProfiles(), p.provider, p.model, core.o.compaction?.contextWindowTokens ?? 64_000),
+        providerPort().resolveContextWindowTokens(loadEffectiveProfiles(), p.provider, landed.config.model, core.o.compaction?.contextWindowTokens ?? 64_000),
         `供应商 → ${p.provider}`, // ω99-199: #2；ω99-311: 称谓产品级统一（随 web 310）
       );
       if (settleGuard.refuse !== null) {
@@ -355,7 +436,7 @@ export function buildModelSwitch(core: ModelSwitchCore): ModelSwitch {
       } else {
         let next: ModelClient | undefined;
         try {
-          next = core.o.onProviderSwitch?.build(p.config);
+          next = core.o.onProviderSwitch?.build(landed.config);
         } catch (err) {
           appendHistory({ kind: "notice", text: `⚠️ provider 切换到 ${p.provider} 失败：${err instanceof Error ? err.message : String(err)}——会话仍留在 ${p.from ?? "当前 provider"}（未记录切换）` }); // ω99-166c-iii: #3
         }
@@ -365,11 +446,15 @@ export function buildModelSwitch(core: ModelSwitchCore): ModelSwitch {
           // 推理档三级配置 S2 — the same effort reset as the idle switch
           // (the parked config's reasoningEffort already carries the
           // re-derived chain; the overlay mirrors it, stale value dropped).
+          // 调研 137 D1: 落值经边界目录核——被剥时只出剥参行（同 idle 落地）。
           const fromEffort = core.modelLive.effort;
-          core.modelLive = { provider: p.provider, model: p.model, ...(p.config.reasoningEffort !== undefined ? { effort: p.config.reasoningEffort } : {}) };
-          const effortNote = effortResetNote(fromEffort, core.modelLive.effort);
+          core.modelLive = { provider: p.provider, model: landed.config.model, ...(landed.config.reasoningEffort !== undefined ? { effort: landed.config.reasoningEffort } : {}) };
+          const strippedEffort = p.config.reasoningEffort !== undefined && landed.config.reasoningEffort === undefined;
+          const effortNote = strippedEffort
+            ? landed.note
+            : effortResetNote(fromEffort, core.modelLive.effort) + landed.note;
           emit();
-          appendHistory({ kind: "notice", text: `供应商切换已在运行收束时落地——下一轮的请求走 ${p.provider}/${p.model}\n  （task 工具的子代理在下次会话前仍走原端点）${effortNote}${settleGuard.note}\n${core.providerCmd.PROVIDER_SWITCH_CACHE_NOTE}` }); // ω99-166f-ii: #5
+          appendHistory({ kind: "notice", text: `供应商切换已在运行收束时落地——下一轮的请求走 ${p.provider}/${landed.config.model}\n  （task 工具的子代理在下次会话前仍走原端点）${effortNote}${settleGuard.note}\n${core.providerCmd.PROVIDER_SWITCH_CACHE_NOTE}` }); // ω99-166f-ii: #5
         }
       }
     }

@@ -40,6 +40,10 @@ import type { PluginCommand } from "./plugins.js";
 import type { ExtensionRuntime } from "./extensions/api.js";
 import type { Sidecar } from "./sidecar.js";
 import { readGlobalDefaultPermissionMode, readGlobalSettingsSync } from "./settings-layer.js";
+// doc-138 — the web submit's server-side prompt-history ledger (the SAME
+// history.jsonl the TUI/REPL keep; the server port closes over the launch
+// workspaceRoot, so one server lifetime = one project's history).
+import { appendPromptHistory, loadPromptHistory } from "./prompt-history.js";
 import { VERSION } from "./version.js";
 import { modelLabel } from "./log.js";
 import { LaneManager, createLaneManager, adoptBootWorkspace } from "./driver/lane-manager.js";
@@ -860,6 +864,12 @@ export async function startUiSession(props: RunUiProps): Promise<UiSession> {
     driver: askLane.mount(withSettingsOps(driver, { workspaceRoot, startUiSession }), driver),
     ...(petPort !== undefined ? { petDriver: petPort } : {}),
     recovery,
+    // doc-138: fire-and-forget append (a history write never breaks a
+    // submit) + the project read the web seeds its up-arrow history from.
+    promptHistory: {
+      append: (text) => void appendPromptHistory(text, workspaceRoot).catch(() => {}),
+      load: () => loadPromptHistory(workspaceRoot),
+    },
     port: props.port,
     staticDir,
     modes: ["workspace", "ask", "auto", "plan"],

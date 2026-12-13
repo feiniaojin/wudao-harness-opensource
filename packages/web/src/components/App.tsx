@@ -118,6 +118,9 @@ import { attachmentSendErrorText, fileSendErrorText } from "../attachments.js";
 import { imeEnd, imeStart, imeSwallows, type ImeGuardState } from "./ime-guard.js";
 import { useJumpBottom } from "../use-jump-bottom.js";
 import { usePointerInputMode } from "../use-pointer-input-mode.js";
+// doc-138 — the App-held submitted-prompt history (the InputBox controlled
+// pair's data side + the connect-time project-history seed's merge rule).
+import { createInputHistory, mergeLoadedHistory, type InputHistory } from "../input-state.js";
 
 import {
   BUDDY_SIDE_W,
@@ -372,6 +375,30 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
       .then(setGateStatus)
       .catch(() => { /* the banner decision keeps the last known matrix */ });
   }, [client]);
+
+  // doc-138 — the submitted-prompt history lives HERE (not inside InputBox):
+  // an ask/modal takeover, a session switch, or a mode swap each REMOUNTS the
+  // composer, and a fresh mount reset the in-memory history every time (the
+  // TUI's "held HERE not inside TextInput so it survives unmounts" precedent,
+  // tui/app.tsx). Seeded from the server's project history at (re)connect —
+  // the SAME <WUDAO_GLOBAL_HOME>/history.jsonl every web submit now appends
+  // into server-side — so a reopened session recalls its earlier prompts.
+  // mergeLoadedHistory merges UNDER whatever this mount already holds (a
+  // submit that raced the fetch wins; a mid-recall pointer is never yanked).
+  const [inputHistory, setInputHistory] = useState<InputHistory>(createInputHistory);
+  useEffect(() => {
+    if (snap.connection !== "connected") return;
+    let cancelled = false;
+    client
+      .promptHistory()
+      .then((texts) => {
+        if (!cancelled && texts.length > 0) setInputHistory((cur) => mergeLoadedHistory(cur, texts));
+      })
+      .catch(() => { /* an old server / a failed read: recall stays session-local */ });
+    return () => {
+      cancelled = true;
+    };
+  }, [client, snap.connection]);
 
   // P5 T5.3 续（F2）外提：模型/持久化小族在 use-model-defaults.ts——pickModel
   //（同 provider /model、跨 provider /provider——命令构造与提交随视图车道）+
@@ -982,6 +1009,7 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
       connected={connected} composerTip={composerTip} uiMode={uiMode} editDraft={editDraft}
       mentionArm={mentionArm} resumeRows={resumeRows} clearPending={clearPending}
       refreshGateStatus={refreshGateStatus}
+      inputHistory={inputHistory} onInputHistory={setInputHistory}
     />
   );
 
@@ -1155,6 +1183,7 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
           onAgentRootSwitch={onAgentRootSwitch}
           onAgentRootKeep={onAgentRootKeep}
           fileOpsClient={client}
+          inputHistory={inputHistory} onInputHistory={setInputHistory}
           {...(editDraft !== null ? { draft: editDraft } : seedDraft !== null ? { draft: seedDraft } : {})}
           {...(imageSeed !== null ? { imageSeed } : {})}
           {...(fileSeed !== null ? { fileSeed } : {})}

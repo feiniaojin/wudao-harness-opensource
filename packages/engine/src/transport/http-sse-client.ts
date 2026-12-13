@@ -845,6 +845,15 @@ export class HttpSseClient {
     return this.sendOp<{ url: string }>({ op: "switchWorkspace", path });
   }
 
+  /** doc-138 — this project's cross-session prompt history (oldest→newest,
+   *  the composer's up-arrow seed). Server-answered read (the host-mounted
+   *  prompt-history port, recoveryStatus precedent — no driver round-trip);
+   *  an old server without the port answers a clean error the caller
+   *  swallows (recall stays session-local). */
+  promptHistory(): Promise<readonly string[]> {
+    return this.sendOp<readonly string[]>({ op: "promptHistory" });
+  }
+
   // --- M74-ide §1 file-panel ops ---------------------------------------------
 
   /** One directory level for the tree (path = workspace-relative, "" = root):

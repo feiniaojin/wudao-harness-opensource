@@ -145,6 +145,15 @@ export interface InputBoxProps {
    *  byte-identical. Attachments stay on the rail through an armed send
    *  (the side lane is text-only by contract). */
   readonly onSideAsk?: (text: string) => void;
+  /** doc-138: submitted-prompt history. Controlled pair — when both are
+   *  given the history lives in the CALLER (App holds it across composer
+   *  remounts: an ask/modal takeover, a session switch, a mode swap each
+   *  remount this component, and a fresh mount reset the in-memory history —
+   *  the TUI's app.tsx "held HERE not inside TextInput so it survives
+   *  unmounts" precedent); with neither, the composer owns it (standalone
+   *  mounts keep the historical behavior). */
+  readonly history?: InputHistory;
+  readonly onHistoryChange?: (h: InputHistory) => void;
   /** ui-review-r2 I1/I4: every buffer change reports OUT (an App-held ref,
    *  not state — no per-keystroke re-render rides through the shell). The
    *  App reads the ref to (a) park the draft across an ask/modal unmount and
@@ -243,9 +252,17 @@ function mentionToken(line: string): string | undefined {
 }
 
 export function InputBox(props: InputBoxProps): React.JSX.Element {
-  const { busy, mode, commands, connected, onSubmit, onInterrupt, onShield, onCycleMode, draft, onDraftApplied, mention, onMentionApplied, idlePlaceholder, busyPlaceholder, controlsLead, controlsPrefix, controlsSuffix, slashChip, onSideAsk, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault } = props;
+  const { busy, mode, commands, connected, onSubmit, onInterrupt, onShield, onCycleMode, draft, onDraftApplied, mention, onMentionApplied, history, onHistoryChange, idlePlaceholder, busyPlaceholder, controlsLead, controlsPrefix, controlsSuffix, slashChip, onSideAsk, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault } = props;
   const [value, setValue] = useState("");
-  const [history, setHistory] = useState<InputHistory>(createInputHistory);
+  // doc-138: the controlled pair — the App-held history wins when given
+  // (it survives this composer's unmounts); the local state is the
+  // standalone-mount fallback (the TUI TextInput pattern).
+  const [localHistory, setLocalHistory] = useState<InputHistory>(createInputHistory);
+  const historyState = history ?? localHistory;
+  const setHistoryState = (next: InputHistory): void => {
+    if (history !== undefined) onHistoryChange?.(next);
+    else setLocalHistory(next);
+  };
   const [suggest, setSuggest] = useState<SuggestState>(SUGGEST_CLOSED);
   // ω99-316 (/btw 侧问): the「顺便问」chip's armed flag — the NEXT text
   // submit routes to onSideAsk, then it self-resets (one shot per arm).
@@ -451,7 +468,7 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
       applyValue("");
       setSuggest(SUGGEST_CLOSED);
       onSideAsk(text.trim());
-      setHistory(submitToHistory(history, text));
+      setHistoryState(submitToHistory(historyState, text));
       setSideArmed(false);
       return;
     }
@@ -462,7 +479,7 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
       setSuggest(SUGGEST_CLOSED);
       if (text.trim() !== "") {
         onSubmit(text);
-        setHistory(submitToHistory(history, text));
+        setHistoryState(submitToHistory(historyState, text));
       }
       return;
     }
@@ -498,7 +515,7 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
       setImgNotice(null);
       applyValue("");
       setSuggest(SUGGEST_CLOSED);
-      if (text.trim() !== "") setHistory(submitToHistory(history, text));
+      if (text.trim() !== "") setHistoryState(submitToHistory(historyState, text));
     })();
   };
 
@@ -582,19 +599,19 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
       const pos = caretPos(value, ref.current?.selectionStart ?? value.length);
       const lines = value.split("\n");
       if (e.key === "ArrowUp" && pos.row === 0) {
-        const recalled = recallOlder(history, value);
+        const recalled = recallOlder(historyState, value);
         if (recalled !== null) {
           e.preventDefault();
-          setHistory(recalled);
+          setHistoryState(recalled);
           applyBuffer(recalledText(recalled));
         }
         return; // at the top of a multi-line buffer, the caret stays
       }
       if (e.key === "ArrowDown" && pos.row === lines.length - 1) {
-        const recalled = recallNewer(history);
+        const recalled = recallNewer(historyState);
         if (recalled !== null) {
           e.preventDefault();
-          setHistory(recalled);
+          setHistoryState(recalled);
           applyBuffer(recalledText(recalled));
         }
       }

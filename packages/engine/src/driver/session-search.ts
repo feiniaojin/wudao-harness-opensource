@@ -5,6 +5,9 @@
 // 跳。与 sessions()（collectSessionRows）同用 store.list() 的会话集与
 // workspace_root 过滤语义——搜索不该翻出列表不显示的会话。只读，绝不写
 // 会话文件。
+// 调研 137 A1（qwen-code .qst 投影的同形落地）：本文件是 raw-scan 回落腿
+// 与共享语义层（extractText/snippetAround/scanFile/编排缝）；投影 sidecar
+// 与投影优先路径在 session-search-cache.ts。
 import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 import { stat } from "node:fs/promises";
@@ -41,8 +44,10 @@ const DEFAULT_TOTAL = 50;
 const SNIPPET_CONTEXT = 30;
 
 /** content 的可见正文：string 直取；数组拼所有 type === "text" 部分的
- * text（其余 part 类型不猜）。其余形状（意外 null 等）按空处理。 */
-function extractText(content: unknown): string {
+ * text（其余 part 类型不猜）。其余形状（意外 null 等）按空处理。
+ * 调研 137 A1：导出供投影 sidecar（session-search-cache.ts）共用——提取
+ * 语义单一真相，两路（raw-scan / 投影）永不漂移。 */
+export function extractText(content: unknown): string {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) {
     return content
@@ -57,8 +62,9 @@ function extractText(content: unknown): string {
 }
 
 /** 命中前后文：在 lowercase 文本里定位命中，取 [max(0,i-30),
- * i+q.length+30)（切片取原文，大小写保真）；左/右越界侧加 "…"。 */
-function snippetAround(text: string, qLower: string): string {
+ * i+q.length+30)（切片取原文，大小写保真）；左/右越界侧加 "…"。
+ * 调研 137 A1：导出供投影 sidecar 共用（同 extractText 的单一真相纪律）。 */
+export function snippetAround(text: string, qLower: string): string {
   const lower = text.toLowerCase();
   const i = lower.indexOf(qLower);
   // 预滤后理论上必中；不中（q 只出现在行内 JSON 元数据里）不会走到这。
@@ -69,24 +75,45 @@ function snippetAround(text: string, qLower: string): string {
 }
 
 /** 一条命中行的裸形（会话元数据后补）。 */
-interface HitRow {
+export interface HitRow {
   readonly kind: "user" | "assistant";
   readonly snippet: string;
 }
 
+/** 调研 137 A1 — 单会话扫描缝：raw 腿（scanFile）与投影腿
+ * （session-search-cache.ts 的投影优先 + 回落）共用同一编排
+ * （collectSessionSearchHits），扫描器可替换、其余逐字节同源。 */
+export type SessionScanFn = (
+  file: string,
+  id: string,
+  qLower: string,
+  perSession: number,
+) => Promise<readonly HitRow[]>;
+
+/** 预滤安全律（调研 137 A1）：q 含 JSON.stringify 会转义的字符
+ * （`"`、`\`、控制符）时，正文命中在原始行内以转义形出现（正文里的
+ * `"` 是 `\"`），行级 substring 预滤会漏真命中——这类 q 放弃预滤、全额
+ * 解析。q 无转义敏感字符时预滤保持启用：此时正文命中的匹配段在行内逐
+ * 字出现，预滤不可能漏掉任何真命中（这是投影腿与 raw 腿逐字段等价的
+ * 前提；两腿最终都以正文 includes 判定，预滤只是安全快速路）。 */
+const PREFILTER_UNSAFE = /["\\\x00-\x1f]/;
+
 /** 流式扫一个会话文件：原始行预滤 → 只 parse 命中行 → 提取正文 → 复核
  * 正文确实含 q（q 命中的可能只是行内 uuid/键名——那些不算命中）→ 记
  * {kind, snippet}。坏 JSON 行静默跳过（append-only 文件的半行尾写）。
- * perSession 满即停读。 */
-async function scanFile(file: string, qLower: string, perSession: number): Promise<HitRow[]> {
+ * perSession 满即停读。
+ * 调研 137 A1：导出为 fail-open 回落腿——投影读坏/写失败/任何异常时
+ * 该会话回落到这里，搜索绝不因缓存失败而失败。 */
+export async function scanFile(file: string, qLower: string, perSession: number): Promise<HitRow[]> {
   const rows: HitRow[] = [];
+  const prefilter = PREFILTER_UNSAFE.test(qLower) ? undefined : qLower;
   const rl = createInterface({
     input: createReadStream(file, { encoding: "utf8" }),
     crlfDelay: Infinity,
   });
   try {
     for await (const line of rl) {
-      if (!line.toLowerCase().includes(qLower)) continue; // 预滤：解析前
+      if (prefilter !== undefined && !line.toLowerCase().includes(prefilter)) continue; // 预滤：解析前（安全时才启用）
       let e: unknown;
       try {
         e = JSON.parse(line);
@@ -112,11 +139,25 @@ async function scanFile(file: string, qLower: string, perSession: number): Promi
  * 的 list() 对缺失根返回 []）。会话按 mtime desc（早退帽偏向用户最可能
  * 找的近期会话）；会话内按文件序；perSession 帽 5、total 帽 50 满即停扫。
  * 有命中的会话才付一次全量 entries 加载（metadata + 过滤判定同源
- * session-list；无命中的会话一个字节都不 parse）。 */
+ * session-list；无命中的会话一个字节都不 parse）。
+ * 调研 137 A1：编排体（序/帽/过滤/元数据装配）外提为
+ * collectSessionSearchHits，扫描器可注入——raw 腿（本函数）与投影腿
+ * （session-search-cache.ts）共用同一编排，杜绝两路漂移。 */
 export async function searchSessionFiles(
   dir: string,
   q: string,
   opts: { readonly filterWorkspaceRoot?: string } & SessionSearchCaps = {},
+): Promise<readonly SessionSearchHit[]> {
+  return collectSessionSearchHits(dir, q, opts, (file, _id, qLower, perSession) => scanFile(file, qLower, perSession));
+}
+
+/** 编排体：扫描器可注入（见 SessionScanFn）。其余语义与
+ * searchSessionFiles 完全同源（同一段代码，两个入口）。 */
+export async function collectSessionSearchHits(
+  dir: string,
+  q: string,
+  opts: { readonly filterWorkspaceRoot?: string } & SessionSearchCaps,
+  scan: SessionScanFn,
 ): Promise<readonly SessionSearchHit[]> {
   const query = q.trim();
   if (query === "") return [];
@@ -137,7 +178,7 @@ export async function searchSessionFiles(
   timed.sort((a, b) => b.t - a.t);
   const hits: SessionSearchHit[] = [];
   for (const { id, t } of timed) {
-    const rows = await scanFile(join(dir, `${id}.jsonl`), qLower, perSession);
+    const rows = await scan(join(dir, `${id}.jsonl`), id, qLower, perSession);
     if (rows.length === 0) continue;
     // 有命中 → 一次全量加载补会话元数据 + 过滤判定（同 collectSessionRows
     // 语义：记录了不同 root 的会话隐藏；无记录的老文件保持可见）。

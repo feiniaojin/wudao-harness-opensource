@@ -187,3 +187,120 @@ describe("WudaoApp prompt-history wiring (M58 §C#10)", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// doc-138 root cause 2 — reopening a session seeds ITS OWN user prompts
+// first (the JSONL's real user turns), with the project-level history as the
+// older extension; the first-submit race merges instead of skipping.
+// ---------------------------------------------------------------------------
+
+describe("WudaoApp reopen history seed (doc-138 根因 2)", () => {
+  /** How many times `text` appears in the frame. The resumed TRANSCRIPT
+   * renders the session's user turns once each, so a recalled buffer shows
+   * a SECOND occurrence — the walk asserts on counts, never on mere
+   * presence (a transcript hit would false-pass). */
+  const occurrences = (inst: { lastFrame: () => string }, text: string): number =>
+    (inst.lastFrame() ?? "").split(text).length - 1;
+
+  /** Probe the buffer at `steps` ↑ presses from the LIVE position, retrying
+   * the whole probe (↓ back to live first) until `text` reaches `count`
+   * occurrences. The reset matters: the async project load only merges at
+   * the live pointer (never mid-recall — the doc-138 guard), so a walk that
+   * outruns the disk read must return to live to hand the merge a window.
+   * Extra ↓ presses are no-ops at live; a pre-seed ↑ is a no-op too. */
+  const recallAt = async (
+    inst: { lastFrame: () => string; stdin: { write(s: string): void } },
+    steps: number,
+    text: string,
+    count: number,
+  ): Promise<void> => {
+    const start = Date.now();
+    await wait();
+    while (occurrences(inst, text) < count) {
+      if (Date.now() - start > 10_000) throw new Error(`timeout recalling ↑×${steps} to ${text} (count ${count})`);
+      inst.stdin.write("\x1b[B\x1b[B\x1b[B"); // ↓ ↓ ↓ → live (clamped)
+      await wait(150); // a live window for the async merge to land
+      for (let i = 0; i < steps; i += 1) {
+        inst.stdin.write("\x1b[A");
+        await wait(120);
+      }
+      await wait(100);
+    }
+  };
+
+  it("重开会话 → ↑ 逐条翻出该会话此前提交的指令（会话自身 seed，项目级延伸更早段）", async () => {
+    const home = freshGlobalHome();
+    const root = mkdtempSync(join(tmpdir(), "wudao-hist-reopen-"));
+    try {
+      mkdirSync(home, { recursive: true });
+      // The project file ALSO carries this session's prompts plus one older
+      // prompt from another session — the overlap must dedupe, the older
+      // prompt must extend the walk (older segment), never duplicate.
+      writeFileSync(join(home, "history.jsonl"), [
+        JSON.stringify({ text: "更早的其他会话指令", project: root, ts: 1 }),
+        JSON.stringify({ text: "会话指令一", project: root, ts: 2 }),
+        JSON.stringify({ text: "会话指令二", project: root, ts: 3 }),
+      ].join("\n") + "\n", "utf8");
+      const model = createScriptedModel([{ role: "assistant", content: "REOPEN-DONE" }]);
+      const inst = render(
+        <WudaoApp
+          config={config}
+          workspaceRoot={root}
+          contextWindowTokens={64000}
+          modelOverride={model}
+          tools={[]}
+          sessionId="wudao-doc138-reopen"
+          resumeHistory={[
+            { role: "user", content: "会话指令一" },
+            { role: "assistant", content: "好的" },
+            { role: "user", content: "会话指令二" },
+          ]}
+        />,
+      );
+      await until(() => (inst.lastFrame() ?? "").includes("wudao"), "app shell", 5000);
+      // The transcript renders each user turn once; each recall needs a
+      // SECOND occurrence (the input buffer): ↑×1 → the session's newest,
+      // ↑×2 → its older prompt, ↑×3 → the project-level extension.
+      await recallAt(inst, 1, "会话指令二", 2);
+      await recallAt(inst, 2, "会话指令一", 2);
+      await recallAt(inst, 3, "更早的其他会话指令", 1); // 0 in the transcript
+      inst.unmount();
+    } finally {
+      delete process.env.WUDAO_GLOBAL_HOME;
+      rmSync(home, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 25_000);
+
+  it("首条提交抢跑异步加载 → 合并而非跳过：两条都可 ↑ 翻出", async () => {
+    const home = freshGlobalHome();
+    const root = mkdtempSync(join(tmpdir(), "wudao-hist-race-"));
+    try {
+      mkdirSync(home, { recursive: true });
+      writeFileSync(join(home, "history.jsonl"), [
+        JSON.stringify({ text: "盘上的旧指令", project: root, ts: 1 }),
+      ].join("\n") + "\n", "utf8");
+      const model = createScriptedModel([{ role: "assistant", content: "RACE-DONE-1" }]);
+      const inst = render(
+        <WudaoApp config={config} workspaceRoot={root} contextWindowTokens={64000} modelOverride={model} tools={[]} />,
+      );
+      // Submit immediately — racing the async project load.
+      await wait();
+      for (const ch of "抢跑的新指令\r") {
+        inst.stdin.write(ch);
+        await wait(5);
+      }
+      await until(() => (inst.lastFrame() ?? "").includes("RACE-DONE-1"), "raced run settles", 10_000);
+      // End state regardless of interleaving: ↑ newest-first walks the
+      // submitted prompt (2nd occurrence — the transcript has the 1st),
+      // then the on-disk older prompt (merged under, 0 in transcript).
+      await recallAt(inst, 1, "抢跑的新指令", 2);
+      await recallAt(inst, 2, "盘上的旧指令", 1);
+      inst.unmount();
+    } finally {
+      delete process.env.WUDAO_GLOBAL_HOME;
+      rmSync(home, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 25_000);
+});

@@ -23,7 +23,7 @@ import {
   validatePersonaDefinition, outputLimitEscalateFor, outputEscalationLadderFor,
   formatFallbackTrail, resolvePersona, isOverloadClassFailure, PROVIDER_PROFILES,
   supportsReasoningEffort, parseWire, parseReasoningReplay, capClientReasoningReplay,
-  modelAcceptsImages, supportedEfforts, resolveProviderConfig,
+  modelAcceptsImages, supportedEfforts, resolveProviderConfig, sanitizeModelSelection,
 } from "@wudao-org/providers";
 import { createBrowserRuntime, browserToolsFor } from "@wudao-org/browser";
 
@@ -39,7 +39,7 @@ createEngine({
     validatePersonaDefinition, outputLimitEscalateFor, outputEscalationLadderFor,
     formatFallbackTrail, resolvePersona, isOverloadClassFailure, PROVIDER_PROFILES,
     supportsReasoningEffort, parseWire, parseReasoningReplay, capClientReasoningReplay,
-    modelAcceptsImages, supportedEfforts, resolveProviderConfig,
+    modelAcceptsImages, supportedEfforts, resolveProviderConfig, sanitizeModelSelection,
   },
   browser: { createBrowserRuntime, browserToolsFor },
 });

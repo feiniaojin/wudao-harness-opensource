@@ -568,6 +568,11 @@ export type ClientOp =
    *  re-root) + agentRootSwitch (confirmed agent re-root, session preserved)
    *  replaced it. The op stays on the wire for older clients only. */
   | { op: "switchWorkspace"; path: string }
+  /** doc-138 — this project's cross-session prompt history (the composer's
+   *  up-arrow seed; the write side rides submit, server-appended). A READ —
+   *  never vaulted; an old server without the host-mounted port answers a
+   *  clean error the caller swallows (recall stays session-local). */
+  | { op: "promptHistory" }
   /** M74-ide §1: the file-panel data ops (path = workspace-relative; "" =
    *  root). Errors (path escape, sensitive path, missing target) reject the
    *  promise with the server's err string. */

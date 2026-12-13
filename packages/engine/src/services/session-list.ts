@@ -20,6 +20,8 @@ import { createJsonlSessionStore, type AgentMessage, type SessionEntry, type Ses
 import { hardenedGitArgs } from "./git-hardened.js";
 import { truncate } from "./log.js";
 import { parseAllFlag } from "./args.js";
+// doc-138 — the up-arrow seed cap rides the composer's own history max.
+import { INPUT_HISTORY_MAX } from "../viewmodel/input-state.js";
 import { readSessionMeta, writeSessionMeta, deriveSessionMeta, sessionRowFromMeta } from "./session-meta.js";
 
 const execFileAsync = promisify(execFile);
@@ -68,6 +70,24 @@ export function firstUserMessage(entries: readonly SessionEntry[]): string | und
     return e.content;
   }
   return undefined;
+}
+
+/** doc-138 — every REAL user prompt of the session, in file order, as the
+ *  reopened session's up-arrow seed: same skips as firstUserMessage (markers,
+ *  notes, non-message entries) plus internalContinuation turns (budget-slice
+ *  injections are machinery, not the human's words), adjacent-deduped and
+ *  capped at the input-history max (newest kept). */
+export function sessionUserPrompts(entries: readonly SessionEntry[]): readonly string[] {
+  const out: string[] = [];
+  for (const e of entries) {
+    if (!("role" in e) || e.role !== "user") continue;
+    if (e.internalContinuation !== undefined) continue;
+    const content = e.content.trim();
+    if (content === "" || isMarkerUserMessage(e.content)) continue;
+    if (out[out.length - 1] === e.content) continue; // adjacent dedup (recall UX)
+    out.push(e.content);
+  }
+  return out.length > INPUT_HISTORY_MAX ? out.slice(out.length - INPUT_HISTORY_MAX) : out;
 }
 
 /** The session's current name entry, if any. */

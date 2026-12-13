@@ -97,6 +97,27 @@ export function recalledText(h: InputHistory): string {
   return h.pointer < h.entries.length ? (h.entries[h.pointer] ?? "") : (h.draft ?? "");
 }
 
+/** doc-138 — merge asynchronously-loaded project prompts (the cross-session
+ * history.jsonl / the server's promptHistory op) UNDER whatever the composer
+ * already holds. The loaded segment is OLDER, so it prepends; entries the
+ * composer already holds (a session-JSONL seed, or a submit that raced the
+ * async load) are filtered out of the loaded list first — a prompt the user
+ * just submitted may already have been appended to the file server-side, and
+ * recalling it twice from two positions is worse than recalling it once.
+ * Guard: only merges while the pointer sits at the LIVE position — never
+ * yank the list out from under a user mid-recall (the old skip behavior
+ * stands there). The merged list caps at INPUT_HISTORY_MAX keeping the NEWEST
+ * tail; the stashed draft survives (the pointer stays live). */
+export function mergeLoadedHistory(h: InputHistory, loaded: readonly string[]): InputHistory {
+  if (h.pointer !== h.entries.length) return h; // mid-recall: keep the old skip
+  const held = new Set(h.entries);
+  const prefix = loaded.filter((t) => !held.has(t));
+  if (prefix.length === 0) return h;
+  const entries = [...prefix, ...h.entries];
+  if (entries.length > INPUT_HISTORY_MAX) entries.splice(0, entries.length - INPUT_HISTORY_MAX);
+  return { entries, pointer: entries.length, draft: h.draft };
+}
+
 /** An input state holding `text` with the cursor at its end — the shape a
  *  history recall installs (multi-line entries round-trip through "\n"). */
 export function inputStateFromText(text: string): InputState {

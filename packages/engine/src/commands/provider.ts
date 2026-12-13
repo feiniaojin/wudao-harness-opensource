@@ -250,13 +250,24 @@ export function resolveProviderSwitch(input: {
     }
   }
   const reasoningReplay = providerPort().capClientReasoningReplay(profile, envReplay ?? input.current.reasoningReplay);
+  // 调研 137 D1 —— 切换目标的单一读边界：退役别名解析（provider 内映射；
+  // 真实表现空——见 providers/src/model-selection.ts 的盘点注）。伴随参数的
+  // 目录剥留给**落地**（model-switch.ts 的 landedProviderConfig：那里的回执
+  // 能点名剥了什么——纯解析层没有回执面，且所有构建路径都汇入落地缝，
+  // 剥参保证不漏）。
+  const landed = providerPort().sanitizeModelSelection(
+    input.target,
+    model,
+    {},
+    loadEffectiveProfiles(),
+  );
   return {
     ok: true,
     config: {
       apiKey,
       apiKeys: keys,
       baseURL,
-      model,
+      model: landed.model,
       provider: input.target,
       // 推理档三级配置 S2: re-derived above — see the effort fold comment.
       ...(effort !== undefined ? { reasoningEffort: effort } : {}),

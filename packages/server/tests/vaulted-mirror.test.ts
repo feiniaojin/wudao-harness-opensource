@@ -159,6 +159,10 @@ describe("ω-3a vaulted-mutation mirror (isVaultedMutation)", () => {
       { op: "probeStream" },
       { op: "probeRecent", limit: 10 },
       { op: "probeStats" },
+      // doc-138 — 提交框跨会话历史入读表（census 71→72；与 web 侧读表
+      // 刻意一致）：纯读（写面骑 submit 的 vaulted 执行路径服务端落账），
+      // 重放=重读，零副作用。
+      { op: "promptHistory" },
     ];
     for (const op of mutations) expect(isVaultedMutation(op), String(op.op)).toBe(true);
     for (const op of reads) expect(isVaultedMutation(op), String(op.op)).toBe(false);
@@ -222,6 +226,6 @@ describe("ω-3a vaulted-mutation mirror (isVaultedMutation)", () => {
     // joined the reads above → 68 + 1; settingsCreatePreset (mutation — a
     // mint is not convergent, each call lands a new id) joined the mutations
     // above → 69 + 1.
-    expect(actions.size).toBe(71); // 2026-12-09 草稿探活 op（70→71）
+    expect(actions.size).toBe(72); // doc-138 提交框历史读 op（71→72） // 2026-12-09 草稿探活 op（70→71）
   });
 });

@@ -19,6 +19,7 @@ import type { KeyPool } from "./key-pool.js";
 import { DEFAULT_RATE_PAUSE_MS, type RatePauseWindow } from "./rate-pause.js";
 import { createStreamIdleGuard, type StreamIdleRuntime } from "./stream-idle.js";
 import { InbandThinkSplitter, resolveSplitInbandThinking } from "./split-inband-thinking.js";
+import { InbandToolCallHealer, buildStringArgsResolver, resolveHealInbandToolCalls } from "./split-inband-toolcalls.js";
 import { dedupeToolCallIds } from "./tool-call-ids.js";
 import { parseRetryAfterMs } from "./retry-after.js";
 import { readErrorBody } from "./error-body.js";
@@ -172,11 +173,26 @@ async function generateOnce(
     reasoning = capAccumulated((a.reasoning ?? "") + (b.reasoning ?? ""));
     content = capAccumulated((a.content ?? "") + (b.content ?? ""));
   }
+  // 调研 137 B1 (2026-12-14): Qwen3-Coder through Ollama / OpenAI-compatible
+  // gateways leaks its chat-template tool-call markup into the CONTENT channel
+  // (`<tool_call><function=…><parameter=…>`) instead of structured tool_calls.
+  // The healer sits AFTER the think peel: complete sections become real calls
+  // (appended after the structured tool_calls, both through the one id dedupe);
+  // sections no shape parses stay literal text; unterminated ones stay visible.
+  let healedCalls: readonly ToolCall[] = [];
+  if (content !== "" && resolveHealInbandToolCalls(config)) {
+    const healer = new InbandToolCallHealer(buildStringArgsResolver(input.tools));
+    const a = healer.push(content);
+    const b = healer.finish();
+    content = capAccumulated((a.content ?? "") + (b.content ?? ""));
+    healedCalls = b.calls;
+  }
+  const allCalls = healedCalls.length > 0 ? dedupeToolCallIds([...(toolCalls ?? []), ...healedCalls]) : toolCalls;
 
   return {
     role: "assistant",
     content,
-    toolCalls: toolCalls && toolCalls.length > 0 ? toolCalls : undefined,
+    toolCalls: allCalls && allCalls.length > 0 ? allCalls : undefined,
     reasoning: normalizeReasoning(reasoning),
     // M70 §1: the finish reason rides the message — the loop's truncated
     // tool-call guard keys on "length" (cut mid-arguments). Review F1: falsy
@@ -309,6 +325,12 @@ export async function* streamOnce(
   // 夜移 011: the in-band <think> peel (vLLM chat-template lanes inline CoT
   // into content). Null on every format that reports reasoning properly.
   const inbandSplitter = resolveSplitInbandThinking(config) ? new InbandThinkSplitter() : undefined;
+  // 调研 137 B1: the Qwen XML tool-call leak healer — sits AFTER the think
+  // peel on the content path. Null unless the lane is on (qwen-named models
+  // by default, healInbandToolCalls both ways); the off path is byte-identical.
+  const healer = resolveHealInbandToolCalls(config)
+    ? new InbandToolCallHealer(buildStringArgsResolver(input.tools))
+    : undefined;
   // M58 §B / ω99-315 — the dual-tier stream idle watchdog (stream-idle.ts).
   // Armed only while a read is PENDING (active streaming): every resolved read
   // re-arms the timers, a SOFT lapse fires onSoftWarning once (never cancels,
@@ -433,6 +455,7 @@ export async function* streamOnce(
             // (their own accumulator + events); everything after the block
             // flows on as content. Lane off (every well-behaved format) →
             // byte-identical to the historical path.
+            let pending: string | undefined;
             if (inbandSplitter !== undefined) {
               const out = inbandSplitter.push(delta.content);
               if (out.reasoning !== undefined && !reasoningCapped) {
@@ -443,21 +466,24 @@ export async function* streamOnce(
                 }
                 yield { type: "reasoning_delta", text: out.reasoning };
               }
-              if (out.content !== undefined) {
-                content += out.content;
-                if (content.length > MAX_ACCUM_CHARS) {
-                  content = truncateSafe(content, MAX_ACCUM_CHARS); // 113-A4
-                  contentCapped = true;
-                }
-                yield { type: "text_delta", text: out.content };
-              }
+              pending = out.content;
             } else {
-              content += delta.content;
+              pending = delta.content;
+            }
+            // 调研 137 B1: the leak healer sits after the think peel — a
+            // complete <tool_call> section heals into a call (withheld here:
+            // 段内扣留不发 text_delta); literal text flows on as content.
+            // Lane off → the pending bytes pass through byte-identical.
+            if (pending !== undefined && healer !== undefined) {
+              pending = healer.push(pending).content;
+            }
+            if (pending !== undefined) {
+              content += pending;
               if (content.length > MAX_ACCUM_CHARS) {
-                content = truncateSafe(content, MAX_ACCUM_CHARS); // 113-A4
+                content = truncateSafe(content, MAX_ACCUM_CHARS); // 113-A4：累积帽代理对安全
                 contentCapped = true;
               }
-              yield { type: "text_delta", text: delta.content };
+              yield { type: "text_delta", text: pending };
             }
           }
         }
@@ -506,26 +532,45 @@ export async function* streamOnce(
   // byte-identical, prefix-cache safe; a post-delta cut propagates).
   if (!sawTerminal) throw new TruncatedStreamError("openai-compatible", sawBytes);
 
-  // ω-1a: same dedupe as the non-streaming path, applied once the delta
-  //  fragments have aggregated into complete calls (ids may ride only the
-  //  first fragment per index — the aggregate is what must be unique).
-  const calls = dedupeToolCallIds(
-    [...toolCalls.entries()]
-      .sort((a, b) => a[0] - b[0])
-      .map(([idx, v]) => ({
-        id: v.id,
-        name: v.name,
-        arguments: parseToolCallArguments(cappedArgs.has(idx) ? v.args + TRUNCATED_MARK : v.args),
-      })),
-  );
   // 夜移 011: stream-end flush — an unterminated think block's held tail
   // (including a dangling close-tag prefix) lands as reasoning; a seeking-held
   // partial open tag lands as content. The accumulators below pick both up.
   if (inbandSplitter !== undefined) {
     const tail = inbandSplitter.finish();
     if (tail.reasoning !== undefined && !reasoningCapped) reasoning += tail.reasoning;
-    if (tail.content !== undefined && !contentCapped) content += tail.content;
+    if (tail.content !== undefined && !contentCapped) {
+      // 调研 137 B1: the think peel's final content flush still passes through
+      // the healer (the chain stays honest end-to-end; a held-back `<th` tail
+      // can never open a section, so this is belt-and-braces by construction).
+      const healed = healer !== undefined ? healer.push(tail.content).content : tail.content;
+      if (healed !== undefined) content += healed;
+    }
   }
+  // 调研 137 B1: healer stream-end flush — an unterminated section's withheld
+  // bytes (opener included) become literal content; every call healed
+  // mid-stream rides the done message. Structured delta.tool_calls first,
+  // healed appended (mutually exclusive in practice; one dedupe over both).
+  let healedCalls: readonly ToolCall[] = [];
+  if (healer !== undefined) {
+    const tail = healer.finish();
+    if (tail.content !== undefined && !contentCapped) content += tail.content;
+    healedCalls = tail.calls;
+  }
+  // ω-1a: same dedupe as the non-streaming path, applied once the delta
+  //  fragments have aggregated into complete calls (ids may ride only the
+  //  first fragment per index — the aggregate is what must be unique).
+  const calls = dedupeToolCallIds(
+    [
+      ...[...toolCalls.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([idx, v]) => ({
+          id: v.id,
+          name: v.name,
+          arguments: parseToolCallArguments(cappedArgs.has(idx) ? v.args + TRUNCATED_MARK : v.args),
+        })),
+      ...healedCalls,
+    ],
+  );
   if (usage !== undefined) {
     // M70 §2: stamp the answering model's identity on the usage row (see
     // generateOnce).

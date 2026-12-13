@@ -1,6 +1,6 @@
 // @wudao-org/engine — provider model type mirror (kernel-architecture P4).
 //
-// 镜像来源：providers 适配器包的公开类型面（spec §2 规则 3：engine 不得
+// 镜像来源：@wudao-org/providers 的公开类型面（spec §2 规则 3：engine 不得
 // import adapters——providers 的类型也不行，depcruise tsPreCompilationDeps 把
 // import type 同样计边）。镜像与本尊的结构一致性由装配点
 // (packages/cli/src/kernel-bindings.ts) 的 tsc 结构检查兜底：漂移即红。
@@ -54,6 +54,9 @@ export interface ProviderConfig {
      *  `reasoning_content` (never | toolCallTurns | always; default never =
      *  byte-identical status quo). Set via WUDAO_REASONING_REPLAY. */
     readonly reasoningReplay?: ReasoningReplay;
+    /** opencode round 4: DeepSeek 线约折叠（per-model 目录条目 ?? profile 钉；
+     *  见 ReasoningWireConvention）。缺省缺席 = on-reasoning-only，字节零变更。 */
+    readonly reasoningWireConvention?: ReasoningWireConvention;
     /** M48 §2: terminal-shape repair gate — resolved from the profile when the
      *  hand-built config omits it (deepseek/glm/wudao true, qwen false). */
     readonly acceptsReasoningOnlyFinish?: boolean;
@@ -110,6 +113,8 @@ export interface ProviderConfig {
      *  validator; the registry refuses them at save AND load). Absent =
      *  nothing on the wire, byte-identical; an empty {} spreads to nothing. */
     readonly extraHeaders?: Readonly<Record<string, string>>;
+    /** 观测缝（pi 002fc8385）：SSE 帧 JSON.parse 后的原始 chunk 旁路——纯观察非 hook（抛错吞掉、收到结构化克隆），缺席字节不变。仅 openai-chat wire 生效；anthropic/responses 适配器暂不发帧。 */
+    readonly onRawFrame?: (frame: unknown) => void;
     /** Persona fallback (spec §6): data-only. CLI resolves the registry and
      *  constructs PersonaRuntime from this at startup. */
     readonly persona?: {
@@ -139,6 +144,25 @@ export // M47 §1 (B1): the reasoning-replay contract. The harness STORES
 //   toolCallTurns  — ONLY assistant messages carrying tool_calls;
 //   always         — every assistant message that has reasoning.
 type ReasoningReplay = "never" | "toolCallTurns" | "always";
+
+export /** opencode round 4 —— DeepSeek 线约（reasoning_content 的**字段在场**契约）：
+ *   "always"           —— 每个 assistant 消息都带 reasoning_content（值 =
+ *                         回放契约命中的存储字节，否则 ""）。取证：opencode
+ *                         transform.ts「Deepseek requires all assistant
+ *                         messages to have reasoning on them」——对含 deepseek
+ *                         的模型 id 无条件注入空 reasoning part。与本仓
+ *                         ω99-39 正交：探针证的是**内容**被丢 → 内容回放被
+ *                         cap 在 never；空串在场零计费零缓存损耗，保住线
+ *                         形态契约。
+ *   "on-reasoning-only" —— 缺省/现行行为：只有回放契约命中的消息带字段
+ *                         （MiMo-Code 工具轮空骑行 + 常规回放），非
+ *                         DeepSeek 线字节零变更。
+ * 日期门（survey 建议的 effort-tier 式 release-date 门）：opencode 本身**没有**
+ * 对 DeepSeek 规则设日期门（其日期门只用在 OpenAI effort 档位——已核对
+ * transform.ts），无已知边界 → 保守缺省 = 整个 deepseek 目录 "always"；
+ * 未来模型的释放边界出现时，钉在该模型目录条目的同名字段上翻面（见
+ * ProviderModelEntry.reasoningWireConvention / resolveReasoningWireConvention）。 */
+type ReasoningWireConvention = "always" | "on-reasoning-only";
 
 export /** The ω-2b window-semantics union, named (registry/UserProviderConfig reuses it). */
 type WindowMode = "shared" | "independent" | "unknown";
@@ -190,6 +214,12 @@ export interface ProviderProfile {
      *  MUST stay unpinned (byte-identical). Caps the user's intent at the
      *  resolution seam (see capClientReasoningReplay) — not a new knob. */
     readonly dropsClientReasoningReplay?: boolean;
+    /** opencode round 4: DeepSeek 线约——reasoning_content 字段在**所有**
+     *  assistant 消息在场（值 = 回放字节 ?? ""）。与 dropsClientReasoningReplay
+     *  正交：那个 cap 的是内容回放，这个钉的是字段在场。缺省
+     *  "on-reasoning-only" = 现行行为（未钉 profile 字节零变更）。日期门：
+     *  per-model 目录条目覆盖（见 resolveReasoningWireConvention）。 */
+    readonly reasoningWireConvention?: ReasoningWireConvention;
     /** ω-2b (I1-c): how this endpoint counts the context window against a
      *  request. "shared" — prompt and completion draw on ONE window (DeepSeek:
      *  a prompt at 63% can still 400 because max_tokens pushed the total over);
@@ -388,6 +418,11 @@ interface ProviderModelEntry {
     readonly name: string;
     readonly contextLength?: number;
     readonly prices?: ModelPrices;
+    /** opencode round 4: per-model wire-convention override — the DATE GATE's
+     *  landing spot (a model released after the DeepSeek requirement changed
+     *  flips to "on-reasoning-only" here; the profile default stays "always").
+     *  Absent = follow the profile (resolveReasoningWireConvention). */
+    readonly reasoningWireConvention?: ProviderProfile["reasoningWireConvention"];
 }
 
 export /** A load outcome: the entries that validated, plus one row per entry that
@@ -626,6 +661,13 @@ export interface ProviderOptions {
      *  gap past it aborts the download and raises the enriched StreamIdleError.
      *  0 disables the abort. */
     readonly streamIdleHardMs?: number;
+    /** 2026-12-09 长程弧：任务墙钟剩余量探针（ms，undefined = 无任务预算）。
+     *  重试梯子在每次重试前检查它——剩余不足以覆盖「一次等待 + 一次尝试」时
+     *  不再重试，直接抛错让上层收口。根因：maxRetries=4 × 300s 停滞 = 1500s，
+     *  900s 的小预算任务被三次停滞直接全灭（polyglot-rust-c 实测）。 */
+    readonly remainingBudgetMs?: () => number | undefined;
+    /** 见 RetryLadderOptions.stallAttemptCostMs——CLI 传入它生效的流式硬档。 */
+    readonly stallAttemptCostMs?: number;
     /** ω99-315: the soft tier's warn hook (at most once per silent gap). Pure
      *  observation — a warning never cancels the stream and never produces a
      *  model request; front-ends may render "still thinking, Ns silent". */
@@ -690,6 +732,25 @@ export interface RetryLadderOptions {
      *  A background source never retries an overload-class failure — it bails
      *  immediately with BackgroundOverloadError (see the allowlist block). */
     readonly querySource?: string;
+    /** 2026-12-09 长程弧 — 任务墙钟剩余量（ms）的只读探针。给了它，重试梯子
+     *  在每次重试前检查：剩余不足以覆盖「一次完整等待 + 至少一次真实尝试」
+     *  时不再重试，直接抛最后一个错误让上层收口。
+     *
+     *  根因（Terminal-Bench 实测）：maxRetries=4 × 单次停滞 300s = 最多 1500s，
+     *  而 polyglot-rust-c 的任务预算只有 900s——三次上游空白停滞就把整个预算
+     *  吃光，模型一次工具都没发。这不是模型能力问题，是重试策略对任务墙钟
+     *  完全无感知。缺省 undefined = 既有行为（零变化）。
+     *
+     *  真实尝试的最小估算：stall 类失败已经花掉了至少 streamIdleHardMs，所以
+     *  一次重试的真实代价 ≈ waitMs + 一次尝试；探针只守「别把最后的时间也排进
+     *  重试队列」。 */
+    readonly remainingBudgetMs?: () => number | undefined;
+    /** 2026-12-09 长程弧补丁：stall 类失败一次尝试的**实际成本**——即流式
+     *  看门狗的硬档窗口（一次停滞要等满 hard 档才会失败）。缺省 120s 估算
+     *  在实测里被证伪：polyglot-rust-c 活体复跑显示一次停滞 = 300s（idle
+     *  硬档），120s 的估算让守卫放行了注定吃光预算的第三次重试。调用方
+     *  （CLI）应传入它生效的 streamIdleHardMs。 */
+    readonly stallAttemptCostMs?: number;
     /** 121 项 1（a reference harness 498490680 形）— 容量观察者：catch 里判定为
      *  overload-class（isOverloadClassFailure：429/503/529/overload 体）时同
      *  步发射一次——无论该失败随后走重试、后台 bail 还是重抛。纯观察：绝不
@@ -737,4 +798,31 @@ export // M79 §3 — per-model input-modality metadata. Capability is EXACT MOD
 // pin (inputModalities) beats the catalog: a custom OpenAI-compatible
 // endpoint fronting a vision model can declare itself precisely.
 type InputModality = "text" | "image";
+
+// —— from packages/providers/src/model-selection.ts ——
+export /** A model selection's companion parameters — the params that ride a model
+ *  identity and can go STALE when the identity moves. Input-tolerant (the
+ *  display overlay carries strings); junk reads as catalog-rejected. */
+interface ModelCompanionParams {
+    readonly reasoningEffort?: string;
+}
+
+export /** The boundary's output: the (possibly alias-replaced) identity plus ONLY the
+ *  companions the active catalog accepts. `replaced` = a retired alias landed
+ *  on its replacement (companions of the OLD model were dropped wholesale);
+ *  `stripped` names each rejected companion (for the landing receipt). */
+interface SanitizedModelSelection {
+    readonly provider: string | undefined;
+    readonly model: string;
+    readonly companions: {
+        readonly reasoningEffort?: ReasoningEffort;
+    };
+    readonly replaced: boolean;
+    readonly stripped: readonly string[];
+}
+
+export /** 退役模型别名表：provider → { 退役名 → 替代模型名 }。条目只落在「我方
+ *  目录曾收录、后被移除」的真实退役名上（文档出处同 contextLength 的钉
+ *  纪律——不虚构映射条目）。空表 = 机制在位、无退役项。 */
+type RetiredModelAliases = Readonly<Record<string, Readonly<Record<string, string>>>>;
 
