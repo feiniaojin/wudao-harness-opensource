@@ -135,14 +135,14 @@ describe("δ — 在飞工具行的「转入后台」钮", () => {
 
   it("LiveArea: renders the button only on callId-carrying rows; the click carries the callId; absent onDetachTool renders the legacy row", async () => {
     const onDetach = vi.fn();
-    const c = mount(<LiveArea live={busy} onDetachTool={onDetach} />);
+    const c = mount(<LiveArea live={busy} history={[]} onDetachTool={onDetach} />);
     const buttons = c.querySelectorAll("button.detach");
     expect(buttons.length).toBe(1); // the callId-less row stays byte-identical
     expect(buttons[0]?.getAttribute("aria-label")).toContain("转入后台");
     await act(async () => { (buttons[0] as HTMLButtonElement).click(); });
     expect(onDetach).toHaveBeenCalledWith("call_1");
     // The legacy face (no handler): no button on ANY row.
-    const legacy = mount(<LiveArea live={busy} />);
+    const legacy = mount(<LiveArea live={busy} history={[]} />);
     expect(legacy.querySelectorAll("button.detach").length).toBe(0);
     expect(legacy.textContent).toContain("pnpm build");
   });

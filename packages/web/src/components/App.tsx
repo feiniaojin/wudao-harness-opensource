@@ -1094,6 +1094,11 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
           connected={connected}
           commands={commands}
           onSubmit={onSubmit}
+          // 工具卡弧 Task 6: the unified card's onOpenFile seam — the SAME
+          // onHistoryOpenFile line ChatColumn's advanced assembly rides (the
+          // App's stable open-tab callback; fv-chip / edit diff path chip →
+          // 文件 tab).
+          onOpenFile={onHistoryOpenFile}
           onSideAsk={askSideQuestion}
           sideQas={sideQas}
           onPromoteSideQa={promoteSideQa}

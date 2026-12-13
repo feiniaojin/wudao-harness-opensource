@@ -1,10 +1,8 @@
 /* --- M63 §D: turn status (research 35 #6) --- */
 .turnlive { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-1) 0; }
-/* UI-3 C1: the busy tool rows ride .act-row's geometry here (full card
-   chrome — the .panel-list strip does not apply outside a panel), but a
-   busy tool has no body to expand: the pointer must not promise one (the
-   .panel-list precedent, same reasoning for the simple face's turnlive). */
-.turnlive .act-row { cursor: default; }
+/* (工具卡弧 T7: .turnlive .act-row 的 cursor 死样式退役——run 卡自 T5 起
+   是 RunToolCallCard（.toolcard 壳），其头行 cursor default 已由
+   10-toolcards.css 的 [data-status="run"] .head 规则钉住。) */
 .turnstatus { display: flex; flex-direction: column; gap: var(--sp-1); color: var(--text-1); }
 /* 0.3.81 双转圈收口: one quiet head line — spinner + label + clock + hint
    share a row (the old column stack put each on its own line above the

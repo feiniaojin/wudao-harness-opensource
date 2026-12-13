@@ -204,7 +204,7 @@ describe("119 ② — the surface re-allocation (floats/cards vs insets vs canva
     // 合并裁决：`.provider-card` 随本弧的行列表退役（markup 与样式都删了），
     // 换 `.provider-detail`（弹窗本体仍是浮起卡）；`.pre` 归 0.5.57 墨玉的
     // 「嵌进正文的槽」（surface-2 + inset，见下方 §B 断言），不再是浮起卡。
-    for (const sel of [".toolcard", ".act", ".toolgroup", ".provider-detail"]) {
+    for (const sel of [".toolcard", ".toolgroup", ".provider-detail"]) {
       expect(decl(sel, "background"), `${sel} stays a lifted card`).toBe("var(--surface)");
     }
     // 墨玉 §B：代码块是「嵌进正文的槽」——凹下面（surface-2 + --inset-sh 浅影），
@@ -215,8 +215,10 @@ describe("119 ② — the surface re-allocation (floats/cards vs insets vs canva
     // 不是 surface 卡——但同为「浮起小卡」，卡内嵌面走 surface-2（下钉）。
     expect(decl(".approval", "background")).toBe("rgb(var(--warn-rgb) / .07)");
     expect(decl(".permission-card", "background")).toBe("rgb(var(--warn-rgb) / .07)");
-    // 卡内嵌面 = surface-2（+1 档）：活动行 hover / cmd 嵌条 / chip 选中。
-    expect(decl(".act-row:hover", "background")).toBe("var(--surface-2)");
+    // 卡内嵌面 = surface-2（+1 档）：工具卡头行（D 语言 .top 命令条——
+    // 工具卡弧 T7：活动行 hover 随旧卡退役，嵌面钉随迁到统一卡头行常态
+    // 底）/ cmd 嵌条 / chip 选中。
+    expect(decl(".toolcard .head", "background")).toBe("var(--surface-2)");
     expect(decl(".approval .cmd", "background")).toBe("var(--surface-2)");
     expect(decl(".chip.on", "background")).toBe("var(--surface-2)");
   });
@@ -300,7 +302,6 @@ describe("119 ③ — the radius census (one scale, every consumer classified)",
 
   it("the CARD tier (md 8) is exactly the card/input/bubble family — bidirectional", () => {
     expect(tiersOf(stylesCss, "md")).toEqual([
-      ".act",
       ".approval",
       ".approval .cmd, .permission-card .cmd",
       ".armed-branch",
@@ -366,7 +367,7 @@ describe("119 ③ — the radius census (one scale, every consumer classified)",
 
   it("square corners survive only as seamless members (0) and circles as 50%", () => {
     expect(tiersOf(stylesCss, "zero")).toEqual([
-      ".panel-list > .act",
+      ".panel-list > .toolcard",
       ".pop .menu.model-menu .mi.mrec",
       ".reply-card",
       ".toolgroup .toolcard",

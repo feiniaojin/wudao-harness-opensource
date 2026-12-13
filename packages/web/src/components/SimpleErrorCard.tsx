@@ -5,7 +5,9 @@
 // network / default each get their own wording); the one actionable case
 // (继续) offers a button that submits the recovery text through the normal
 // input path.
-import { capLines, CARD_LINE_CAP } from "./SimpleActivityCard.js";
+// 工具卡弧 T7：capLines/CARD_LINE_CAP 的 import 源自退役的活动卡组件改指
+// ToolCallCard（T1 起的单一事实源）。
+import { capLines, CARD_LINE_CAP } from "./ToolCallCard.js";
 import { Icon } from "./Icon.js";
 
 export interface RecoveryAction {

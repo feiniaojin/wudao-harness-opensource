@@ -155,7 +155,7 @@ describe("ui-parity B — the advanced tool card (.act paradigm)", () => {
     expect(decl(".toolcard", "overflow")).toBe("hidden");
   });
 
-  it("the head is a BUTTON row: status-colored mark + name + params + chevron; the text contract holds", () => {
+  it("the head is a BUTTON row: status glyph + name; the unified card's three-row contract holds", () => {
     const c = mount(
       <HistoryItem entry={{ kind: "tool", name: "read_file", summary: "src/a.ts", resultPreview: "ok" }} />,
     );
@@ -164,27 +164,29 @@ describe("ui-parity B — the advanced tool card (.act paradigm)", () => {
     const head = c.querySelector(".toolcard .head") as HTMLButtonElement;
     expect(head.tagName).toBe("BUTTON");
     expect(head.getAttribute("aria-expanded")).toBe("true");
-    // 2026-12-10 Task3（D 语言 .tcard）：头行=命令条（name+args），状态角
-    //（✓）移右缘；旧 ▾/▸ 折叠角标退役（aria-expanded 仍是状态源）。
-    expect(head.textContent).toContain("read_file(src/a.ts)");
-    expect(c.querySelector(".toolcard .mark")?.textContent).toBe("✓");
+    // 工具卡弧 T4：统一卡——头行=状态符（.st，✓→IconCheck 字形 + sr-only
+    // 状态词）+name；参数下移入参行（.tc-in .tc-val），不再拼 name(args)。
+    expect(head.querySelector(".name")?.textContent).toBe("read_file");
+    expect(c.querySelector(".toolcard .tc-in .tc-val")?.textContent).toBe("src/a.ts");
+    expect(c.querySelector(".toolcard .head .st svg")).not.toBeNull();
+    expect(c.querySelector(".toolcard .head .sr-only")?.textContent).toBe("完成");
     expect(c.querySelector(".toolcard .chev")).toBeNull();
   });
 
-  it("data-status drives the mark color: ok green / run accent / err danger", () => {
-    expect(decl('.toolcard[data-status="ok"] .mark', "color")).toBe("var(--ok)");
-    expect(decl('.toolcard[data-status="run"] .mark', "color")).toBe("var(--accent)");
-    expect(decl('.toolcard[data-status="err"] .mark', "color")).toBe("var(--danger)");
+  it("data-status drives the status-slot color: run accent / err danger, ok stays neutral text-2", () => {
+    // 工具卡弧 T7：旧高级卡的 .mark 家族退役——状态槽是统一卡的 .st（ok
+    // 态中性 text-2，err/run 才着语义色——T1 契约）。
+    expect(decl(".toolcard .head .st", "color")).toBe("var(--text-2)");
+    expect(decl('.toolcard[data-status="run"] .head .st', "color")).toBe("var(--accent)");
+    expect(decl('.toolcard[data-status="err"] .head .st', "color")).toBe("var(--danger)");
     // fix round 2 (M3): the status rides the entry's COMPLETED state — a
     // history tool entry is committed by definition (live tools render in
     // LiveArea), so a completed entry with an EMPTY resultPreview is ✓ ok,
     // never ◐ run. The run derivation stays for the CSS contract only.
     const done = mount(<HistoryItem entry={{ kind: "tool", name: "shell", summary: "npm t" }} />);
     expect(done.querySelector(".toolcard")?.getAttribute("data-status")).toBe("ok");
-    expect(done.querySelector(".toolcard .mark")?.textContent).toBe("✓");
-    // fix round 1: the mockup-v2 GLYPHS — ✓ ok / ◐ run / ✕ err (the inkline
-    // ⏺/⏹ text marks retired by the coordinator ruling).
-    expect(decl('.toolcard[data-status="run"] .mark', "color")).toBe("var(--accent)");
+    expect(done.querySelector(".toolcard .head .st svg")).not.toBeNull(); // T4: ✓ = IconCheck glyph + sr-only word
+    expect(done.querySelector(".toolcard .head .sr-only")?.textContent).toBe("完成");
   });
 
   it("clicking the head folds/unfolds the body (default open — the historical surface)", () => {
@@ -192,22 +194,29 @@ describe("ui-parity B — the advanced tool card (.act paradigm)", () => {
       <HistoryItem entry={{ kind: "tool", name: "shell", summary: "npm t", resultPreview: "done" }} />,
     );
     const head = c.querySelector(".toolcard .head") as HTMLButtonElement;
-    expect(c.querySelector(".toolcard .result")).not.toBeNull();
+    expect(c.querySelector(".toolcard .tc-out")).not.toBeNull();
     act(() => {
       head.dispatchEvent(new Event("click", { bubbles: true }));
     });
     expect(head.getAttribute("aria-expanded")).toBe("false");
-    expect(c.querySelector(".toolcard .result")).toBeNull();
+    expect(c.querySelector(".toolcard .tc-out")).toBeNull();
     act(() => {
       head.dispatchEvent(new Event("click", { bubbles: true }));
     });
-    expect(c.querySelector(".toolcard .result")).not.toBeNull();
+    expect(c.querySelector(".toolcard .tc-out")).not.toBeNull();
   });
 
-  it("the body is the capped mono result region: 132px ceiling, internal scroll", () => {
-    expect(decl(".toolcard .result", "max-height")).toBe("132px");
-    expect(decl(".toolcard .result", "overflow-y")).toBe("auto");
-    expect(decl(".toolcard .result", "font-family")).toBe("var(--mono)");
+  it("the body is the capped mono result region: collapsed 132 clip, expanded 960 inner scroll", () => {
+    // 工具卡弧 T7：旧高级卡 .result 的 CSS 帽退役——统一卡的截断帽骑
+    // .tc-out[data-truncated]（T1 语义：当前帽下真截才挂），正文在 .tc-text。
+    // 终审 I-1 修：帽拆两态且自行级 .tc-out 移到 .tc-text——折叠 132px 截
+    // 断；展开（data-expanded）抬 960px 帽 + 内滚（EXPAND_LINE_CAP「超 50
+    // 行卡内滚动」的 CSS 兑现；旧行级规则把 >50 行展开态剪死是缺陷）。
+    expect(decl('.toolcard .tc-out[data-truncated="true"] .tc-text', "max-height")).toBe("132px");
+    expect(decl('.toolcard .tc-out[data-truncated="true"] .tc-text', "overflow")).toBe("hidden");
+    expect(decl('.toolcard .tc-out[data-truncated="true"][data-expanded="true"] .tc-text', "max-height")).toBe("960px");
+    expect(decl('.toolcard .tc-out[data-truncated="true"][data-expanded="true"] .tc-text', "overflow-y")).toBe("auto");
+    expect(decl(".toolcard .tc-text", "font-family")).toBe("var(--mono)");
   });
 
   it("the err variant: danger border + danger head (reads without expanding)", () => {
@@ -218,9 +227,13 @@ describe("ui-parity B — the advanced tool card (.act paradigm)", () => {
     const card = c.querySelector(".toolcard") as HTMLElement;
     expect(card.classList.contains("err")).toBe(true);
     expect(card.getAttribute("data-status")).toBe("err");
-    expect(card.querySelector(".mark")?.textContent).toBe("✕");
-    expect(card.textContent).toContain("shell(npm t)");
-    expect(card.textContent).toContain("↳ [error]");
+    // T4: err 态状态符仍是文本 ✕（红律——失败首行即摘要）；出参行着
+    // .err 壳、块标签读「出错」，正文不再带 `↳` 前缀。
+    expect(card.querySelector(".head .st")?.textContent).toBe("✕");
+    expect(card.querySelector(".head .name")?.textContent).toBe("shell");
+    expect(card.querySelector(".tc-in .tc-val")?.textContent).toBe("npm t");
+    expect(card.querySelector(".tc-out.err .tc-text")?.textContent).toBe("boom");
+    expect(card.querySelector(".tc-out .tc-label")?.textContent).toBe("出错");
   });
 
   it("the toolgroup wears the same card chrome; expanded members ride the hairline list inside it", () => {

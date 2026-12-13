@@ -38,8 +38,9 @@ import { useRecentWorkspaces } from "../use-recent-workspaces.js";
 import { IconFolder, IconFolderOpen, IconFile, IconChevronRight, IconChevronDown, IconRefresh, IconMenu } from "./icons.js";
 import { ContextMenu, copyToClipboard } from "./ContextMenu.js";
 import type { ContextMenuItem } from "./ContextMenu.js";
-// ω99-163: the reveal seam — the ω99-125 file card's same source
-// (SimpleActivityCard): a null-safe desktop invoke, browser-silent.
+// ω99-163: the reveal seam — the ω99-125 file card's same source (the
+// retired activity card's legacy, now ToolCallCard's FileCardRow): a
+// null-safe desktop invoke, browser-silent.
 import { tauriInvokeCommand } from "../tauri-invoke.js";
 
 /** The spec §2 default-hidden set beyond dotfiles (the server's hidden flag
@@ -74,7 +75,7 @@ function joinRel(parent: string, name: string): string {
 
 /** ω99-163: 右键「在访达中显示」的绝对路径——树持工作区相对路径，
  * join 面板根；连接前的「工作区」占位窗（非 / 开头）返回 null（点击静默
- * no-op，与 SimpleActivityCard 的浏览器态同姿——垫片自静默，无特判）。 */
+ * no-op，与文件卡的浏览器态同姿——垫片自静默，无特判）。 */
 function absPathFor(root: string, rel: string): string | null {
   if (!root.startsWith("/")) return null;
   const trimmed = rel.replace(/^\/+/, "");

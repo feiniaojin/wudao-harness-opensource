@@ -90,34 +90,39 @@ describe("App conversation surface", () => {
     expect(text).toContain("── resumed wudao-liv · 3 messages ──");
     expect(text).toContain("fix the bug …"); // first-line echo (M64-visual §3: the › marker left with the bubble)
     expect(text).toContain("Done"); // the heading text — the literal `#` prefix left with the 2026-08-26 §3.2 change
-    expect(text).toContain("edit(src/a.ts)"); // Task3（D 语言）：状态角移右缘
-    expect(text).toContain("↳ ok");
-    expect(text).toContain("shell(npm t)");
-    expect(text).toContain("✕");
-    expect(text).toContain("[error]");
-    // 0.3.82（0.3.81 凌乱反馈）: the edit entry renders the shared collapsed
-    // EditCard now (one card language on both faces) — the diff lives behind
-    // the row's 查看改动 toggle, so the old bare-DiffView pins (path head
-    // always in the DOM, - b/+ B always printed) read from the EXPANDED
-    // body. Collapsed first: the 32px row names the file.
-    const editCard = h.container.querySelector(".act[data-kind='diff']") as HTMLElement;
-    expect(editCard).not.toBeNull();
-    expect(editCard.querySelector(".act-row")?.getAttribute("aria-expanded")).toBe("false");
-    expect(editCard.querySelector(".act-row")?.textContent).toContain("src/a.ts");
-    expect(editCard.querySelector(".act-row")?.textContent).toContain("查看改动");
-    expect(h.container.querySelector(".diff .path")).toBeNull(); // the diff is folded
-    await act(async () => {
-      (editCard.querySelector(".act-row") as HTMLButtonElement).click();
-    });
+    // 工具卡弧 T4：高级面 tool/edit 两 case 均骑统一卡——旧 name(args) 头 +
+    // `↳` 体退役，逐卡钉头行 name / 入参行 / 出参行。
+    const cards = [...h.container.querySelectorAll(".toolcard")] as HTMLElement[];
+    expect(cards).toHaveLength(3);
+    const editTool = cards.find((el) => el.querySelector(".tc-out .tc-text")?.textContent === "ok");
+    expect(editTool?.querySelector(".head .name")?.textContent).toBe("edit");
+    expect(editTool?.querySelector(".tc-in .tc-val")?.textContent).toBe("src/a.ts");
+    const shellErr = cards.find((el) => el.classList.contains("err"));
+    expect(shellErr?.querySelector(".head .name")?.textContent).toBe("shell");
+    expect(shellErr?.querySelector(".tc-in .tc-val")?.textContent).toBe("npm t");
+    expect(shellErr?.querySelector(".head .st")?.textContent).toBe("✕");
+    expect(shellErr?.querySelector(".tc-out .tc-text")?.textContent).toBe("[error]"); // err 空 preview 的出参占位
+    // The edit ENTRY (kind "edit") rides the unified card too — the diff
+    // body is the 出参 row, open by default (the old collapsed 查看改动
+    // row retired with the T4 switch).
+    const editEntry = cards.find((el) => el.querySelector(".tc-diff") !== null);
+    expect(editEntry).toBeDefined();
+    expect(editEntry?.getAttribute("data-open")).toBe("true");
+    expect(editEntry?.querySelector(".tc-in .tc-val")?.textContent).toBe("src/a.ts");
     // inkline T3: the edit card's ✏️ prefix was an icon slot — it renders an
     // IconFileText svg now (spec §1.5), so the pin moves from the unicode
     // glyph to the svg + the path text.
-    const diffPath = h.container.querySelector(".diff .path");
+    const diffPath = editEntry?.querySelector(".diff .path");
     expect(diffPath?.textContent).toContain("src/a.ts");
     expect(diffPath?.querySelector("svg")).not.toBeNull();
     const textAfter = h.container.textContent ?? "";
     expect(textAfter).toContain("- b");
     expect(textAfter).toContain("+ B");
+    // One head click folds the diff away (the toggle contract).
+    await act(async () => {
+      (editEntry?.querySelector(".head") as HTMLButtonElement).click();
+    });
+    expect(h.container.querySelector(".diff .path")).toBeNull();
     // 墨线 T11 (controller 补完): the history board DELEGATES to the
     // re-shelled TodoBoard — .todo > .todo-bar (2px accent line, inline
     // width = done/total) + .todo-box checkbox rows. The old inline .board
@@ -180,9 +185,10 @@ describe("App conversation surface", () => {
     const text = h.container.textContent ?? "";
     expect(text).toContain("思考过程"); // 0.3.8: the concluded label (this old-server frame carries no thinking flag)
     expect(text).toContain("partial ans");
-    // 墨线 T10: the busy tool rides the timeline row contract now — verb +
-    // mono file (读取 src/x.ts), not the raw `name(summary)` RPC line.
-    expect(text).toContain("读取");
+    // 墨线 T10 → 工具卡弧 T5: the busy tool rides the unified run card —
+    // head name + 入参行 (read_file · src/x.ts), not the raw
+    // `name(summary)` RPC line.
+    expect(text).toContain("read_file");
     expect(text).toContain("src/x.ts");
     // ω99-160: gating 尾随源中文化——钉的是 gating 尾在场，文案随源走。
     // Task6: the steering queue's face is the ⏳ bubble at the history tail

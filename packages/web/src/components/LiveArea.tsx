@@ -10,19 +10,19 @@
 //
 // 墨线 T10 (spec §5): the tool flow is a TIMELINE PANEL, not loose lines —
 // .panel > .panel-head(.panel-title 工具流 + .panel-count `N 项`) +
-// .panel-list, the busy tools riding the SAME Task-5 .act/.act-row contract
-// the history cards use (verb + mono file + status glyph). Rows are
+// .panel-list. 工具卡弧 Task 5: the busy tools ride the UNIFIED run card
+// (RunToolCallCard — the same .toolcard shell the history commits, run 态),
 // hairline-separated by the list's adjacent-sibling rule (Linear issue-list
-// language, 非卡片堆): the .act card chrome yields to the list seams via one
+// language, 非卡片堆): the card chrome yields to the list seams via one
 // scoped strip in styles.css, never a forked copy.
 //
 // 墨线 T11 (T5 寄存项, controller r1) → 会话流四修 Task8: the working glyph
-// is the sparkle breathing star — the same 统一工作符号 the history cards use
-// (SimpleActivityCard), so both surfaces share ONE waiting glyph.
+// is the sparkle breathing star — the same 统一工作符号 the history cards use,
+// so both surfaces share ONE waiting glyph.
 import React from "react";
-import type { LiveBusyTool, LiveState } from "../protocol.js";
+import type { HistoryEntry, LiveBusyTool, LiveState } from "../protocol.js";
 import { StreamingMarkdown } from "../markdown.js";
-import { activityKindOf, activityVerbOf } from "./SimpleActivityCard.js";
+import { RunToolCallCard, busyToolHasCard } from "./ToolCallCard.js";
 import { AssistantReply } from "./AssistantReply.js";
 import { Icon } from "./Icon.js";
 
@@ -65,56 +65,6 @@ export function ReasoningBlock({ text, streaming = false, defaultOpen = false }:
   );
 }
 
-/** One in-flight tool as a timeline row — the Task-5 row contract with the
- *  card chrome left to the list: .act root carries data-kind/data-status
- *  ("run" — there is no result yet), the row itself is NOT a button (a busy
- *  tool has no body to expand; the scoped cursor pin says so), and the
- *  sidecar check rides the right-edge tail in the warn tone.
- *
- *  UI-3 C1: exported so the 简洁面 rides the SAME row (one contract, two
- *  surfaces — the advanced timeline strips the card chrome via .panel-list,
- *  the simple turnlive keeps it; both pin the cursor off the row).
- *  借鉴弧 δ (penguin 367ab084): the row's ONE action — 转入后台 (the α2
- *  recall button's idiom on the busy face). Rendered only when the row
- *  carries a callId AND the surface wired a handler (old servers/rows
- *  without callId stay byte-identical); a typed refusal surfaces as a
- *  notice, never a silent no-op. */
-export function BusyToolRow({ tool, onDetach }: { readonly tool: LiveBusyTool; readonly onDetach?: (callId: string) => void }): React.JSX.Element {
-  const kind = activityKindOf(tool.name);
-  // ω99-63: the streaming call's live tail renders as ONE dim line under the
-  // row — the LAST non-empty line (the most recent output), truncated. No
-  // tail → no line: pre-ω99-63 rows stay byte-identical.
-  // 品牌弧补丁（用户令「看不到执行过程」）：尾行 1 行→最近 3 行——
-  // shell 流式输出/读文件进度等多行执行过程可见，不只是最后一行。
-  const tailLines = tool.tail === undefined
-    ? []
-    : tool.tail.split("\n").filter((l) => l.trim() !== "").slice(-3);
-  return (
-    <div className="act" data-kind={kind} data-status="run">
-      <div className="act-row" data-status="run">
-        <span className="act-st st-run" aria-hidden={true}>
-          <Spinner />
-        </span>
-        <span className="sr-only">进行中</span>
-        <span className="act-verb">{activityVerbOf(tool.name)}</span>
-        {/* 品牌弧补丁（用户令「根本不知道什么工具在执行」）：摘要空时回退显示
-            工具名——行面永远可识别（审计可读性；summarize 默认空串族不再裸动词）。 */}
-        <span className="act-file">{tool.summary !== "" ? tool.summary : tool.name}</span>
-        {/* ω99-160: gating 尾中文化——盾牌 emoji 承载安全语义，文字只需状态词；结构零动。 */}
-        {tool.gating ? (
-          <span className="act-tail gating">
-            <Icon name="shield" size={11} /> 检查中
-          </span>
-        ) : null}
-        {onDetach !== undefined && tool.callId !== undefined ? (
-          <button type="button" className="detach" aria-label="把这个工具调用转入后台" title="不再等待——调用转后台继续跑，完成后自动并入对话" onClick={() => onDetach(tool.callId as string)}>转入后台</button>
-        ) : null}
-      </div>
-      {tailLines.length > 0 ? <div className="act-tail-line">{tailLines.join("\n")}</div> : null}
-    </div>
-  );
-}
-
 /** UI-3 C4 + 2026-08-26 §3.2: the streaming answer with its typing cursor —
  *  ONE component for both faces (the advanced surface and the simple
  *  turnlive), so the card + ▌ land identically wherever an answer streams.
@@ -133,7 +83,7 @@ export function LiveAnswer({ text }: { readonly text: string }): React.JSX.Eleme
   );
 }
 
-export function LiveArea({ live, onDetachTool }: { live: LiveState; onDetachTool?: (callId: string) => void }): React.JSX.Element {
+export function LiveArea({ live, history, onDetachTool }: { live: LiveState; history: readonly HistoryEntry[]; onDetachTool?: (callId: string) => void }): React.JSX.Element {
   // The panel counts the TOOL events (the busyTools list) — reasoning and
   // answer ride the same timeline but are not tools. (会话流四修 Task6: the
   // steering queue's ⏳ lines retired — the ⏳ bubble at the history tail is
@@ -150,7 +100,9 @@ export function LiveArea({ live, onDetachTool }: { live: LiveState; onDetachTool
       <div className="panel">
         <div className="panel-head">
           <span className="panel-title">工具流</span>
-          {/* ω99-160: 计数词中文化——与同行中文标题「工具流」一致；结构零动。 */}
+          {/* ω99-160: 计数词中文化——与同行中文标题「工具流」一致；结构零动。
+              工具卡弧 Task 5：计数=busyTools 总数，不随 dedup 缩——dedup 是
+              渲染防线（同一次写不画两遍 ◐），不是「少了一件事」。 */}
           <span className="panel-count">{`${events.length} 项`}</span>
         </div>
         <div className="panel-list">
@@ -160,9 +112,17 @@ export function LiveArea({ live, onDetachTool }: { live: LiveState; onDetachTool
               这里从源头掐断；组件体内那道 early return 退为历史/持久化路径的
               纵深防御。 */}
           {live.reasoning.trim() !== "" ? <ReasoningBlock text={live.reasoning} streaming={live.thinking ?? false} defaultOpen={true} /> : null}
-          {events.map((t, i) => (
-            <BusyToolRow key={`${t.name}:${t.summary}:${i}`} tool={t} onDetach={onDetachTool} />
-          ))}
+          {/* 工具卡弧 Task 5：busy 行换统一 run 卡（RunToolCallCard），并把
+              busyToolHasCard dedup 自简洁面推广到高级面——edit 在
+              tool_call_started 即落史卡（card ◐ + busy 行 ◐ 的双渲染防线），
+              write_file 命中同 path edit 条目同理；计数照报总数（上方
+              panel-count）。T5 评审修：map 的索引取自过滤前的原数组——
+              dedup 掉前面的行时，幸存卡的键不再平移（不无谓重挂）。 */}
+          {events.map((t, i) =>
+            busyToolHasCard(t, history) ? null : (
+              <RunToolCallCard key={`${t.name}:${t.summary}:${i}`} tool={t} onDetach={onDetachTool} />
+            ),
+          )}
         </div>
       </div>
       ) : null}

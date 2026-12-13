@@ -46,7 +46,6 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 describe("UI-5 顺手项 A — the mount-keyframe family completion", () => {
   const POP = /animation:\s*pop var\(--dur-fast\) var\(--ease\);/;
-  const FADE = /animation:\s*fade var\(--dur-fast\) var\(--ease\);/;
 
   it(".menu.ctx (the right-click menu) enters through the pop mount keyframe", () => {
     expect(STYLES_CSS).toMatch(new RegExp(String.raw`\.menu\.ctx\s*\{[^}]*${POP.source}`, "s"));
@@ -62,8 +61,9 @@ describe("UI-5 顺手项 A — the mount-keyframe family completion", () => {
     expect(STYLES_CSS).toMatch(new RegExp(String.raw`(^|\})\s*\.ws-menu\s*\{[^}]*${POP.source}`, "s"));
   });
 
-  it(".toolcard .result (the advanced expand body) enters through the fade mount keyframe", () => {
-    expect(STYLES_CSS).toMatch(new RegExp(String.raw`\.toolcard \.result\s*\{[^}]*${FADE.source}`, "s"));
+  it("the retired card bodies' fade mounts stay gone (工具卡弧 T7：.toolcard .result/.act-body 随旧卡家族退役)", () => {
+    expect(STYLES_CSS).not.toMatch(/\.toolcard \.result\s*\{/);
+    expect(STYLES_CSS).not.toMatch(/\.act-body\s*\{/);
   });
 
   it("reused, not duplicated — exactly one pop and one fade keyframes sheet-wide; reduced-motion stays universal", () => {
@@ -74,12 +74,6 @@ describe("UI-5 顺手项 A — the mount-keyframe family completion", () => {
     expect(STYLES_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\*, \*::before, \*::after\s*\{/);
     expect(STYLES_CSS).toMatch(/prefers-reduced-motion[\s\S]*?animation-duration:\s*\.01ms\s*!important/);
     expect(STYLES_CSS).toMatch(/prefers-reduced-motion[\s\S]*?animation-iteration-count:\s*1\s*!important/);
-  });
-
-  it("no layout value moved: the .result cap and the ws-menu geometry are untouched by the animation lines", () => {
-    const result = /\.toolcard \.result\s*\{([^}]*)\}/.exec(STYLES_CSS)?.[1] ?? "";
-    expect(result).toMatch(/max-height:\s*132px;/);
-    expect(result).not.toMatch(/transition|transform/); // opacity-only keyframes, no layout tricks
   });
 });
 

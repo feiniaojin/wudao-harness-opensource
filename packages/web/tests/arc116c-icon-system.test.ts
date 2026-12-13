@@ -21,7 +21,7 @@
 //   ③ Icon 组件渲染契约——单 <svg>（无嵌套：@license 注释的 ">" 解析坑由
 //      omega99-224 字节快照抓过，此处钉死）、.ic 基线类、aria-hidden、
 //      1.5 描边、0.9 光学缩放、filled 实心态；
-//   ④ 抽样点位渲染——工具行（SimpleActivityCard 文件图标）+ 侧栏
+//   ④ 抽样点位渲染——工具行（ToolCallCard 文件图标——工具卡弧 T6 起极简面挂统一卡）+ 侧栏
 //      （SessionSidebar ⏰ 标记）+ 权限卡条带（Task6：排队/注入 chip 随本地
 //      排队退役——hourglass 字形由 ⏳ 气泡 .bub-qtag 承担，钉面迁
 //      ui-queue-bubble.test.tsx）；
@@ -36,7 +36,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { readStyles } from "./styles-source.js";
 import { Icon } from "../src/components/Icon.js";
-import { SimpleActivityCard, fileIconOf } from "../src/components/SimpleActivityCard.js";
+import { ToolCallCard, fileIconOf } from "../src/components/ToolCallCard.js";
 import { SessionSidebar } from "../src/components/SessionSidebar.js";
 import { PermissionModal } from "../src/components/PermissionModal.js";
 
@@ -261,14 +261,14 @@ describe("116 弧 C ③ — Icon 组件契约", () => {
 // ④ —— 抽样点位渲染（工具行 / 侧栏 / chip / 权限卡）
 // ---------------------------------------------------------------------------
 describe("116 弧 C ④ — 抽样点位", () => {
-  it("工具行：SimpleActivityCard 交付物文件图标 = 细线 svg（xlsx→chart-column 派生）", () => {
+  it("工具行：ToolCallCard 交付物文件图标 = 细线 svg（xlsx→chart-column 派生）", () => {
     expect(fileIconOf("报表.xlsx")).toBe("chart-column");
     const c = mount(
-      createElement(SimpleActivityCard, {
+      createElement(ToolCallCard, {
         entry: { kind: "tool", name: "make_xlsx", summary: "", resultPreview: "x", file: { path: "/w/报表.xlsx", name: "报表.xlsx", bytes: 1536 } },
       }),
     );
-    const icon = c.querySelector(".act .act-file-card .act-file-icon") as HTMLElement;
+    const icon = c.querySelector(".toolcard .act-file-card .act-file-icon") as HTMLElement;
     expect(icon.querySelector("svg")).not.toBeNull();
     expect(icon.textContent).not.toMatch(EMOJI_RE); // 📊 位图退役
   });

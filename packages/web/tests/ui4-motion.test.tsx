@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // UI-4 — the motion batch + the timing-semantics fix:
-//   C5    the .act-body expand fade-in (the body MOUNTS on open, so a mount
-//         keyframe is the whole animation — the .pop-in precedent, fast tier,
-//         the ONE shared fade keyframes; the inline maxHeight cap untouched)
+//   C5    the expand fade-in family（工具卡弧 T7：旧两家族 .act-body/
+//         .toolcard .result 随卡退役，挂其上的 fade 入场一并退役——统一卡
+//         的展开是即时的；本套件保keyframes 唯一性与 reduced-motion 全局
+//         灭灯块的钉）
 //   C6    the Shield popup's enter animation (the declared-but-dead
 //         opacity/transform transition replaced by the pop mount keyframe)
 //   C8    the body's theme-switch crossfade (background-color + color)
@@ -20,7 +21,7 @@ import { stylesCss } from "./styles-source.js";
 import type { DriverStatus, LiveState } from "../src/protocol.js";
 import { InputBox } from "../src/components/InputBox.js";
 import { StatusBar } from "../src/components/StatusBar.js";
-import { SimpleActivityCard } from "../src/components/SimpleActivityCard.js";
+import { ToolCallCard } from "../src/components/ToolCallCard.js";
 import type { SlashCommandInfo } from "../src/slash.js";
 import { mount, unmount } from "./css-test-utils.js";
 
@@ -43,31 +44,24 @@ const key = (el: Element, k: string): void => {
 };
 
 // ---------------------------------------------------------------------------
-// C5 — the .act-body expand fade-in (raw-text pins: jsdom's cssstyle does
-// not expand var()-carrying shorthands, the suite's standing convention for
-// animation declarations).
+// C5 — the expand fade-in family（工具卡弧 T7 收口）: the two retired card
+// families (.act-body / .toolcard .result) carried the mount-fade; the
+// unified card's expand is instant, so what stays pinned is the SHEET-level
+// discipline — one fade keyframes (the .scrim consumer) and the universal
+// reduced-motion collapse (raw-text pins: jsdom's cssstyle does not expand
+// var()-carrying shorthands).
 // ---------------------------------------------------------------------------
-describe("UI-4 C5 — the .act-body expand fade-in", () => {
-  it("the body mounts with the shared fade keyframes on the fast tier — exactly one fade keyframes sheet-wide", () => {
-    expect(STYLES_CSS).toMatch(/\.act-body\s*\{[^}]*animation:\s*fade var\(--dur-fast\) var\(--ease\);/s);
+describe("UI-4 C5 — the fade keyframes discipline (post-T7)", () => {
+  it("exactly one fade keyframes sheet-wide (the .scrim consumer); the retired card bodies' fades are gone", () => {
     // Reused, not duplicated: the .scrim entry's keyframes is the only one
     // (line-anchored — a section comment above mentions the name in prose).
     expect(STYLES_CSS.match(/^@keyframes fade\b/gm)?.length).toBe(1);
-    // …and the reduced-motion global block collapses it (.01ms, one iteration).
+    // 工具卡弧 T7：旧两家族的入场 fade 随卡退役——不得回潮。
+    expect(STYLES_CSS).not.toMatch(/\.act-body\s*\{/);
+    expect(STYLES_CSS).not.toMatch(/\.toolcard \.result\s*\{/);
+    // …and the reduced-motion global block collapses every animation (.01ms, one iteration).
     expect(STYLES_CSS).toMatch(/prefers-reduced-motion[\s\S]*?animation-duration:\s*\.01ms\s*!important/);
     expect(STYLES_CSS).toMatch(/prefers-reduced-motion[\s\S]*?animation-iteration-count:\s*1\s*!important/);
-  });
-
-  it("the animation touches NO layout — the inline maxHeight cap survives the expand gesture", async () => {
-    const c = mount(
-      <SimpleActivityCard entry={{ kind: "tool", name: "read_file", summary: "src/a.ts", resultPreview: "l1\nl2" }} />,
-    );
-    await act(async () => {
-      (c.querySelector(".act .act-row") as HTMLButtonElement).click();
-    });
-    const body = c.querySelector(".act .act-body") as HTMLElement;
-    expect(body).not.toBeNull();
-    expect(body.style.maxHeight).toBe("132px"); // the jsdom-asserted cap, byte-identical
   });
 });
 
@@ -256,33 +250,30 @@ describe("UI-4 LOW-1 — the statusline busy clock accumulates across an ask", (
 });
 
 // ---------------------------------------------------------------------------
-// C10 — the finished tool card's duration tail.
+// C10 — the finished tool card's duration tail（工具卡弧 T7：挂载目标自退役
+// 活动卡换统一卡；尾位自 .act-tail 换头行右缘 .dur——语义四态原样保钉）。
 // ---------------------------------------------------------------------------
 describe("UI-4 C10 — the tool card's durationMs tail", () => {
-  it("a finished call's duration rides the collapsed tail; sub-0.1s reads honestly; absent keeps it empty; err keeps the error head", () => {
+  it("a finished call's duration rides the head's right-edge .dur; sub-0.1s reads honestly; absent renders none; err keeps no duration", () => {
     const withDur = mount(
-      <SimpleActivityCard
-        entry={{ kind: "tool", name: "shell", summary: "pnpm test", resultPreview: "ok", durationMs: 1234 }}
-      />,
+      <ToolCallCard entry={{ kind: "tool", name: "shell", summary: "pnpm test", resultPreview: "ok", durationMs: 1234 }} />,
     );
-    expect(withDur.querySelector(".act-tail")?.textContent).toBe("· 1.2s");
+    expect(withDur.querySelector(".head .dur")?.textContent).toBe("· 1.2s");
 
     const fast = mount(
-      <SimpleActivityCard
-        entry={{ kind: "tool", name: "grep", summary: "token", resultPreview: "a.ts:1", durationMs: 45 }}
-      />,
+      <ToolCallCard entry={{ kind: "tool", name: "grep", summary: "token", resultPreview: "a.ts:1", durationMs: 45 }} />,
     );
-    expect(fast.querySelector(".act-tail")?.textContent).toBe("· <0.1s");
+    expect(fast.querySelector(".head .dur")?.textContent).toBe("· <0.1s");
 
     const none = mount(
-      <SimpleActivityCard entry={{ kind: "tool", name: "read_file", summary: "src/a.ts", resultPreview: "l1" }} />,
+      <ToolCallCard entry={{ kind: "tool", name: "read_file", summary: "src/a.ts", resultPreview: "l1" }} />,
     );
-    expect(none.querySelector(".act-tail")?.textContent).toBe(""); // old server / pre-I21 history: no tail, exactly as before
+    expect(none.querySelector(".head .dur")).toBeNull(); // old server / pre-I21 history: no .dur, exactly as before
 
-    // Red discipline: the errored card's tail IS the error's first line —
-    // a duration would dilute the failure summary.
+    // Red discipline: the errored card renders no duration — the failure
+    // text IS that card's summary (a duration would dilute it).
     const err = mount(
-      <SimpleActivityCard
+      <ToolCallCard
         entry={{
           kind: "tool",
           name: "shell",
@@ -293,6 +284,7 @@ describe("UI-4 C10 — the tool card's durationMs tail", () => {
         }}
       />,
     );
-    expect(err.querySelector(".act-tail")?.textContent).toBe("ELIFECYCLE Command failed … · 点击查看");
+    expect(err.querySelector(".head .dur")).toBeNull();
+    expect(err.querySelector(".tc-out.err .tc-text")?.textContent).toContain("ELIFECYCLE Command failed");
   });
 });

@@ -109,7 +109,7 @@ describe("ui-review-r1 I2 — WCAG AA contrast gate (tokens.css)", () => {
   });
 
   // ω99-303: the semantic status colors are TEXT roles — statusline cache%/
-  // board marks (on bg), toolcard/act-row status marks (surface, and
+  // board marks (on bg), toolcard status marks (surface, and
   // surface-2 while hovered), .entry-error/.settings-receipts warn lines,
   // and the diff +/− rows (a 10% self-tinted surface — the tint shifts the
   // effective bg a hair toward the fg, so the PLAIN surface bar here is the

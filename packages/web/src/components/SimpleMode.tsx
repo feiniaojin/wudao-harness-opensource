@@ -17,12 +17,14 @@ import { JumpBottomButton, useJumpBottom } from "../use-jump-bottom.js";
 // 133 #9 — 长史 resume 渲染水合（尾窗+哨兵 IO+点击兜底）。
 import { useHistoryTailWindow, historyHydrateLabel } from "../use-history-hydration.js";
 import { HistoryItem, historyKey, QueuedBubbles } from "./HistoryList.js";
-// ω99-212: the computer tools' system-permission guide card (识别层在 cli)。
-import { ComputerPermGuide, computerPermGuideFor } from "./ComputerPermGuide.js";
 import { AskUserCards } from "./AskUserCards.js";
-import { BusyToolRow, LiveAnswer, ReasoningBlock } from "./LiveArea.js";
+import { LiveAnswer, ReasoningBlock } from "./LiveArea.js";
 import { PlanReview } from "./PlanReview.js";
-import { SimpleActivityCard, isEditRunning } from "./SimpleActivityCard.js";
+// 工具卡弧 Task 6：极简面切统一卡——settled 卡（ToolCallCard）/run 卡
+// （RunToolCallCard）/helpers（isEditRunning、busyToolHasCard）全部自
+// ToolCallCard 消费（后两者 Task 3 已自本文件迁入；退役活动卡的本地引用
+// 清零，ω99-212 引导卡随卡收编——列表级渲染退役）。
+import { ToolCallCard, RunToolCallCard, busyToolHasCard, isEditRunning } from "./ToolCallCard.js";
 import { SimpleApprovalCard } from "./SimpleApprovalCard.js";
 import { SimpleComposer } from "./SimpleComposer.js";
 // ω99-316 (/btw 侧问): the simple column's side-QA lane mount.
@@ -130,6 +132,10 @@ export interface SimpleModeProps {
    *  above the composer like the advanced column, never in the transcript). */
   readonly sideQas?: readonly import("./SideQaLane.js").SideQa[];
   readonly onPromoteSideQa?: (qa: import("./SideQaLane.js").SideQa) => void;
+  /** 工具卡弧 Task 6: edit 头 → 文件 tab 的落点（统一卡 onOpenFile 缝——
+   *  App 的 onHistoryOpenFile 同源线，与 ChatColumn 的 advanced 装配同缝；
+   *  缺席 → 卡内路径渲染纯文本，fv-chip 不渲染）。 */
+  readonly onOpenFile?: (path: string) => void;
 }
 
 /** Does the conversation have real content? Notices/dividers/boards alone
@@ -139,7 +145,7 @@ export function isConversationEmpty(history: readonly HistoryEntry[]): boolean {
 }
 
 export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
-  const { status, history, connected, commands, onSubmit, onInterrupt, onCycleMode, onAnswerPermission, onRecallSteer, onSteerNow, onDetachTool, pendingAsk, onAnswerAskUser, onShield, notify, onDraftApplied, draft, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault, workspaceRoot, bootRoot, onSwitchWorkspace, onOpenOtherWorkspace, rootCard, onAgentRootSwitch, onAgentRootKeep, fileOpsClient, onSideAsk, sideQas, onPromoteSideQa } = props;
+  const { status, history, connected, commands, onSubmit, onInterrupt, onCycleMode, onAnswerPermission, onRecallSteer, onSteerNow, onDetachTool, pendingAsk, onAnswerAskUser, onShield, notify, onDraftApplied, draft, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault, workspaceRoot, bootRoot, onSwitchWorkspace, onOpenOtherWorkspace, rootCard, onAgentRootSwitch, onAgentRootKeep, fileOpsClient, onSideAsk, sideQas, onPromoteSideQa, onOpenFile } = props;
   const busy = status?.busy ?? false;
   const ask = status?.pendingPermission ?? null;
   const chatRef = useRef<HTMLDivElement>(null);
@@ -211,7 +217,7 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
             stay visible behind the hero, or a submit failure on a fresh
             session would be invisible. */}
         {isConversationEmpty(history) ? <EmptyHero /> : null}
-        <SimpleHistoryList history={history} onSubmit={onSubmit} notify={notify} busyTools={status?.live.busyTools ?? []} queued={status?.queued} onSteerNow={onSteerNow} onRecallSteer={onRecallSteer} />
+        <SimpleHistoryList history={history} onSubmit={onSubmit} notify={notify} busyTools={status?.live.busyTools ?? []} queued={status?.queued} onSteerNow={onSteerNow} onRecallSteer={onRecallSteer} onOpenFile={onOpenFile} />
         {status?.planBoard != null ? (
           <PlanReview plan={status.planBoard} busy={busy} onSubmit={onSubmit} />
         ) : null}
@@ -224,19 +230,21 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
             {status.live.reasoning.trim() !== "" ? <ReasoningBlock text={status.live.reasoning} streaming={status.live.thinking ?? false} defaultOpen={true} /> : null}
             {status.live.answer !== "" ? <LiveAnswer text={status.live.answer} /> : null}
             {/* UI-3 C1: the in-flight tools render HERE too (mockup P1's
-                running ◐ card) — the SAME BusyToolRow the advanced timeline
-                uses, so the novice sees "它在干什么" while a tool runs instead
-                of one phase label. Completion lands in history as the
-                expandable SimpleActivityCard (✓/✕) — the run row itself has
-                no body (LiveBusyTool carries no payload), matching the
-                advanced face's non-expandable busy row. Interior order mirrors
-                LiveArea: reasoning → answer → busy rows.
+                running ◐ card). 工具卡弧 Task 6: the run row is now the SAME
+                RunToolCallCard the unified family owns (.toolcard[data-status=
+                "run"]——sparkle 工作符 + 工具名 + 常驻入参行 + 流式 tail 的末
+                3 行出参)，与 settled 卡同壳。Completion lands in history as
+                the expandable ToolCallCard (✓/✕) — the run card's head is
+                not a button (in-flight 无体可展，BusyToolRow 的既有立场)。
+                Interior order mirrors LiveArea: reasoning → answer → run cards.
                 UI-5 C7-A: write-class busy rows whose CARD already sits in
                 history are deduped (busyToolHasCard) — the running ◐ rides
-                the EditCard itself, never one card + two rows. */}
-            {status.live.busyTools.filter((t) => !busyToolHasCard(t, history)).map((t, i) => (
-              <BusyToolRow key={`${t.name}:${t.summary}:${i}`} tool={t} onDetach={onDetachTool} />
-            ))}
+                the edit card itself, never one card + two rows. */}
+            {status.live.busyTools.map((t, i) =>
+              busyToolHasCard(t, history) ? null : (
+                <RunToolCallCard key={`${t.name}:${t.summary}:${i}`} tool={t} onDetach={onDetachTool} />
+              ),
+            )}
           </div>
         ) : null}
         {/* 借鉴弧 α1（Codex 0.154 思想）— the clarification card IN the chat
@@ -343,29 +351,15 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
   );
 }
 
-/** UI-5 C7-A: does this busy row's write ALREADY have a card in history?
- *  The simple face must not render the running write twice (card ◐ + busy
- *  row ◐). `edit` unconditionally has one — the driver appends the edit
- *  entry in the same tool_call_started branch that publishes the busy row,
- *  no await between. `write_file` only when an edit entry with the same
- *  path exists: an OVERWRITE lands a diff card (dedupe); a NEW file lands
- *  no card, so its busy row stays the only in-flight affordance. All other
- *  tools never render a card while running — their rows pass through.
- *  (Simple-face projection only: the advanced LiveArea is a tool-flow
- *  panel — its busy rows ARE the design, no dedup.) */
-export function busyToolHasCard(tool: LiveBusyTool, history: readonly HistoryEntry[]): boolean {
-  if (tool.name === "edit") return true;
-  if (tool.name === "write_file") return history.some((e) => e.kind === "edit" && e.path === tool.summary);
-  return false;
-}
-
-/** The 简洁模式 history projection: tool/edit entries become activity
- *  cards, error entries become recovery-instruction cards; every other kind
- *  renders exactly as in the advanced column (same HistoryItem). UI-5 C7-A:
- *  `busyTools` threads the live in-flight list so an edit entry whose write
- *  is still running renders ◐ (isEditRunning); absent = settled (✓), which
- *  keeps card-level tests and the resumed-session replay honest. */
-export function SimpleHistoryList({ history, onSubmit, notify, busyTools = [], queued, onSteerNow, onRecallSteer }: {
+/** The 简洁模式 history projection: tool/edit entries become the UNIFIED
+ *  ToolCallCard (工具卡弧 Task 6——与高级面同组件同 DOM；ω99-212 引导卡随卡
+ *  收编，列表级渲染退役), error entries become recovery-instruction cards;
+ *  every other kind renders exactly as in the advanced column (same
+ *  HistoryItem). UI-5 C7-A: `busyTools` threads the live in-flight list so
+ *  an edit entry whose write is still running renders ◐ (isEditRunning);
+ *  absent = settled (✓), which keeps card-level tests and the
+ *  resumed-session replay honest. */
+export function SimpleHistoryList({ history, onSubmit, notify, busyTools = [], queued, onSteerNow, onRecallSteer, onOpenFile }: {
   readonly history: readonly HistoryEntry[];
   readonly onSubmit: (text: string) => void;
   /** 2026-12-10 会话流四修 Task3 评审修复（Important）: the bubble chain's
@@ -373,6 +367,9 @@ export function SimpleHistoryList({ history, onSubmit, notify, busyTools = [], q
    * (开新线 stays ABSENT here: W5 pins the simple-face isolation). */
   readonly notify?: (text: string) => void;
   readonly busyTools?: readonly LiveBusyTool[];
+  /** 工具卡弧 Task 6: 统一卡的 onOpenFile 缝（CHIP_TOOLS 入参行的 fv-chip /
+   *  edit diff 的 path chip——App 的 onHistoryOpenFile 线；缺席回落纯文本）。 */
+  readonly onOpenFile?: (path: string) => void;
   /** 会话流四修 Task5/6（spec §3）— the server-side steering queue: the ⏳
    *  user bubbles at this list's TAIL (the SAME QueuedBubbles the advanced
    *  HistoryList rides — one contract, two faces; the queue's ONLY face now
@@ -415,14 +412,15 @@ export function SimpleHistoryList({ history, onSubmit, notify, busyTools = [], q
             {vi > 0 ? <div className="entry-gap" /> : null}
             <div className="entry">
               {entry.kind === "tool" || entry.kind === "edit" ? (
-                <>
-                  <SimpleActivityCard entry={entry} running={entry.kind === "edit" ? isEditRunning(entry, busyTools) : false} />
-                  {/* ω99-212: 电脑操作工具的系统权限失败 → 引导卡嵌在活动卡下
-                      （识别层在 cli 的机器标记；重试钮走正常提交通道）。 */}
-                  {entry.kind === "tool" && entry.isError === true && computerPermGuideFor(entry.resultPreview ?? "") !== null ? (
-                    <ComputerPermGuide text={entry.resultPreview ?? ""} onRetry={onSubmit} />
-                  ) : null}
-                </>
+                // 工具卡弧 Task 6：统一卡。ω99-212 的权限引导卡已收编进卡内
+                // （ToolCallCard 的 err 出参体——重试走 onAction=onSubmit 提交
+                // 缝），列表级渲染退役。
+                <ToolCallCard
+                  entry={entry}
+                  running={entry.kind === "edit" ? isEditRunning(entry, busyTools) : false}
+                  onOpenFile={onOpenFile}
+                  onAction={onSubmit}
+                />
               ) : entry.kind === "error" ? (
                 <SimpleErrorCard text={entry.text} onAction={onSubmit} />
               ) : (

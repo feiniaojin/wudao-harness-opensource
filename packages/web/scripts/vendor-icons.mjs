@@ -51,7 +51,7 @@ const MANIFEST = [
   // ✦ 全应用「正在工作」符号（会话流四修 Task7 spec §4：四角星呼吸——
   // Task 8 迁 .spin 消费面；本条先行入表供地基消费）
   "sparkle",
-  // 📊 xlsx 文件图标（SimpleActivityCard fileIconOf）
+  // 📊 xlsx 文件图标（ToolCallCard fileIconOf）
   "chart-column",
   // 📽 pptx 文件图标（同上）
   "film",

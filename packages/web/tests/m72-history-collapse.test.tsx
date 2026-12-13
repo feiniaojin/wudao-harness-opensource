@@ -96,6 +96,9 @@ describe("M72 §3 HistoryList collapse (advanced tool stream)", () => {
     const c = mount(<HistoryList history={[read("a"), read("b"), read("c")]} />);
     const head = c.querySelector(".toolgroup .grp-head");
     expect(head?.textContent).toContain("read_file ×3");
+    // T4 修复轮（评审 I1）：✓ 字形 aria-hidden，读屏完成态只靠 sr-only 词。
+    expect(head?.querySelector(".st")?.textContent).toBe("✓");
+    expect(head?.querySelector(".sr-only")?.textContent).toBe("完成");
     expect(c.querySelectorAll(".toolcard")).toHaveLength(0); // collapsed: no cards
     expect(head?.getAttribute("aria-expanded")).toBe("false");
   });
@@ -109,9 +112,13 @@ describe("M72 §3 HistoryList collapse (advanced tool stream)", () => {
     expect(head?.getAttribute("aria-expanded")).toBe("true");
     const cards = c.querySelectorAll(".toolcard");
     expect(cards).toHaveLength(3);
-    expect(cards[0]?.textContent).toContain("read_file(a)"); // 2026-12-10 Task3（D 语言）：状态角（✓）移右缘——头行=name(args)+右缘状态
-    expect(cards[0]?.textContent).toContain("✓");
-    expect(cards[2]?.textContent).toContain("↳ c:1");
+    // 工具卡弧 T4：组内单卡=统一卡——头行 name、入参行、出参行三段钉
+    //（旧 name(args) 头 + `↳` 体退役）。
+    expect(cards[0]?.querySelector(".head .name")?.textContent).toBe("read_file");
+    expect(cards[0]?.querySelector(".tc-in .tc-val")?.textContent).toBe("a");
+    expect(cards[0]?.querySelector(".head .st svg")).not.toBeNull(); // ✓ 状态符=IconCheck 细线字形
+    expect(cards[0]?.querySelector(".head .sr-only")?.textContent).toBe("完成");
+    expect(cards[2]?.querySelector(".tc-out .tc-text")?.textContent).toBe("c:1");
     act(() => {
       head?.dispatchEvent(new Event("click", { bubbles: true }));
     });
@@ -137,7 +144,12 @@ describe("M72 §3 HistoryList collapse (advanced tool stream)", () => {
     // 0.3.3 标题去 # 前缀后的正确 pin：标题文本渲染、无字面 #（旧断言
     // "# found it" 红了一个版本周期——0.3.5 ui-review-r7 同款漏扫）。
     expect(text).toContain("found it"); // assistant markdown still rendered
-    expect(text).toContain("edit(src/a.ts)"); // write-class card NOT grouped（Task3：状态角移右缘）
+    // 工具卡弧 T4：write-class 卡不折——统一卡的头行 name=edit、入参行=src/a.ts。
+    const editCard = [...c.querySelectorAll(".toolcard")].find(
+      (el) => el.querySelector(".head .name")?.textContent === "edit",
+    );
+    expect(editCard?.querySelector(".tc-in .tc-val")?.textContent).toBe("src/a.ts");
+    expect(editCard?.querySelector(".tc-out .tc-text")?.textContent).toBe("ok");
     expect(c.querySelector(".msg-user .bub")?.textContent).toBe("look");
   });
 
@@ -156,8 +168,8 @@ describe("M72 §3 HistoryList collapse (advanced tool stream)", () => {
     const c = mount(
       <HistoryList history={[{ kind: "tool", name: "shell", summary: "npm t", resultPreview: preview }]} />,
     );
-    const result = (): HTMLElement => c.querySelector(".toolcard .result") as HTMLElement;
-    const toggle = (): HTMLButtonElement | null => c.querySelector(".toolcard .result .activity-toggle");
+    const result = (): HTMLElement => c.querySelector(".toolcard .tc-out") as HTMLElement;
+    const toggle = (): HTMLButtonElement | null => c.querySelector(".toolcard .tc-out .activity-toggle");
     // Truncated: 8 lines + the honest-total toggle.
     expect(result().textContent).toContain("L8");
     expect(result().textContent).not.toContain("L9");
@@ -183,7 +195,7 @@ describe("M72 §3 HistoryList collapse (advanced tool stream)", () => {
         history={[{ kind: "tool", name: "shell", summary: "npm t", resultPreview: "one\nline done" }]}
       />,
     );
-    const result = c.querySelector(".toolcard .result") as HTMLElement;
+    const result = c.querySelector(".toolcard .tc-out") as HTMLElement;
     expect(result.textContent).toContain("one");
     expect(result.textContent).toContain("line done");
     expect(result.getAttribute("data-truncated")).toBe("false");

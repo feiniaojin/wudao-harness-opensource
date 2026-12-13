@@ -4,7 +4,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { HistoryList, TOOL_ARG_LANG } from "../src/components/HistoryList.js";
+// 工具卡弧 T7：TOOL_ARG_LANG 的 import 源自 HistoryList 的 re-export 垫片
+// 改直指 ToolCallCard（单一事实源）。
+import { HistoryList } from "../src/components/HistoryList.js";
+import { TOOL_ARG_LANG } from "../src/components/ToolCallCard.js";
 import type { HistoryEntry } from "../src/protocol.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -38,15 +41,15 @@ describe("TOOL_ARG_LANG 常量", () => {
 });
 
 describe("工具卡参数行 + chip（高亮 spec §2 落点 2/4）", () => {
-  it("shell 参数行 shell 着色（tok span 出现在 .args 内）", () => {
+  it("shell 入参行 shell 着色（tok span 出现在 .tc-in .tc-val 内）", () => {
     const c = mount(<HistoryList history={HISTORY} />);
-    expect(c.querySelector(".toolcard .args .tok-key")?.textContent).toBe("grep");
+    expect(c.querySelector(".toolcard .tc-in .tc-val .tok-key")?.textContent).toBe("grep");
   });
 
   it("write_file summary 是 chip：点击回调路径；onOpenFile 缺席退化纯文本", () => {
     const spy = vi.fn();
     const c = mount(<HistoryList history={HISTORY} onOpenFile={spy} />);
-    const chip = c.querySelectorAll(".toolcard .args .fv-chip")[0] ?? null;
+    const chip = c.querySelectorAll(".toolcard .tc-in .fv-chip")[0] ?? null;
     expect(chip?.textContent).toBe("src/a.ts");
     act(() => { (chip as HTMLButtonElement).click(); });
     expect(spy).toHaveBeenCalledWith("src/a.ts");
@@ -58,30 +61,27 @@ describe("工具卡参数行 + chip（高亮 spec §2 落点 2/4）", () => {
       ?.querySelector(".head") ?? null;
     expect(wfHead?.getAttribute("aria-expanded")).toBe("true");
     const c2 = mount(<HistoryList history={HISTORY} />);
-    expect(c2.querySelector(".toolcard .args .fv-chip")).toBeNull();
-    // brief fix: `.toolcard .args` first-matches shell's colored line
+    expect(c2.querySelector(".toolcard .tc-in .fv-chip")).toBeNull();
+    // brief fix: `.toolcard .tc-in` first-matches shell's colored line
     // (test 1 pins that card) — scope to the write_file card for the
     // plain-text fallback assertion.
     const wfArgs = [...c2.querySelectorAll(".toolcard")]
       .find((el) => el.querySelector(".name")?.textContent === "write_file")
-      ?.querySelector(".args")?.textContent ?? "";
+      ?.querySelector(".tc-in .tc-val")?.textContent ?? "";
     expect(wfArgs).toContain("src/a.ts");
   });
 
-  it("edit 条目：折叠卡内 diff path 头的 chip 点击回调；缺席时无按钮", () => {
+  it("edit 条目：卡内 diff path 头的 chip 点击回调；缺席时无按钮", () => {
     const spy = vi.fn();
     const c = mount(<HistoryList history={HISTORY} onOpenFile={spy} />);
-    // 0.3.82: the edit entry rides the shared collapsed EditCard — expand the
-    // row first, the path chip lives inside the folded diff body (高亮 spec
-    // §2 落点 4 contract unchanged, one extra click to reach it).
-    act(() => { (c.querySelector(".act[data-kind='diff'] .act-row") as HTMLButtonElement).click(); });
-    const chip = c.querySelector(".diff .path .fv-chip");
+    // 工具卡弧 T4：edit 条目骑统一卡——默认展开，diff 体（及其 path chip）
+    // 直接在 DOM，无需先点开（高亮 spec §2 落点 4 契约不变）。
+    const chip = c.querySelector(".tc-diff .diff .path .fv-chip");
     act(() => { (chip as HTMLButtonElement).click(); });
     expect(spy).toHaveBeenCalledWith("src/b.ts");
     const c2 = mount(<HistoryList history={HISTORY} />);
-    // The no-callback arm needs the body OPEN to discriminate (a collapsed
-    // card has no .diff at all — the assert would pass vacuously).
-    act(() => { (c2.querySelector(".act[data-kind='diff'] .act-row") as HTMLButtonElement).click(); });
-    expect(c2.querySelector(".diff .path button")).toBeNull(); // no callback → plain text path head
+    // The no-callback arm: the unified card's body is open by default, so
+    // the absence of a button is a live discrimination (not vacuous).
+    expect(c2.querySelector(".tc-diff .diff .path button")).toBeNull(); // no callback → plain text path head
   });
 });

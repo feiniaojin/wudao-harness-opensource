@@ -1,65 +1,10 @@
-/* --- 墨线活动卡（spec §2）：32px 折叠行，时间线元素不是卡片堆 ---
-       .act-row = button.act-row[data-status][aria-expanded] > .act-st +
-       .act-verb + .act-file + .act-tail + .act-chev；状态色走 data-status
-       属性驱动（ok/run/err → --ok/--accent/--danger，语义色 token 不变）；
-       chevron 旋转走 .act[data-open]。行几何由 .act-row 一处定义——高级
-       模式的折叠组行（M72 §3）复用同一个类，两模式同构。 --- */
-/* (border kept in LONGHAND form: the CSSOM-based token pins read
-   border-color off this rule; cssstyle does not expand the `border:`
-   shorthand when it carries var().) */
-.act {
-  border-width: 1px;
-  border-style: solid;
-  border-color: var(--hair-1);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  overflow: hidden;
-}
-.act-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  height: 32px;
-  padding: 0 var(--sp-2);
-  border: 0;
-  background: none;
-  color: var(--text-2);
-  font: inherit;
-  font-size: var(--fs-ui);
-  text-align: left;
-  width: 100%;
-  cursor: pointer;
-}
-.act-row:hover { background: var(--surface-2); color: var(--text-1); }
-.act-row[data-status="ok"] .act-st { color: var(--ok); }
-.act-row[data-status="run"] .act-st { color: var(--accent); }
-.act-row[data-status="err"] .act-st { color: var(--danger); }
-/* Red discipline (M63 §D): an errored row reads danger WITHOUT expanding —
-   the attribute drives the row + its tail (the error's first line), same
-   mechanism as the glyph color. */
-.act-row[data-status="err"] { color: var(--danger); }
-.act-row[data-status="err"] .act-tail { color: var(--danger); }
-.act-verb, .act-file, .act-tail { font-family: var(--mono); font-size: var(--fs-caption); letter-spacing: .4px; }
-/* ω99-296 (I2): flex 项 min-width:auto 是 min-content 地板 —— nowrap 文
-   本缩不到地板之下，ellipsis 永不触发（file 的三件套曾是无地板空转；
-   tail 的 flex:none 更是只硬切）。file 补地板；tail 弃 flex:none 换三件
-   套（右贴边由 margin-left:auto 承担：负空闲下 auto 边距归零，恰好退化
-   为与 file 的公平分缩）。err 行的尾行=错误首行，从此优雅省略而非硬切。 */
-.act-file { color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.act-tail { margin-left: auto; color: var(--text-3); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* ω99-63: a busy row's live-output tail line — ONE dim mono line under the
-   row (the streaming call's most recent output, pre-truncated by the row). */
-.act-tail-line {
-  padding: var(--sp-1) var(--sp-3) var(--sp-1) calc(var(--sp-3) + var(--sp-4));
-  font-family: var(--mono);
-  font-size: var(--fs-caption);
-  color: var(--text-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+/* --- 工具卡弧 T7：墨线活动卡的 .act/.act-row 工具卡族样式段整体退役 —
+       两面（HistoryList/SimpleMode）自 T4/T6 起均渲染统一卡 ToolCallCard
+       （10-toolcards.css 的 .toolcard 家族），旧卡 DOM 零消费。本段保留的
+       仍是统一卡消费的共享件：.act-chev（HistoryList 折叠组行头的展开角，
+       M72 §3 起复用）、交付物文件卡行（.act-file-* 一族，FileCardRow 渲
+       染）、.activity-toggle/.activity-foot（CapToggle 与帽脚注）。--- */
 .act-chev { color: var(--text-3); flex: none; transition: transform var(--dur-fast) var(--ease); }
-.act[data-open="true"] .act-chev { transform: rotate(180deg); }
 /* ω99-125: 交付物文件卡行 — one line between the head and the body of a
    deliverable tool's card (make_xlsx/make_pptx receipts): type icon + name +
    honest KB + the 「在访达中显示」 button. Same .act vocabulary (surface tier,
@@ -94,31 +39,9 @@
   cursor: pointer;
 }
 .act-file-reveal:hover { border-color: var(--hair-2); color: var(--text-1); }
-.act-body {
-  border-top: 1px solid var(--hair-1);
-  padding: var(--sp-2) var(--sp-3);
-  font-family: var(--mono);
-  font-size: var(--fs-caption);
-  line-height: var(--lh-caption);
-  color: var(--text-2);
-  max-height: calc(8 * 1.65em);
-  overflow-y: auto;
-  /* UI-4 C5: the expand fade-in — the body MOUNTS on open (the card's
-     open ternary), so a mount keyframe IS the expand animation (the
-     .pop-in precedent); collapse stays instant (an exit needs a delayed
-     unmount — out of scope). Reuses the ONE fade keyframes (the .scrim
-     entry) on the fast tier; reduced-motion's global block collapses it.
-     Layout untouched: the cap stays the inline maxHeight (jsdom-asserted)
-     — no height/transform tricks anywhere near the cap. */
-  animation: fade var(--dur-fast) var(--ease);
-}
-/* The typed bodies' internals (the IN/OUT fallback's two blocks ride the
-   .act-body; the inline maxHeight on the node keeps the cap
-   jsdom-assertable). */
-.act .act-body .block { display: flex; flex-direction: column; gap: 0; }
-.act .act-body .blocklabel { color: var(--text-3); font-size: var(--fs-caption); user-select: none; }
-.act .act-body .block.err .blocktext { color: var(--danger); }
-.act .act-body .blocktext { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* (工具卡弧 T7: .act-body 与类型化体的 .block* 规则随旧卡退役——统一卡的
+   出参体在 10-toolcards.css 的 .tc-out/.tc-diff；UI-4 C5 的展开淡入动画
+   随旧家族一并退役（统一卡的展开是即时的，T1–T6 评审已过）。) */
 .activity-foot { color: var(--text-3); font-size: var(--fs-caption); user-select: none; }
 /* M76-ux2 §2 (spec #16): the cap's 展开/收起 toggle — one shared look for
    both shells (the simple activity card's body and the advanced toolcard's
@@ -136,9 +59,8 @@
   user-select: none;
 }
 .activity-toggle:hover { color: var(--accent); }
-/* Red discipline: the err card is one of --danger's enumerated homes — a
-   40% border tint + danger row text, everything else stays quiet. */
-.act.err { border-color: rgb(var(--danger-rgb) / .4); }
+/* (工具卡弧 T7: .act.err 的红边随旧卡退役——err 红边在统一卡是
+   .toolcard.err（10-toolcards.css），同一 40% 通道形。) */
 /* 2026-12-10 会话流四修 Task7（spec §4）：sparkle 四角星呼吸——全应用统一
    「正在工作」符号。工作指示是「脉动」不是「旋转」：transform:scale
    + opacity 双通道，长周期档 --dur-breathe（3200ms，duration 门零字面量）。
@@ -188,14 +110,11 @@
 /* --- 墨线 T10 (spec §5): the live tool-flow TIMELINE PANEL — LiveArea's
        list container, once loose .live lines, now .panel > .panel-head
        (.panel-title 工具流 + right-edge .panel-count `N 项`) +
-       .panel-list. Rows REUSE the Task-5 .act/.act-row contract above (one
-       row geometry, both surfaces); the separators are the list's
+       .panel-list. Rows are the unified run card (工具卡弧 Task 5 起选靶
+       .toolcard——与史位 settled 卡同壳)； the separators are the list's
        adjacent-sibling hairline (Linear issue-list language, 非卡片堆 —
        controller r1: the CSS-block border-top form beats the prose's
-       per-row border-bottom, no dangling line after the last row).
-       SECTION ORDER IS LOAD-BEARING: the strip below sits AFTER the .act
-       rules so the substring decl() seam keeps reading the CARD rule
-       first for .act-prefixed selectors. --- */
+       per-row border-bottom, no dangling line after the last row). --- */
 /* (border-left in LONGHANDS — the .act precedent: cssstyle drops
    var()-bearing border shorthands, so the pins read the longhands.) */
 .panel {
@@ -220,22 +139,21 @@
 .panel-count { font-family: var(--mono); font-size: var(--fs-caption); letter-spacing: .4px; color: var(--text-3); }
 .panel-list { overflow-y: auto; }
 .panel-list > * + * { border-top: 1px solid var(--hair-1); }
-/* Reuse, not fork (T10): inside the timeline the .act CARD chrome yields to
-   the list seams — one scoped strip; the card rules stay the single source
-   for the history surface. */
-.panel-list > .act { border-width: 0; border-radius: 0; background: none; }
-/* A busy row has no body to expand — the row language stays (hover reads as
-   the timeline's affordance) but the pointer lies; say it doesn't. */
-.panel-list .act-row { cursor: default; }
+/* Reuse, not fork (T10; 工具卡弧 Task 5 起选靶 .toolcard): inside the
+   timeline the run card's CARD chrome yields to the list seams — one scoped
+   strip; the card rules stay the single source for the history surface.
+   (The busy row's cursor pin moved with the card: RunToolCallCard's head
+   is a plain div and 10-toolcards.css pins its cursor default.) */
+.panel-list > .toolcard { border-width: 0; border-radius: 0; background: none; }
 /* The timeline's non-tool children (the reasoning head) pad themselves to
-   the row inset — the .act rows bring their own via .act-row. The streaming
+   the row inset — the run cards bring their own via .tc-in. The streaming
    answer left the list (2026-08-26 §3.2): it rides below the panel in
    AssistantReply's card. (Task6: the steer queue row retired — the ⏳
    bubble at the history tail is the queue's one face.) */
 .panel-list > details.reasoning { padding: var(--sp-1) var(--sp-2); }
-/* The busy row's sidecar check rides the right-edge tail in the warn tone
-   (the retired .busytool .gating rule's signal, same slot in the row). */
-.panel-list .act-tail.gating { color: var(--warn); }
+/* (工具卡弧 Task 5: .panel-list .act-tail.gating 退役——busy 行的 sidecar
+   检查尾随 RunToolCallCard 收编，骑 .head .dur 位，warn 琥珀样式在
+   10-toolcards.css。) */
 /* 2026-08-26 §3.2 — the answer rides BELOW the panel (sibling, not a
    timeline row): the same AssistantReply card the history commits, still
    growing. pre-wrap is gone — the card renders markdown blocks now. */
@@ -600,29 +518,9 @@ details.reasoning[open] .body { max-height: 220px; overflow-y: auto; }
   white-space: nowrap;
 }
 
-
-/* --- 借鉴弧 δ（penguin-harness 367ab084 思想）: the busy tool row's 转入后台
-       button — the in-flight face's quiet tail action (.act-row tail).
-       Accent tone (it is a navigation action, not a destructive one); the
-       row is data-status=run so the tail right-aligns via margin-left:auto.
-       Same no-color-mix law as every channel-token style (macOS 12 WKWebView
-       lesson). Ghost-quiet, title carries the semantics. (Task6: the α2
-       recall rule retired with the queue lines — the ⏳ bubble's .bub-act
-       owns the queue's destructive affordance.) --- */
-.act-row .detach {
-  font-family: var(--font);
-  font-size: var(--fs-caption);
-  color: var(--text-3);
-  background: none;
-  border: 0;
-  padding: 0 var(--sp-1);
-  margin-left: auto;
-  cursor: pointer;
-  border-radius: var(--radius-sm);
-  white-space: nowrap;
-}
-.act-row .detach:hover { color: var(--accent); }
-.act-row .detach:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* (工具卡弧 Task 5: .act-row .detach 退役——转入后台钮随 BusyToolRow 收编进
+   RunToolCallCard 的 .toolcard .head .detach（借鉴弧 δ 的安静尾钮语言原样
+   迁居 10-toolcards.css，单一事实源）。) */
 
 /* --- 借鉴弧 α1（Codex 0.154 思想）: the ask_user clarification card as an
        INLINE chat-column card (.ask-card) — the permission card's geometry

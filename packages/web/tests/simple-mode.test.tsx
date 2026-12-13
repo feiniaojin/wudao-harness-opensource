@@ -2,9 +2,11 @@
 // M63 §D — 简洁模式 suite. Slice 1: the 简洁/高级 shell resolution — the
 // ui.defaultMode persistence contract (absent = advanced), the settingsStatus
 // resolution, and the shell swap (M65-space §1: the topbar pill is gone;
-// the settings page's 偏好 switch is the only writer). Slice 2: activity cards (collapse/expand/
-// 8-line cap/error-first-line), the approval card (three paths, takeover),
-// and the recovery-instruction error card. Slice 3: the empty hero, the turn
+// the settings page's 偏好 switch is the only writer). Slice 2: the
+// approval card (three paths, takeover) and the recovery-instruction error
+// card（工具卡弧 T7：旧活动卡的直挂块随卡退役——统一卡契约钉在
+// tool-call-card*.test.tsx，本文件只留 DiffView 层与卡级状态派生钉）.
+// Slice 3: the empty hero, the turn
 // status clock, the context ring, and the busy-send direct path (Task6:
 // 排队/注入 lanes 退役——busy 提交直通驱动侧服务端排队，⏳ 气泡唯一展示).
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +15,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { WudaoClient } from "../src/protocol.js";
 import type { HistoryEntry } from "../src/protocol.js";
 import { App } from "../src/components/App.js";
-import { SimpleActivityCard, activityKindOf, isEditRunning, CARD_LINE_CAP } from "../src/components/SimpleActivityCard.js";
 import { SimpleApprovalCard, approvalCommandText } from "../src/components/SimpleApprovalCard.js";
 import { SimpleErrorCard, recoveryFor } from "../src/components/SimpleErrorCard.js";
 import { SimpleTurnStatus, turnPhaseOf } from "../src/components/SimpleTurnStatus.js";
@@ -22,7 +23,11 @@ import { ContextMeter } from "../src/components/ContextMeter.js";
 // ω99-203: 原同迁的 ask-row 套件随常用吩咐行整族退役）；本文件的 hero 钉
 // 走 App 整挂（见 M63 §D slice 3 describe）。
 
-import { busyToolHasCard, isConversationEmpty, SimpleHistoryList } from "../src/components/SimpleMode.js";
+import { isConversationEmpty, SimpleHistoryList } from "../src/components/SimpleMode.js";
+// 工具卡弧 Task 3：busyToolHasCard 迁入 ToolCallCard 后自新家导入（原
+// SimpleMode 导出位退役；行为钉不变）。工具卡弧 Task 7：isEditRunning/
+// CARD_LINE_CAP 的 import 源随退役活动卡改直指 ToolCallCard。
+import { busyToolHasCard, isEditRunning, ToolCallCard } from "../src/components/ToolCallCard.js";
 import { DiffView } from "../src/components/DiffView.js";
 import { authOk, fakeServer } from "./mock-ws.js";
 import type { FakeServer } from "./mock-ws.js";
@@ -207,193 +212,14 @@ function sendState(h: AppHarness, overrides: Record<string, unknown>): void {
 }
 
 // ---------------------------------------------------------------------------
-// Slice 2 — activity cards (research 35 #2: collapsed one-line rows, typed
-// 8-line-capped expandable bodies, error first line as the summary).
+// Slice 2 — activity cards（工具卡弧 T7 收口）：旧活动卡（32px 折叠行 +
+// 类型化展开体 + err 首行尾注 + IN/OUT 兜底 + 动词表）随其组件文件退役
+// 整族删除——统一卡 ToolCallCard 的等价契约（三行结构/8 行帽/err 纪律/
+// #455 平衡折叠）钉在 tool-call-card.test.tsx；纯层 balancedDiffRows 钉在
+// omega99-455-balanced-diff.test.ts。此处仅存 DiffView 层的中文化钉（与卡
+// 无耦合）。
 // ---------------------------------------------------------------------------
-describe("M63 §D slice 2 — SimpleActivityCard", () => {
-  it("classifies the typed-card family from the tool name", () => {
-    expect(activityKindOf("read_file")).toBe("read");
-    expect(activityKindOf("grep")).toBe("search");
-    expect(activityKindOf("glob")).toBe("search");
-    expect(activityKindOf("web_search")).toBe("web");
-    expect(activityKindOf("web_fetch")).toBe("web");
-    expect(activityKindOf("shell")).toBe("inout");
-    expect(activityKindOf("task")).toBe("inout");
-    expect(activityKindOf("WriteFile")).toBe("inout");
-  });
-
-  // 墨线活动卡契约（spec §2）——32px 折叠行（状态符/动词/mono 文件名/右缘
-  // 注记/chevron）+ 类型化展开体。夹具沿用该文件现有形状。
-  const toolEntry = { kind: "tool", name: "read_file", summary: "src/a.ts", resultPreview: "line1\nline2" } as const;
-
-  it("activity card collapsed = one row with data-status + verb + mono file + tail", () => {
-    const c = mount(<SimpleActivityCard entry={toolEntry} />);
-    const row = c.querySelector(".act .act-row") as HTMLButtonElement;
-    expect(row.getAttribute("data-status")).toBeTruthy();
-    expect(row.querySelector(".act-verb")).toBeTruthy();
-    expect(row.querySelector(".act-file")).toBeTruthy(); // mono 文件名
-    expect(c.querySelector(".act .act-body")).toBeNull();
-    // fix-r1: the ROOT carries the binding contract too — div.act[data-kind][data-status].
-    expect(c.querySelector(".act")?.getAttribute("data-kind")).toBe("read");
-    expect(c.querySelector(".act")?.getAttribute("data-status")).toBe("ok");
-  });
-  it("expanding reveals the typed body under .act-body", async () => {
-    const c = mount(<SimpleActivityCard entry={toolEntry} />);
-    await act(async () => {
-      (c.querySelector(".act .act-row") as HTMLButtonElement).click();
-    });
-    const body = c.querySelector(".act .act-body") as HTMLElement;
-    expect(body.textContent).toContain("line1");
-  });
-
-  it("renders collapsed as ONE line (name + summary); expanding reveals the typed body", async () => {
-    const c = mount(
-      <SimpleActivityCard entry={{ kind: "tool", name: "read_file", summary: "src/a.ts", resultPreview: "line1\nline2" }} />,
-    );
-    const head = c.querySelector(".act .act-row") as HTMLButtonElement;
-    expect(head.textContent).toContain("读取");
-    expect(head.textContent).toContain("src/a.ts");
-    expect(c.querySelector(".act .act-body")).toBeNull();
-    expect(c.querySelector(".act")?.getAttribute("data-kind")).toBe("read");
-    await act(async () => {
-      head.click();
-    });
-    const body = c.querySelector(".act .act-body") as HTMLElement;
-    expect(body.textContent).toContain("line1");
-    expect(body.style.maxHeight).not.toBe("");
-  });
-
-  it("caps the expanded body at 8 lines with an honest footer (12-line read)", async () => {
-    const preview = Array.from({ length: 12 }, (_, i) => `line-${i + 1}`).join("\n");
-    const c = mount(
-      <SimpleActivityCard entry={{ kind: "tool", name: "read_file", summary: "big.ts", resultPreview: preview }} />,
-    );
-    await act(async () => {
-      (c.querySelector(".act .act-row") as HTMLButtonElement).click();
-    });
-    const body = c.querySelector(".act .act-body") as HTMLElement;
-    expect(body.textContent).toContain("line-1");
-    expect(body.textContent).toContain(`line-${CARD_LINE_CAP}`);
-    expect(body.textContent).not.toContain(`line-${CARD_LINE_CAP + 1}`);
-    // M76-ux2 §2: the static truncation foot became the 展开 toggle (the
-    // honest total moved into its label).
-    expect(c.querySelector(".act .activity-toggle")?.textContent).toBe(`展开 ▾ (12 行)`);
-  });
-
-  it("M76-ux2 §2: 展开 raises the cap to 50 lines; 收起 drops back to 8 (20-line read)", async () => {
-    const preview = Array.from({ length: 20 }, (_, i) => `line-${i + 1}`).join("\n");
-    const c = mount(
-      <SimpleActivityCard entry={{ kind: "tool", name: "read_file", summary: "big.ts", resultPreview: preview }} />,
-    );
-    await act(async () => {
-      (c.querySelector(".act .act-row") as HTMLButtonElement).click();
-    });
-    const body = (): HTMLElement => c.querySelector(".act .act-body") as HTMLElement;
-    const toggle = (): HTMLButtonElement | null => c.querySelector(".act .activity-toggle");
-    // Truncated: 8 lines + the 展开 button announcing the honest total.
-    expect(body().textContent).toContain("line-8");
-    expect(body().textContent).not.toContain("line-9");
-    expect(body().style.maxHeight).toBe("132px");
-    expect(toggle()?.textContent).toBe("展开 ▾ (20 行)");
-    await act(async () => {
-      toggle()?.click();
-    });
-    // Expanded: all 20 lines visible; the ceiling rose with the cap.
-    expect(body().textContent).toContain("line-20");
-    expect(body().style.maxHeight).toBe("960px");
-    expect(toggle()?.textContent).toBe("收起 ▴");
-    await act(async () => {
-      toggle()?.click();
-    });
-    // Collapsed again: back to 8 lines.
-    expect(body().textContent).toContain("line-8");
-    expect(body().textContent).not.toContain("line-9");
-    expect(toggle()?.textContent).toBe("展开 ▾ (20 行)");
-  });
-
-  it("an errored tool's collapsed summary IS the error's first line, in the error color", () => {
-    const c = mount(
-      <SimpleActivityCard
-        entry={{ kind: "tool", name: "shell", summary: "npm t", isError: true, resultPreview: "exit 1: tests failed\nat spec:42" }}
-      />,
-    );
-    const head = c.querySelector(".act .act-row") as HTMLElement;
-    expect(head.textContent).toContain("exit 1: tests failed");
-    expect(head.querySelector(".act-tail")).not.toBeNull();
-    // fix-r1: the ROOT mirrors the err status (`.act[data-status="err"]`).
-    expect(c.querySelector(".act")?.getAttribute("data-status")).toBe("err");
-  });
-
-  // #455 (0.3.83 报障「很多 -号的行，+号的行没有看到」): the folded diff is the
-  // BALANCED two-sign preview. 14 lines/1 change collapses to 15 rows — over
-  // the 8-line card cap — and the OLD window showed only the ctx/del head
-  // (the add row sat below the 132px fold). The preview keeps BOTH signs'
-  // heads (ctx rows give way — the preview answers 「改了什么」), and 展开
-  // raises to the full hunk. 15 ≤ EXPAND_LINE_CAP → the scroll footer never
-  // appears for this size.
-  it("the edit entry expands into the red/green diff card; over-cap folds to the balanced two-sign preview", async () => {
-    const oldText = Array.from({ length: 14 }, (_, i) => `old ${i + 1}`).join("\n");
-    const newText = oldText.replace("old 7", "new 7");
-    const c = mount(
-      <SimpleActivityCard entry={{ kind: "edit", path: "src/a.ts", oldString: oldText, newString: newText }} />,
-    );
-    expect(c.querySelector(".act")?.getAttribute("data-kind")).toBe("diff");
-    // fix-r1: the EditCard root emits data-status as well (pinned "ok").
-    expect(c.querySelector(".act")?.getAttribute("data-status")).toBe("ok");
-    await act(async () => {
-      (c.querySelector(".act .act-row") as HTMLButtonElement).click();
-    });
-    const body = (): HTMLElement => c.querySelector(".act .act-body") as HTMLElement;
-    const toggle = (): HTMLButtonElement | null => c.querySelector(".act .activity-toggle");
-    // Folded: BOTH signs' heads on the first screen, honest total on the
-    // toggle, ctx rows elided (the preview is signs-only).
-    expect(c.textContent).toContain("- old 7");
-    expect(c.textContent).toContain("+ new 7");
-    expect(c.textContent).not.toContain("old 6");
-    expect(body().style.maxHeight).toBe("132px");
-    expect(toggle()?.textContent).toBe("展开 ▾ (15 行)");
-    await act(async () => {
-      toggle()?.click();
-    });
-    // Expanded: the full hunk (ctx back), raised ceiling. 15 ≤ 50 → no
-    // monster footer for this size.
-    expect(c.textContent).toContain("old 6");
-    expect(body().style.maxHeight).toBe("960px");
-    expect(toggle()?.textContent).toBe("收起 ▴");
-    expect(c.textContent).not.toContain("卡内滚动查看");
-  });
-
-  // #455 报障形态本体：12 删 12 增无公共行 — git hunk 惯序把 12 条 `-` 全部
-  // 排在首条 `+` 之前，旧 132px 窗口（≈7 行）整个落在 del 块里，读起来就是
-  // 「只有 - 没有 +」。预览两侧各保头 3 行 + 各自诚实计数；展开两侧第 4 行
-  // 都回来。
-  it("#455: a del-heavy diff's folded preview shows BOTH signs' heads with honest per-side counts", async () => {
-    const oldText = Array.from({ length: 12 }, (_, i) => `old ${i + 1}`).join("\n");
-    const newText = Array.from({ length: 12 }, (_, i) => `new ${i + 1}`).join("\n");
-    const c = mount(
-      <SimpleActivityCard entry={{ kind: "edit", path: "src/b.ts", oldString: oldText, newString: newText }} />,
-    );
-    await act(async () => {
-      (c.querySelector(".act .act-row") as HTMLButtonElement).click();
-    });
-    const toggle = (): HTMLButtonElement | null => c.querySelector(".act .activity-toggle");
-    expect(c.textContent).toContain("- old 1");
-    expect(c.textContent).toContain("- old 3");
-    expect(c.textContent).toContain("+ new 1");
-    expect(c.textContent).toContain("+ new 3");
-    expect(c.textContent).not.toContain("- old 4");
-    expect(c.textContent).not.toContain("+ new 4");
-    expect(c.textContent).toContain("⋯ 再 -9 行 ⋯");
-    expect(c.textContent).toContain("⋯ 再 +9 行 ⋯");
-    expect(toggle()?.textContent).toBe("展开 ▾ (24 行)");
-    await act(async () => {
-      toggle()?.click();
-    });
-    expect(c.textContent).toContain("- old 4");
-    expect(c.textContent).toContain("+ new 4");
-    expect(toggle()?.textContent).toBe("收起 ▴");
-  });
-
+describe("M63 §D slice 2 — DiffView 层（活动卡退役后的存留钉）", () => {
   // ω99-295 (M7): 默认 gap 文案中文化 —— 「N unchanged lines」曾是中文
   // 界面里唯一的行内英文。均衡双侧标签（⋯ 再 ±N 行 ⋯）带 label 走覆盖
   // 分支，本钉只钉无 label 的默认分支：8 行改末行 → 7 条前缀 ctx →
@@ -405,20 +231,6 @@ describe("M63 §D slice 2 — SimpleActivityCard", () => {
     );
     expect(c.textContent).toContain("⋯ 1 行未变 ⋯");
     expect(c.textContent).not.toContain("unchanged");
-  });
-
-  it("unknown tools fall back to the IN/OUT card", async () => {
-    const c = mount(
-      <SimpleActivityCard entry={{ kind: "tool", name: "task", summary: "研究一下", resultPreview: "done: 3 findings" }} />,
-    );
-    await act(async () => {
-      (c.querySelector(".act .act-row") as HTMLButtonElement).click();
-    });
-    const body = c.querySelector(".act .act-body.inout") as HTMLElement;
-    expect(body.textContent).toContain("输入");
-    expect(body.textContent).toContain("研究一下");
-    expect(body.textContent).toContain("输出");
-    expect(body.textContent).toContain("done: 3 findings");
   });
 });
 
@@ -639,7 +451,8 @@ describe("M63 §D slice 3 — SimpleTurnStatus", () => {
       expect(label?.className).toContain("shimmer");
       expect(label?.closest(".ts-head")).not.toBeNull();
     }
-    // tools: BusyToolRow's .act-st breathes; answering: the caret ▌ types —
+    // tools: the run card's .st breathes (BusyToolRow 壳化后的 RunToolCallCard);
+    // answering: the caret ▌ types —
     // the label must not stack a SECOND spinner on top of either (0.3.81
     // user report: 回答时两个转圈).
     for (const l of [live({ busyTools: [{ name: "x", summary: "" }] }), live({ answer: "部分回答" })]) {
@@ -842,15 +655,13 @@ describe("M63 §D slice 4 — DiffView word-level highlight", () => {
     expect(c.textContent).toContain("+ w");
   });
 
-  it("flows through the simple activity card's diff body", async () => {
+  it("flows through the unified card's diff body (工具卡弧 T7：挂载目标随迁)", () => {
     const c = mount(
-      <SimpleActivityCard
+      <ToolCallCard
         entry={{ kind: "edit", path: "src/a.ts", oldString: "  return x + 1;", newString: "  return y + 1;" }}
       />,
     );
-    await act(async () => {
-      (c.querySelector(".act .act-row") as HTMLButtonElement).click();
-    });
+    // 统一卡出参行默认展开——无需点击。
     expect(c.querySelectorAll(".wchg").length).toBe(2);
   });
 });
@@ -937,17 +748,19 @@ describe("M63 §D review round", () => {
 // slid into its old position.
 // ---------------------------------------------------------------------------
 describe("ui-review-r5 I4 — SimpleHistoryList keys", () => {
-  it("a replay with shifted entries keeps the expand state off the WRONG row (historyKey, the r2-P4 fix)", async () => {
+  it("a replay with shifted entries keeps the fold state off the WRONG row (historyKey, the r2-P4 fix)", async () => {
     const preview = Array.from({ length: 12 }, (_, i) => `line-${i + 1}`).join("\n");
     const read: HistoryEntry = { kind: "tool", name: "read_file", summary: "src/a.ts", resultPreview: preview };
     const c = mount(<SimpleHistoryList history={[read]} onSubmit={() => {}} />);
+    // 工具卡弧 T6：统一卡默认展开——收起它（头行点击），本地态=data-open false。
     await act(async () => {
-      (c.querySelector(".act[data-kind='read'] .act-row") as HTMLButtonElement).click();
+      (c.querySelector(".toolcard > .head") as HTMLButtonElement).click();
     });
-    expect(c.querySelector(".act[data-kind='read'] .act-body")).not.toBeNull(); // expanded
+    expect(c.querySelector(".toolcard")?.getAttribute("data-open")).toBe("false");
 
     // The replay: a grep card lands at index 0; the read slides to index 1.
-    // With a bare index key the expansion would attach to the grep (index 0).
+    // With a bare index key the CLOSED state would attach to the grep (index 0)
+    // — historyKey re-derives both rows' own default (open) state.
     act(() => {
       root?.render(
         <SimpleHistoryList
@@ -956,8 +769,10 @@ describe("ui-review-r5 I4 — SimpleHistoryList keys", () => {
         />,
       );
     });
-    expect(c.querySelector(".act[data-kind='search'] .act-body")).toBeNull(); // the newcomer is collapsed
-    expect(c.querySelector(".act[data-kind='read'] .act-body")).toBeNull(); // the read re-derived its own (collapsed) state at index 1
+    const cards = [...c.querySelectorAll(".toolcard")] as HTMLElement[];
+    expect(cards[0]?.querySelector(".head .name")?.textContent).toBe("grep");
+    expect(cards[0]?.getAttribute("data-open")).toBe("true"); // the newcomer keeps the default fold
+    expect(cards[1]?.getAttribute("data-open")).toBe("true"); // the read re-derived its own state at index 1
   });
 });
 
@@ -968,7 +783,7 @@ describe("ui-review-r5 I4 — SimpleHistoryList keys", () => {
 // approval card's focus/keyboard contract (PermissionModal's, fail-closed).
 // ---------------------------------------------------------------------------
 describe("UI-3 C1 — busy tool rows in the simple face", () => {
-  it("while busy, each in-flight tool renders as a run card inside .turnlive (verb + mono summary + ◐ spinner + gating tail)", async () => {
+  it("while busy, each in-flight tool renders as a run card inside .turnlive (name + 常驻入参行 + ◐ sparkle + gating 尾)", async () => {
     const h = mountedApp();
     await act(async () => {
       authOk(h.server.socket);
@@ -987,19 +802,21 @@ describe("UI-3 C1 — busy tool rows in the simple face", () => {
         },
       });
     });
-    const cards = [...h.container.querySelectorAll(".turnlive .act")] as HTMLElement[];
+    // 工具卡弧 T5+T6：BusyToolRow 收编为 RunToolCallCard，简洁面 turnlive
+    // 直连渲染（与 settled 卡同 .toolcard 壳——两面一个等待符/一个卡面）。
+    const cards = [...h.container.querySelectorAll(".turnlive .toolcard")] as HTMLElement[];
     expect(cards.length).toBe(2);
     expect(cards.map((c) => c.getAttribute("data-status"))).toEqual(["run", "run"]);
-    expect(cards[0]?.getAttribute("data-kind")).toBe("read");
-    const row = cards[0]?.querySelector(".act-row") as HTMLElement;
-    expect(row.tagName).toBe("DIV"); // not a button — nothing to expand while busy
-    expect(row.querySelector(".act-st.st-run svg.breathe")).not.toBeNull();
-    expect(row.querySelector(".sr-only")?.textContent).toBe("进行中");
-    expect(row.querySelector(".act-verb")?.textContent).toBe("读取");
-    expect(row.querySelector(".act-file")?.textContent).toBe("src/pages/Login.tsx");
-    expect(cards[0]?.querySelector(".act-body")).toBeNull();
-    // ω99-160: gating 尾随源中文化——钉的是 gating 尾在场，文案随源走。
-    expect(cards[1]?.querySelector(".act-tail.gating")?.textContent).toContain("检查中");
+    const head = cards[0]?.querySelector(".head") as HTMLElement;
+    expect(head.tagName).toBe("DIV"); // not a button — nothing to expand while busy
+    expect(head.querySelector(".st svg.breathe")).not.toBeNull(); // sparkle 工作符
+    expect(head.querySelector(".sr-only")?.textContent).toBe("进行中");
+    expect(head.querySelector(".name")?.textContent).toBe("read_file");
+    expect(cards[0]?.querySelector(".tc-in .tc-val")?.textContent).toBe("src/pages/Login.tsx");
+    expect(cards[0]?.querySelector(".tc-out")).toBeNull(); // no tail yet — no 出参行
+    // ω99-160: gating 尾随源中文化——钉的是 gating 尾在场，文案随源走
+    // （右缘 .dur 位：盾牌 +『检查中』）。
+    expect(cards[1]?.querySelector(".dur.gating")?.textContent).toContain("检查中");
   });
 
   it("the run cards vanish when the turn ends; the finished tool lands in history as the expandable card", async () => {
@@ -1014,7 +831,7 @@ describe("UI-3 C1 — busy tool rows in the simple face", () => {
         live: { reasoning: "", answer: "", busyTools: [{ name: "read_file", summary: "src/a.ts" }] },
       });
     });
-    expect(h.container.querySelectorAll(".turnlive .act").length).toBe(1);
+    expect(h.container.querySelectorAll(".turnlive .toolcard").length).toBe(1);
     await act(async () => {
       sendState(h, { busy: false, live: { reasoning: "", answer: "", busyTools: [] } });
       h.server.socket.serverSend({
@@ -1024,9 +841,9 @@ describe("UI-3 C1 — busy tool rows in the simple face", () => {
       });
     });
     expect(h.container.querySelector(".turnlive")).toBeNull(); // run over
-    const done = h.container.querySelector(".act[data-status='ok']") as HTMLElement;
+    const done = h.container.querySelector(".toolcard[data-status='ok']") as HTMLElement;
     expect(done).not.toBeNull(); // ✓ — the completion flip is the history card
-    expect(done.querySelector(".act-row")?.tagName).toBe("BUTTON"); // expandable again
+    expect(done.querySelector(".head")?.tagName).toBe("BUTTON"); // expandable again
   });
 
   it("C4 in the simple face: the streaming answer carries the ▌ caret; idle answers show none", async () => {
@@ -1112,24 +929,9 @@ describe("UI-3 C2 — the approval card's focus/keyboard contract", () => {
   });
 });
 
-// UI-3 C1 (scout 顺手项, v2:202): the errored card's collapsed tail carries
-// the 「· 点击查看」 hint; expanding retires it (the body is open).
-describe("UI-3 C1 add-on — the error tail's 点击查看 hint", () => {
-  it("collapsed: first line + the hint; expanded: the first line alone", async () => {
-    const c = mount(
-      <SimpleActivityCard
-        entry={{ kind: "tool", name: "shell", summary: "npm t", isError: true, resultPreview: "exit 1: 断言失败\nat spec:42" }}
-      />,
-    );
-    const tail = c.querySelector(".act .act-tail") as HTMLElement;
-    // firstLine() marks the truncation with " …" — the hint follows it.
-    expect(tail.textContent).toBe("exit 1: 断言失败 … · 点击查看");
-    await act(async () => {
-      (c.querySelector(".act .act-row") as HTMLButtonElement).click();
-    });
-    expect((c.querySelector(".act .act-tail") as HTMLElement).textContent).toBe("exit 1: 断言失败 …");
-  });
-});
+// (工具卡弧 T7：UI-3 C1 add-on——err 折叠尾的「· 点击查看」提示随旧活动卡
+// 退役：统一卡 err 态的失败文本常驻出参行（.tc-out.err .tc-text），无折叠
+// 尾注形态；err 可读性钉在 tool-call-card.test.tsx 的 err 纪律套件。)
 
 // ---------------------------------------------------------------------------
 // UI-5 C7-A — the running edit card is honest: a write still in flight
@@ -1157,7 +959,7 @@ describe("UI-5 C7-A — the edit card's running state", () => {
     expect(busyToolHasCard({ name: "shell", summary: "pnpm t" }, history)).toBe(false);
   });
 
-  it("in the shell: a flying edit card reads ◐ (data-status run + spinner + 正在写入…) and its busy row is DEDUPED — one ◐ per write", async () => {
+  it("in the shell: a flying edit card reads ◐ (data-status run + sparkle + sr-only 进行中) and its busy row is DEDUPED — one ◐ per write", async () => {
     const h = mountedApp();
     await act(async () => {
       authOk(h.server.socket, {}, [EDIT]);
@@ -1166,16 +968,16 @@ describe("UI-5 C7-A — the edit card's running state", () => {
     await act(async () => {
       sendState(h, { busy: true, live: { reasoning: "", answer: "", busyTools: [{ name: "edit", summary: "src/pages/Login.tsx" }] } });
     });
-    const card = h.container.querySelector(".act[data-kind='diff']") as HTMLElement;
-    expect(card.getAttribute("data-status")).toBe("run"); // ◐, not a lying ✓
-    const row = card.querySelector(".act-row") as HTMLElement;
-    expect(row.getAttribute("data-status")).toBe("run");
-    expect(row.querySelector(".act-st.st-run svg.breathe")).not.toBeNull();
-    expect(row.querySelector(".sr-only")?.textContent).toBe("进行中");
-    expect((row.querySelector(".act-tail") as HTMLElement).textContent).toBe("正在写入…");
+    // 工具卡弧 T6：edit 条目也是统一卡（.toolcard，无 data-kind）——run 态
+    // 骑 data-status + sparkle 呼吸星。
+    const card = h.container.querySelector(".toolcard[data-status='run']") as HTMLElement;
+    expect(card).not.toBeNull(); // ◐, not a lying ✓
+    expect(card.querySelector(".tc-in .tc-val")?.textContent).toBe("src/pages/Login.tsx");
+    expect(card.querySelector(".head .st svg.breathe")).not.toBeNull();
+    expect(card.querySelector(".head .sr-only")?.textContent).toBe("进行中");
     // The dedup: the busy row for the SAME write is gone from .turnlive —
     // the card IS the running surface. Only unrelated rows survive there.
-    expect(h.container.querySelectorAll(".turnlive .act").length).toBe(0);
+    expect(h.container.querySelectorAll(".turnlive .toolcard").length).toBe(0);
   });
 
   it("write_file dedup discriminates: an overwrite (edit entry exists) loses its busy row; a new file keeps it", async () => {
@@ -1199,16 +1001,18 @@ describe("UI-5 C7-A — the edit card's running state", () => {
       });
     });
     // The overwrite's diff card runs via the write_file busy row (the
-    // predicate must include it — the scout's point).
-    const diff = h.container.querySelector(".act[data-kind='diff']") as HTMLElement;
-    expect(diff.getAttribute("data-status")).toBe("run");
-    // .turnlive keeps exactly the two cardless rows.
-    const rows = [...h.container.querySelectorAll(".turnlive .act")] as HTMLElement[];
-    expect(rows.map((r) => r.getAttribute("data-kind"))).toEqual(["inout", "read"]);
-    expect(rows.some((r) => r.textContent?.includes("src/exist.ts"))).toBe(false);
+    // predicate must include it — the scout's point). Scope to the history
+    // entry (NOT .turnlive — the cardless run cards live there).
+    const diff = h.container.querySelector(".entry .toolcard[data-status='run']") as HTMLElement;
+    expect(diff).not.toBeNull();
+    expect(diff.querySelector(".tc-in .tc-val")?.textContent).toBe("src/exist.ts");
+    // .turnlive keeps exactly the two cardless run cards.
+    const rows = [...h.container.querySelectorAll(".turnlive .toolcard .head .name")] as HTMLElement[];
+    expect(rows.map((r) => r.textContent)).toEqual(["write_file", "read_file"]);
+    expect(rows.some((r) => r.closest(".toolcard")?.textContent?.includes("src/exist.ts"))).toBe(false);
   });
 
-  it("landing flips the card once: busyTools empties → ✓ (ok) + 查看改动; the spinner is gone", async () => {
+  it("landing flips the card once: busyTools empties → ✓ (ok) + sr-only 完成; the sparkle is gone", async () => {
     const h = mountedApp();
     await act(async () => {
       authOk(h.server.socket, {}, [EDIT]);
@@ -1217,34 +1021,35 @@ describe("UI-5 C7-A — the edit card's running state", () => {
     await act(async () => {
       sendState(h, { busy: true, live: { reasoning: "", answer: "", busyTools: [{ name: "edit", summary: "src/pages/Login.tsx" }] } });
     });
-    expect(h.container.querySelector(".act[data-kind='diff']")?.getAttribute("data-status")).toBe("run");
+    expect(h.container.querySelector(".toolcard[data-status='run']")).not.toBeNull();
     await act(async () => {
       sendState(h, { busy: false, live: { reasoning: "", answer: "", busyTools: [] } });
     });
-    const card = h.container.querySelector(".act[data-kind='diff']") as HTMLElement;
-    expect(card.getAttribute("data-status")).toBe("ok"); // ✓ — the honest flip
-    expect(card.querySelector(".act-row")?.getAttribute("data-status")).toBe("ok");
-    expect(card.querySelector(".act-st svg.breathe")).toBeNull();
-    expect((card.querySelector(".act-tail") as HTMLElement).textContent).toBe("查看改动");
+    const card = h.container.querySelector(".toolcard[data-status='ok']") as HTMLElement;
+    expect(card).not.toBeNull(); // ✓ — the honest flip
+    expect(card.querySelector(".head .sr-only")?.textContent).toBe("完成");
+    expect(card.querySelector(".head .st svg.breathe")).toBeNull(); // sparkle gone
+    expect(card.querySelector(".head .st svg")).not.toBeNull(); // IconCheck ✓ glyph in place
   });
 
-  it("card-level: running defaults to false — a bare SimpleActivityCard edit stays settled ✓", () => {
-    const c = mount(<SimpleActivityCard entry={EDIT} />);
-    expect(c.querySelector(".act")?.getAttribute("data-status")).toBe("ok");
+  it("card-level: running defaults to false — a bare unified-card edit stays settled ✓", () => {
+    // 工具卡弧 T7：挂载目标随退役活动卡换统一卡。
+    const c = mount(<ToolCallCard entry={EDIT} />);
+    expect(c.querySelector(".toolcard")?.getAttribute("data-status")).toBe("ok");
   });
 
   it("status derivation: a completed-but-empty tool result is ✓ ok (no eternal spin) — the HistoryList M3 rule ported over", () => {
     const c = mount(
-      <SimpleActivityCard entry={{ kind: "tool", name: "shell", summary: "true", resultPreview: "" }} />,
+      <ToolCallCard entry={{ kind: "tool", name: "shell", summary: "true", resultPreview: "" }} />,
     );
-    expect(c.querySelector(".act")?.getAttribute("data-status")).toBe("ok");
-    expect(c.querySelector(".act .act-st svg.breathe")).toBeNull();
-    expect((c.querySelector(".act .act-row .sr-only") as HTMLElement).textContent).toBe("完成");
+    expect(c.querySelector(".toolcard")?.getAttribute("data-status")).toBe("ok");
+    expect(c.querySelector(".toolcard .head .st svg.breathe")).toBeNull();
+    expect((c.querySelector(".toolcard .head .sr-only") as HTMLElement).textContent).toBe("完成");
     // isError still reads ✕ err.
     const err = mount(
-      <SimpleActivityCard entry={{ kind: "tool", name: "shell", summary: "x", isError: true, resultPreview: "boom" }} />,
+      <ToolCallCard entry={{ kind: "tool", name: "shell", summary: "x", isError: true, resultPreview: "boom" }} />,
     );
-    expect(err.querySelector(".act")?.getAttribute("data-status")).toBe("err");
+    expect(err.querySelector(".toolcard")?.getAttribute("data-status")).toBe("err");
   });
 });
 
@@ -1258,7 +1063,7 @@ describe("ω99-63 — busy tool live tail line", () => {
   const TAIL_MULTI = "PASS src/a.test.ts\nFAIL src/b.test.ts\n  ● b suite › case 2 expects 3\n";
   const TAIL_LONG = "z".repeat(300);
 
-  it("a row with a tail renders the last-3-lines dim tail (品牌弧补丁：执行过程可见)", async () => {
+  it("a run card with a tail renders the last-3-nonempty lines in 出参 (.tc-out .tc-text — 品牌弧补丁：执行过程可见)", async () => {
     const h = mountedApp();
     await act(async () => { authOk(h.server.socket); });
     await replySettings(h, "simple");
@@ -1275,19 +1080,20 @@ describe("ω99-63 — busy tool live tail line", () => {
         },
       });
     });
-    const cards = [...h.container.querySelectorAll(".turnlive .act")] as HTMLElement[];
+    // 工具卡弧 T5+T6：tail 的末 3 非空行进统一 run 卡的出参行（RunToolCallCard
+    // 的 .tc-out——BusyToolRow 的 .act-tail-line 形退役），无 tail 无行。
+    const cards = [...h.container.querySelectorAll(".turnlive .toolcard")] as HTMLElement[];
     expect(cards.length).toBe(2);
-    const line1 = cards[0]?.querySelector(".act-tail-line") as HTMLElement;
-    expect(line1).not.toBeNull();
-    expect(line1.textContent).toBe("PASS src/a.test.ts\nFAIL src/b.test.ts\n  ● b suite › case 2 expects 3"); // 品牌弧补丁：最近 3 行
-    // A single long line truncates with the ellipsis marker.
-    const line2 = cards[1]?.querySelector(".act-tail-line") as HTMLElement;
-    expect(line2?.textContent).toBe(`${"z".repeat(300)}`); // 品牌弧补丁：全文不再截断（审计完整性）
-    // The tail line sits INSIDE the run card (a second row), not in .act-row.
-    expect(cards[0]?.querySelector(".act-row .act-tail-line")).toBeNull();
+    const out1 = cards[0]?.querySelector(".tc-out .tc-text") as HTMLElement;
+    expect(out1).not.toBeNull();
+    expect(out1.textContent).toBe("PASS src/a.test.ts\nFAIL src/b.test.ts\n  ● b suite › case 2 expects 3"); // 品牌弧补丁：最近 3 行
+    const out2 = cards[1]?.querySelector(".tc-out .tc-text") as HTMLElement;
+    expect(out2?.textContent).toBe(`${"z".repeat(300)}`); // 品牌弧补丁：全文不再截断（审计完整性）
+    // The 出参行 sits INSIDE the run card, never in the head row.
+    expect(cards[0]?.querySelector(".head .tc-out")).toBeNull();
   });
 
-  it("a row without a tail renders NO tail line (old rows byte-identical)", async () => {
+  it("a run card without a tail renders NO 出参行", async () => {
     const h = mountedApp();
     await act(async () => { authOk(h.server.socket); });
     await replySettings(h, "simple");
@@ -1301,8 +1107,95 @@ describe("ω99-63 — busy tool live tail line", () => {
         },
       });
     });
-    const cards = [...h.container.querySelectorAll(".turnlive .act")] as HTMLElement[];
+    const cards = [...h.container.querySelectorAll(".turnlive .toolcard")] as HTMLElement[];
     expect(cards.length).toBe(1);
-    expect(cards[0]?.querySelector(".act-tail-line")).toBeNull();
+    expect(cards[0]?.querySelector(".tc-out")).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 工具卡弧 Task 6 — 极简面切统一卡：SimpleHistoryList 的 tool/edit 分支渲染
+// ToolCallCard（与高级面同组件同 DOM 契约），列表级 ComputerPermGuide 渲染
+// 退役（卡内已收编）；SimpleMode 面新增 onOpenFile 透传，App 把
+// onHistoryOpenFile 同源缝传入极简装配。两面同 DOM 的一致性验收（与
+// HistoryList 的 outerHTML 对照）在 T7 集成任务（本车道 HistoryList 仍旧
+// 渲染，该测试必然红——车道裁定移出）。
+// ---------------------------------------------------------------------------
+describe("工具卡弧 T6 — 极简面统一卡", () => {
+  it("SimpleHistoryList 的 tool/edit 条目渲染统一 .toolcard（sr-only 状态词 + 常驻入参行）；旧 .act 卡退役", () => {
+    const c = mount(
+      <SimpleHistoryList
+        history={[
+          { kind: "tool", name: "read_file", summary: "src/a.ts", resultPreview: "hello" },
+          { kind: "edit", path: "src/b.ts", oldString: "x", newString: "y" },
+        ]}
+        onSubmit={() => {}}
+      />,
+    );
+    const cards = [...c.querySelectorAll(".toolcard")] as HTMLElement[];
+    expect(cards.length).toBe(2);
+    expect(c.querySelector(".act")).toBeNull(); // 旧活动卡自极简面退役
+    expect(cards[0]?.querySelector(".head .name")?.textContent).toBe("read_file");
+    expect(cards[0]?.querySelector(".head .sr-only")?.textContent).toBe("完成");
+    expect(cards[0]?.querySelector(".tc-in .tc-label")?.textContent).toBe("入参");
+    expect(cards[0]?.querySelector(".tc-in .tc-val")?.textContent).toBe("src/a.ts");
+    // edit 条目：入参行 = path（统一卡 edit 分支）
+    expect(cards[1]?.querySelector(".head .name")?.textContent).toBe("edit");
+    expect(cards[1]?.querySelector(".tc-in .tc-val")?.textContent).toBe("src/b.ts");
+  });
+
+  it("onOpenFile 在场 → CHIP_TOOLS 入参行是 fv-chip 且点击走缝；缺席回落纯文本（零崩溃门）", async () => {
+    const opens: string[] = [];
+    const c = mount(
+      <SimpleHistoryList
+        history={[{ kind: "tool", name: "write_file", summary: "src/new.ts", resultPreview: "done" }]}
+        onSubmit={() => {}}
+        onOpenFile={(p) => { opens.push(p); }}
+      />,
+    );
+    const chip = c.querySelector(".tc-in .fv-chip") as HTMLElement;
+    expect(chip?.textContent).toBe("src/new.ts");
+    await act(async () => { chip.click(); });
+    expect(opens).toEqual(["src/new.ts"]);
+    // 缺席：纯文本，无按钮（回调缺席零崩溃门）
+    const bare = mount(
+      <SimpleHistoryList
+        history={[{ kind: "tool", name: "write_file", summary: "src/new.ts", resultPreview: "done" }]}
+        onSubmit={() => {}}
+      />,
+    );
+    expect(bare.querySelector(".tc-in .fv-chip")).toBeNull();
+    expect(bare.querySelector(".tc-in .tc-val")?.textContent).toBe("src/new.ts");
+  });
+
+  it("ω99-212 收编：err 命中机器标记 → 引导卡在卡内唯一（.tc-out .perm-guide），列表级第二张退役；重试走 onSubmit", async () => {
+    const onSubmit = vi.fn();
+    const c = mount(
+      <SimpleHistoryList
+        history={[{
+          kind: "tool",
+          name: "computer.type",
+          summary: "type",
+          resultPreview: "computer.type: [wudao-perm:accessibility] 不允许辅助访问 (-1743)",
+          isError: true,
+        }]}
+        onSubmit={onSubmit}
+      />,
+    );
+    const guides = [...c.querySelectorAll(".perm-guide")] as HTMLElement[];
+    expect(guides.length).toBe(1); // 卡内收编——列表级渲染退役
+    expect(guides[0]?.closest(".tc-out")).not.toBeNull();
+    await act(async () => { (guides[0]?.querySelector(".perm-retry") as HTMLElement).click(); });
+    expect(onSubmit).toHaveBeenCalledWith("我已经开启了辅助功能权限，请再试一次刚才的电脑操作");
+  });
+
+  it("T6 接线：极简面装配把 onHistoryOpenFile 缝传入 SimpleMode——write_file 卡的入参行是 fv-chip", async () => {
+    const h = mountedApp();
+    await act(async () => {
+      authOk(h.server.socket, {}, [{ kind: "tool", name: "write_file", summary: "src/made.ts", resultPreview: "done" }]);
+    });
+    await replySettings(h, "simple");
+    const chip = h.container.querySelector(".simple .toolcard .tc-in .fv-chip") as HTMLElement;
+    expect(chip?.textContent).toBe("src/made.ts"); // 在场 = 缝到了（缺席渲染纯文本 .tc-val）
   });
 });

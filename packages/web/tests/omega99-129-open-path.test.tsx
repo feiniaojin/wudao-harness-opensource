@@ -11,7 +11,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { SimpleActivityCard } from "../src/components/SimpleActivityCard.js";
+import { ToolCallCard } from "../src/components/ToolCallCard.js";
 import { tauriInvokeCommand } from "../src/tauri-invoke.js";
 
 // The seam stays real except the one command under test (jsdom has no
@@ -50,7 +50,7 @@ afterEach(() => {
 const XLSX_FILE = { path: "/tmp/ws/报表.xlsx", name: "报表.xlsx", bytes: 1536 } as const;
 
 const cardButtons = (c: HTMLElement): HTMLButtonElement[] =>
-  Array.from(c.querySelectorAll(".act .act-file-card button")) as HTMLButtonElement[];
+  Array.from(c.querySelectorAll(".toolcard .act-file-card button")) as HTMLButtonElement[];
 
 // noUncheckedIndexedAccess: index access is `T | undefined` — find by label
 // instead (the same cast pattern the ω99-125 reveal click uses).
@@ -60,7 +60,7 @@ const buttonByText = (c: HTMLElement, label: string): HTMLButtonElement =>
 describe("ω99-129 — the deliverable file card's 打开 action", () => {
   it("renders TWO actions in order: 打开 (primary) then 在访达中显示", () => {
     const c = mount(
-      <SimpleActivityCard entry={{ kind: "tool", name: "make_xlsx", summary: "", resultPreview: "已生成 Excel：报表.xlsx", file: { ...XLSX_FILE } }} />,
+      <ToolCallCard entry={{ kind: "tool", name: "make_xlsx", summary: "", resultPreview: "已生成 Excel：报表.xlsx", file: { ...XLSX_FILE } }} />,
     );
     const btns = cardButtons(c);
     expect(btns).toHaveLength(2);
@@ -69,7 +69,7 @@ describe("ω99-129 — the deliverable file card's 打开 action", () => {
 
   it("clicking 打开 invokes open_path with the absolute path", async () => {
     const c = mount(
-      <SimpleActivityCard entry={{ kind: "tool", name: "make_xlsx", summary: "", resultPreview: "x", file: { ...XLSX_FILE } }} />,
+      <ToolCallCard entry={{ kind: "tool", name: "make_xlsx", summary: "", resultPreview: "x", file: { ...XLSX_FILE } }} />,
     );
     await act(async () => {
       buttonByText(c, "打开").click();
@@ -79,7 +79,7 @@ describe("ω99-129 — the deliverable file card's 打开 action", () => {
 
   it("the two actions fire their own command — 打开≠reveal, no cross-wiring", async () => {
     const c = mount(
-      <SimpleActivityCard entry={{ kind: "tool", name: "make_pptx", summary: "", resultPreview: "x", file: { ...XLSX_FILE } }} />,
+      <ToolCallCard entry={{ kind: "tool", name: "make_pptx", summary: "", resultPreview: "x", file: { ...XLSX_FILE } }} />,
     );
     await act(async () => {
       buttonByText(c, "打开").click();
@@ -91,7 +91,7 @@ describe("ω99-129 — the deliverable file card's 打开 action", () => {
 
   it("browser degradation = reveal's precedent: a null-resolving seam is a silent no-op (no throw, button stays)", async () => {
     const c = mount(
-      <SimpleActivityCard entry={{ kind: "tool", name: "make_xlsx", summary: "", resultPreview: "x", file: { ...XLSX_FILE } }} />,
+      <ToolCallCard entry={{ kind: "tool", name: "make_xlsx", summary: "", resultPreview: "x", file: { ...XLSX_FILE } }} />,
     );
     await expect(
       act(async () => {

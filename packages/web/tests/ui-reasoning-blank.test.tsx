@@ -78,12 +78,12 @@ describe("web 渲染门 — 空白 reasoning 不渲染（spec §1）", () => {
   });
 
   it("LiveArea：纯空白 reasoning 不撑起空「工具流」面板", () => {
-    const c = mount(<LiveArea live={live(" ")} />);
+    const c = mount(<LiveArea live={live(" ")} history={[]} />);
     expect(c.querySelector(".panel")).toBeNull();
     // 有工具在飞时面板照常在场，且其内不出现空 reasoning 块。
     const busyTool: LiveBusyTool = { name: "read_file", summary: "a.ts" };
     const c2 = mount(
-      <LiveArea live={{ reasoning: " ", answer: "", busyTools: [busyTool] }} />,
+      <LiveArea live={{ reasoning: " ", answer: "", busyTools: [busyTool] }} history={[]} />,
     );
     expect(c2.querySelector(".panel")).not.toBeNull();
     expect(c2.querySelector(".reasoning")).toBeNull();

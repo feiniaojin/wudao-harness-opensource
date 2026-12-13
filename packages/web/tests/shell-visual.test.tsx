@@ -545,9 +545,10 @@ describe("M64-visual §4 — prose stack + the mono-pinning audit", () => {
 
   it("code/tool surfaces pin var(--mono) explicitly (no inheritance reliance)", () => {
     const mono = "var(--mono)";
-    // The Task-3 ledger pair (the carried item):
-    expect(decl(".act-file", "font-family")).toBe(mono);
-    expect(decl(".act-body", "font-family")).toBe(mono);
+    // The Task-3 ledger pair（工具卡弧 T7：.act-file/.act-body 随旧活动卡
+    // 退役——审计位随迁统一卡的出参正文与交付物文件卡行）:
+    expect(decl(".toolcard .tc-text", "font-family")).toBe(mono);
+    expect(decl(".act-file-card", "font-family")).toBe(mono);
     // The rest of the audit:
     expect(decl(".pre code", "font-family")).toBe(mono); // 墨线 §2/task-6: pre.codeblock → .pre 卡 + .pre code
     expect(decl(".md code.inline", "font-family")).toBe(mono);

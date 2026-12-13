@@ -104,8 +104,10 @@ describe("116 弧 B — the de-framed conversation surface", () => {
     // border shorthand）。
     expect(decl(".toolcard", "border-color")).toBe("var(--hair-1)");
     expect(decl(".toolcard", "background")).toBe("var(--surface)");
-    expect(decl(".act", "border-color")).toBe("var(--hair-1)");
-    expect(decl(".act", "background")).toBe("var(--surface)");
+    // 工具卡弧 T7：.act 卡面随旧活动卡退役——折叠组容器（.toolgroup，M72
+    // §3）是同款留框卡面的在册消费位，钉随迁。
+    expect(decl(".toolgroup", "border-color")).toBe("var(--hair-1)");
+    expect(decl(".toolgroup", "background")).toBe("var(--surface)");
   });
 
   it("the user bubble keeps its neutral arc-A form untouched (用户消息保留中性气泡)", () => {
@@ -185,14 +187,21 @@ describe("116 弧 B — the red line: information structure unchanged", () => {
     expect(c.querySelector(".reply-card .notice-detail")?.textContent).toBe("全文内容");
   });
 
-  it("the edit receipt keeps 查看改动 + the ω99-216 changes payload still transits the notice entry", () => {
+  it("the edit receipt keeps its diff surface + the ω99-216 changes payload still transits the notice entry", () => {
     const c = mount(
       createElement(HistoryItem, {
         entry: { kind: "edit", path: "src/a.ts", oldString: "x", newString: "y" },
       }),
     );
-    expect(c.querySelector(".act")?.querySelector(".act-row")).not.toBeNull();
-    expect(c.textContent).toContain("查看改动"); // 折叠态回执行（改动面板的行内形态）
+    // 工具卡弧 T4：edit 条目骑统一卡——改动面=卡的 diff 出参行（默认展开，
+    // 与旧「查看改动」折叠行同信息量：diff 行都在 DOM，头行一键收起）。
+    const card = c.querySelector(".toolcard") as HTMLElement;
+    expect(card).not.toBeNull();
+    expect(card.getAttribute("data-open")).toBe("true");
+    expect(c.querySelector(".tc-in .tc-val")?.textContent).toBe("src/a.ts");
+    expect(c.querySelector(".tc-diff .diff")).not.toBeNull();
+    expect(c.textContent).toContain("- x");
+    expect(c.textContent).toContain("+ y");
     // 216 数据源：notice.changes 的过境字段在类型层 append-only（本弧零触碰）；
     // 渲染锚——带 changes 的通知展开走 DiffText 分色（.notice-detail 容器仍在）。
     const c2 = mount(

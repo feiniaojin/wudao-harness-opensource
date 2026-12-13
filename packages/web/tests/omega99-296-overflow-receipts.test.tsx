@@ -65,13 +65,13 @@ describe("ω99-296 溢出三修收据", () => {
     expect(chip.title).toContain("deepseek-chat-v3.1-0125-preview");
   });
 
-  it("I2: 活动卡 file/tail 补 min-width:0 地板 + ellipsis 三件套（tail 弃 flex:none）", () => {
-    expect(decl(".act-file", "min-width")).toBe("0");
-    expect(decl(".act-file", "text-overflow")).toBe("ellipsis");
-    expect(decl(".act-tail", "min-width")).toBe("0");
-    expect(decl(".act-tail", "white-space")).toBe("nowrap");
-    expect(decl(".act-tail", "overflow")).toBe("hidden");
-    expect(decl(".act-tail", "text-overflow")).toBe("ellipsis");
+  it("I2: 卡面文本单元的 min-width:0 地板 + ellipsis 三件套（工具卡弧 T7：.act-file/.act-tail 随旧活动卡退役——地板纪律钉随迁到统一卡的头行名位/入参值位与交付物行文件名）", () => {
+    expect(decl(".toolcard .name", "min-width")).toBe("0");
+    expect(decl(".toolcard .name", "text-overflow")).toBe("ellipsis");
+    expect(decl(".toolcard .tc-val", "min-width")).toBe("0");
+    expect(decl(".act-file-name", "white-space")).toBe("nowrap");
+    expect(decl(".act-file-name", "overflow")).toBe("hidden");
+    expect(decl(".act-file-name", "text-overflow")).toBe("ellipsis");
   });
 
   it("I3: statusline goal 段是唯一可缩段（三件套）", () => {

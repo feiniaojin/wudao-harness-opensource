@@ -195,9 +195,11 @@ export function ChatColumn(props: {
           <PlanReview plan={status.planBoard} busy={busy} onSubmit={onSubmit} />
         ) : null}
         {/* 弧 C：LiveArea 是主车道的 live 面（副车道 v1 无 live 数据——车道
-            busy 由 composer 的 interrupt 位表达）。 */}
+            busy 由 composer 的 interrupt 位表达）。工具卡弧 Task 5：history
+            与 HistoryList 同源线程进来——LiveArea 的 busy 行 dedup
+            （busyToolHasCard）要对着史判断「这次写是否已落卡」。 */}
         {status !== null && viewingMain && busy && ask === null ? (
-          <LiveArea live={status.live} onDetachTool={onDetachTool} />
+          <LiveArea live={status.live} history={history} onDetachTool={onDetachTool} />
         ) : null}
       </div>
       <JumpBottomButton show={showJumpBottom} onJump={jumpToBottom} />

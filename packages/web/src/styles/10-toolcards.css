@@ -22,10 +22,30 @@
      D 模板该值作废（原 Task3 的右缘对齐收口判废）。 */
   max-width: 100%;
 }
+/* 工具卡弧 T4：M72 折叠组的容器基座自下方 toolgroup 段上移至此——
+   SECTION ORDER IS LOAD-BEARING（decl() 首子串匹配缝）：下方的共享
+   头行规则选择器含 .toolgroup 且声明 background，本规则必须先出现，
+   否则 decl(".toolgroup","background") 会读到头行的 surface-2。 */
+/* (borders in LONGHANDS — the .act/.toolcard precedent.) */
+.toolgroup {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--mono);
+  border-width: 1px;
+  border-style: solid;
+  border-color: var(--hair-1);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: hidden;
+}
+
 /* 2026-12-10 Task3（D 语言 .tcard .top）：头行=终端卡的命令条——rest 即
-     surface-2 嵌面底（旧 hover-only 底升为常态）+ 下缘发丝线（与 .result
-     的分界由头行承担，.result 的 border-top 退役）。 */
-.toolcard .head {
+     surface-2 嵌面底（旧 hover-only 底升为常态）+ 下缘发丝线（头行承担
+     与出参体的分界）。
+     工具卡弧 T4：M72 折叠组行头换同款皮——选择器并列共享（一处声明，
+     不fork）；组头自带的 ✓/count/exp 调色在下方 toolgroup 段。 */
+.toolcard .head,
+.toolgroup > .grp-head.head {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
@@ -42,76 +62,125 @@
   width: 100%;
   cursor: pointer;
 }
-.toolcard .head:hover { color: var(--text-1); }
-/* 2026-12-10 Task3（D 语言 .tcard .ok）：状态角移右缘——margin-left:auto +
-     caption 档；旧 ▾/▸ 折叠角标（.chev）退役（见删除清单），aria-expanded
-     仍是可及性状态源。 */
-.toolcard .mark { margin-left: auto; font-size: var(--fs-caption); color: var(--text-1); flex: none; }
-.toolcard[data-status="ok"] .mark { color: var(--ok); }
-.toolcard[data-status="run"] .mark { color: var(--accent); }
-.toolcard[data-status="err"] .mark { color: var(--danger); }
+.toolcard .head:hover,
+.toolgroup > .grp-head.head:hover { color: var(--text-1); }
+/* (工具卡弧 T7：旧高级卡的 .mark/.args/.result 老家族退役——T4 起高级面
+   tool/edit 两 case 渲染统一卡 ToolCallCard，此三族 DOM 消费面为零；头行
+   右缘伴与出参体分别由 .dur 与 .tc-out/.tc-text 承担（见下方 T1 段）。
+   UI-5 顺手项 A 挂在 .result 上的展开淡入动画随旧家族一并退役——统一卡
+   的展开是即时的（T1–T6 评审已过）；全站唯一的 fade keyframes 仍由
+   .scrim 消费。) */
 .toolcard .name { font-weight: var(--fw-strong); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.toolcard .args { flex: 1; color: var(--text-3); font-size: var(--fs-caption); overflow-wrap: anywhere; }
-.toolcard .result {
-  color: var(--text-3);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  padding: 0 var(--sp-3) var(--sp-2);
-  font-family: var(--mono);
-  font-size: var(--fs-ui);
-  line-height: 1.6;
-  max-height: 132px;
-  overflow-y: auto;
-  /* UI-5 顺手项 A (C5 家族补全): the advanced toolcard's body MOUNTS on
-     expand (the open ternary renders ToolResult conditionally), so the fade
-     mount keyframe is its enter animation — the .act-body's exact recipe
-     (the ONE fade keyframes, fast tier; collapse stays instant, exit out of
-     scope). No layout value touched: the 132px cap above is the
-     jsdom-asserted ceiling; reduced-motion's global block collapses it. */
-  animation: fade var(--dur-fast) var(--ease);
-}
-.toolcard .result.err { color: var(--danger); }
-/* Red discipline (the .act.err twin): the errored card's border + head text. */
+/* Red discipline: the errored card's border + head text. */
 .toolcard.err { border-color: rgb(var(--danger-rgb) / .4); }
 .toolcard.err .head { color: var(--danger); }
 
+/* --- 工具卡弧 T1: ToolCallCard 的三行结构（头行/入参行/出参行）---
+   壳复用上面的 .toolcard 家族（描边卡 + 32px 可点头行）；本段只添三行
+   结构自己的件：头行的状态符位（.st，err 态转 --danger）与右缘耗时
+   （.dur）、入参/出参两行（label+value 基线对齐，label 走 caption 档）、
+   出参体的截断帽（终审 I-1 修后拆两态：折叠 132px 截断 / 展开 960px 内
+   滚——data-truncated 随「当前帽下真截」如实挂，展开后 total ≤ 50 帽解
+   除、> 50 转 960px 帽内滚，见下方两规则）。.detach 的 run 态钮样式
+   随 Task 3 落在本段下方的 T3 块。 */
+/* T4：.st 槽的几何对折叠组行头并列共享（组头的 ✓ 文本符占同一 16px 位；
+   同特异度下组段的 ok 色 later-wins 覆盖此处的 text-2）。 */
+.toolcard .head .st,
+.toolgroup > .grp-head .st { display: inline-flex; width: 16px; color: var(--text-2); }
+.toolcard[data-status="err"] .head .st { color: var(--danger); }
+.toolcard .head .dur { margin-left: auto; color: var(--text-2); font-size: var(--fs-caption); white-space: nowrap; }
+.toolcard .tc-in, .toolcard .tc-out { display: flex; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); align-items: baseline; }
+.toolcard .tc-label { flex: none; color: var(--text-2); font-size: var(--fs-caption); }
+.toolcard .tc-val { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-family: var(--mono); font-size: var(--fs-ui); }
+.toolcard .tc-text { flex: 1; min-width: 0; white-space: pre-wrap; font-family: var(--mono); font-size: var(--fs-ui); }
+/* 终审 I-1 修：截断帽拆两态、自行级 .tc-out 移到 .tc-text（镜像 edit 分支
+   .tc-diff 的几何——标签/收起钮/权限引导卡不随正文滚出视口）。折叠态
+   132px 截断（8 行帽的几何，无轨——CapToggle 在场可展开）；展开态
+   （data-expanded）抬 960px 帽 + 内滚：EXPAND_LINE_CAP「超过 50 行卡内滚
+   动」的 CSS 兑现。旧行级规则的缺陷：data-truncated={total > cap} 在展开
+   后 total > 50 时仍为 true，132px+hidden 把 50 行剪死且无内滚。特异度：
+   展开态规则 (0,5,0) 压过折叠态 (0,4,0)；total ≤ 50 的展开态两标记皆假/
+   data-truncated 假 → 两规则都不命中（帽解除，全文直出）。 */
+.toolcard .tc-out[data-truncated="true"] .tc-text { max-height: 132px; overflow: hidden; }
+.toolcard .tc-out[data-truncated="true"][data-expanded="true"] .tc-text { max-height: 960px; overflow-y: auto; }
+/* T1 修复轮（评审 I2）：err 出参正文着红——旧两家族同律（err 正文可读
+   不用展开）；M3 的 .tc-out.err class 由此转正为有消费者。 */
+.toolcard .tc-out.err .tc-text { color: var(--danger); }
+
+/* --- 工具卡弧 T2: edit diff 体/交付物行/入参高亮与 chip ---
+   edit 条目的出参行内嵌 diff 体（.tc-diff）——占满标签右侧（flex:1 +
+   min-width:0），帽与滚动是内联 maxHeight 132/960 +
+   内部滚动；字号/行高/基色同 caption 档。data-truncated
+   挂在 .tc-diff 上（T1 语义：当前帽下真截才 true）——不挂 .tc-out 行，
+   T1 的行级截断规则（132px+hidden）会吞掉 CapToggle。run 态 sparkle 是
+   accent 同语（会话流四修 Task8 统一工作符号）。交付物行
+   （.act-file-card）与入参 chip（.fv-chip）复用既有类，零新样式。 */
+.toolcard .tc-out .tc-diff {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-2);
+}
+.toolcard[data-status="run"] .head .st { color: var(--accent); }
+
+/* --- 工具卡弧 T3: RunToolCallCard 的 run 态件 ---
+   头行不可点（在飞调用无体可展——BusyToolRow 的既有立场）：cursor 钉回
+   default、hover 提亮撤掉（那是可点信号）。sparkle 统一工作符转 accent
+   （20-composer 的立规：live 态的 accent 留给会话内 run 标记）。gating
+   『检查中』骑右缘 .dur 位，warn 琥珀（原 .panel-list .act-tail.gating 同
+   语义，该规则已随 busy 行 .act 时代退役）。转入后台钮的安静尾钮语言承自
+   原 .act-row .detach（T5 起本规则是单一事实源，30-activity 侧已删）；
+   无 .dur 在场时钮自己顶到右缘，有 .dur 时退一格。 */
+.toolcard[data-status="run"] .head { cursor: default; }
+.toolcard[data-status="run"] .head:hover { color: var(--text-2); }
+.toolcard[data-status="run"] .head .st { color: var(--accent); }
+.toolcard .head .dur.gating { color: var(--warn); }
+.toolcard .head .detach {
+  font-family: var(--font);
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+  background: none;
+  border: 0;
+  padding: 0 var(--sp-1);
+  margin-left: auto;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+.toolcard .head .detach:hover { color: var(--accent); }
+.toolcard .head .detach:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.toolcard .head .dur + .detach { margin-left: var(--sp-2); }
+
 /* --- M72 §3: collapsed observation-tool runs (advanced tool stream) ---
-   墨线 T5 (spec §2): the collapsed group header rides the SAME .act-row
-   chrome the activity card wears (32px flex row, --fs-ui, hover band) —
-   两模式同构, the row geometry lives in .act-row once. Only the
-   group-specific tone stays here: the ✓ mark (fix round 1: the mockup-v2
-   glyph — a collapsed run reads completed), bold name, dim count/exp
-   (the count wears .act-tail for the right-edge layout, the chevron
-   .act-chev). Expansion is CONDITIONAL RENDER in ToolGroup (cards mount
-   on open); the data-open attribute is a state marker for tests/debugging
-   — no rule here consumes it (F5).
+   墨线 T5 (spec §2) → 工具卡弧 T4：折叠组行头换 .toolcard .head 同款皮
+   （surface-2 命令条 + 下缘发丝线，选择器并列共享上方规则——不再借
+   .act-row；容器基座 .toolgroup{} 也已上移到该规则之前，见上注）。
+   组内自留的只有调色：✓ 状态符（ok 语义色）、粗名、弱化 count/exp，
+   count 自带 margin-left:auto 顶右缘（旧借 .act-tail）。
+   Expansion is CONDITIONAL RENDER in ToolGroup (cards mount on open); the
+   data-open attribute is a state marker for tests/debugging — no rule
+   here consumes it (F5).
    ui-parity B: the group wears the SAME card chrome the toolcard does —
    one bordered surface whose head is the group row; the expanded members
    render as the panel-list idiom (borderless, hairline-separated) inside
-   it, not as a nest of cards. */
-/* (borders in LONGHANDS — the .act/.toolcard precedent.) */
-.toolgroup {
-  display: flex;
-  flex-direction: column;
-  font-family: var(--mono);
-  border-width: 1px;
-  border-style: solid;
-  border-color: var(--hair-1);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  overflow: hidden;
-}
-.toolgroup > .grp-head { color: var(--text-1); }
-.toolgroup .mark { color: var(--ok); }
+   it, not as a nest of cards. T4: the head's own border-bottom owns the
+   head/member seam now — members keep a hairline only BETWEEN siblings. */
+.toolgroup > .grp-head .st { color: var(--ok); }
 /* fix-r1: the 32px band is single-line — the name clips like .act-file does
    (nowrap + hidden + ellipsis; overflow:hidden also zeroes the flex
    automatic minimum, so the item CAN shrink and the ellipsis engages). */
 .toolgroup .name { font-weight: var(--fw-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.toolgroup .count, .toolgroup .exp { color: var(--text-2); }
+/* T4 修复轮（评审 I2）：count 的 caption(11px)+.4px——与卡头右缘同伴
+   （.dur/.detach）同档，随旧尾注的原值（mono caption 家族同 .4px）收束。 */
+.toolgroup .count { margin-left: auto; color: var(--text-2); font-size: var(--fs-caption); letter-spacing: .4px; }
+.toolgroup .exp { color: var(--text-2); }
 /* ui-parity B: the expanded members ride the panel-list idiom INSIDE the
    group card — the member's own card chrome yields to the list seams
    (borderless, hairline-separated), the .panel-list > .act precedent. */
-.toolgroup .toolcard { border-width: 0; border-radius: 0; border-top: 1px solid var(--hair-1); }
+.toolgroup .toolcard { border-width: 0; border-radius: 0; }
+.toolgroup .toolcard + .toolcard { border-top: 1px solid var(--hair-1); }
 
 /* --- r7 I3: folded repeated notices (hook-warn spam) ---
    The same expand/collapse contract the toolgroup runs render. 0.3.6 反馈：

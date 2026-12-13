@@ -1,9 +1,10 @@
 // HistoryList — the presentational per-entry renderer, the web mirror of the
 // TUI's HistoryItem (cli/src/tui/app.tsx): user echo (first line, in the
 // M64-visual §3 accent bubble), assistant markdown (under the 悟道 byline —
-// no bubble), ✓/◐/✕ tool cards (fix round 1: the mockup-v2 status glyphs),
-// notices, `── divider ──`, errors. Pure functions of the entry — rendered
-// once per entry like the TUI's Static column.
+// no bubble), tool/edit 统一卡（工具卡弧 T4：tool/edit 两 case 均渲染
+// ToolCallCard，旧本地 ToolCard/ToolResult 退役）, notices, `── divider ──`,
+// errors. Pure functions of the entry — rendered once per entry like the
+// TUI's Static column.
 //
 // M72 §3 — semantic collapse for the ADVANCED tool stream (research 38 §1,
 // CC's collapseReadSearch): consecutive OBSERVATION-tool runs (reads,
@@ -25,26 +26,23 @@ import { ReasoningBlock } from "./LiveArea.js";
 import { TodoBoard } from "./TodoBoard.js";
 import { AttachmentImages, AttachmentFiles } from "./AttachmentImages.js";
 import { ContextMenu, copyToClipboard } from "./ContextMenu.js";
-import { TokenSpans } from "./Tokens.js";
 import { SEP } from "../theme.js";
 import { firstLine } from "../log.js";
 import { IconChevronDown, IconChevronRight, IconCheck } from "./icons.js";
 import { Icon } from "./Icon.js";
 import { classifyNotice } from "../notice-variant.js";
 // M76-ux2 §2: the long-output cap + its 展开/收起 toggle — the SAME contract
-// the simple activity card renders (one cap module, two shells).
-// 0.3.82（0.3.81 凌乱反馈）: the EDIT entry renders the shared
-// SimpleActivityCard too — a collapsed 32px 「修改 <path> 查看改动」 row with
-// the diff folded inside, instead of a bare always-open DiffView dumped loose
-// into the conversation (tools and answers already live in cards; file edits
-// now speak the same card language on BOTH faces).
-import { CARD_LINE_CAP, EXPAND_LINE_CAP, CapToggle, capLines, SimpleActivityCard } from "./SimpleActivityCard.js";
+// the unified tool card renders (one cap module, two shells).
+// 0.3.82（0.3.81 凌乱反馈）: the EDIT entry rode the shared collapsed-row card
+// (a 32px 「修改 <path> 查看改动」 row with the diff folded inside) instead of
+// a bare always-open DiffView dumped loose into the conversation.
+// 工具卡弧 T4：高级面 tool/edit 两 case 均渲染统一卡 ToolCallCard（出参行
+// 默认可见，语义同旧卡的 default open）；工具卡弧 T7：TOOL_ARG_LANG 的
+// re-export 垫片摘除（消费面已直指 ToolCallCard）。
+import { ToolCallCard } from "./ToolCallCard.js";
 // statecover B1: the advanced face's error entries reuse the SIMPLE face's
 // recovery classifier (one pure table — the tests and both cards share it).
 import { recoveryFor } from "./SimpleErrorCard.js";
-// ω99-212: the computer tools' system-permission guide (识别层在 cli 的机器
-// 标记；本面只渲染——错误工具卡的结果行下内嵌引导)。
-import { ComputerPermGuide, computerPermGuideFor } from "./ComputerPermGuide.js";
 // ω99-288: #3 — 收据明细的第二个消费面同升：携带 changes 的 notice 展开
 // 走 DiffText 分色（Q2 裁定：同一信息两处一套视觉；数据门=结构化 changes
 // 在场，非 diff 来源（meta_note 等）零视觉变化——不走分色器，形态照旧）。
@@ -120,20 +118,14 @@ export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, on
         </AssistantReply>
       );
     case "tool":
-      // ui-parity B + fix round 1: the advanced tool card rides the mockup
-      // `.act` paradigm — a bordered card whose head (the mockup-v2 status
-      // glyph ✓/◐/✕, name, params, a right-edge chevron) is a BUTTON that
-      // folds the body. The head's text contract is ✓/◐/✕ name(params)
-      // (the old ⏺/⏹ inkline marks are retired by the coordinator ruling);
-      // the status COLORS ride data-status (ok=--ok / run=--accent /
-      // err=--danger, the .act-row language).
-      return <ToolCard entry={entry} onOpenFile={onOpenFile} onAction={onAction} />;
+      // 工具卡弧 T4：高级面 tool 条目切统一卡（三行契约：头行状态符+名+耗时
+      // / 常驻入参行 / 随头折叠的出参行，默认 open——旧高级卡同为 default
+      // open，语义一致）。本地旧 ToolCard/ToolResult 与 MARK 表退役。
+      return <ToolCallCard entry={entry} onOpenFile={onOpenFile} onAction={onAction} />;
     case "edit":
-      // 0.3.82: the shared EditCard (collapsed 「修改 <path>」 row, diff folded
-      // behind 查看改动) — one card language on both faces. The path chip's
-      // onOpenFile contract (高亮 spec §2 落点 4) survives inside the expanded
-      // diff body.
-      return <SimpleActivityCard entry={entry} running={running === true} onOpenFile={onOpenFile} />;
+      // 工具卡弧 T4：edit 条目同切统一卡（入参行 = path，出参行 = #455 平衡
+      // 折叠的 diff 体；running 骑 data-status="run" + sparkle）。
+      return <ToolCallCard entry={entry} running={running === true} onOpenFile={onOpenFile} />;
     case "board":
       // 墨线 T11 (controller 补完): the history surface delegates to the
       // re-shelled TodoBoard — the same data mapping the inline case carried
@@ -321,102 +313,15 @@ function NoticeBubble({ entry }: { readonly entry: NoticeEntry }): React.JSX.Ele
   );
 }
 
-/** M76-ux2 §2 (spec #16): the toolcard's result line — long output now caps
- *  at 8 lines with the SAME 展开/收起 toggle the simple activity card renders
- *  (展开 raises to 50, 收起 drops back); short results render whole, exactly
- *  as before. Local state per card — the history entries stay immutable. */
-function ToolResult({ entry, onAction }: { readonly entry: ToolEntry; onAction?: (text: string) => void }): React.JSX.Element | null {
-  const [expanded, setExpanded] = useState(false);
-  const preview = entry.resultPreview ?? "";
-  // ω99-212: 错误工具结果带系统权限标记 → 引导卡嵌在结果行下（重试钮走
-  // 调用方的提交缝）；普通错误零面变化。
-  const permGuide = entry.isError === true && preview !== "" ? computerPermGuideFor(preview) : null;
-  const guideEl = permGuide !== null ? <ComputerPermGuide text={preview} onRetry={onAction} /> : null;
-  if (preview === "") {
-    return entry.isError ? (
-      <div className="result err">
-        {"  ↳ [error]"}
-        {guideEl}
-      </div>
-    ) : null;
-  }
-  const { lines, total } = capLines(preview, expanded ? EXPAND_LINE_CAP : CARD_LINE_CAP);
-  return (
-    <div className={`result${entry.isError ? " err" : ""}`} data-truncated={total > CARD_LINE_CAP}>
-      {`  ↳ ${entry.isError ? "[error] " : ""}${lines.join("\n")}`}
-      {total > CARD_LINE_CAP || expanded ? (
-        <CapToggle total={total} expanded={expanded} onToggle={() => setExpanded((v) => !v)} />
-      ) : null}
-      {guideEl}
-    </div>
-  );
-}
-
-/** ui-parity B — the advanced tool card's `.act` shell: the bordered card +
- *  clickable head the mockup specifies for the advanced tool stream. The
- *  head keeps the CC text contract (mark + name + (params)) and gains the
- *  status coloring + chevron; clicking it folds/unfolds the body. Local
- *  state only (default OPEN — the historical surface always showed the
- *  result); the 8-line cap + its toggle live in the body below. */
-function ToolCard({ entry, onOpenFile, onAction }: { readonly entry: ToolEntry; onOpenFile?(path: string): void; onAction?: (text: string) => void }): React.JSX.Element {
-  const [open, setOpen] = useState(true);
-  // fix round 2 (review M3): the status rides the entry's COMPLETED state,
-  // not the preview's presence — a history tool entry is a committed event
-  // (the wire shape carries no in-flight marker; live tools render in
-  // LiveArea's run rows), so a completed-but-empty-result entry is ✓ ok,
-  // and only isError reads ✕. The ◐ run glyph stays in the map for the
-  // typed contract but no history state derives it.
-  const status = entry.isError ? "err" : "ok";
-  // fix round 1: the mockup-v2 status glyphs (✓ ok / ◐ run / ✕ err) — the
-  // old ⏺/⏹ text marks retired with the inkline baseline.
-  const MARK: Record<"ok" | "run" | "err", string> = { ok: "✓", run: "◐", err: "✕" };
-  return (
-    <div className={`toolcard${entry.isError ? " err" : ""}`} data-status={status} data-open={open}>
-      <button type="button" className="head" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="name">{entry.name}</span>
-        {entry.summary ? (
-          <span className="args">
-            {`(`}
-            {TOOL_ARG_LANG[entry.name] !== undefined ? (
-              <TokenSpans text={entry.summary} lang={TOOL_ARG_LANG[entry.name]} />
-            ) : CHIP_TOOLS.has(entry.name) && onOpenFile !== undefined ? (
-              <button
-                type="button"
-                className="fv-chip"
-                title={entry.summary}
-                onClick={(e) => { e.stopPropagation(); onOpenFile(entry.summary ?? ""); }}
-              >
-                {entry.summary}
-              </button>
-            ) : (
-              entry.summary
-            )}
-            {`)`}
-          </span>
-        ) : null}
-        {/* 2026-12-10 Task3（D 语言 .tcard .ok）：状态角移右缘（margin-left:
-            auto），旧 ▾/▸ 折叠角标退役——aria-expanded 仍是可及性状态源。 */}
-        <span className="mark" aria-hidden={true}>{MARK[status]}</span>
-      </button>
-      {open ? <ToolResult entry={entry} onAction={onAction} /> : null}
-    </div>
-  );
-}
+/* 工具卡弧 T4：本地旧 ToolCard/ToolResult（name+(args) 头 + `↳` 结果体）
+ * 与 MARK 表已整体退役——高级面 tool/edit 两 case 渲染统一卡 ToolCallCard
+ * （入参/出参两行、shell 拆分、err 纪律、ComputerPermGuide 收编全在卡内）。
+ * 帽常量/CapToggle/capLines 自 T1 起以 ToolCallCard 为单一事实源。 */
 
 /** The observation class: read-only lookups whose consecutive runs are safe
  * to summarize as a count — anything with side effects (edit/write_file/
  * shell) or failures (isError) keeps its own card. */
 const COLLAPSIBLE_TOOLS: ReadonlySet<string> = new Set(["read_file", "grep", "glob", "web_search", "web_fetch"]);
-
-/** 高亮 spec §2 落点 2: the tool-card arg lines that ARE code, keyed by tool
- *  name (today: shell's summary is the command text). Anything absent
- *  renders plain — a bare path colored per-word is noise. */
-export const TOOL_ARG_LANG: Readonly<Record<string, string>> = { shell: "shell" };
-
-/** 高亮 spec §2 落点 4: the tools whose summary IS a workspace path — the
- *  head renders it as a chip opening the file (advanced mode only; the
- *  callback threads down from the App's tab seam, absent → plain text). */
-const CHIP_TOOLS: ReadonlySet<string> = new Set(["write_file", "read_file"]);
 
 /** ui-review-r2 P4: a stable per-entry key. WS protocol v1's entries carry
  *  NO id, so the key is a deterministic composite — kind + the position +
@@ -522,19 +427,24 @@ export function groupToolRuns(history: readonly HistoryEntry[]): HistoryRow[] {
 
 /** M72 §3 — the collapsed group: a `✓ name ×N` header (the toolcard visual
  * language) whose click toggles the run's own cards in place. Local state +
- * a data-open class hook only — no data-flow change. */
+ * a data-open class hook only — no data-flow change.
+ * 工具卡弧 T4：组行头换 .toolcard .head 同款皮（grp-head + head 双类，
+ * surface-2 命令条 + 下缘发丝线——皮在 10-toolcards.css 的共享选择器里）；
+ * 状态符进 .st 槽（✓ 文案不变，aria-hidden）、计数顶右缘（margin-left:auto
+ * 替 .act-tail）。折叠判定/键不变。 */
 function ToolGroup({ name, entries, onOpenFile }: { readonly name: string; readonly entries: readonly ToolEntry[]; onOpenFile?(path: string): void }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   return (
     <div className="toolgroup" data-open={open}>
-      <button type="button" className="grp-head act-row" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="mark">{"✓ "}</span>
+      <button type="button" className="grp-head head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="st" aria-hidden={true}>{"✓"}</span>
+        {/* T4 修复轮（评审 I1）：T1 的状态可及性范式补全——字形 aria-hidden
+            时读屏只靠 sr-only 状态词（卡头同款；缺它组头完成态对读屏消失）。 */}
+        <span className="sr-only">{"完成"}</span>
         <span className="name">{name}</span>
-        <span className="count act-tail">{` ×${entries.length}`}</span>
+        <span className="count">{` ×${entries.length}`}</span>
         {/* inkline T3 (spec §1.5): the ▾/▸ affordance was an icon slot —
-            the chevron pair rides the shared 1.5-stroke SVG set now. T5:
-            the row/chrome class names are the activity card's (.act-row/
-            .act-tail/.act-chev) — the two modes share one row language. */}
+            the chevron pair rides the shared 1.5-stroke SVG set now. */}
         <span className="exp act-chev">{open ? <IconChevronDown size={11} /> : <IconChevronRight size={11} />}</span>
       </button>
       {open ? entries.map((entry, i) => <HistoryItem key={historyKey(entry, i)} entry={entry} onOpenFile={onOpenFile} />) : null}

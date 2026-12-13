@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
 // M64-visual §3 — the conversation-flow restyle: user bubbles (.msg-user
 // .bub), the assistant signature row (墨线 §2/task-6: .msg-a = 悟徽标 +
-// 「悟道」署名 + .msg-body, no bubble), the .act activity
-// cards (墨线 spec §2: a 32px .act-row collapsed line = status glyph + verb
-// + mono file + right-edge tail + rotating chevron; typed .act-body capped
-// at 8 lines / 132px inline with internal scroll; .act.err danger border +
-// row text), the token-derived diff red/green, and the hero
+// 「悟道」署名 + .msg-body, no bubble), the tool cards（工具卡弧 T7 收口：
+// 旧 .act 活动卡退役——两面均渲染统一卡 ToolCallCard，本套件随迁改钉
+// 统一卡契约），the token-derived diff red/green, and the hero
 // (52px accent 悟 logo + task chips).
 //
 // jsdom does not resolve var()/color-mix in getComputedStyle, so color
@@ -23,7 +21,6 @@ import { applyTheme } from "../src/theme.js";
 import type { DriverStatus, LiveState } from "../src/protocol.js";
 import { HistoryItem } from "../src/components/HistoryList.js";
 import { StatusBar } from "../src/components/StatusBar.js";
-import { SimpleActivityCard, CARD_LINE_CAP } from "../src/components/SimpleActivityCard.js";
 import { LiveArea, ReasoningBlock } from "../src/components/LiveArea.js";
 import { EmptyHero } from "../src/components/EmptyHero.js";
 import { DiffView } from "../src/components/DiffView.js";
@@ -124,69 +121,33 @@ describe("墨线 §2 — assistant (.msg-a)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// §3.3 — activity cards (.act), 墨线 spec §2: a 32px .act-row collapsed
-// line (svg status glyph + verb + mono file + right-edge tail + rotating
-// chevron; data-status drives the glyph color), typed .act-body capped 8
-// lines / 132px inline with internal scroll, .act.err danger border + row.
+// §3.3 — tool cards（工具卡弧 T7 收口）: the retired .act family's pins went
+// with the card — the unified ToolCallCard contract lives in
+// tool-call-card*.test.tsx, and the surviving CSS pins below speak the
+// unified card's own classes (.toolcard chrome, the .sr-only status word).
 // ---------------------------------------------------------------------------
-describe("M64-visual §3 — activity card (.act)", () => {
-  it("collapsed = the 32px row contract: ok svg glyph (sr-only 完成) + verb + mono file + tail + chevron; no body", () => {
-    const c = mount(
-      <SimpleActivityCard entry={{ kind: "tool", name: "read_file", summary: "src/a.ts", resultPreview: "line1\nline2" }} />,
-    );
-    const row = c.querySelector(".act .act-row") as HTMLButtonElement;
-    expect(row).not.toBeNull();
-    expect(row.getAttribute("aria-expanded")).toBe("false");
-    expect(row.getAttribute("data-status")).toBe("ok");
-    expect(row.querySelector(".act-st.st-ok svg")).not.toBeNull(); // IconCheck replaced the ✓ text glyph
-    expect(row.querySelector(".sr-only")?.textContent).toBe("完成");
-    expect(row.textContent).toContain("读取");
-    expect(row.querySelector(".act-file")?.textContent).toBe("src/a.ts");
-    expect(row.querySelector(".act-tail")).not.toBeNull(); // right-edge tail (empty note still right-aligns the chevron)
-    expect(row.querySelector("svg.act-chev")).not.toBeNull(); // IconChevronDown; [data-open] rotates it
-    expect(c.querySelector(".act .act-body")).toBeNull();
-    expect(c.querySelector(".act")?.getAttribute("data-kind")).toBe("read");
-    expect(c.querySelector(".act")?.getAttribute("data-open")).toBe("false");
-  });
-
-  it("expanding reveals the typed body; the inline cap stays 132px, the CSS ceiling is 8·1.65em with INTERNAL scroll", async () => {
-    const c = mount(
-      <SimpleActivityCard entry={{ kind: "tool", name: "read_file", summary: "src/a.ts", resultPreview: "line1\nline2" }} />,
-    );
-    await act(async () => {
-      (c.querySelector(".act .act-row") as HTMLButtonElement).click();
-    });
-    const body = c.querySelector(".act .act-body") as HTMLElement;
-    expect(body.textContent).toContain("line1");
-    expect(body.style.maxHeight).toBe("132px"); // the inline cap stays jsdom-assertable
-    expect(decl(".act-body", "max-height")).toBe("calc(8 * 1.65em)");
-    expect(decl(".act-body", "overflow-y")).toBe("auto");
-    expect(c.querySelector(".act")?.getAttribute("data-open")).toBe("true"); // drives the chevron rotate
-  });
-
-  it("the status glyph colors ride data-status: ok → --ok, run → --accent, err → --danger (all sr-only'd)", () => {
-    mount(<SimpleActivityCard entry={{ kind: "tool", name: "read_file", summary: "a", resultPreview: "x" }} />);
-    expect(decl('.act-row[data-status="ok"] .act-st', "color")).toBe("var(--ok)");
-    expect(decl('.act-row[data-status="run"] .act-st', "color")).toBe("var(--accent)");
-    expect(decl('.act-row[data-status="err"] .act-st', "color")).toBe("var(--danger)");
+describe("M64-visual §3 — the unified tool card (.toolcard)", () => {
+  it("the card chrome rides the tokens: surface card, hairline border, card radius, the 32px head row", () => {
+    expect(decl(".toolcard", "background")).toBe("var(--surface)");
+    expect(decl(".toolcard", "border-color")).toBe("var(--hair-1)");
+    expect(decl(".toolcard", "border-radius")).toBe("var(--radius-md)");
+    expect(decl(".toolcard .head", "min-height")).toBe("32px");
+    expect(decl(".toolcard .head", "font-size")).toBe("var(--fs-ui)");
     expect(decl(".sr-only", "position")).toBe("absolute");
     expect(STYLES_CSS).toMatch(/\.sr-only\s*\{/);
   });
 
-  // UI-5 C7-A re-pin: this fixture (a TOOL entry with no resultPreview) is a
+  // UI-5 C7-A re-pin (unified card): a TOOL entry with no resultPreview is a
   // COMMITTED event on the wire — tool entries only land at
-  // tool_call_finished, so the old `preview === "" → run` reading pinned a
-  // state the wire cannot produce and spun a successful empty result ◐
-  // forever. The HistoryList M3 rule now governs here too: completed reads
-  // ✓ ok (err stays ✕); the RUN glyph belongs to the busy rows and the
-  // running edit card (pinned in simple-mode.test.tsx's C7-A suite).
+  // tool_call_finished, so completed reads ✓ ok (err stays ✕); the RUN glyph
+  // belongs to the run cards and the running edit card.
   it("a tool entry without a result reads as COMPLETED ✓ (the M3 rule — run is the live surface's state)", () => {
     const c = mount(
-      <SimpleActivityCard entry={{ kind: "tool", name: "shell", summary: "npm t" }} />,
+      <HistoryItem entry={{ kind: "tool", name: "shell", summary: "npm t" }} />,
     );
-    expect(c.querySelector(".act .act-row")?.getAttribute("data-status")).toBe("ok");
-    expect(c.querySelector(".act .act-row .act-st.st-run svg.breathe")).toBeNull();
-    expect(c.querySelector(".act .act-row .sr-only")?.textContent).toBe("完成");
+    expect(c.querySelector(".toolcard")?.getAttribute("data-status")).toBe("ok");
+    expect(c.querySelector(".toolcard .head .st svg.breathe")).toBeNull();
+    expect(c.querySelector(".toolcard .head .sr-only")?.textContent).toBe("完成");
     // cssstyle drops var()-bearing `animation:` shorthands — pin the raw sheet
     // (the suite's no-raw-color guard precedent). Task8: the rotation idiom is
     // RETIRED — `.spin`/`@keyframes spin` must stay gone (zero-consumption
@@ -195,101 +156,46 @@ describe("M64-visual §3 — activity card (.act)", () => {
     expect(STYLES_CSS).not.toMatch(/@keyframes spin\s*\{/);
   });
 
-  it("the err variant: ✕ + .act.err danger border and row text; the error's first line stays the collapsed tail", () => {
+  it("the err variant: ✕ + .toolcard.err danger border and head text; the failure reads without expanding", () => {
     const c = mount(
-      <SimpleActivityCard
-        entry={{ kind: "tool", name: "shell", summary: "npm t", isError: true, resultPreview: "exit 1: tests failed\nat spec:42" }}
-      />,
+      <HistoryItem entry={{ kind: "tool", name: "shell", summary: "npm t", isError: true, resultPreview: "exit 1: tests failed\nat spec:42" }} />,
     );
-    expect(c.querySelector(".act.err")).not.toBeNull();
-    expect(c.querySelector(".act .act-row")?.getAttribute("data-status")).toBe("err");
-    expect(c.querySelector(".act .act-row .act-st.st-err")?.textContent).toBe("✕"); // the deliberate text glyph
-    const tail = c.querySelector(".act .act-row .act-tail") as HTMLElement;
-    expect(tail?.textContent).toContain("exit 1: tests failed");
-    expect(decl(".act.err", "border-color")).toBe("rgb(var(--danger-rgb) / .4)");
-    expect(decl('.act-row[data-status="err"]', "color")).toBe("var(--danger)");
-    expect(decl('.act-row[data-status="err"] .act-tail', "color")).toBe("var(--danger)");
+    expect(c.querySelector(".toolcard.err")).not.toBeNull();
+    expect(c.querySelector(".toolcard")?.getAttribute("data-status")).toBe("err");
+    expect(c.querySelector(".toolcard .head .st")?.textContent).toBe("✕"); // the deliberate text glyph
+    expect(c.querySelector(".tc-out.err .tc-text")?.textContent).toContain("exit 1: tests failed");
+    expect(decl(".toolcard.err", "border-color")).toBe("rgb(var(--danger-rgb) / .4)");
+    expect(decl(".toolcard.err .head", "color")).toBe("var(--danger)");
   });
 
-  // 墨线 T15 终门 — the row speaks ONE class in all three states: `.act-row`
-  // stays bare; the state rides data-status (ok/run/err) — no per-state class
-  // ever leaks onto the row (the st-ok/st-run/st-err suffixes live on the
-  // glyph span, pinned in the tests above).
-  it("T15 gate — .act-row stays exactly `act-row` across ok/run/err (state rides data-status)", () => {
-    const ok = mount(<SimpleActivityCard entry={{ kind: "tool", name: "read_file", summary: "a", resultPreview: "x" }} />);
-    const okRow = ok.querySelector(".act .act-row") as HTMLElement;
-    expect(okRow.className).toBe("act-row");
-    expect(okRow.getAttribute("data-status")).toBe("ok");
-    // UI-5 C7-A: the run arm rides the RUNNING edit card (a real in-flight
-    // state) — the old no-preview tool fixture pinned the retired heuristic.
-    const run = mount(
-      <SimpleActivityCard entry={{ kind: "edit", path: "src/a.ts", oldString: "x", newString: "y" }} running={true} />,
-    );
-    const runRow = run.querySelector(".act .act-row") as HTMLElement;
-    expect(runRow.className).toBe("act-row");
-    expect(runRow.getAttribute("data-status")).toBe("run");
-    const err = mount(
-      <SimpleActivityCard entry={{ kind: "tool", name: "shell", summary: "npm t", isError: true, resultPreview: "exit 1" }} />,
-    );
-    const errRow = err.querySelector(".act .act-row") as HTMLElement;
-    expect(errRow.className).toBe("act-row");
-    expect(errRow.getAttribute("data-status")).toBe("err");
-  });
-
-  // 0.3.82（0.3.81 凌乱反馈）: the ADVANCED face's edit entries ride the SAME
-  // card — HistoryItem's edit case renders the shared EditCard (a collapsed
-  // 「修改 <path> 查看改动」 row), retiring the bare always-open DiffView that
-  // dumped loose diffs into the conversation. The running flag (the App's
-  // identity-stable path set) spins the row ◐ until the write lands.
-  it("0.3.82: a HistoryItem edit entry renders the collapsed shared EditCard; running spins ◐", async () => {
+  // 0.3.82（0.3.81 凌乱反馈）→ 工具卡弧 T4：高级面的 edit 条目骑统一卡
+  // ToolCallCard——头行（状态符+「edit」名）/ 入参行（path）/ 出参行（diff
+  // 体，默认展开——与旧高级卡 default open 同语义）。running 骑
+  // data-status="run" + sparkle 呼吸星（会话流四修 Task8 统一工作符号）。
+  it("0.3.82→T4: a HistoryItem edit entry renders the unified card; running spins the sparkle", async () => {
     const entry = { kind: "edit", path: "car3d.html", oldString: "makeWheel(-1.42, .86);", newString: "makeWheel(-1.42, .8);" } as const;
     const settled = mount(<HistoryItem entry={{ ...entry }} />);
-    const card = settled.querySelector(".act[data-kind='diff']") as HTMLElement;
+    const card = settled.querySelector(".toolcard") as HTMLElement;
     expect(card).not.toBeNull();
-    expect(card.getAttribute("data-open")).toBe("false"); // collapsed by default — no loose diff
     expect(card.getAttribute("data-status")).toBe("ok"); // no running flag → settled ✓
-    expect(settled.querySelector(".diff")).toBeNull(); // the diff body is folded away
-    expect(settled.querySelector(".act-row .act-verb")?.textContent).toBe("修改");
-    expect(settled.querySelector(".act-row .act-file")?.textContent).toBe("car3d.html");
-    expect(settled.querySelector(".act-row .act-tail")?.textContent).toContain("查看改动");
-    // The running arm: the in-flight write reads ◐, the tail names the phase.
+    expect(card.getAttribute("data-open")).toBe("true"); // default open — the diff rides the 出参 row
+    expect(settled.querySelector(".head .name")?.textContent).toBe("edit");
+    expect(settled.querySelector(".tc-in .tc-val")?.textContent).toBe("car3d.html");
+    expect(settled.querySelector(".tc-diff .diff")).not.toBeNull(); // the diff body is in the DOM
+    expect(settled.textContent).toContain("- makeWheel(-1.42, .86);");
+    expect(settled.textContent).toContain("+ makeWheel(-1.42, .8);");
+    // The running arm: the in-flight write reads ◐ (sparkle breathing star).
     const live = mount(<HistoryItem entry={{ ...entry }} running={true} />);
-    const liveCard = live.querySelector(".act[data-kind='diff']") as HTMLElement;
-    expect(liveCard.getAttribute("data-status")).toBe("run");
-    expect(live.querySelector(".act-row[data-status='run'] .act-st.st-run svg.breathe")).not.toBeNull();
-    expect(live.querySelector(".act-row .act-tail")?.textContent).toContain("正在写入…");
-    // One click opens the folded diff (the 查看改动 contract).
+    const liveCard = live.querySelector(".toolcard[data-status='run']") as HTMLElement;
+    expect(liveCard).not.toBeNull();
+    expect(live.querySelector(".toolcard[data-status='run'] .head .st svg.breathe")).not.toBeNull();
+    expect(live.querySelector(".toolcard[data-status='run'] .head .sr-only")?.textContent).toBe("进行中");
+    // One click folds the diff (the head's toggle contract).
     await act(async () => {
-      (live.querySelector(".act-row") as HTMLButtonElement).click();
+      (live.querySelector(".toolcard .head") as HTMLButtonElement).click();
     });
-    expect(live.querySelector(".act[data-kind='diff']")?.getAttribute("data-open")).toBe("true");
-    expect(live.textContent).toContain("- makeWheel(-1.42, .86);");
-    expect(live.textContent).toContain("+ makeWheel(-1.42, .8);");
-  });
-
-  it("the card chrome rides the tokens: surface card, hairline border, card radius, the 32px mono row", () => {
-    expect(decl(".act", "background")).toBe("var(--surface)");
-    expect(decl(".act", "border-color")).toBe("var(--hair-1)");
-    expect(decl(".act", "border-radius")).toBe("var(--radius-md)");
-    expect(decl(".act-row", "height")).toBe("32px");
-    expect(decl(".act-row", "font-size")).toBe("var(--fs-ui)");
-    expect(decl(".act-file", "color")).toBe("var(--text-1)");
-    expect(decl(".act-file", "font-size")).toBe("var(--fs-caption)");
-  });
-
-  it("the 8-line content cap still holds (behavior, unchanged)", async () => {
-    const preview = Array.from({ length: 12 }, (_, i) => `line-${i + 1}`).join("\n");
-    const c = mount(
-      <SimpleActivityCard entry={{ kind: "tool", name: "read_file", summary: "big.ts", resultPreview: preview }} />,
-    );
-    await act(async () => {
-      (c.querySelector(".act .act-row") as HTMLButtonElement).click();
-    });
-    const body = c.querySelector(".act .act-body") as HTMLElement;
-    expect(body.textContent).toContain(`line-${CARD_LINE_CAP}`);
-    expect(body.textContent).not.toContain(`line-${CARD_LINE_CAP + 1}`);
-    // M76-ux2 §2: the truncation notice is the 展开 toggle now.
-    expect(c.querySelector(".activity-toggle")?.textContent).toBe(`展开 ▾ (12 行)`);
+    expect(live.querySelector(".toolcard")?.getAttribute("data-open")).toBe("false");
+    expect(live.querySelector(".diff")).toBeNull();
   });
 });
 
@@ -307,13 +213,11 @@ describe("M64-visual §3 — diff red/green on the tokens", () => {
     expect(decl(".diff .add .wchg", "background")).toBe("rgb(var(--ok-rgb) / .3)");
   });
 
-  it("the view still marks rows (behavior unchanged) through the act card's diff body", async () => {
+  it("the view still marks rows (behavior unchanged) through the unified card's diff body", async () => {
+    // 工具卡弧 T7：挂载目标自退役活动卡换统一卡（出参行默认展开）。
     const c = mount(
-      <SimpleActivityCard entry={{ kind: "edit", path: "src/a.ts", oldString: "a\nb", newString: "a\nB" }} />,
+      <HistoryItem entry={{ kind: "edit", path: "src/a.ts", oldString: "a\nb", newString: "a\nB" }} />,
     );
-    await act(async () => {
-      (c.querySelector(".act .act-row") as HTMLButtonElement).click();
-    });
     expect(c.textContent).toContain("- b");
     expect(c.textContent).toContain("+ B");
   });
@@ -516,8 +420,9 @@ describe("M65-space §2 — edge-to-edge flow", () => {
 // ---------------------------------------------------------------------------
 // 墨线 T10 (spec §5) — the tool-flow timeline panel: LiveArea's list is a
 // hairline-separated TIMELINE (.panel > .panel-head[.panel-title +
-// .panel-count] + .panel-list), rows REUSING the Task-5 .act/.act-row
-// contract (no forked CSS — the card chrome yields to the list seams via a
+// .panel-count] + .panel-list), the busy rows riding the UNIFIED run card
+// (工具卡弧 Task 5: RunToolCallCard — the same .toolcard shell the history
+// commits; no forked CSS — the card chrome yields to the list seams via a
 // scoped strip); the statusline is absorbed as the shell's bottom edge row
 // (.statusline, 28px caption mono, NO surface band — 墨线下它就是底缘行).
 // ---------------------------------------------------------------------------
@@ -534,56 +439,54 @@ describe("墨线 T10 — tool-flow timeline panel (.panel) + statusline skin", (
     ],
   };
 
-  it("tool panel: head carries title + mono count; rows share .act-row", () => {
-    const c = mount(<LiveArea live={live}/>);
+  it("tool panel: head carries title + mono count; rows are run cards", () => {
+    const c = mount(<LiveArea live={live} history={[]}/>);
     expect(c.querySelector(".panel-head .panel-title")?.textContent).toBe("工具流");
     // ω99-160: 计数词随源中文化——钉的是计数与「工具流」标题同现，文案随源走。
     expect(c.querySelector(".panel-count")?.textContent).toMatch(/\d+ 项/);
     expect(c.querySelector(".panel-count")?.textContent).toBe(`${live.busyTools.length} 项`);
-    expect(c.querySelectorAll(".act-row").length).toBe(live.busyTools.length);
+    expect(c.querySelectorAll(".panel-list > .toolcard").length).toBe(live.busyTools.length);
   });
 
   it("#451: no ghost panel — a tool-less turn renders NO 工具流 box", () => {
     // A pure answering turn (the 0.3.81 clutter report): no tools, no
     // reasoning block, nothing queued → the panel must not appear at all
     // (a 「工具流 0 项」head above a bare streaming answer is noise).
-    const c = mount(<LiveArea live={{ reasoning: "", answer: "只有回答", busyTools: [] }}/>);
+    const c = mount(<LiveArea live={{ reasoning: "", answer: "只有回答", busyTools: [] }} history={[]}/>);
     expect(c.querySelector(".panel")).toBeNull();
     expect(c.querySelector(".live-answer")).not.toBeNull(); // the answer still streams
     // …and a real content source alone still opens the panel (Task6: the
     // steering queue no longer opens it — its face is the ⏳ bubble).
-    const withReasoning = mount(<LiveArea live={{ reasoning: "想", answer: "", busyTools: [] }}/>);
+    const withReasoning = mount(<LiveArea live={{ reasoning: "想", answer: "", busyTools: [] }} history={[]}/>);
     expect(withReasoning.querySelector(".panel")).not.toBeNull();
   });
 
-  it("busy rows reuse the Task-5 contract: .act root[data-kind][data-status] > .act-row (st-run spin + verb + mono file + gating tail), no chevron/body", () => {
-    const c = mount(<LiveArea live={live}/>);
-    const roots = [...c.querySelectorAll(".panel-list > .act")] as HTMLElement[];
+  it("工具卡弧 T5: busy rows are RunToolCallCards — .toolcard[data-status=run] (sparkle + name + 入参行 + gating 右缘), head not a button, no 出参 without tail", () => {
+    const c = mount(<LiveArea live={live} history={[]}/>);
+    const roots = [...c.querySelectorAll(".panel-list > .toolcard")] as HTMLElement[];
     expect(roots.length).toBe(live.busyTools.length);
     expect(roots.map((r) => r.getAttribute("data-status"))).toEqual(["run", "run", "run"]);
-    expect(roots[0]?.getAttribute("data-kind")).toBe("read"); // the same kind table the cards read
-    expect(roots[2]?.getAttribute("data-kind")).toBe("inout");
-    expect(c.querySelector(".act-row[data-status='run'] .act-st.st-run svg.breathe")).not.toBeNull();
-    expect(c.querySelector(".act-row .act-verb")?.textContent).toBe("读取");
-    expect(c.querySelector(".act-row .act-file")?.textContent).toBe("src/a.ts");
+    expect(c.querySelector(".toolcard[data-status='run'] .head .st svg.breathe")).not.toBeNull();
+    expect(c.querySelector(".toolcard .head .name")?.textContent).toBe("read_file");
+    expect(c.querySelector(".toolcard .tc-in .tc-val")?.textContent).toBe("src/a.ts");
     // ω99-160: gating 尾随源中文化——钉的是 gating 尾在场，文案随源走。
-    expect(c.querySelector(".act-tail.gating")?.textContent).toContain("检查中");
-    expect(c.querySelector(".act-row .act-chev")).toBeNull(); // nothing to expand while busy
-    expect(c.querySelector(".act .act-body")).toBeNull();
+    expect(c.querySelector(".toolcard .head .dur.gating")?.textContent).toContain("检查中");
+    expect((c.querySelector(".toolcard .head") as HTMLElement)?.tagName).toBe("DIV"); // not a button — nothing to expand while busy
+    expect(c.querySelector(".toolcard .tc-out")).toBeNull(); // no tail in this snapshot
   });
 
   // T5 寄存项 (controller r1, T11 scope) → 会话流四修 Task8: the working
   // glyph is now the sparkle breathing star (`<Icon name="sparkle"
   // className="breathe" />` — 全应用唯一工作符号), not a forked animation.
   it("the busy glyph is the sparkle breathing star: svg.breathe, the slot carries no braille frames", () => {
-    const c = mount(<LiveArea live={live}/>);
-    expect(c.querySelector(".act-row[data-status='run'] .act-st.st-run svg.breathe")).not.toBeNull();
+    const c = mount(<LiveArea live={live} history={[]}/>);
+    expect(c.querySelector(".toolcard[data-status='run'] .head .st svg.breathe")).not.toBeNull();
     // The glyph is the svg alone — the braille text frames are gone.
-    expect(c.querySelector(".act-row[data-status='run'] .act-st.st-run")?.textContent).toBe("");
+    expect(c.querySelector(".toolcard[data-status='run'] .head .st")?.textContent).toBe("");
   });
 
   it("the reasoning head / answer ride the same timeline (hairline children of .panel-list)", () => {
-    const c = mount(<LiveArea live={live}/>);
+    const c = mount(<LiveArea live={live} history={[]}/>);
     expect(c.querySelector(".panel-list > details.reasoning")).not.toBeNull();
     // 2026-08-26 §3.2: the answer moved OUT of the timeline — it rides below
     // the panel in the same AssistantReply card the history commits.
@@ -616,11 +519,11 @@ describe("墨线 T10 — tool-flow timeline panel (.panel) + statusline skin", (
     // Controller r1: the CSS-block form (adjacent-sibling border-top) beats the
     // prose's per-row border-bottom — no dangling hairline after the last row.
     expect(STYLES_CSS).toMatch(/\.panel-list > \* \+ \*\s*\{\s*border-top:\s*1px solid var\(--hair-1\);\s*\}/);
-    // Reuse, not fork: the .act card chrome yields to the list seams via a
+    // Reuse, not fork: the run card's chrome yields to the list seams via a
     // SCOPED strip (no copied declarations, the card rules stay one source).
-    expect(decl(".panel-list > .act", "border-width")).toBe("0");
-    expect(decl(".panel-list > .act", "border-radius")).toBe("0");
-    expect(decl(".panel-list > .act", "background")).toBe("none");
+    expect(decl(".panel-list > .toolcard", "border-width")).toBe("0");
+    expect(decl(".panel-list > .toolcard", "border-radius")).toBe("0");
+    expect(decl(".panel-list > .toolcard", "background")).toBe("none");
   });
 
   it("statusline lives at panel bottom (28px, proportional caption — 墨玉 §C1, no surface band)", () => {
@@ -664,7 +567,7 @@ describe("UI-3 — streaming pending polish (C3 busy segment + C4 caret)", () =>
   });
 
   it("C4: the caret is LiveAnswer's tail — one aria-hidden ▌ span on the streaming text", () => {
-    const c = mount(<LiveArea live={live({ answer: "流式中" })}/>);
+    const c = mount(<LiveArea live={live({ answer: "流式中" })} history={[]}/>);
     const caret = c.querySelector(".live-answer .caret") as HTMLElement;
     expect(caret).not.toBeNull();
     expect(caret.textContent).toBe("▌");
@@ -684,8 +587,11 @@ describe("UI-3 — streaming pending polish (C3 busy segment + C4 caret)", () =>
     expect(STYLES_CSS).toMatch(/prefers-reduced-motion[\s\S]*animation-iteration-count:\s*1\s*!important/);
   });
 
-  it("C1 pin: the simple face's busy rows keep the pointer honest — .turnlive .act-row never promises a body", () => {
-    expect(decl(".turnlive .act-row", "cursor")).toBe("default");
+  it("C1 pin: the run card's head keeps the pointer honest — [data-status=run] .head never promises a body", () => {
+    // 工具卡弧 T7：.turnlive .act-row 的 cursor 死样式随旧卡退役（T5 ⚠️
+    // 挂账清账）；简洁面 turnlive 的 run 卡头行 cursor default 由
+    // 10-toolcards.css 的统一规则钉住。
+    expect(decl('.toolcard[data-status="run"] .head', "cursor")).toBe("default");
   });
 
   it("C3: busy (no ask) shows the right-edge segment after the 1s throttle; the label follows the phase; idle and asked turns stay quiet", async () => {

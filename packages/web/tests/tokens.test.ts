@@ -22,7 +22,7 @@ import "../src/tokens.css";
 import { applyAccent, applyTheme, readTheme, stampPersistedAppearance } from "../src/theme.js";
 import type { DriverStatus } from "../src/protocol.js";
 import { InputBox } from "../src/components/InputBox.js";
-import { SimpleActivityCard } from "../src/components/SimpleActivityCard.js";
+import { ToolCallCard } from "../src/components/ToolCallCard.js";
 import { SimpleApprovalCard } from "../src/components/SimpleApprovalCard.js";
 import { EmptyHero } from "../src/components/EmptyHero.js";
 import { StatusBar } from "../src/components/StatusBar.js";
@@ -270,15 +270,20 @@ describe("M64-visual §5 — composer/send token snapshot", () => {
 });
 
 describe("M64-visual §5 — activity card token snapshot", () => {
-  it("the .act card is a surface card on the line/card-radius tokens; ok glyph = --ok", () => {
+  it("the unified tool card is a surface card on the line/card-radius tokens; the ok ✓ reads --ok（组行头）", () => {
+    // 工具卡弧 T7：快照对象自退役活动卡换统一卡（.toolcard 家族）；--ok
+    // 语义色的在册消费位随迁折叠组行头的 ✓（统一卡 ok 态状态符是中性
+    // text-2，err/run 才着语义色——ui-parity 钉）。
     const c = mount(
-      createElement(SimpleActivityCard, { entry: { kind: "tool", name: "read_file", summary: "src/a.ts", resultPreview: "line1" } }),
+      createElement(ToolCallCard, { entry: { kind: "tool", name: "read_file", summary: "src/a.ts", resultPreview: "line1" } }),
     );
-    expect(c.querySelector(".act")).not.toBeNull();
-    expect(decl(".act", "background")).toBe("var(--surface)");
-    expect(decl(".act", "border-color")).toBe("var(--hair-1)"); // 116 弧 A: alpha hairline
-    expect(decl(".act", "border-radius")).toBe("var(--radius-md)");
-    expect(decl('.act-row[data-status="ok"] .act-st', "color")).toBe("var(--ok)");
+    expect(c.querySelector(".toolcard")).not.toBeNull();
+    expect(decl(".toolcard", "background")).toBe("var(--surface)");
+    expect(decl(".toolcard", "border-color")).toBe("var(--hair-1)"); // 116 弧 A: alpha hairline
+    expect(decl(".toolcard", "border-radius")).toBe("var(--radius-md)");
+    // 组行头的 ✓ 是 --ok 的在册消费位（decl() 首子串缝会先读到与卡头共享
+    // 的 text-2 规则——按本套件的 raw-sheet 先例直接钉原文）。
+    expect(stylesCss).toMatch(/\.toolgroup > \.grp-head \.st \{ color: var\(--ok\); \}/);
     expect(prop("--surface")).toBe("#1C2220"); // 墨玉：玉灰阶梯第二级
   });
 });

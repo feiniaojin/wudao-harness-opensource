@@ -11,7 +11,7 @@ afterEach(() => { unmount(); });
 describe("136 — LiveArea 直播思考块", () => {
   it("正文开始后（thinking=false）仍展开：思考块不因正文出现而自动收起", () => {
     const c = mount(
-      <LiveArea live={{ reasoning: "先想清楚再答", thinking: false, answer: "答", busyTools: []}} />,
+      <LiveArea live={{ reasoning: "先想清楚再答", thinking: false, answer: "答", busyTools: []}} history={[]} />,
     );
     const d = c.querySelector(".live-area details.reasoning, details.reasoning") as HTMLDetailsElement | null;
     expect(d).not.toBeNull();
@@ -21,7 +21,7 @@ describe("136 — LiveArea 直播思考块", () => {
 
   it("只有思考、尚无正文时同样展开（流式中）", () => {
     const c = mount(
-      <LiveArea live={{ reasoning: "思考中……", thinking: true, answer: "", busyTools: []}} />,
+      <LiveArea live={{ reasoning: "思考中……", thinking: true, answer: "", busyTools: []}} history={[]} />,
     );
     const d = c.querySelector("details.reasoning") as HTMLDetailsElement | null;
     expect(d!.open).toBe(true);
