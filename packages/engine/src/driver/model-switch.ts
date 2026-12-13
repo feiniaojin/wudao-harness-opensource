@@ -206,6 +206,10 @@ export function buildModelSwitch(core: ModelSwitchCore): ModelSwitch {
     }
     if (core.busy) {
       core.pendingModelApply = selection;
+      // 泊车显示律（报障 2026-12-13）：泊车即 emit——状态帧的 model 块读
+      // 停泊槽（agent-driver buildStatus），订阅者立刻看到「下一条请求将
+      // 用什么」；与空闲路径 finish() 内的 emit() 同缝（:198）。
+      emit();
       appendHistory({ kind: "notice", text: `${label} —— 已记录；有运行在飞，切换在其收束时落地（下一轮）${guard.note}${cacheNote}` }); // ω99-166f-ii: #7
       return "notice";
     }
@@ -260,6 +264,9 @@ export function buildModelSwitch(core: ModelSwitchCore): ModelSwitch {
         appendHistory({ kind: "notice", text: `（取代排队的到 ${core.pendingProviderApply.provider} 的切换——它永不构建，也不记录任何条目）` }); // ω99-166f-ii: #8
       }
       core.pendingProviderApply = { config, provider, model, from, writeEntry };
+      // 泊车显示律（报障 2026-12-13）：泊车即 emit——last-wins 的第二次泊车
+      // 同样经此刷新显示面到最新选择；与空闲路径落地后的 emit()（:294）同缝。
+      emit();
       appendHistory({ kind: "notice", text: `${label} —— 已排队；有运行在飞，切换在其收束时构建、落地并记录条目（下一轮界）${guard.note}\n${core.providerCmd.PROVIDER_SWITCH_CACHE_NOTE}${extra ?? ""}` }); // ω99-166f-ii: #9
       return "notice";
     }

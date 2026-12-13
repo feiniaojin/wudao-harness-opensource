@@ -41,8 +41,8 @@ export function useModelDefaults(opts: {
       void client
         .submit(line, view.sid === null ? undefined : { sid: view.sid })
         .then(() => notify(cross
-          ? `供应商 → ${provider} — 历史在新端点重新处理，下一轮生效（缓存全冷）` // ω99-195: #7（provider 分支中文化——同一 notify 块的另一半）ω99-310: 称谓随设置面统一
-          : `模型 → ${model} — 下一轮生效`)) // ω99-195: #8（前缀+尾语，与 Wizard/ProviderDetail 对齐）
+          ? `供应商 → ${provider} 已切换 — 下一条消息起使用（缓存全冷）` // ω99-195: #7 钉随源演进（2026-12-13 泊车显示律：文案改口「已切换—下一条消息起使用」，与状态面即切显示对齐；旧尾语退役）
+          : `模型 → ${model} 已切换 — 下一条消息起使用`)) // ω99-195: #8 钉随源演进（2026-12-13 泊车显示律：同 #7 改口）
         .catch((e: unknown) => notify(`⚠️ ${line.split(" ")[0]} 失败：${e instanceof Error ? e.message : String(e)}`)); // ω99-200: #3
     },
     [client, notify, viewModel?.provider, view.sid],

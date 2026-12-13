@@ -993,6 +993,172 @@ describe("driver /provider — switch at a turn boundary", () => {
 });
 
 // ---------------------------------------------------------------------------
+// 泊车显示律（报障 2026-12-13「提示下一轮生效但界面不切」）：busy 期切换
+// 停泊后，状态帧的 model 块立即显示停泊选择——显示面 = 下一条请求将用
+// 什么；收束落地后与之一致；settle 守卫丢弃后回旧值。端点语义不变：泊车
+// 仍在运行收束时构建/落地（上面各测试钉住的行为全部保持——本节只钉显示
+// 面，不碰边界语义）。
+// ---------------------------------------------------------------------------
+
+describe("parked display law — busy 切换即切显示面", () => {
+  it("provider park: the face shows the PARKED model the moment it parks; settle lands consistently", async () => {
+    const ws = await tmpWs();
+    try {
+      const log = { resolve: [] as string[], builds: [] as string[] };
+      let releaseTool: (() => void) | undefined;
+      const gateTool: Tool = {
+        name: "gate_tool",
+        description: "blocks until the test releases it",
+        parameters: { type: "object", properties: {} },
+        isReadOnly: () => true,
+        execute: () => new Promise((resolve) => {
+          releaseTool = () => resolve({ content: "released" });
+        }),
+      };
+      const first = createScriptedModel([
+        { role: "assistant", content: "", toolCalls: [{ id: "g1", name: "gate_tool", arguments: {} }] },
+        { role: "assistant", content: "settled" },
+      ]);
+      const replacement = usageModel("post-switch");
+      const driver = makeDriver(first, {
+        workspaceRoot: ws,
+        sessionId: "wudao-park-1",
+        sessionMeta: { provider: "deepseek", model: "deepseek-v4-flash" },
+        tools: [gateTool],
+        onPermissionAsk: async () => ({ kind: "allow" }),
+        onProviderSwitch: seamFor(deepseekConfig(), () => replacement, log),
+      });
+      driver.submit("use the gate");
+      await until(() => releaseTool !== undefined, "tool in flight (busy, not streaming)");
+      const faceBefore = driver.getStatus();
+      driver.submit("/provider qwen");
+      await until(() => log.resolve.length === 1, "resolve ran up front");
+      // THE LAW — the parked selection is on the face NOW. The run is still
+      // gated (nothing else rebuilds the snapshot in this window), so this
+      // pins BOTH halves: the park emits, and buildStatus reads the parked
+      // slot with priority over modelLive.
+      const faceParked = driver.getStatus();
+      expect(faceParked).not.toBe(faceBefore); // 泊车即 emit——快照在泊车时重建
+      expect(faceParked.model?.provider).toBe("qwen");
+      expect(faceParked.model?.label).toBe("qwen3-max");
+      releaseTool?.();
+      await until(() => log.builds.length === 1, "build at run settle");
+      // 落地后与泊车显示一致（同一选择，零跳变）。
+      expect(driver.getStatus().model?.provider).toBe("qwen");
+      expect(driver.getStatus().model?.label).toBe("qwen3-max");
+      driver.dispose();
+    } finally {
+      await rm(ws, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
+  });
+
+  it("/model park: the same law through the pendingModelApply lane", async () => {
+    const ws = await tmpWs();
+    try {
+      let releaseTool: (() => void) | undefined;
+      const gateTool: Tool = {
+        name: "gate_tool",
+        description: "blocks until the test releases it",
+        parameters: { type: "object", properties: {} },
+        isReadOnly: () => true,
+        execute: () => new Promise((resolve) => {
+          releaseTool = () => resolve({ content: "released" });
+        }),
+      };
+      const matrix = [
+        { provider: "deepseek" as const, model: "deepseek-v4-flash", source: "profile" as const },
+        { provider: "deepseek" as const, model: "deepseek-v4-pro", source: "registry" as const },
+      ];
+      const driver = makeDriver(createScriptedModel([
+        { role: "assistant", content: "", toolCalls: [{ id: "g1", name: "gate_tool", arguments: {} }] },
+        { role: "assistant", content: "settled" },
+      ]), {
+        workspaceRoot: ws,
+        sessionId: "wudao-park-2",
+        sessionMeta: { provider: "deepseek", model: "deepseek-v4-flash" },
+        tools: [gateTool],
+        availableModels: matrix,
+        onPermissionAsk: async () => ({ kind: "allow" }),
+      });
+      driver.submit("use the gate");
+      await until(() => releaseTool !== undefined, "tool in flight (busy, not streaming)");
+      driver.submit("/model deepseek-v4-pro");
+      await until(() => noticesOf(driver).includes("已记录；有运行在飞"), "the park notice");
+      // THE LAW — the parked /model pick is on the face while the run flies.
+      expect(driver.getStatus().model?.label).toBe("deepseek-v4-pro");
+      expect(driver.getStatus().model?.provider).toBe("deepseek");
+      releaseTool?.();
+      await until(() => driver.getStatus().busy === false, "run settled");
+      // 落地后与泊车显示一致。
+      expect(driver.getStatus().model?.label).toBe("deepseek-v4-pro");
+      expect(driver.getStatus().model?.provider).toBe("deepseek");
+      driver.dispose();
+    } finally {
+      await rm(ws, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
+  });
+
+  it("settle guard drop: the face reverts to the live (old) model", async () => {
+    const ws = await tmpWs();
+    try {
+      let releaseTool: (() => void) | undefined;
+      const gateTool: Tool = {
+        name: "gate_tool",
+        description: "blocks until the test releases it",
+        parameters: { type: "object", properties: {} },
+        isReadOnly: () => true,
+        execute: () => new Promise((resolve) => {
+          releaseTool = () => resolve({ content: "released" });
+        }),
+      };
+      // The trap: the parked target's cataloged window is TINY (4k) — fine at
+      // park time, but the run's second model call reports a real 100k prompt
+      // usage, so the settle re-check refuses and DROPS the park.
+      const matrix = [
+        { provider: "deepseek" as const, model: "deepseek-v4-flash", source: "profile" as const },
+        { provider: "deepseek" as const, model: "tiny-window", source: "registry" as const, contextLength: 4000 },
+      ];
+      let call = 0;
+      const twoPhase: ModelClient = {
+        async generate(input: ModelInput): Promise<AgentMessage> {
+          call += 1;
+          if (call === 1) return { role: "assistant", content: "", toolCalls: [{ id: "g1", name: "gate_tool", arguments: {} }] };
+          // The run outgrew the parked target: the real usage row is what the
+          // settle guard re-reads (used = max(estimate, last real usage)).
+          input.onUsage?.({ promptTokens: 100_000, cacheHitTokens: 0, cacheMissTokens: 100_000 });
+          return { role: "assistant", content: "settled" };
+        },
+      };
+      const driver = makeDriver(twoPhase, {
+        workspaceRoot: ws,
+        sessionId: "wudao-park-3",
+        sessionMeta: { provider: "deepseek", model: "deepseek-v4-flash" },
+        tools: [gateTool],
+        availableModels: matrix,
+        onPermissionAsk: async () => ({ kind: "allow" }),
+      });
+      driver.submit("use the gate");
+      await until(() => releaseTool !== undefined, "tool in flight (busy, not streaming)");
+      driver.submit("/model tiny-window");
+      await until(() => noticesOf(driver).includes("已记录；有运行在飞"), "the park notice");
+      // Parked face: the tiny-window pick (submit-time used is still small).
+      expect(driver.getStatus().model?.label).toBe("tiny-window");
+      releaseTool?.();
+      await until(() => noticesOf(driver).includes("排队的模型切换在轮界被丢弃"), "the settle drop notice");
+      await until(() => driver.getStatus().busy === false, "run settled");
+      // The drop left no residue: the face falls back to the live model (the
+      // parked slot cleared at settle; the busy-flip emit rebuilt the face).
+      expect(noticesOf(driver)).toContain("（排队的模型切换在轮界被丢弃——会话保持 deepseek/deepseek-v4-flash）");
+      expect(driver.getStatus().model?.label).toBe("deepseek-v4-flash");
+      expect(driver.getStatus().model?.provider).toBe("deepseek");
+      driver.dispose();
+    } finally {
+      await rm(ws, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Review round — MEDIUM: the provider_change entry folds on the RESUME side.
 // ---------------------------------------------------------------------------
 

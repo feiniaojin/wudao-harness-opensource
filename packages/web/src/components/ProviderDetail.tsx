@@ -795,7 +795,7 @@ export function ProviderDetail({
                           line,
                           crossProvider
                             ? `供应商 → ${card.provider} — 下一轮起切换端点,历史将全部重新处理(缓存全冷)`
-                            : `模型 → ${row.name} — 下一轮生效`,
+                            : `模型 → ${row.name} 已切换 — 下一条消息起使用`, // 泊车显示律（2026-12-13 fix round）：同 use-model-defaults 同口
                         );
                       }}
                     >

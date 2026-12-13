@@ -30,7 +30,11 @@ import {
   receiptAnchorsFromEntries,
   receiptNoticeFromEntry,
   receiptNoticesFromEntries,
+  rebaseAnchorsToWindow,
+  chainFileIndexesFromEntries,
 } from "../src/tui/resume.js";
+import type { ReceiptAnchor } from "../src/tui/resume.js";
+import { applySummaryMarkers, repairOrphanedToolCalls } from "@wudao-org/core";
 
 const wait = (ms = 10) => new Promise((r) => setTimeout(r, ms));
 
@@ -421,6 +425,212 @@ describe("118 boot 集成 — 收据归位 / boot notices 最前 / 帧语义 / �
       driver.dispose();
     } finally {
       release?.();
+      await rm(ws, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 收据窗口锚点换算（压缩会话重开收据堆尾修复）：resume/loadHistory/boot 喂
+// 给交错 walk 的 messages 是最新摘要窗口（链尾切片），而收据锚按全文件消息
+// 序计数——坐标系错位：resume 把全部收据滑进末条目 +∞ 槽（堆尾，pet.json 极
+// 端形 1582 枚全挤）；loadHistory/boot 的 clamp ≤ messages.length 在压缩会话
+// 下把收据几乎全部静默丢弃。修法 = 纯层 rebaseAnchorsToWindow + 三条读侧接
+// 线（persistence resume / loadHistory picker / boot IIFE）。钉：
+//   纯层   锚 4/7/10 在窗口=后 5（windowStart=6）下 → 7→2、10→5 就位、4 丢弃；
+//          非连续链位号（废弃分支占文件位号）按「≤K 的最近链消息」对齐；
+//          windowStart=1（未压缩）恒等——与原 anchors 逐位相等（既有钉测不
+//          变式）；
+//   投影   压缩 fixture 经 rebase 后交错：收据回到窗口内各自回合下方、窗口
+//          前回合的收据不复活、尾部只有最后回合自己的收据（修复前的形状=三
+//          枚全堆尾部）；
+//   resume driver.resume 压缩会话 → 收据归位（不堆在「↪ 已恢复」之后）；
+//   picker driver.loadHistory（TUI loadSession 同形扁平窗口 messages）→ 收据
+//          归位非静默丢弃；
+//   boot   initialMessages=窗口形（resolveSession 同源）→ 收据归位。
+// ---------------------------------------------------------------------------
+const COMP_TD_OLD = "回合净变更 1 文件：old.ts(修改)";
+const COMP_S_MID = "耗时 2.2s · 模型 1.1s · 工具 1.1s (1 次)";
+const COMP_S_LAST = "耗时 3.3s · 模型 2.2s · 工具 1.1s (0 次)";
+
+/** 压缩会话文件：9 条 role 消息，摘要标记在第 6 位（窗口 = 6..9 共 4 条），
+ *  收据锚在 4（窗口前回合）、7、9（窗口内回合）。 */
+function compressedEntries(): SessionEntry[] {
+  return [
+    { role: "user", content: "一问" },
+    { role: "assistant", content: "一答" },
+    { role: "user", content: "二问" },
+    { role: "assistant", content: "二答" },
+    { type: "turn_diff_receipt", data: { text: COMP_TD_OLD, changes: [{ path: "old.ts", op: "modified", writes: 1 }] } }, // 锚@4 → 窗口外，丢弃
+    { role: "user", content: "三问" },
+    { role: "user", content: "[compacted summary] 吞掉一~三轮" }, // 摘要标记——窗口自此始（链位 6）
+    { role: "assistant", content: "三答" },
+    { type: "run_stats_receipt", data: { text: COMP_S_MID } }, // 锚@7 → 窗口位 2
+    { role: "user", content: "四问" },
+    { role: "assistant", content: "四答" },
+    { type: "run_stats_receipt", data: { text: COMP_S_LAST } }, // 锚@9 → 窗口位 4
+  ];
+}
+
+/** resume/resolveSession 的窗口形：applyLatestSummaryWindow（最后摘要标记起）。 */
+function compressedWindow(): AgentMessage[] {
+  return compressedEntries().filter((e): e is AgentMessage => "role" in e).slice(5);
+}
+
+describe("收据窗口锚点换算 — rebaseAnchorsToWindow 纯层", () => {
+  const anchorsAt = (ns: readonly number[]): ReceiptAnchor[] =>
+    ns.map((n) => ({ afterMessageIndex: n, notice: { kind: "notice" as const, text: `R${n}` } }));
+
+  it("链 10 条、窗口=后 5（windowStart=6）：锚 7→2、10→5 就位，锚 4 丢弃（其回合已折出窗口）", () => {
+    const chainFileIndexes = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    const out = rebaseAnchorsToWindow(anchorsAt([4, 7, 10]), chainFileIndexes, 6);
+    expect(out.map((a) => a.afterMessageIndex)).toEqual([2, 5]);
+    expect(out.map((a) => a.notice.text)).toEqual(["R7", "R10"]); // 锚序稳定
+  });
+
+  it("非连续链位号（废弃分支占文件位号）：按「文件序里 ≤K 的最近链消息」对齐再换算", () => {
+    // 链消息落在文件位号 [1,2,4,6,7,9]（3/5/8 是废弃分支）；窗口=链内 4..6。
+    const chainFileIndexes = [1, 2, 4, 6, 7, 9];
+    const out = rebaseAnchorsToWindow(anchorsAt([3, 5, 8, 9]), chainFileIndexes, 4);
+    // 锚@3 → ≤3 的最近链消息在文件位 2 → 链内序 2 < 4 丢弃；锚@5 → 位 4 →
+    // 链内序 3 < 4 丢弃；锚@8 → 位 7 → 链内序 5 → 5−4+1=2；锚@9 → 位 9 →
+    // 链内序 6 → 6−4+1=3。
+    expect(out.map((a) => a.afterMessageIndex)).toEqual([2, 3]);
+    expect(out.map((a) => a.notice.text)).toEqual(["R8", "R9"]);
+  });
+
+  it("windowStart=1（未压缩，链=全文件消息序）恒等：换算后与原 anchors 逐位相等", () => {
+    const anchors = anchorsAt([2, 2, 5, 7]);
+    const out = rebaseAnchorsToWindow(anchors, [1, 2, 3, 4, 5, 6, 7], 1);
+    expect(out).toEqual(anchors);
+  });
+
+  it("chainFileIndexesFromEntries：链=全 role 行时产出 [1..N]；链为子序列时跳过链外行", () => {
+    const entries = compressedEntries();
+    const roleEntries = entries.filter((e): e is AgentMessage => "role" in e);
+    expect(chainFileIndexesFromEntries(entries, roleEntries)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(chainFileIndexesFromEntries(entries, roleEntries.slice(5))).toEqual([6, 7, 8, 9]);
+  });
+});
+
+describe("收据窗口锚点换算 — 压缩投影交错（位置断言）", () => {
+  const sid = "rcvwin";
+
+  it("窗口形 messages + 换算后锚：收据回到窗口内各自回合下方、窗口前回合的收据不复活、尾部只有最后回合自己的收据", () => {
+    const entries = compressedEntries();
+    const roleEntries = entries.filter((e): e is AgentMessage => "role" in e);
+    const window = compressedWindow();
+    // 与 resumeFn 同款换算（链=线性全量 → chainFileIndexes=[1..N]）。
+    const windowStart = roleEntries.length - window.length + 1;
+    const anchors = rebaseAnchorsToWindow(receiptAnchorsFromEntries(entries), chainFileIndexesFromEntries(entries, roleEntries), windowStart);
+    const out = resumeEntriesAnchored(window, sid, anchors);
+    // 摘要标记行不投影（isMarkerUserMessage）——窗口内三答/四问/四答 + 各自
+    // 收据；COMP_TD_OLD（窗口前回合）不复活；尾部只有 COMP_S_LAST。
+    expect(out.map((e) => e.kind)).toEqual(["divider", "assistant", "notice", "user", "assistant", "notice"]);
+    const texts = labels(out);
+    expect(texts).toEqual([expect.stringContaining("已恢复"), "三答", COMP_S_MID, "四问", "四答", COMP_S_LAST]);
+    // 修复前的形状（未换算的原始锚直接进 walk）：三枚收据全堆在投影尾部。
+    const before = resumeEntriesAnchored(window, sid, receiptAnchorsFromEntries(entries));
+    expect(before.slice(-3).map((e) => e.kind)).toEqual(["notice", "notice", "notice"]);
+    expect(before.filter((e) => e.kind === "notice").map((e) => (e as { text: string }).text)).toEqual([COMP_TD_OLD, COMP_S_MID, COMP_S_LAST]);
+  });
+});
+
+describe("收据窗口锚点换算 — driver 接线（resume / loadHistory picker / boot）", () => {
+  it("resume：压缩会话恢复后收据归位到窗口内各自回合下方（不堆在「↪ 已恢复」之后）", async () => {
+    const ws = await mkdtemp(join(tmpdir(), "arc118-rw-resume-"));
+    try {
+      const store = createJsonlSessionStore(join(ws, ".wudao", "sessions"));
+      for (const e of compressedEntries()) await store.appendEntry("rcvwres", e);
+      const driver = createAgentDriver({
+        model: createScriptedModel([{ role: "assistant", content: "r" }]),
+        tools: [],
+        systemPrompt: "s",
+        summarize: summarizeToolCall,
+        workspaceRoot: ws,
+        onPermissionAsk: async () => ({ kind: "allow" as const }),
+      });
+      const out = await driver.resume("rcvwres");
+      expect(out).toEqual({ ok: true });
+      // 恢复的是窗口（4 条），不是全量 9 条。
+      expect(driver.state.messages).toEqual(compressedWindow());
+      const hist = driver.getHistory();
+      const texts = labels(hist);
+      const idx = (t: string): number => texts.indexOf(t);
+      // 窗口前回合的收据不复活。
+      expect(texts).not.toContain(COMP_TD_OLD);
+      // S_MID 归位在三答之下、四问之前；S_LAST 归位在四答之下（最后回合自己
+      // 的收据），其后只跟「↪ 已恢复」通知（resume 的既有尾注），不堆收据。
+      expect(idx(COMP_S_MID)).toBeGreaterThan(idx("三答"));
+      expect(idx(COMP_S_MID)).toBeLessThan(idx("四问"));
+      expect(idx(COMP_S_LAST)).toBeGreaterThan(idx("四答"));
+      const resumeNoteIdx = texts.findIndex((t) => t.startsWith("↪ 已恢复"));
+      expect(resumeNoteIdx).toBeGreaterThan(idx(COMP_S_LAST));
+      expect(texts.filter((t) => t.startsWith("↪ 已恢复"))).toHaveLength(1);
+      driver.dispose();
+    } finally {
+      await rm(ws, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
+  });
+
+  it("loadHistory picker：TUI 扁平窗口同形 messages → 收据归位（不再被 clamp 静默丢弃）", async () => {
+    const ws = await mkdtemp(join(tmpdir(), "arc118-rw-picker-"));
+    try {
+      const store = createJsonlSessionStore(join(ws, ".wudao", "sessions"));
+      for (const e of compressedEntries()) await store.appendEntry("rcvwpick", e);
+      const driver = createAgentDriver({
+        model: createScriptedModel([{ role: "assistant", content: "r" }]),
+        tools: [],
+        systemPrompt: "s",
+        summarize: summarizeToolCall,
+        workspaceRoot: ws,
+        onPermissionAsk: async () => ({ kind: "allow" as const }),
+      });
+      // 与 app.tsx loadSession 逐字同形：applySummaryMarkers 扁平最新窗口 +
+      // orphan 修复（未压缩会话下它与 resume 的链窗口同形）。
+      const entries = compressedEntries();
+      const messages = repairOrphanedToolCalls(applySummaryMarkers(entries.filter((e): e is AgentMessage => "role" in e)));
+      expect(messages).toEqual(compressedWindow());
+      driver.loadHistory(messages, "rcvwpick");
+      await until(() => driver.getHistory().some((e) => e.kind === "notice" && e.text === COMP_S_MID), "picker interleaved replay lands");
+      const texts = labels(driver.getHistory());
+      const idx = (t: string): number => texts.indexOf(t);
+      expect(texts).not.toContain(COMP_TD_OLD); // 窗口前回合不复活
+      expect(idx(COMP_S_MID)).toBeGreaterThan(idx("三答"));
+      expect(idx(COMP_S_MID)).toBeLessThan(idx("四问"));
+      expect(idx(COMP_S_LAST)).toBeGreaterThan(idx("四答"));
+      expect(texts[texts.length - 1]).toBe(COMP_S_LAST);
+      driver.dispose();
+    } finally {
+      await rm(ws, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
+  });
+
+  it("boot：initialMessages=窗口形（resolveSession 同源）→ 收据归位（不再被 clamp 静默丢弃）", async () => {
+    const ws = await mkdtemp(join(tmpdir(), "arc118-rw-boot-"));
+    try {
+      const store = createJsonlSessionStore(join(ws, ".wudao", "sessions"));
+      for (const e of compressedEntries()) await store.appendEntry("rcvwboot", e);
+      const driver = createAgentDriver({
+        model: createScriptedModel([{ role: "assistant", content: "r" }]),
+        tools: [],
+        systemPrompt: "s",
+        summarize: summarizeToolCall,
+        workspaceRoot: ws,
+        sessionId: "rcvwboot",
+        initialMessages: compressedWindow(),
+        onPermissionAsk: async () => ({ kind: "allow" as const }),
+      });
+      await until(() => driver.getHistory().some((e) => e.kind === "notice" && e.text === COMP_S_MID), "boot interleaved replay lands");
+      const texts = labels(driver.getHistory());
+      const idx = (t: string): number => texts.indexOf(t);
+      expect(texts).not.toContain(COMP_TD_OLD);
+      expect(idx(COMP_S_MID)).toBeGreaterThan(idx("三答"));
+      expect(idx(COMP_S_MID)).toBeLessThan(idx("四问"));
+      expect(idx(COMP_S_LAST)).toBeGreaterThan(idx("四答"));
+      expect(texts[texts.length - 1]).toBe(COMP_S_LAST);
+      driver.dispose();
+    } finally {
       await rm(ws, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   });

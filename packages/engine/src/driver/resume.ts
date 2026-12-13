@@ -339,6 +339,55 @@ export function receiptAnchorsFromEntries(entries: readonly SessionEntry[]): Rec
   return out;
 }
 
+/** rebaseAnchorsToWindow 的对齐输入：链消息（resumeChain 结果——entries 里
+ *  role 行的过滤子序列，元素引用同源）在文件序中的 1-based 位号，升序。收据
+ *  锚按全文件 role 行计数，废弃分支的消息不在链上但占文件位号——本收集让
+ *  换算把每个锚对齐到「文件序里先于它的最近链消息」。纯函数：同 entries +
+ *  同 chain → 同位号表。 */
+export function chainFileIndexesFromEntries(entries: readonly SessionEntry[], chain: readonly AgentMessage[]): number[] {
+  const onChain = new Set(chain);
+  const out: number[] = [];
+  let filePos = 0;
+  for (const e of entries) {
+    if (!("role" in e)) continue;
+    filePos += 1;
+    if (onChain.has(e as AgentMessage)) out.push(filePos);
+  }
+  return out;
+}
+
+/** 压缩会话读侧的坐标系换算（收据堆尾修复）：resume/loadHistory/boot 喂给
+ *  交错 walk 的 messages 是最新摘要窗口（活跃链的尾部切片），而
+ *  receiptAnchorsFromEntries 的锚点按全文件消息序计数——两套位号在压缩会话
+ *  上错位（窗口条目位号 1..窗口长 远小于锚点位号），resumeEntriesAnchored
+ *  的交错会把收据滑进末条目的 +∞ 槽（全部堆在会话尾部）。本函数把文件位号
+ *  锚换算到窗口坐标系：对每个锚 K 在 chainFileIndexes 里二分找 ≤K 的最大链
+ *  文件位号 → 其链内序 i；i < windowStart（其回合已被摘要折出窗口视图，含
+ *  0=锚先于链上一切消息）→ 丢弃；否则新锚 afterMessageIndex = i −
+ *  windowStart + 1。纯函数：锚序保持稳定；未压缩（windowStart=1 且链=全文件
+ *  消息序，chainFileIndexes=[1..N]）时恒等——既有钉测的形状零变化。 */
+export function rebaseAnchorsToWindow(
+  anchors: readonly ReceiptAnchor[],
+  chainFileIndexes: readonly number[], // 链消息在文件序中的 1-based 位号，升序
+  windowStart: number, // 窗口第一条消息的链内 1-based 序号（= 链长−窗长+1）
+): ReceiptAnchor[] {
+  const out: ReceiptAnchor[] = [];
+  for (const a of anchors) {
+    // 二分（上界收敛）：lo 终值 =「文件位号 ≤ K 的链消息数」= 该锚对齐到的
+    // 链内序（1-based；0 = 锚先于链上一切消息）。
+    let lo = 0;
+    let hi = chainFileIndexes.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (chainFileIndexes[mid]! <= a.afterMessageIndex) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo < windowStart) continue; // 其回合已不在窗口视图内——不复活
+    out.push({ afterMessageIndex: lo - windowStart + 1, notice: a.notice });
+  }
+  return out;
+}
+
 /** Rebuild the persisted settle receipts (file order) as notice entries —
  *  malformed payloads drop silently; a receipt-free file replays ZERO.
  *  (118: thin wrapper over the anchoring walk — same output as always, the

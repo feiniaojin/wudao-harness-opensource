@@ -13,7 +13,7 @@ import { truncateSafe, truncateTailSafe, formatCtxDiffReport } from "@wudao-org/
 import { open, readFile, readdir, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, sep } from "node:path";
 import { randomUUID } from "node:crypto";
-import { runAgentLoop, observeRun, createOtlpExporterFromEnv, resolveWorkspacePath, repairOrphanedToolCalls, parseTodoBoard, estimateTokens, estimateTokensBreakdown, toModelToolDefinition, createJsonlSessionStore, applySummaryMarkers, manualCompact, compactionRetentionFor, compactionOpportunity, resolveCompactionThresholdTokens, planCompaction, classifyCacheClock, usagePrefixFingerprint, shouldTrustUsage, chainForTurn, commonPrefixLength, listBranchLeaves, nodeKey, renderBranchTree, activeBranchLeafKey, resumeChain, SUMMARY_MARKER, replaceSystemPrompt, sessionLeaseBoxFor, SESSION_ID_RE, readStateEntry, isValidImageBlock, isValidFileBlock, clearTier, isQuotaParkError, createStreamPreemptChannel, microcompact, cumulativeModifiedFiles, activeToolsOf, goalTokensTotal, StopCoordinator, persistentShellRuntime } from "@wudao-org/core"
+import { runAgentLoop, observeRun, createOtlpExporterFromEnv, resolveWorkspacePath, repairOrphanedToolCalls, parseTodoBoard, estimateTokens, estimateTokensBreakdown, toModelToolDefinition, createJsonlSessionStore, applySummaryMarkers, applyLatestSummaryWindow, manualCompact, compactionRetentionFor, compactionOpportunity, resolveCompactionThresholdTokens, planCompaction, classifyCacheClock, usagePrefixFingerprint, shouldTrustUsage, chainForTurn, commonPrefixLength, listBranchLeaves, nodeKey, renderBranchTree, activeBranchLeafKey, resumeChain, SUMMARY_MARKER, replaceSystemPrompt, sessionLeaseBoxFor, SESSION_ID_RE, readStateEntry, isValidImageBlock, isValidFileBlock, clearTier, isQuotaParkError, createStreamPreemptChannel, microcompact, cumulativeModifiedFiles, activeToolsOf, goalTokensTotal, StopCoordinator, persistentShellRuntime } from "@wudao-org/core"
 import type { AgentHooks, AgentMessage, AgentState, FileHistory, IdentifiedOutputDelta, LoopEvent, LoopOptions, ModelClient, NotificationKind, PermissionDecision, ReadStateTable, SessionLeaseBox, SessionStartSource, Terminal, Tool, ImageBlock, FileBlock, SpoofInspection, RosterPluginAgent, StreamPreemptChannel, WorldState } from "@wudao-org/core";
 import { renderTurnDiff } from "../services/turn-diff-render.js";
 import { truncate, formatCompactedLine, modelLabel, RESULT_PREVIEW_CHARS } from "../services/log.js";
@@ -43,7 +43,7 @@ import { readGlobalSettings, saveGlobalSettings } from "../services/settings-lay
 // the permission pipeline's own receipt machinery (see approval-gate.ts).
 import { createApprovalGateState } from "../services/approval-gate.js";
 import type { Sidecar } from "../services/sidecar.js";
-import { resumeEntries, resumeEntriesAnchored, receiptAnchorsFromEntries, receiptNoticesFromEntries } from "./resume.js";
+import { resumeEntries, resumeEntriesAnchored, receiptAnchorsFromEntries, receiptNoticesFromEntries, rebaseAnchorsToWindow, chainFileIndexesFromEntries } from "./resume.js";
 import type { ReceiptAnchor } from "./resume.js";
 import { parseReplCommand, FIND_TUI_ONLY_NOTICE } from "../services/repl-commands.js";
 import { listSlashCommands } from "../services/slash-commands.js";
@@ -898,33 +898,43 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
   const historyListeners = new Set<(entries: readonly HistoryEntry[], reset: boolean) => void>();
   const eventListeners = new Set<(event: LoopEvent) => void>();
 
-  const buildStatus = (): DriverStatus => ({
-    live,
-    busy,
-    queued: [...queued],
-    boardProgress,
-    ctxTokens,
-    mode,
-    cachePercent,
-    bg: bgPoll.get(),
-    pendingPermission,
-    planBoard,
-    sessionId,
-    // M45: read live from the sidecar instance (the same one the gate layer
-    // classifies through) — every setGating poke rebuilds this snapshot.
-    sidecar: o.sidecar !== undefined ? { checks: o.sidecar.checks(), breakerOpen: o.sidecar.breakerOpen() } : null,
-    // M57 §2: the picker's data — identity from the live model state, list
-    // from the same source /model reads. Absent identity meta → null (the
-    // web simply hides the clickable segment).
-    model:
-      modelLive.model === undefined && o.statusline === undefined
-        ? null
-        : {
-            label: modelLive.model ?? o.statusline?.model ?? "unset",
+  const buildStatus = (): DriverStatus => {
+    // 泊车显示律（报障 2026-12-13「提示下一轮生效但界面不切」）：busy 期切换
+    // 停泊后，状态面立即显示停泊选择——显示 = 下一条请求将用什么；收束落地
+    // 或被守卫丢弃时回正（丢弃路径本就有 notice，停泊槽清空后本块自动回落
+    // modelLive）。effort 不 overlay：provider 泊车的 effort 重置在落地时才
+    // 算得出；pendingModelApply 的 model/provider 可选（effort-only 泊车两者
+    // 皆空 → 显示面不动）。
+    const pendingLabel = pendingProviderApply?.model ?? (pendingModelApply?.model !== undefined ? pendingModelApply.model : undefined);
+    const pendingProv = pendingProviderApply?.provider ?? pendingModelApply?.provider;
+    return {
+      live,
+      busy,
+      queued: [...queued],
+      boardProgress,
+      ctxTokens,
+      mode,
+      cachePercent,
+      bg: bgPoll.get(),
+      pendingPermission,
+      planBoard,
+      sessionId,
+      // M45: read live from the sidecar instance (the same one the gate layer
+      // classifies through) — every setGating poke rebuilds this snapshot.
+      sidecar: o.sidecar !== undefined ? { checks: o.sidecar.checks(), breakerOpen: o.sidecar.breakerOpen() } : null,
+      // M57 §2: the picker's data — identity from the live model state, list
+      // from the same source /model reads. Absent identity meta → null (the
+      // web simply hides the clickable segment).
+      model:
+        pendingLabel === undefined && modelLive.model === undefined && o.statusline === undefined
+          ? null
+          : {
+            // 泊车显示律：label/provider 停泊选择优先（见 buildStatus 头注）。
+            label: pendingLabel ?? modelLive.model ?? o.statusline?.model ?? "unset",
             // The live switch state first; the frontend's statusline meta is
             // the fallback until the first switch rewrites modelLive.
-            ...(modelLive.provider !== undefined || o.statusline?.provider !== undefined
-              ? { provider: modelLive.provider ?? o.statusline?.provider }
+            ...(pendingProv !== undefined || modelLive.provider !== undefined || o.statusline?.provider !== undefined
+              ? { provider: pendingProv ?? modelLive.provider ?? o.statusline?.provider }
               : {}),
             // S5: the session-effective effort rides the same block (absent
             // when neither a switch nor boot meta set one — the env tier
@@ -941,24 +951,25 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
               ...(c.contextLength !== undefined ? { contextLength: c.contextLength } : {}),
             })),
           },
-    // S4: the session-effective language fold — the same value the next
-    // submit's transient blocks use.
-    language: languageFold(),
-    // ω99-249: the live goal's face (pure read; null when no goal is live).
-    goal: goalRuntimeRef.current?.webSnapshot() ?? null,
-    // ω99-253: the cached branch (a pure variable read — emit never spawns;
-    // null until the boot read lands, then whatever the last read said).
-    gitBranch,
-    // The cached session name (same pure-variable read — the store is never
-    // touched here; null until some knowledge seam lands a name).
-    sessionName,
-    // The cached memory-store signature (the same pure-variable read — the
-    // store is never touched here; absent until some knowledge seam lands a
-    // value, and forever on a storeless stub driver).
-    ...(memorySig.current() !== undefined ? { memorySignature: memorySig.current() } : {}),
-    // 113-B3: the quota-parked face (absent = not parked; a run start clears).
-    ...(parked !== null ? { parked } : {}),
-  });
+      // S4: the session-effective language fold — the same value the next
+      // submit's transient blocks use.
+      language: languageFold(),
+      // ω99-249: the live goal's face (pure read; null when no goal is live).
+      goal: goalRuntimeRef.current?.webSnapshot() ?? null,
+      // ω99-253: the cached branch (a pure variable read — emit never spawns;
+      // null until the boot read lands, then whatever the last read said).
+      gitBranch,
+      // The cached session name (same pure-variable read — the store is never
+      // touched here; null until some knowledge seam lands a name).
+      sessionName,
+      // The cached memory-store signature (the same pure-variable read — the
+      // store is never touched here; absent until some knowledge seam lands a
+      // value, and forever on a storeless stub driver).
+      ...(memorySig.current() !== undefined ? { memorySignature: memorySig.current() } : {}),
+      // 113-B3: the quota-parked face (absent = not parked; a run start clears).
+      ...(parked !== null ? { parked } : {}),
+    };
+  };
 
   const emit = (): void => {
     // ω99-41: every observer samples live through this seam — fold the pending
@@ -1077,9 +1088,21 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
             .filter((e): e is Extract<HistoryEntry, { kind: "notice" }> => e.kind === "notice")
             .map((e) => e.text),
         );
-        const anchors = receiptAnchorsFromEntries(entries).filter(
-          (a) => a.afterMessageIndex <= bootMessages.length && !tailNoticeTexts.has(a.notice.text),
-        );
+        // 收据窗口锚点换算（收据堆尾修复续）：bootMessages 的来源
+        // （resolveSession）是 applyLatestSummaryWindow(resumeChain(...))——
+        // 压缩会话下它是窗口切片，全文件位号的收据锚直接 clamp 会把收据几乎
+        // 全部静默丢弃。按同一投影（重读 entries 重建链+窗口）先换算到窗口
+        // 坐标系，clamp 保留在换算之后——语义回到「读盘期间新落 run 的收据
+        // 不进旧基座」（坐标系对了，钳制才钳对东西）。未压缩会话
+        // （windowStart=1 且链=全文件消息序）下换算恒等，行为逐字节不变。
+        const roleEntries = entries.filter((e): e is AgentMessage => "role" in e);
+        const bootChain = resumeChain(roleEntries, activeBranchLeafKey(entries));
+        const bootWindowStart = bootChain.length - applyLatestSummaryWindow(bootChain).length + 1;
+        const anchors = rebaseAnchorsToWindow(
+          receiptAnchorsFromEntries(entries).filter((a) => !tailNoticeTexts.has(a.notice.text)),
+          chainFileIndexesFromEntries(entries, bootChain),
+          bootWindowStart,
+        ).filter((a) => a.afterMessageIndex <= bootMessages.length);
         if (
           anchors.length > 0
           && history.length >= bootPrefix.length
@@ -3517,7 +3540,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       collectSessionRows, defaultSessionListFilter, isUnfinishedTail, isErrorTail, sessionNameSource,
       searchSessionFiles, countQuotaParkEntries,
       deleteSessionFile, sessionLeaseAlive, restoreSessionFile, listTrashedSessions,
-      resumeEntries, resumeEntriesAnchored, receiptNoticesFromEntries, receiptAnchorsFromEntries,
+      resumeEntries, resumeEntriesAnchored, receiptNoticesFromEntries, receiptAnchorsFromEntries, rebaseAnchorsToWindow, chainFileIndexesFromEntries,
       // DurableTask 形状不跨文件镜像（分层门）——装配侧一次收窄，体内逐字。
       scheduleRowsOf: scheduleRowsOf as unknown as PersistenceSessionIo["scheduleRowsOf"],
       lastRunsOf, loadSchedulesStore, SCHEDULES_SESSION_ID,
@@ -5366,11 +5389,20 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
             const entries = await store.loadSessionEntries(id);
             const anchors = receiptAnchorsFromEntries(entries);
             if (anchors.length > 0) {
-              // 同 118 boot 修复：钳制到已建历史的消息数（读盘期间新消息
-              // 不进交错基座），交错重建后整表帧
-              const clamped = anchors.filter((a) => a.afterMessageIndex <= messages.length);
-              if (clamped.length > 0) {
-                history = resumeEntriesAnchored(messages, id, clamped);
+              // 收据窗口锚点换算（收据堆尾修复续）：picker 唯一调用方（TUI
+              // app.tsx loadSession）喂的是 applySummaryMarkers 扁平最新窗口
+              // + orphan 修复的 messages——按同形口径换算（链=全文件 role 行、
+              // 窗口=最后一条摘要标记之后；无分支时与 resume 的链窗口逐字同
+              // 形）。旧 clamp ≤ messages.length 在压缩会话下等于把收据几乎
+              // 全部静默丢弃（文件位号 ≫ 窗口长）——错；换算后窗口内回合的
+              // 收据归位、窗口前的丢弃，clamp 保留在读侧竞态守卫语义（读盘
+              // 期间新落的收据不进旧基座）。未压缩会话换算恒等，行为不变。
+              const roleEntries = entries.filter((e): e is AgentMessage => "role" in e);
+              const windowStart = roleEntries.length - applyLatestSummaryWindow(roleEntries).length + 1;
+              const rebased = rebaseAnchorsToWindow(anchors, chainFileIndexesFromEntries(entries, roleEntries), windowStart)
+                .filter((a) => a.afterMessageIndex <= messages.length);
+              if (rebased.length > 0) {
+                history = resumeEntriesAnchored(messages, id, rebased);
                 historyOut = history;
                 resetHistory();
               }

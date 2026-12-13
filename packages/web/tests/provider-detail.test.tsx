@@ -607,7 +607,7 @@ describe("ProviderDetail 模型行「使用」lane — the chips' successor (moc
     click(btnByText(rowOf(h, "deepseek-chat"), "使用"));
     await flush();
     expect(h.submitMock).toHaveBeenCalledWith("/model deepseek-chat");
-    expect(h.notify).toHaveBeenCalledWith("模型 → deepseek-chat — 下一轮生效"); // ω99-195: 钉随源演进（census 漏列）
+    expect(h.notify).toHaveBeenCalledWith("模型 → deepseek-chat 已切换 — 下一条消息起使用"); // ω99-195: 钉随源演进（2026-12-13 泊车显示律 fix round：与发送框同口）
   });
 
   it("a CROSS-provider 使用 submits /provider with the cold-cache receipt", async () => {

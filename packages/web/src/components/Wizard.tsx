@@ -248,8 +248,8 @@ export function Wizard({
     if (model !== "") {
       client
         .submit(`/model ${model}`)
-        // ω99-195: #9（仅切换通知前缀中文化；尾语原样）
-        .then(() => notify(`模型 → ${model} — 下一轮生效`))
+        // ω99-195: #9 钉随源演进（2026-12-13 泊车显示律 fix round：尾语改口「已切换 — 下一条消息起使用」，与发送框/ProviderDetail 同口）
+        .then(() => notify(`模型 → ${model} 已切换 — 下一条消息起使用`))
         .catch((e: unknown) => notify(`⚠️ model 切换失败：${errText(e)}`));
     }
     setStep(6);

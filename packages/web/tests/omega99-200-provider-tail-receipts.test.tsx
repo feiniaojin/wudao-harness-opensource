@@ -35,9 +35,12 @@ describe("ω99-200 — provider 词族尾面：A 形态正钉", () => {
   it("A3 App 切换失败 error 尾：中文失败形在场，195 #8 邻行同锁", () => {
     // P5 T5.3 续（F2）随源演进：pickModel 随模型/持久化小族外提
     // use-model-defaults.ts（词面与插值形原样，仅持有人文件换）。
+    // 2026-12-13 泊车显示律：#8 回执改口「已切换 — 下一条消息起使用」
+    // （「下一轮生效」退役——状态面即切显示后，旧文案误导「界面不切」）。
     const app = webSrcOf("use-model-defaults.ts");
     expect(app).toContain("} 失败：${");
-    expect(app).toContain("模型 → ${model} — 下一轮生效");
+    expect(app).toContain("模型 → ${model} 已切换 — 下一条消息起使用");
+    expect(app).not.toContain("下一轮生效");
   });
 });
 

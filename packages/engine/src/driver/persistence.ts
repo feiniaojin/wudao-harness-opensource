@@ -118,6 +118,8 @@ export interface PersistenceSessionIo {
   readonly resumeEntriesAnchored: (messages: readonly AgentMessage[], sessionId: string, anchors: readonly ReceiptAnchor[]) => HistoryEntry[];
   readonly receiptNoticesFromEntries: (entries: readonly import("@wudao-org/core").SessionEntry[]) => HistoryEntry[];
   readonly receiptAnchorsFromEntries: (entries: readonly import("@wudao-org/core").SessionEntry[]) => ReceiptAnchor[];
+  readonly rebaseAnchorsToWindow: (anchors: readonly ReceiptAnchor[], chainFileIndexes: readonly number[], windowStart: number) => ReceiptAnchor[];
+  readonly chainFileIndexesFromEntries: (entries: readonly import("@wudao-org/core").SessionEntry[], chain: readonly AgentMessage[]) => number[];
   readonly scheduleRowsOf: (tasks: readonly unknown[]) => readonly ScheduleListRow[];
   readonly lastRunsOf: (entries: readonly unknown[]) => Map<string, ScheduleLastRun>;
   readonly loadSchedulesStore: (opts: { readonly workspaceRoot: string; readonly env?: NodeJS.ProcessEnv }) => Promise<{ readonly tasks: readonly unknown[] }>;
@@ -269,7 +271,7 @@ export interface PersistenceHandlers {
 
 export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
   const { appendHistory, emit, sessionIo } = core;
-  const { collectSessionRows, defaultSessionListFilter, isUnfinishedTail, isErrorTail, sessionNameSource, searchSessionFiles, countQuotaParkEntries, deleteSessionFile, sessionLeaseAlive, restoreSessionFile, listTrashedSessions, resumeEntries, resumeEntriesAnchored, receiptNoticesFromEntries, receiptAnchorsFromEntries, scheduleRowsOf, lastRunsOf, loadSchedulesStore, SCHEDULES_SESSION_ID } = sessionIo;
+  const { collectSessionRows, defaultSessionListFilter, isUnfinishedTail, isErrorTail, sessionNameSource, searchSessionFiles, countQuotaParkEntries, deleteSessionFile, sessionLeaseAlive, restoreSessionFile, listTrashedSessions, resumeEntries, resumeEntriesAnchored, receiptNoticesFromEntries, receiptAnchorsFromEntries, rebaseAnchorsToWindow, chainFileIndexesFromEntries, scheduleRowsOf, lastRunsOf, loadSchedulesStore, SCHEDULES_SESSION_ID } = sessionIo;
 
   // M53 review fix — record WHICH branch is active, as a session entry next
   // to the messages. The JSONL keeps trunk + abandoned + branch in file
@@ -1040,6 +1042,21 @@ export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
       // ctx 内容形状 latestSummaryWindow 逐字对齐）。
       const chainMessages = resumeChain(entries.filter((e): e is AgentMessage => "role" in e), activeBranchLeafKey(entries));
       const chainWindow = latestSummaryWindow(chainMessages);
+      // 收据窗口锚点换算（压缩会话重开收据堆尾修复）：下方 loadHistoryFn 喂
+      // 的 messages 是最新摘要窗口（链尾切片），而 receiptAnchorsFromEntries 按
+      // 全文件消息序计数——两套位号在压缩会话上错位，交错 walk 会把收据滑进
+      // 末条目的 +∞ 槽（全部堆在会话尾部；pet.json 极端形 1582 枚全挤）。先经
+      // rebaseAnchorsToWindow 换算到窗口坐标系：窗口内回合的收据归位到各自
+      // 回合下方、窗口前回合的收据丢弃（其视图已折进摘要）。ctx 快路径（deep
+      // -equal chainWindow）与全量兜底（applyLatestSummaryWindow 同形）共用——
+      // 两窗口的差别只在 marker 行的 role 判定（真实 marker 恒为 user 行），
+      // 长度一致，windowStart 同值。
+      const windowStart = chainMessages.length - chainWindow.length + 1;
+      const windowedAnchors = rebaseAnchorsToWindow(
+        receiptAnchorsFromEntries(entries),
+        chainFileIndexesFromEntries(entries, chainMessages),
+        windowStart,
+      );
       let messages: AgentMessage[];
       const reconciled = await reconcileCtx(sessionsDir, id);
       // review 修 2（分支锚校验）：ctx 快路径必须与**分支选择后的**活跃链
@@ -1094,10 +1111,10 @@ export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
           })().catch(() => {});
         }
       }
-      // (ω99-217 #1 续 → 118 续修 09-27)：resume 路径也改锚定交错（此前
-      // 尾端并入是收据堆底部的残余路径）。锚点从同批已载条目计算，经
-      // loadHistoryFn 的第五参（anchors）传入交错重建。
-      loadHistoryFn(messages, id, [], receiptAnchorsFromEntries(entries));
+      // (ω99-217 #1 续 → 118 续修 09-27 → 收据窗口换算)：resume 路径的锚定
+      // 交错（此前尾端并入是收据堆底部的残余路径）。锚点从同批已载条目计算，
+      // 经窗口坐标系换算后由 loadHistoryFn 的第五参（anchors）传入交错重建。
+      loadHistoryFn(messages, id, [], windowedAnchors);
       // 09-17 用户报障修复：恢复会话时恢复最后的工作区——从消息链尾部扫
       // 描最后一条 <workspace_changed path="..."> MetaNote，core.agentRootBox 对
       // 齐（用户每次恢复后不用再手动切目录）。零 workspace_changed 条目=
