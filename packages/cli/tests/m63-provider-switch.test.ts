@@ -1156,6 +1156,117 @@ describe("parked display law — busy 切换即切显示面", () => {
       await rm(ws, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   });
+
+  // 泊车显示律的 TUI 半边：web 状态帧（getStatus 的 model 块）上面已钉，这里
+  // 钉 TUI 状态行的单一数据源 snapshotForStatusline——同一停泊值（报障的
+  // 症状正是它：状态帧切了、TUI 状态行不切）。
+  it("TUI statusline: a provider park repaints the snapshot's model segment (label + provider) while the run flies", async () => {
+    const ws = await tmpWs();
+    try {
+      const log = { resolve: [] as string[], builds: [] as string[] };
+      let releaseTool: (() => void) | undefined;
+      const gateTool: Tool = {
+        name: "gate_tool",
+        description: "blocks until the test releases it",
+        parameters: { type: "object", properties: {} },
+        isReadOnly: () => true,
+        execute: () => new Promise((resolve) => {
+          releaseTool = () => resolve({ content: "released" });
+        }),
+      };
+      const first = createScriptedModel([
+        { role: "assistant", content: "", toolCalls: [{ id: "g1", name: "gate_tool", arguments: {} }] },
+        { role: "assistant", content: "settled" },
+      ]);
+      const driver = makeDriver(first, {
+        workspaceRoot: ws,
+        sessionId: "wudao-park-4",
+        sessionMeta: { provider: "deepseek", model: "deepseek-v4-flash" },
+        tools: [gateTool],
+        onPermissionAsk: async () => ({ kind: "allow" }),
+        onProviderSwitch: seamFor(deepseekConfig(), () => usageModel("post-switch"), log),
+      });
+      driver.submit("use the gate");
+      await until(() => releaseTool !== undefined, "tool in flight (busy, not streaming)");
+      const lineBefore = driver.snapshotForStatusline();
+      driver.submit("/provider qwen");
+      await until(() => log.resolve.length === 1, "resolve ran up front");
+      // THE LAW (TUI half) — the parked selection is on the statusline NOW:
+      // model segment carries the parked label, provider the parked provider
+      // (the same single source buildStatus reads — parkedModelFace).
+      const lineParked = driver.snapshotForStatusline();
+      expect(lineParked.model).toContain("qwen3-max");
+      expect(lineParked.provider).toBe("qwen");
+      expect(lineParked.model).not.toBe(lineBefore.model);
+      releaseTool?.();
+      await until(() => log.builds.length === 1, "build at run settle");
+      // 落地后与泊车显示一致（同一选择，零跳变——TUI 与 web 同拍）。
+      const lineLanded = driver.snapshotForStatusline();
+      expect(lineLanded.model).toContain("qwen3-max");
+      expect(lineLanded.provider).toBe("qwen");
+      driver.dispose();
+    } finally {
+      await rm(ws, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
+  });
+
+  it("TUI statusline: the settle guard drop reverts the snapshot's model segment to the live (old) value", async () => {
+    const ws = await tmpWs();
+    try {
+      let releaseTool: (() => void) | undefined;
+      const gateTool: Tool = {
+        name: "gate_tool",
+        description: "blocks until the test releases it",
+        parameters: { type: "object", properties: {} },
+        isReadOnly: () => true,
+        execute: () => new Promise((resolve) => {
+          releaseTool = () => resolve({ content: "released" });
+        }),
+      };
+      // Same trap as the face test above: the parked target's cataloged window
+      // is tiny — the run's second model call reports a real 100k prompt, so
+      // the settle re-check refuses and DROPS the park.
+      const matrix = [
+        { provider: "deepseek" as const, model: "deepseek-v4-flash", source: "profile" as const },
+        { provider: "deepseek" as const, model: "tiny-window", source: "registry" as const, contextLength: 4000 },
+      ];
+      let call = 0;
+      const twoPhase: ModelClient = {
+        async generate(input: ModelInput): Promise<AgentMessage> {
+          call += 1;
+          if (call === 1) return { role: "assistant", content: "", toolCalls: [{ id: "g1", name: "gate_tool", arguments: {} }] };
+          input.onUsage?.({ promptTokens: 100_000, cacheHitTokens: 0, cacheMissTokens: 100_000 });
+          return { role: "assistant", content: "settled" };
+        },
+      };
+      const driver = makeDriver(twoPhase, {
+        workspaceRoot: ws,
+        sessionId: "wudao-park-5",
+        sessionMeta: { provider: "deepseek", model: "deepseek-v4-flash" },
+        tools: [gateTool],
+        availableModels: matrix,
+        onPermissionAsk: async () => ({ kind: "allow" }),
+      });
+      driver.submit("use the gate");
+      await until(() => releaseTool !== undefined, "tool in flight (busy, not streaming)");
+      driver.submit("/model tiny-window");
+      await until(() => noticesOf(driver).includes("已记录；有运行在飞"), "the park notice");
+      // Parked TUI face: the tiny-window pick on the statusline NOW.
+      expect(driver.snapshotForStatusline().model).toContain("tiny-window");
+      releaseTool?.();
+      await until(() => noticesOf(driver).includes("排队的模型切换在轮界被丢弃"), "the settle drop notice");
+      await until(() => driver.getStatus().busy === false, "run settled");
+      // The drop left no residue on the TUI half either: the parked slot
+      // cleared at settle, the snapshot falls back to the live model.
+      const lineAfter = driver.snapshotForStatusline();
+      expect(lineAfter.model).toContain("deepseek-v4-flash");
+      expect(lineAfter.model).not.toContain("tiny-window");
+      expect(lineAfter.provider).toBe("deepseek");
+      driver.dispose();
+    } finally {
+      await rm(ws, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------

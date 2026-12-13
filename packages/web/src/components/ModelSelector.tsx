@@ -157,7 +157,7 @@ export function ModelSelector({
         disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
-        title={`${label} — 切换模型(会话内,下一轮生效;跨供应商行经 /provider 切换端点,缓存全冷)`}
+        title={`${label} — 切换模型（选择即切，下一条消息起使用；跨供应商行经 /provider 切换端点，缓存全冷）`}
         onClick={() => {
           setFocus(null);
           setOpen(!open);

@@ -898,15 +898,23 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
   const historyListeners = new Set<(entries: readonly HistoryEntry[], reset: boolean) => void>();
   const eventListeners = new Set<(event: LoopEvent) => void>();
 
+  // 泊车显示律（报障 2026-12-13「提示下一轮生效但界面不切」）的单值源：
+  // busy 期切换停泊后，显示面立即显示停泊选择——显示 = 下一条请求将用什
+  // 么；收束落地或被守卫丢弃时回正（丢弃路径本就有 notice，停泊槽清空后
+  // 两处消费方自动回落 modelLive）。effort 不 overlay：provider 泊车的
+  // effort 重置在落地时才算得出；pendingModelApply 的 model/provider 可选
+  // （effort-only 泊车两者皆空 → 显示面不动）。消费方有两处——状态帧
+  // buildStatus 的 model 块与 TUI 状态行 snapshotForStatusline 的
+  // model/provider 段——必须读同一值，否则 web 状态帧切了 TUI 状态行不切。
+  const parkedModelFace = (): { readonly label: string | undefined; readonly provider: string | undefined } => ({
+    label: pendingProviderApply?.model ?? (pendingModelApply?.model !== undefined ? pendingModelApply.model : undefined),
+    provider: pendingProviderApply?.provider ?? pendingModelApply?.provider,
+  });
+
   const buildStatus = (): DriverStatus => {
-    // 泊车显示律（报障 2026-12-13「提示下一轮生效但界面不切」）：busy 期切换
-    // 停泊后，状态面立即显示停泊选择——显示 = 下一条请求将用什么；收束落地
-    // 或被守卫丢弃时回正（丢弃路径本就有 notice，停泊槽清空后本块自动回落
-    // modelLive）。effort 不 overlay：provider 泊车的 effort 重置在落地时才
-    // 算得出；pendingModelApply 的 model/provider 可选（effort-only 泊车两者
-    // 皆空 → 显示面不动）。
-    const pendingLabel = pendingProviderApply?.model ?? (pendingModelApply?.model !== undefined ? pendingModelApply.model : undefined);
-    const pendingProv = pendingProviderApply?.provider ?? pendingModelApply?.provider;
+    // 泊车显示律：label/provider 停泊选择优先（单值源 parkedModelFace 的
+    // 头注；snapshotForStatusline 消费同一值）。
+    const { label: pendingLabel, provider: pendingProv } = parkedModelFace();
     return {
       live,
       busy,
@@ -5343,19 +5351,30 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     },
     snapshotForStatusline(): StatuslineSnapshot {
       const meta = o.statusline ?? { model: "unset", version: "0" };
+      // 泊车显示律：与 buildStatus 的 model 块读同一单值源（parkedModelFace
+      // 头注）——busy 期泊车后 TUI 状态行与 web 状态帧同时切显示。
+      const parked = parkedModelFace();
       return buildStatuslineSnapshot(buildStatus(), {
         // M63 §A: the live overlay wins over the frontend's static meta — a
         // provider switch repaints the model segment (label + provider) at
-        // the switch itself, before any setOptions refresh arrives.
-        model: modelLive.model !== undefined && modelLive.model !== ""
-          ? modelLabel({ provider: modelLive.provider, model: modelLive.model })
-          : meta.model,
+        // the switch itself, before any setOptions refresh arrives. The
+        // parked choice is part of that overlay（泊车显示律）: a switch
+        // parked behind a busy run shows the parked selection here too;
+        // the slot draining at settle — or a guard drop — falls back to
+        // modelLive (and then the static meta).
+        model: parked.label !== undefined
+          ? modelLabel({ provider: parked.provider, model: parked.label })
+          : modelLive.model !== undefined && modelLive.model !== ""
+            ? modelLabel({ provider: modelLive.provider, model: modelLive.model })
+            : meta.model,
         version: meta.version,
-        ...(modelLive.provider !== undefined
-          ? { provider: modelLive.provider }
-          : meta.provider !== undefined
-            ? { provider: meta.provider }
-            : {}),
+        ...(parked.provider !== undefined
+          ? { provider: parked.provider }
+          : modelLive.provider !== undefined
+            ? { provider: modelLive.provider }
+            : meta.provider !== undefined
+              ? { provider: meta.provider }
+              : {}),
         ...(meta.sessionName !== undefined ? { sessionName: meta.sessionName } : {}),
         ...(meta.keys !== undefined ? { keys: meta.keys } : {}),
       });

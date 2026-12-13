@@ -8,30 +8,42 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { createJsonlSessionStore } from "@wudao-org/core";
+import type { SessionStore } from "@wudao-org/core";
 import { collectSessionRows } from "../src/session-list.js";
 import { readSessionMeta } from "@wudao-org/engine/services/session-meta";
 
-// TOCTOU injection: when armed, readFile of the armed path returns extra
-// trailing bytes — exactly what a concurrent append looks like to the
-// fallback's post-load raw read (stat saw the OLD size). The appended bytes
-// are a COMPLETE json line with a trailing newline, so the store's own
-// torn-tail heal sees a healthy file and leaves the real bytes alone; the
-// padded read merely parses one extra (raced) message.
-const { padRead } = vi.hoisted(() => ({ padRead: { path: "", suffix: "" } }));
-vi.mock("node:fs/promises", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:fs/promises")>();
+// TOCTOU race injection: when armed, the store's loadSessionEntries appends a
+// REAL complete line before reading — exactly what a concurrent writer landing
+// between the pre-read stat and the entries load looks like to the fallback
+// (stat saw the OLD size; the grown file disagrees with it). The raced line
+// truly lands on disk, so the raw coin read observes the grown bytes.
+//
+// 2026-12-13 重造（原 node:fs/promises pad mock 失效）：旧机制给 readFile
+// 挂尾巴模拟竞态——它依赖 vi.mock 触达 store 的 readFile，而 @wudao-org/core
+// 的 dist 在 vitest 2.1.8 下走 externalize（原生 import，绕过 mock 注册表），
+// pad 从未注入，entries 恒为 2，「泊车 3 条消息」断言满载外也稳定红。新机
+// 制在可 mock 的缝上（engine dist 内联处理，vi.mock("@wudao-org/core") 能拦
+// 截其对 store 工厂的 import）注入**真实**落盘 append——同样的竞态窗口，
+// 零 fs 依赖，确定性触发。
+const { raceAppend } = vi.hoisted(() => ({ raceAppend: { dir: "", id: "" } }));
+vi.mock("@wudao-org/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@wudao-org/core")>();
+  const realCreate = actual.createJsonlSessionStore;
   return {
     ...actual,
-    readFile: async (p: unknown, ...rest: unknown[]) => {
-      const out = await (actual.readFile as (...a: unknown[]) => Promise<unknown>)(p, ...rest);
-      if (padRead.path !== "" && String(p) === padRead.path && padRead.suffix !== "") {
-        // Preserve the caller's shape (string-with-encoding vs Buffer) —
-        // the store's loadSessionEntries text-splits its result.
-        if (typeof out === "string") return out + padRead.suffix;
-        const buf = Buffer.isBuffer(out) ? out : Buffer.from(String(out), "utf8");
-        return Buffer.concat([buf, Buffer.from(padRead.suffix, "utf8")]);
-      }
-      return out;
+    createJsonlSessionStore: (rootDir: string): SessionStore => {
+      const store = realCreate(rootDir);
+      return {
+        ...store,
+        loadSessionEntries: async (id: string) => {
+          if (raceAppend.dir === rootDir && raceAppend.id === id) {
+            // The raced append: one complete json line, truly on disk — the
+            // store's own write path (torn-tail heal sees a healthy file).
+            await store.append(id, { role: "user", content: "raced" });
+          }
+          return store.loadSessionEntries(id);
+        },
+      };
     },
   };
 });
@@ -233,39 +245,39 @@ describe("session meta sidecar — 字节币 TOCTOU（review Important）", () =
       await seedSession(dir, "toctou");
       const jsonl = join(dir, "toctou.jsonl");
       const statSize = (await stat(jsonl)).size;
-      // Arm the race: every readFile of the jsonl returns the real content
-      // PLUS one complete appended line — exactly what the fallback's
-      // post-load raw read observes when a concurrent append lands after
-      // the stat/entries load. Those raced bytes must NOT become the
-      // sidecar coin: a too-big coin makes the NEXT list's stat match and
-      // serve a stale row.
-      padRead.path = jsonl;
-      padRead.suffix = `${JSON.stringify({ role: "user", content: "raced" })}\n`;
+      // Arm the race (see the mock block's header for the mechanism): the
+      // raced append lands between the fallback's pre-read stat and the
+      // entries load. Those raced bytes must NOT become the sidecar coin: a
+      // too-big coin makes the NEXT list's stat match and serve a stale row.
+      raceAppend.dir = dir;
+      raceAppend.id = "toctou";
       try {
         const rows = await collectSessionRows(dir); // fallback (no meta yet)
-        // Row itself is still sane (the padded entries parse the raced
-        // message too — a real mid-fallback append has the same effect).
+        // Row itself is still sane (the entries parse the raced message too —
+        // a real mid-fallback append has the same effect).
         expect(rows.find((r) => r.id === "toctou")?.messages).toBe(3);
-        // …but NO sidecar was written: the coin could not be proven against
-        // the pre-read stat, so the refresh is skipped wholesale.
+        // …but NO sidecar was written: the raw read's bytes disagree with the
+        // pre-read stat, so the refresh is skipped wholesale.
         expect(await readSessionMeta(dir, "toctou")).toBeUndefined();
-        // …and the real file on disk is untouched (the pad is read-only).
-        expect((await stat(jsonl)).size).toBe(statSize);
       } finally {
-        padRead.path = "";
-        padRead.suffix = "";
+        raceAppend.dir = "";
+        raceAppend.id = "";
       }
+      // The raced line REALLY landed (a real append, not a read-side
+      // illusion) — the file grew past the pre-read stat.
+      const grown = (await stat(jsonl)).size;
+      expect(grown).toBeGreaterThan(statSize);
       // Disarmed: the next fallback writes the coin from the clean stat —
-      // and it equals the pre-read stat size (golden-path coin pin).
+      // and it equals the grown size (self-heal: no too-big coin survives).
       const rows2 = await collectSessionRows(dir);
       const meta = await readSessionMeta(dir, "toctou");
       expect(meta).toBeDefined();
       expect(meta?.fullLogBytes).toBe((await stat(jsonl)).size);
-      expect(meta?.fullLogBytes).toBe(statSize);
-      expect(rows2.find((r) => r.id === "toctou")?.messages).toBe(2);
+      expect(meta?.fullLogBytes).toBe(grown);
+      expect(rows2.find((r) => r.id === "toctou")?.messages).toBe(3);
     } finally {
-      padRead.path = "";
-      padRead.suffix = "";
+      raceAppend.dir = "";
+      raceAppend.id = "";
       await cleanup(dir);
     }
   });
