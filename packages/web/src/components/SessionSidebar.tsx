@@ -18,7 +18,7 @@
 // caps at 50 rows (spec §2).
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { SessionRow, ScheduleListRow } from "../protocol.js";
-import { IconPlus, IconSearch, IconPencil, IconChevronRight, IconChevronDown, IconSpinner } from "./icons.js";
+import { IconPlus, IconSearch, IconPencil, IconChevronRight, IconChevronDown } from "./icons.js";
 import { Icon } from "./Icon.js";
 // ω99-214: #2 — 会话归档：readArchive/toggleArchive（per-viewer
 // wudao.archive.v1，213 recap 范式）。归档=视图层收起（活跃列表的过滤器），
@@ -177,7 +177,7 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
   awaitingIds?: ReadonlySet<string>;
   /* 多 driver 弧 C — 「运行中」徽标集：正被某车道跑着的会话 id（主车道 busy
      的会话 + 每 busy 副车道的会话，App 的 busySessionIdsOf 派生）。行挂 ◐
-     旋转标记（IconSpinner+.spin——与主车道各 busy 面同一视觉语）。可选
+     呼吸标记（sparkle 呼吸星——与主车道各 busy 面同一视觉语）。可选
      prop：undefined=老 server（无 lanes）→ 面隐藏，字节同形；pet 行永不。 */
   busySessionIds?: ReadonlySet<string>;
   /* 小精灵会话弧 — 行内「追问」动作（OPTIONAL——prop 缺席挂载零按钮，字节
@@ -522,11 +522,11 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
                     >
                       <span className="sb-t">{sessionTitle(r)}</span>
                       {/* 多 driver 弧 C — 「运行中」标记：该会话正被某车道跑
-                          着（◐ 旋转，IconSpinner+.spin）。行属性标记（sb-sched
+                          着（sparkle 呼吸星——Task8 统一工作符号）。行属性标记（sb-sched
                           家族——静信号，可与等待授权/未读共存）；pet 行永不。 */}
                       {busySessionIds !== undefined && busySessionIds.has(r.id) && r.lane !== "pet" ? (
                         <span className="sb-run" title="任务进行中" role="img" aria-label="任务进行中">
-                          <IconSpinner size={11} className="spin" />
+                          <Icon name="sparkle" size={11} className="breathe" />
                         </span>
                       ) : null}
                       {/* ω99-313 — 定时标记：该会话被定时任务/提醒绑定（活跃

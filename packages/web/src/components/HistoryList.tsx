@@ -55,7 +55,7 @@ import { useHistoryTailWindow, historyHydrateLabel } from "../use-history-hydrat
 type ToolEntry = Extract<HistoryEntry, { kind: "tool" }>;
 type NoticeEntry = Extract<HistoryEntry, { kind: "notice" }>;
 
-export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, onOpenFile, forkN, fork, onForkTurn, running, showSigName }: {
+export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, onOpenFile, forkN, fork, onForkTurn, notify, running, showSigName }: {
   entry: HistoryEntry;
   /** statecover B1 — the error entry's recovery lane. When wired (the App
    *  passes its submit seam with a STABLE identity), an actionable recovery
@@ -74,6 +74,10 @@ export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, on
   /** ω99-258: the hover action's seam (arm n for branching — the App's
    *  client.edit door). */
   onForkTurn?(n: number): void;
+  /** 2026-12-10 会话流四修 Task3: the bubble chain's 复制 receipt channel
+   * (「已复制」/「⚠️ 剪贴板不可用」). Absent (the simple face's bare
+   * HistoryItem mounts) → no 复制 button, zero crash. */
+  notify?(text: string): void;
   /** 0.3.82: the edit entry rides the shared EditCard, which mounts at
    *  tool-call START — without this flag the collapsed row would claim ✓
    * while the write is still in flight. The App passes an IDENTITY-STABLE
@@ -87,24 +91,15 @@ export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, on
   switch (entry.kind) {
     case "user":
       // M64-visual §3: the user echo is a right-aligned accent bubble; the
-      // first-line ellipsize (TUI parity) is unchanged. M79b: image-carrying
-      // turns render their thumbnails above the bubble (the message slot);
-      // a text-less image turn renders the rail alone. ω99-258: a branched
-      // turn carries the ⑂ badge at its head, and the hover 「从这里岔开」
-      // rides the row head (a branch point needs a user turn).
-      return (
-        <div className="msg-user">
-          {fork === true ? <span className="fork-badge">{"⑂"}</span> : null}
-          {forkN != null && onForkTurn !== undefined ? (
-            <button type="button" className="fork-act" title="以这轮为起点开一条新线（原文带回输入框，可改后发送）" onClick={() => onForkTurn(forkN)}>
-              从这里岔开
-            </button>
-          ) : null}
-          {entry.images !== undefined && entry.images.length > 0 ? <AttachmentImages images={entry.images} /> : null}
-          {entry.files !== undefined && entry.files.length > 0 ? <AttachmentFiles files={entry.files} /> : null}
-          {entry.text.trim() !== "" ? <div className="bub">{firstLine(entry.text)}</div> : null}
-        </div>
-      );
+      // first-line ellipsize (TUI parity) rides the tail chain's 展开 now.
+      // M79b: image-carrying turns render their thumbnails above the bubble
+      // (the message slot); a text-less image turn renders the rail alone.
+      // ω99-258: a branched turn carries the ⑂ badge at its head (a branch
+      // point needs a user turn). 2026-12-10 会话流四修 Task3: the bubble's
+      // tail carries an ALWAYS-VISIBLE action chain (展开 · 复制 · 开新线) —
+      // the old hover-only .fork-act button retired into it (onForkTurn
+      // semantics zero change).
+      return <UserTurn entry={entry} fork={fork} forkN={forkN} onForkTurn={onForkTurn} notify={notify} />;
     case "assistant":
       // 墨线 §2 → 2026-08-26 spec §3.1（116 弧 B 去框化：卡壳退役、正文
       // 平铺）：署名行在卡外、正文入 .reply-card 容器（AssistantReply，与
@@ -116,7 +111,9 @@ export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, on
       // 不变）。与耗时同款 dim meta 形，不新开视觉语言。
       return (
         <AssistantReply showName={showSigName !== false}>
-          {entry.reasoning !== undefined && entry.reasoning !== "" ? <ReasoningBlock text={entry.reasoning} defaultOpen={true} /> : null}
+          {/* 挂载点 trim 门（spec §1，评审 C1）：存量 " " 脏数据在挂载点就被
+              拦下，ReasoningBlock 组件体首行的 early return 退为纵深防御。 */}
+          {entry.reasoning !== undefined && entry.reasoning.trim() !== "" ? <ReasoningBlock text={entry.reasoning} defaultOpen={true} /> : null}
           <Markdown source={entry.text} />
           {entry.durationMs !== undefined ? <div className="reply-meta">{`· ${formatDur(entry.durationMs)}`}</div> : null}
           {entry.servedBy !== undefined ? <div className="reply-meta" data-served-by={entry.servedBy.model}>{`· 本轮由 ${entry.servedBy.model}（降级）作答`}</div> : null}
@@ -178,6 +175,69 @@ export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, on
 // M72 §1 — memo(HistoryItem): streaming status frames rebuild the history
 // ARRAY but keep every ENTRY identity, so the shallow bail skips re-rendering
 // all unchanged rows per delta (the LRU covers whatever still renders).
+
+/** 2026-12-10 会话流四修 Task3 — the user turn: accent bubble + its tail's
+ * ALWAYS-VISIBLE action chain (展开 · 复制 · 开新线). 真机抱怨: long messages
+ * showed first-line-only with no way to expand, copy, or re-edit-send. The
+ * chain never depends on hover (spec §2: caption 档 text-3, hover text-1).
+ * 「展开」 appears only when the text is ellipsized (any newline = ellipsized
+ * — the firstLine contract); the open state swaps firstLine for the full
+ * text (.bub[data-open] = pre-wrap in CSS) and toggles back to 收起.
+ * 「复制」 rides ContextMenu.copyToClipboard's new boolean receipt through
+ * notify. 「开新线」 IS the old hover ⑂ fork gesture migrated in (onForkTurn
+ * semantics zero change; machinery turns keep forkN=null and render no fork
+ * action). */
+function UserTurn({ entry, fork, forkN, onForkTurn, notify }: {
+  readonly entry: Extract<HistoryEntry, { kind: "user" }>;
+  readonly fork?: boolean;
+  readonly forkN?: number | null;
+  readonly onForkTurn?: (n: number) => void;
+  readonly notify?: (text: string) => void;
+}): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  const truncated = entry.text.includes("\n");
+  // 空 .bub-acts 不渲染（三动作全空则整行消失——消 ~4px 噪声）。
+  const hasActs = truncated || notify !== undefined || (forkN != null && onForkTurn !== undefined);
+  return (
+    <div className="msg-user">
+      {fork === true ? <span className="fork-badge">{"⑂"}</span> : null}
+      {entry.images !== undefined && entry.images.length > 0 ? <AttachmentImages images={entry.images} /> : null}
+      {entry.files !== undefined && entry.files.length > 0 ? <AttachmentFiles files={entry.files} /> : null}
+      {entry.text.trim() !== "" ? (
+        <>
+          <div className="bub" data-open={truncated && open ? true : undefined}>
+            {truncated ? (open ? entry.text : firstLine(entry.text)) : entry.text}
+          </div>
+          {hasActs ? (
+            <div className="bub-acts">
+              {truncated ? (
+                <button type="button" className="bub-act" aria-expanded={open} onClick={() => setOpen(!open)}>
+                  {open ? "收起" : "展开"}
+                </button>
+              ) : null}
+              {notify !== undefined ? (
+                <button
+                  type="button"
+                  className="bub-act"
+                  onClick={async () => {
+                    notify((await copyToClipboard(entry.text)) ? "已复制" : "⚠️ 剪贴板不可用");
+                  }}
+                >
+                  复制
+                </button>
+              ) : null}
+              {forkN != null && onForkTurn !== undefined ? (
+                <button type="button" className="bub-act" title="原文带回输入框，可改后发送" onClick={() => onForkTurn(forkN)}>
+                  开新线
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
 
 /** 0.3.6 反馈追修（0.3.7）：可展开的系统通知气泡。预览行截断/折叠丢信息
  *  时条目携带全文 detail——胶囊尾部出现展开箭头（ToolCard CapToggle 同款
@@ -518,17 +578,62 @@ function NoticeCluster({ entries }: { readonly entries: readonly NoticeEntry[] }
   );
 }
 
-export const HistoryList = React.memo(function HistoryList({ history, onAction, onOpenFile, onForkTurn, forkBadgeKeys, runningEditPaths }: {
+/** 2026-12-10 会话流四修 Task5/6（spec §3）— the ⏳ queued bubbles: a queued
+ * message is a user message's UNDELIVERED state (.bub 语言 + data-queued
+ * 虚线角标 + ⏳ caption 标签), its action chain riding Task3's .bub-acts
+ * （bare class，无 .ctl——修复轮级联教训）. Exported so the SIMPLE face's
+ * SimpleHistoryList rides the SAME contract at its tail (Task6: the local
+ * parked chips and the queue lines retired — one queued message, ONE face,
+ * on either shell). React key is the (index, text) composite — a bare index
+ * key would mis-bind the actions when the queue shifts. Handlers absent →
+ * the bubble stays, the buttons collapse（回调缺席零崩溃门）. */
+export function QueuedBubbles({ queued, onSteerNow, onRecallSteer }: {
+  readonly queued?: readonly string[];
+  readonly onSteerNow?: (index: number, text: string) => void;
+  readonly onRecallSteer?: (index: number, text: string) => void;
+}): React.JSX.Element {
+  return (
+    <>
+      {(queued ?? []).map((text, i) => (
+        <div key={`q#${i}#${text}`} className="msg-user" data-queued>
+          <div className="bub">{firstLine(text)}</div>
+          <div className="bub-acts">
+            <span className="bub-qtag">
+              <Icon name="hourglass" size={11} />
+              {"排队中"}
+            </span>
+            {onSteerNow !== undefined ? (
+              <button type="button" className="bub-act" title="不等本轮结束，立即注入这条消息" onClick={() => onSteerNow(i, text)}>
+                立即发送
+              </button>
+            ) : null}
+            {onRecallSteer !== undefined ? (
+              <button type="button" className="bub-act" title="趁还没被读取，撤回这条" onClick={() => onRecallSteer(i, text)}>
+                撤销
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+export const HistoryList = React.memo(function HistoryList({ history, onAction, onOpenFile, onForkTurn, notify, forkBadgeKeys, runningEditPaths, queued, onSteerNow, onRecallSteer }: {
   history: readonly HistoryEntry[];
   /** statecover B1 — threaded to the ERROR entries' recovery button (the
    *  App's stable submit seam); see HistoryItem.onAction. */
   onAction?: (text: string) => void;
   /** 高亮 spec §2 落点 4: edit 头 / write_file 卡的路径 chip → 文件 tab。 */
   onOpenFile?(path: string): void;
-  /** ω99-258: the user rows' hover 「从这里岔开」 seam — armed with the row's
+  /** ω99-258: the user rows' fork seam (Task3: the bubble chain's 「开新线」) — armed with the row's
    *  /edit n (editTargetAt). Stable identity keeps the memoized rows bailing
    *  on streaming frames (the onErrorAction idiom). */
   onForkTurn?(n: number): void;
+  /** 2026-12-10 会话流四修 Task3: the bubble chain's 复制 receipt channel —
+   * the App's stable notice callback (the ChatColumn seam), threaded to
+   * the user rows' UserTurn. */
+  notify?(text: string): void;
   /** ω99-258: historyKeys of branch-entered turns (the ⑂ badge source) — a
    *  PROP (not a ref-reading predicate) so a new badge re-renders this list:
    *  this component is memoized, and a stable-callback prop alone would bail
@@ -540,6 +645,19 @@ export const HistoryList = React.memo(function HistoryList({ history, onAction, 
    *  only when the running-edit set itself changed (the forkBadgeKeys
    *  idiom). */
   runningEditPaths?: ReadonlySet<string>;
+  /** 2026-12-10 会话流四修 Task5（spec §3）— the server-side steering queue:
+   *  a queued message is a user message's UNDELIVERED state, so it renders
+   *  as ⏳ user bubbles at this column's TAIL (main chat lane; the pet
+   *  window never mounts this list). Snapshot-driven — drain/recall updates
+   *  the status frame and the bubbles follow (one-frame seam tolerated). */
+  queued?: readonly string[];
+  /** The queued bubble's 「立即发送」 — Task4's per-entry preempt op
+   *  steerNow(index, text)（CAS 同款寻址；false 回包=已被处理/撤销，由
+   *  调用方以通知收敛）. Absent → no button（零崩溃门）. */
+  onSteerNow?: (index: number, text: string) => void;
+  /** The queued bubble's 「撤销」 — the EXISTING recallSteer CAS seam,
+   *  migrated into the bubble's action chain（LiveArea 的 ⏳ 行 ↩ 同缝）. */
+  onRecallSteer?: (index: number, text: string) => void;
 }): React.JSX.Element {
   // M72 §3 (research 38 §1, CC's transform/render split): the grouping is an
   // O(n) transform memoized on the history identity (App memoizes the concat
@@ -632,6 +750,7 @@ export const HistoryList = React.memo(function HistoryList({ history, onAction, 
                           : undefined
                       }
                       onForkTurn={onForkTurn}
+                      notify={notify}
                       /* 0.3.82: only the EDIT rows carry the running flag
                        *  (the shared EditCard's ◐/✓) — other rows render
                        *  undefined and bail as before. */
@@ -641,6 +760,11 @@ export const HistoryList = React.memo(function HistoryList({ history, onAction, 
           </React.Fragment>
         );
       })}
+      {/* 2026-12-10 会话流四修 Task5/6（spec §3）— the ⏳ queued bubbles at the
+          column's TAIL: the shared QueuedBubbles component (Task6: the
+          SIMPLE face rides the same contract at its history tail — the
+          queue's ONE face on either shell). */}
+      <QueuedBubbles queued={queued} onSteerNow={onSteerNow} onRecallSteer={onRecallSteer} />
       {ctxMenu !== null ? (
         <ContextMenu
           x={ctxMenu.x}

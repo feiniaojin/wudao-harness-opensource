@@ -195,7 +195,8 @@ describe("ω99-57 driver idle wake", () => {
     await until(() => !driver.getStatus().busy, "driver idle");
     lane.submit("[message from subagent bg-1 (coder)]\nlate finding");
     await until(() => !driver.getStatus().busy && inputsOf(model).length > 0, "wake run to finish", 3500);
-    expect(inputsOf(model)[0]!.messages[0]).toMatchObject({
+    // QC r8 §C1：唤醒轮的时间注记被提升到 lane 消息之前——按内容定位。
+    expect(inputsOf(model)[0]!.messages.find((m) => typeof m.content === "string" && m.content.includes("late finding"))).toMatchObject({
       role: "user",
       content: "[message from subagent bg-1 (coder)]\nlate finding",
     });

@@ -1,21 +1,17 @@
 // SimpleTurnStatus — M63 §D (research 35 #6): ONE stable turn-level label
 // (no per-frame flicker — the label is a pure function of the phase, and the
-// phase only changes when the work actually changes shape), an elapsed clock
-// that appears ONLY after 15 seconds (a fast turn never shows a number), a
-// cancel hint on every wait, and the steering-queue lines. The retry
-// countdown the pattern book describes needs retry state the protocol does
-// not carry yet (DriverStatus has no attempt/secondsLeft) — that seam stays
-// open; nothing here fabricates it.
+// phase only changes when the work actually changes shape), and an elapsed
+// clock that appears ONLY after 15 seconds (a fast turn never shows a
+// number). The retry countdown the pattern book describes needs retry state
+// the protocol does not carry yet (DriverStatus has no attempt/secondsLeft)
+// — that seam stays open; nothing here fabricates it.
 //
-// 0.3.81 精修（双信号收口第二刀）: the parked (排队) lines are GONE from
-// here — a parked message already lives in the composer's ⏳ chip (with its
-// drop affordance), so the turn status showing it AGAIN was the same
-// message on screen twice. The queued (注入) lines stay: they have no
-// composer surface.
+// 会话流四修 Task6（spec §3.4 统一拍板）: the queue rows are GONE — the
+// queue's ONE home is the ⏳ bubble at the history tail (Task5, with
+// 立即发送/撤销); the turn status showing it AGAIN was the same message
+// on screen twice.
 import { useEffect, useRef, useState } from "react";
 import type { LiveState } from "../protocol.js";
-import { firstLine, truncate } from "../log.js";
-import { Icon } from "./Icon.js";
 
 export type TurnPhase = "thinking" | "tools" | "answering" | "working";
 
@@ -25,7 +21,7 @@ export type TurnPhase = "thinking" | "tools" | "answering" | "working";
 export function turnPhaseOf(live: LiveState): TurnPhase {
   if (live.busyTools.length > 0) return "tools";
   if (live.answer !== "") return "answering";
-  if (live.reasoning !== "") return "thinking";
+  if (live.reasoning.trim() !== "") return "thinking"; // 空白不进 thinking 相位（spec §1 渲染门）
   return "working";
 }
 
@@ -77,15 +73,9 @@ export function formatElapsed(seconds: number): string {
   return `已进行 ${seconds} 秒`;
 }
 
-export function SimpleTurnStatus({ busy, live, queued = [], onRecall }: {
+export function SimpleTurnStatus({ busy, live }: {
   busy: boolean;
   live: LiveState;
-  /** Driver-side steering queue (submitted mid-run; injected before the
-   *  next model call). */
-  readonly queued?: readonly string[];
-  /** 借鉴弧 α2 — the ↩ recall on each queued line (absent on faces without
-   *  the op: the line renders exactly as before). */
-  readonly onRecall?: (index: number, text: string) => void;
 }): React.JSX.Element | null {
   // One turn = one clock. The timer only exists between the 15s delay and
   // the end of the turn, so a fast turn costs zero renders.
@@ -103,7 +93,8 @@ export function SimpleTurnStatus({ busy, live, queued = [], onRecall }: {
     <div className="turnstatus" data-phase={phase}>
       {/* #451: ONE quiet head line — spinner + label + clock ride a single
           row (the old column flex stacked them as 3-4 lines of noise above
-          the answer); only the queued/parked lines keep their rows.
+          the answer). Task6: the queue/park line rows are retired — the
+          ⏳ bubble at the history tail is the queue's one face.
           ω99-298 (M13): the trailing 按 Esc…可停止 hint is retired — the
           composer's 停止 (Esc) chip (busy-gated, same screen) is the single
           stop affordance; the head keeps only the WHAT, not the how-to-stop
@@ -114,18 +105,6 @@ export function SimpleTurnStatus({ busy, live, queued = [], onRecall }: {
         <span className={showsSpinner ? "label shimmer" : "label"}>{PHASE_LABEL[phase]}</span>
         {elapsed !== null ? <span className="clock">{formatElapsed(elapsed)}</span> : null}
       </div>
-      {queued.map((t, i) => (
-        // 借鉴弧 α2: the recall rides the queue line (the advanced face's
-        // LiveArea mirror); CAS guards the click race.
-        <div key={`q${i}`} className="queue-line">
-          {/* 116 弧 C：⏳ 前缀换 hourglass 细线字形（LiveArea .steer 的镜像位同换）。 */}
-          <Icon name="hourglass" size={11} />
-          {` 将在下一步前注入:${truncate(firstLine(t), 48)}`}
-          {onRecall !== undefined ? (
-            <button type="button" className="recall" aria-label="撤回这条排队消息" title="趁还没被读取，撤回这条" onClick={() => onRecall(i, t)}>↩ 撤回</button>
-          ) : null}
-        </div>
-      ))}
     </div>
   );
 }

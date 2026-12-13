@@ -76,6 +76,9 @@ export type ReplCommand =
   | { kind: "cost"; scope?: "all" }
   | { kind: "rename"; name: string }
   | { kind: "diff" }
+  /** 前缀账本（Prefix Ledger）：/ctx-diff [n]——最近两次（或与第 n 次前）
+   *  模型调用的前缀差异报告（relation/声明方/首差异指针/证据摘录）。 */
+  | { kind: "ctxDiff"; n?: number }
   | { kind: "config"; args: string }
   // M55 §B: the medium-command pack.
   | { kind: "model"; name: string }

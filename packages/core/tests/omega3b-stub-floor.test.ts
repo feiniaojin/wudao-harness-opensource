@@ -498,6 +498,7 @@ describe("golden no-op (ω-3b T10)", () => {
       "[compacted summary] Task: plain task\n" +
         "Static fallback summary (the model summary call failed; deterministic compact of 1 messages). Original request: plain task\n" +
         "Recent activity: 1 user.\n" +
+        "已删除 1 条消息（其中 1 条未被摘要覆盖，如需可从 JSONL 日志重查）\n" +
         "[system note: context was compacted to fit — delegate any remaining exploration to task subagents and answer from their reports]\n" +
         // 113-B1：权威行是常驻 rider（kept tail 有 assistant 文本时必骑）——
         // 本 golden 的 kept tail 无 assistant 文本（纯 user 轮），静态兜底

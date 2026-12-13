@@ -18,9 +18,9 @@
   border-radius: var(--radius-md);
   background: var(--surface);
   overflow: hidden;
-  /* 2026-12-10 Task3（D 语言 .tcard）：对话内终端卡 88% 宽帽——右缘与
-     助手正文对齐收口，不满宽压正文。 */
-  max-width: 88%;
+  /* 2026-12-10 真机反馈：88% 帽在对话列右侧留大片空隙，工具卡满列宽；
+     D 模板该值作废（原 Task3 的右缘对齐收口判废）。 */
+  max-width: 100%;
 }
 /* 2026-12-10 Task3（D 语言 .tcard .top）：头行=终端卡的命令条——rest 即
      surface-2 嵌面底（旧 hover-only 底升为常态）+ 下缘发丝线（与 .result

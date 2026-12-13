@@ -27,6 +27,7 @@ import circleHelp from "../assets/icons/circle-help.svg?raw";
 import image from "../assets/icons/image.svg?raw";
 import brain from "../assets/icons/brain.svg?raw";
 import star from "../assets/icons/star.svg?raw";
+import sparkle from "../assets/icons/sparkle.svg?raw";
 import chartColumn from "../assets/icons/chart-column.svg?raw";
 import film from "../assets/icons/film.svg?raw";
 import fileText from "../assets/icons/file-text.svg?raw";
@@ -48,6 +49,7 @@ export type IconName =
   | "image"
   | "brain"
   | "star"
+  | "sparkle"
   | "chart-column"
   | "film"
   | "file-text"
@@ -68,6 +70,7 @@ const RAW: Readonly<Record<IconName, string>> = {
   image,
   brain,
   star,
+  sparkle,
   "chart-column": chartColumn,
   film,
   "file-text": fileText,

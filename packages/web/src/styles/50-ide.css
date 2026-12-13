@@ -434,8 +434,8 @@
 }
 
 /* 多 driver 弧 C — 运行中标记（.sb-run）：该会话正被某车道跑着（主车道或
-   副车道的 busy 会话）时的 ◐ 旋转标记（IconSpinner+.spin——与主车道各
-   busy 面同一视觉语）。静信号对（text-2 同 sb-sched、零底零帽、flex none
+   副车道的 busy 会话）时的 sparkle 呼吸标记（Task8 统一工作符号——与主
+   车道各 busy 面同一视觉语）。静信号对（text-2 同 sb-sched、零底零帽、flex none
    防标题挤压）——行属性标记，可与等待授权/未读共存；pet 行/归档箱行永
    不；老 server（无 lanes）prop 缺席 → 面整体隐藏，字节同形。间距走 sp
    令牌。 */

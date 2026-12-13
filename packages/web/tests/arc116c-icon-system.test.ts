@@ -22,7 +22,9 @@
 //      omega99-224 字节快照抓过，此处钉死）、.ic 基线类、aria-hidden、
 //      1.5 描边、0.9 光学缩放、filled 实心态；
 //   ④ 抽样点位渲染——工具行（SimpleActivityCard 文件图标）+ 侧栏
-//      （SessionSidebar ⏰ 标记）+ 排队/注入 chip + 权限卡条带；
+//      （SessionSidebar ⏰ 标记）+ 权限卡条带（Task6：排队/注入 chip 随本地
+//      排队退役——hourglass 字形由 ⏳ 气泡 .bub-qtag 承担，钉面迁
+//      ui-queue-bubble.test.tsx）；
 //   ⑤ CSS 面钉——.ic 基线律 / .ic-warn/.ic-danger 语义着位（全 var() 令牌，
 //      禁裸 hex）/.act-file-icon 中性 text-2；白名单区非空钉（防白名单
 //      空转——消息协议串与 OS 通知串仍在，是「 exempted」不是「已消亡」）。
@@ -36,7 +38,6 @@ import { readStyles } from "./styles-source.js";
 import { Icon } from "../src/components/Icon.js";
 import { SimpleActivityCard, fileIconOf } from "../src/components/SimpleActivityCard.js";
 import { SessionSidebar } from "../src/components/SessionSidebar.js";
-import { SimpleComposer } from "../src/components/SimpleComposer.js";
 import { PermissionModal } from "../src/components/PermissionModal.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -121,6 +122,7 @@ const WHITELIST: Readonly<Record<string, { readonly glyphs: readonly string[]; r
   "use-session-panels.ts": { glyphs: ["\u26a0"], why: "notify() 消息串（会话管理族回执——App 同类目随 P5 T5.3 续外提）" },
   "use-model-defaults.ts": { glyphs: ["\u26a0"], why: "notify() 消息串（模型/持久化族回执——App 同类目随 P5 T5.3 续外提）" },
   "components/ChatColumn.tsx": { glyphs: ["\u26a0"], why: "notify() 消息串（/effort 回执随共享会话列外提——App 同类目）" },
+  "components/HistoryList.tsx": { glyphs: ["\u26a0"], why: "notify() 消息串（Task3 气泡动作链复制失败回执——App 同类目）" },
   "components/TopBar.tsx": { glyphs: ["\u26a0"], why: "notify() 消息串（+ 钮 busy 拒绝回执随顶栏外提——App 同类目）" },
   "detach-op.ts": { glyphs: ["\u23f3"], why: "notify() 消息串（不可转后台回执）" },
   "components/RecoveryBanner.tsx": { glyphs: ["\u23f8"], why: "OS 系统通知标题（纯文本面，SVG 不可达；R2 逐字单测冻结）" },
@@ -192,8 +194,8 @@ const ICONS_DIR = join(SRC, "assets", "icons");
 describe("116 弧 C ② — vendored 集（lucide-static v1.48.0, ISC）归一律", () => {
   const files = readdirSync(ICONS_DIR).filter((f) => f.endsWith(".svg")).sort();
 
-  it("集非空（18 字形——2026-12-10 Task5 party-popper 装饰位退役）且 @license 行保留（溯源）", () => {
-    expect(files.length).toBe(18);
+  it("集非空（19 字形——Task5 party-popper 退役；Task7 sparkle 入表）且 @license 行保留（溯源）", () => {
+    expect(files.length).toBe(19);
     for (const f of files) {
       expect(readFileSync(join(ICONS_DIR, f), "utf8")).toContain("@license lucide-static");
     }
@@ -289,32 +291,9 @@ describe("116 弧 C ④ — 抽样点位", () => {
     expect(marker.querySelector("svg")).not.toBeNull();
   });
 
-  it("composer：排队/注入 chip 的 hourglass/zap 字形（busy 态）", () => {
-    const c = mount(
-      createElement(SimpleComposer, {
-        busy: true,
-        mode: "workspace",
-        commands: [],
-        connected: true,
-        ctx: { used: 400, window: 1000, nearLimit: false },
-        lane: "queue",
-        onLane: () => {},
-        parked: ["排队的消息"],
-        onDropParked: () => {},
-        onSubmit: () => {},
-        onInterrupt: () => {},
-        onCycleMode: () => {},
-        onShield: () => {},
-        onDraftApplied: () => {},
-      }),
-    );
-    const chips = c.querySelectorAll(".lane-toggle .chip");
-    expect(chips.length).toBe(2);
-    expect((chips[0] as HTMLElement).querySelector("svg")).not.toBeNull(); // ⏳ → hourglass
-    expect((chips[1] as HTMLElement).querySelector("svg")).not.toBeNull(); // ⚡ → zap
-    expect((c.querySelector(".parked-chip") as HTMLElement).querySelector("svg")).not.toBeNull();
-    expect(c.textContent).not.toMatch(EMOJI_RE);
-  });
+  // Task6（会话流四修）：排队/注入 lane chips + parked chips 随本地排队整族
+  // 退役——hourglass 字形仍由 ⏳ 排队气泡（HistoryList 的 .bub-qtag）承担，
+  // 钉面在 ui-queue-bubble.test.tsx。
 
   it("权限卡：条带 hourglass + 标题 key 字形（warn 色随容器类继承）", () => {
     const c = mount(

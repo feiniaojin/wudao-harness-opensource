@@ -144,7 +144,12 @@ async function newestSessionId(root: string): Promise<string | undefined> {
   }
   let acc: { id: string; mtimeMs: number } | undefined;
   for (const n of names) {
-    if (!n.endsWith(".jsonl") || n.startsWith("side-")) continue;
+    // 三文件存储 §1.2: `<id>.ctx.jsonl` is the materialized current-context
+    // VIEW — ends in .jsonl but never a session (same gate shape as
+    // store.list()). Without the exclusion the ctx file's ever-newer mtime
+    // (rewritten at every compaction) shadows the real session and the
+    // phantom id `<realid>.ctx` leaks into the statusline.
+    if (!n.endsWith(".jsonl") || n.startsWith("side-") || n.endsWith(".ctx.jsonl")) continue;
     const id = n.slice(0, -6);
     try {
       const s = await stat(join(root, ".wudao", "sessions", n));

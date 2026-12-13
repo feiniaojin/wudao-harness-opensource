@@ -322,3 +322,73 @@ describe("edit", () => {
     expect(res.content).toContain("12→ line 12");
   });
 });
+
+// ---------------------------------------------------------------------------
+// Omp r7 — edit 错误串字节稳定（prefix-cache 纪律）
+//
+// 同一失败输入 → 相同错误字节。两个独立 workspace 根（mkdtemp 每次不同）
+// 扮演「跨运行」：错误串里任何绝对路径、时间戳数字都会让两次的字节分叉。
+// ---------------------------------------------------------------------------
+describe("edit error byte-stability (Omp r7)", () => {
+  async function runFailureMatrix(rootDir: string): Promise<Record<string, string>> {
+    await writeFile(join(rootDir, "f.txt"), "foo bar foo", "utf8");
+    const out: Record<string, string> = {};
+    const edit = createEditTool({ workspaceRoot: rootDir });
+    const cases: Record<string, Record<string, unknown>> = {
+      missingFile: { path: "nope.txt", old_string: "a", new_string: "b" },
+      notUnique: { path: "f.txt", old_string: "foo", new_string: "x" },
+      notFound: { path: "f.txt", old_string: "zzz", new_string: "x" },
+      emptyOld: { path: "f.txt", old_string: "", new_string: "x" },
+      escape: { path: "../outside.txt", old_string: "a", new_string: "b" },
+    };
+    for (const [key, args] of Object.entries(cases)) {
+      const r = await edit.execute(args);
+      expect(r.isError).toBe(true);
+      out[key] = r.content as string;
+    }
+    return out;
+  }
+
+  it("同一失败输入在两个独立根下产生字节相同的错误串", async () => {
+    const rootA = await mkdtemp(join(tmpdir(), "wsA-"));
+    const rootB = await mkdtemp(join(tmpdir(), "wsB-"));
+    try {
+      const a = await runFailureMatrix(rootA);
+      const b = await runFailureMatrix(rootB);
+      for (const key of Object.keys(a)) {
+        expect(Buffer.from(a[key]!)).toEqual(Buffer.from(b[key]!));
+      }
+      // 且错误串不得泄漏本运行的绝对根（真根含 /var → /private/var 符号链接）。
+      const realA = await realpath(rootA);
+      for (const key of Object.keys(a)) {
+        expect(a[key]).not.toContain(rootA);
+        expect(a[key]).not.toContain(realA);
+      }
+    } finally {
+      await rm(rootA, { recursive: true, force: true });
+      await rm(rootB, { recursive: true, force: true });
+    }
+  });
+
+  it("freshness mtime 漂移错误不携带 mtime 数字（跨运行的墙钟不同）", async () => {
+    const mk = async (t0: Date, t1: Date): Promise<string> => {
+      const r = await mkdtemp(join(tmpdir(), "ws-"));
+      await writeFile(join(r, "f.txt"), "foo bar foo", "utf8");
+      const readState = createReadStateTable();
+      const read = createReadFileTool({ workspaceRoot: r, readState });
+      const edit = createEditTool({ workspaceRoot: r, readState });
+      await touch(join(r, "f.txt"), t0);
+      await read.execute({ path: "f.txt" });
+      await writeFile(join(r, "f.txt"), "foo QUUX foo", "utf8");
+      await touch(join(r, "f.txt"), t1);
+      const refused = await edit.execute({ path: "f.txt", old_string: "QUUX", new_string: "baz" });
+      await rm(r, { recursive: true, force: true });
+      expect(refused.isError).toBe(true);
+      return refused.content as string;
+    };
+    // 同一失败形状，两组完全不同的墙钟刻度 → 字节必须一致。
+    const e1 = await mk(new Date("2024-01-01T00:00:00Z"), new Date("2024-03-04T05:06:07Z"));
+    const e2 = await mk(new Date("2019-11-12T13:14:15Z"), new Date("2026-07-08T09:10:11Z"));
+    expect(Buffer.from(e1)).toEqual(Buffer.from(e2));
+  });
+});

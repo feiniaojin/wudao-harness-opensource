@@ -257,7 +257,44 @@ button, .sb-i, .sb-search, .chip, .icobtn, a {
 /* 116 弧 B「回合分隔=留白」：用户气泡行 = 回合的首行，上方加一档额外留白
    （回合间 ~36px vs 回合内 ~24px），回合边界从此由留白+卡尾时间戳细线
    （.reply-meta 的 hair-1 上缘）承担，不再依赖卡片边框。 */
-.msg-user { display: flex; justify-content: flex-end; margin-top: var(--sp-3); }
+.msg-user { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-top: var(--sp-3); }
+/* 2026-12-10 会话流四修 Task3 — 气泡尾部常显动作链（展开 · 复制 · 开新线）。
+   真机抱怨长消息只显首行且无任何入口。动作链常显不依赖悬停（spec §2：
+   caption 档 text-3，hover text-1）。.bub 保持 .msg-user 直接子级——
+   78% 宽帽的参照系不变（旧测试钉）；.bub-acts 以 flex-basis:100% 独占
+   尾行（wrap 布局），气泡/徽标/附件形态零变化。 */
+.bub-acts { display: flex; flex-basis: 100%; align-items: center; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-1); }
+.bub-act {
+  /* 评审修复（Critical）：不挂 .ctl——40-settings 的 .ctl（(0,1,0) 后加载）
+     会把 border/background/padding/color/font-size 整个压成 28px 描边胶囊，
+     「常显静默 caption text-3 无边框」不成立。四态自带（spec 四态纪律）。 */
+  border: none;
+  background: none;
+  padding: 0;
+  font-family: inherit; /* button 原生不继承字体（.ctl 退役后自带） */
+  font-size: var(--fs-caption); /* 五档规约——不写裸字面量 */
+  line-height: 1;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.bub-act:hover { color: var(--text-1); }
+.bub-act:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+.bub-act:disabled { opacity: .45; cursor: default; }
+/* --- 会话流四修 Task5（spec §3）— ⏳ 排队气泡：排队消息=用户消息的未送达态。
+       复用 .bub 气泡语言 + data-queued 状态角标（虚线描边=未送达信号，
+       hair-2 令牌）；⏳ 标签 caption 档 text-3，与动作同住 .bub-acts 尾行
+       （margin-right:auto 推左缘——动作链右缘对齐不动）。动作链复用 Task3
+       的 .bub-act（bare class，无 .ctl）。 --- */
+.msg-user[data-queued] .bub { border: 1px dashed var(--hair-2); }
+.bub-qtag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1); /* 图标-文字 4px 网格 */
+  margin-right: auto; /* 尾行左缘；按钮族保持右缘 */
+  font-size: var(--fs-caption); /* 五档规约——不写裸字面量 */
+  line-height: 1;
+  color: var(--text-3);
+}
 .msg-user .bub {
   background: var(--surface-2);
   color: var(--text-2);
@@ -270,6 +307,7 @@ button, .sb-i, .sb-search, .chip, .icobtn, a {
   line-height: var(--lh-body);
   overflow-wrap: anywhere;
 }
+.msg-user .bub[data-open] { white-space: pre-wrap; } /* Task3 展开态全文 */
 /* 助手消息：无气泡，徽标+署名+正文（墨线 §2）*/
 .msg-a { display: flex; flex-direction: column; }
 /* 墨玉 §D6：署名是路标不是标题；名字只在会话首回合出现

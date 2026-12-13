@@ -28,7 +28,7 @@
 // workspace by construction) — and the CURRENT session file (the caller
 // passes it as a skip so `--resume` of an old session never races the sweep).
 import { mkdir, readdir, rename, rm, stat, utimes } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, basename, join, resolve } from "node:path";
 
 /** Default retention before a cleanable file leaves the workspace. */
 export const DEFAULT_CLEANUP_PERIOD_DAYS = 30;
@@ -109,7 +109,16 @@ export async function collectCleanableFiles(
 ): Promise<CleanableEntry[]> {
   const root = resolve(workspaceRoot);
   const wudao = join(root, ".wudao");
+  // 三文件存储 §1.2（review 修 c）：skipAbs 保护的是活跃会话的 jsonl——
+  // 同一会话的 .ctx.jsonl 视图必须一并豁免（sessions 走 .jsonl 后缀过滤，
+  // ctx 文件天然在候选集里；清掉正在写的会话的 ctx 只是无谓的重建，但
+  // 豁免它与 skip 语义一致且零成本）。
   const skip = new Set(skipAbs.map((p) => resolve(p)));
+  for (const p of [...skip]) {
+    if (p.endsWith(".jsonl") && !basename(p).startsWith("side-")) {
+      skip.add(`${p.slice(0, -6)}.ctx.jsonl`);
+    }
+  }
   const out: CleanableEntry[] = [];
   await walkFiles(join(wudao, "sessions"), "sessions", out, (rel) => rel.endsWith(".jsonl"));
   await walkFiles(join(wudao, "spill"), "spill", out);

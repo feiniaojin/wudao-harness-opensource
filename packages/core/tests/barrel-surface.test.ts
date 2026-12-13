@@ -83,7 +83,7 @@ const SNAPSHOT = join(import.meta.dirname, "fixtures", "barrel-surface.txt");
 /** 125b 撞车吸收：canonical oracle 再生。127 项 1（continue_task 工具面）—
  *  534 = 510 + 24（tools/continue-task.ts 的导出：工具工厂 + baton 纯层 +
  *  常量 + 类型）。 */
-const PINNED_COUNT = 647; // 2026-12-09 长程弧：DEFAULT_DELIVERY_RESERVE_MS 导出 +1（0.5.75 发版红根因——快照与计数没随导出同步）
+const PINNED_COUNT = 722; // 722=717+5（并发车道：usage-calibration.ts/warm-prefix-guard.ts 的 calibrateMessages/totalCalibrated/usageAnchoredRequestTokens/warmPrefixGuard/warmSuffixBoundary）。717=707+10（QC r8 §A2/§C1：replay-guard.ts 的 toolCallFingerprint/checkReplay/createReplayGuard/replayGuardRefusalMessage 四值 + ReplayGuard/ReplayGuardEntry/ReplayGuardResultSnapshot/ReplayVerdict 四类型 + prompt-context-order.ts 的 reorderInjectedContext/isRealUserMessage 两值）——快照随本提交再生核对。前值 707： // 717=707+10（QC r8 §A2/§C1：replay-guard.ts 的 toolCallFingerprint/checkReplay/createReplayGuard/replayGuardRefusalMessage 四值 + ReplayGuard/ReplayGuardEntry/ReplayGuardResultSnapshot/ReplayVerdict 四类型 + prompt-context-order.ts 的 reorderInjectedContext/isRealUserMessage 两值）——快照随本提交再生核对。前值 707： // 707=702+5（Omp 调研 r7 Item 2 tier-reasoning 面：elideReasoning/reasoningTokensOf/REASONING_ELISION_MIN_CHARS/REASONING_ELIDED_PREFIX/formatReasoningElidedMarker）——快照随本提交再生核对。前值 702=701+1（ModelToolDefinition 类型补 barrel 导出——engine 测试夹具的严格类型需要）。 701; // 2026-12-12 前缀账本弧：677 + 24（prefix-ledger.ts 的导出：fingerprintOf/diffPrefix/extractPrefixPointer/formatPrefixPointer/prefixPointerKey/declaredCauseLabel/streamKeyOfInput/withPrefixLedger/PrefixLedger/formatCtxDiffReport/prefixEvidenceExcerpt/PREFIX_LEDGER_RING_SIZE/PREFIX_RETAINED_PAIRS 十三值 + PrefixFingerprint/PrefixRelation/PrefixDiff/PrefixPointer/DeclaredPrefixCause/LedgerRecord/PrefixCallObservation/RetainedPrefixPair/PrefixLedgerOptions/PrefixCanonicalBody/CtxDiffOptions 十一类型）——快照随本提交再生核对。前值 677： 2026-12-11 调研引入弧 R2（JSON 结构化缩短阶梯）：670 + 7（json-shorten.ts 的导出：shortenJsonResult/compactJsonText 两值 + JsonShortenResult/JsonShortenReport/JsonShortenPhase/JsonShortenHeadReason/JsonShortenPathCount 五类型）——快照随本提交再生核对。前值 670：2026-12-11 R1 摘要候选阶梯：658 + 12（compaction-candidates.ts 的导出：buildHistoryClosures/protectedClosures/middleOutOrder/buildMiddleDeletionCandidate/buildAllToolResultsCandidate/buildMinimalQueryCandidate/selectSummaryCandidate/SUMMARY_TOOL_RESULT_MARKER 八值 + HistoryClosure/AllToolResultsCandidate/SummaryLadderTier/SummaryLadderTrace 四类型）——快照随本提交再生核对。前值 658：2026-12-11 三文件合并收口：648（步骤 1 applyLatestSummaryWindow）+ 10（ctx 视图面：writeCtxFile/appendCtxEntries/readCtxFile/reconcileCtx/latestSummaryWindow/ctxFilePath/fullLogPath 七值 + CtxHeader/CtxFileContents/CtxReconcileResult 三类型）——合并快照已再生核对
 // （mergeConsecutiveAssistantText——连续无 toolCalls/reasoning 载荷的 assistant
 // 行合成一条的纯函数，落 core 新模块 messages-merge；Task 6 在 loop 接线。
 // 夹具随本提交再生）。前值 645：声音黑名单 +1（spokeNaturally——
@@ -139,7 +139,7 @@ const fixture = readFileSync(SNAPSHOT, "utf8");
 const { header, names: pinned } = parseSnapshot(fixture);
 
 describe("ω99-96 barrel surface pin", () => {
-  it("working-tree barrel export surface equals the pinned snapshot (exactly 349 names)", () => {
+  it("working-tree barrel export surface equals the pinned snapshot (exactly PINNED_COUNT names)", () => {
     const actual = listBarrelExports();
     expect(actual, `oracle returned duplicates:\n${actual.join("\n")}`).toEqual([...new Set(actual)]);
     // The diff-carrying equality goes FIRST so any drift reports the drifting

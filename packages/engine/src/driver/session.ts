@@ -21,7 +21,7 @@ import { join } from "node:path";
 // guard lane (EAGAIN-retry + serialization) — same discipline as the one-shot
 // dispatch region; an injected startupNotice sink (TUI/web) still wins.
 import { stdoutGuard } from "../services/output-guard.js";
-import { createFileAttachmentStore, createFileHistory, createJsonlSessionStore, createReadStateTable, createTurnDiffTracker, sessionLeaseBoxFor, resolveOutputReserveTokens, buildContextRotationEntry } from "@wudao-org/core";
+import { createFileAttachmentStore, createFileHistory, createJsonlSessionStore, createReadStateTable, createTurnDiffTracker, sessionLeaseBoxFor, resolveOutputReserveTokens, buildContextRotationEntry, PrefixLedger, withPrefixLedger } from "@wudao-org/core";
 // ω99-314: 文件级时光机——快照仓纯层。
 import { createSnapshotStore } from "../services/snapshots.js";
 import type { AgentMessage, FileHistory, IdentifiedOutputDelta, Tool } from "@wudao-org/core";
@@ -39,6 +39,7 @@ import { pythonKernelSettingsFromNode, agentsSettingsFromNode, compactionSetting
 // ω99-320: the soft tier's session slot (the callback reaches the driver).
 import { loadStreamSettings, streamIdleProviderOptions } from "../services/stream-idle-config.js";
 import { createSoftWarnSlot } from "../services/soft-warn-tracker.js";
+import { createWarmCacheTracker } from "../services/compaction-warm-cache.js";
 import { resolveLanguagePreference } from "../services/language.js";
 // M63 §A: the /provider switch machinery (target-config derivation + the
 // cold-cache receipt constants).
@@ -68,7 +69,8 @@ import { createCacheTrackingModel } from "../services/cache.js";
 import { ColdCacheMonitor, COLD_CACHE_POLICIES, coldCacheIdentity } from "../services/cold-cache.js";
 // P0-1: the per-turn prefix-cache waste attribution monitor (pi cache-stats
 // port) + the kill-switch bridge for its notice.
-import { CacheWasteMonitor, formatCacheWasteNotice, CACHE_TTL_MS } from "../services/cache-report.js";
+import { CacheWasteMonitor, PointerBreachDedup, makeAttributedWasteNotifier, CACHE_TTL_MS } from "../services/cache-report.js";
+import { spillPrefixForensic } from "../services/prefix-forensics.js";
 import { isFeatureAblated } from "../services/args.js";
 import { modeFromArgv, recordAskRules, type Mode } from "../services/permission.js";
 import { createProviderModelResolver, createSessionRegistry, loadRoleProfiles, BUILTIN_ROLES, AimdGate, KERNEL_POLICY } from "../agents/index.js";
@@ -159,7 +161,11 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
   // payloads build their paths against it. Session-anchored seams below keep
   // reading the plain `workspaceRoot`.
   const agentRootBox = props.agentRootBox ?? { current: workspaceRoot };
-  const store = createJsonlSessionStore(join(workspaceRoot, ".wudao", "sessions"));
+  // 三文件存储 §1.2: the sessions root is the store's root verbatim — the ctx
+  // view `<id>.ctx.jsonl` lives beside the full log (same dir = same volume,
+  // writeCtxFile's tmp+rename stays atomic).
+  const sessionsDir = join(workspaceRoot, ".wudao", "sessions");
+  const store = createJsonlSessionStore(sessionsDir);
   const loadedRef: AgentMessage[] = resumeHistory ? [...resumeHistory] : [];
   // 夜移 017 (#31): the in-flight early user append (ordering barrier for the
   // run-complete tail pass — see onUserTurn below).
@@ -349,13 +355,38 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
     ? coldPolicy0.windowSeconds * 1000
     : CACHE_TTL_MS;
   const cacheWasteMonitor = new CacheWasteMonitor(wasteIdleTtlMs);
+  // 前缀账本（Prefix Ledger，2026-12-12 spec）：声明式前缀差异器——每次
+  // 模型调用前指纹入账（装饰器观察，零 loop/零 wire 改动），改写面在既有
+  // 缝打声明戳；只有未声明的 diverged 是 bug 信号（L3 与 waste 归因联合）。
+  const prefixLedger = new PrefixLedger({
+    sessionId: sessionId0,
+    // 评审修 4：主车道 ModelInput 不带 reasoningEffort（骑 ProviderConfig）——
+    // 活体解析器让指纹的 stable 段看到 /effort 切换（二审修正 C 生效通道）。
+    ambientEffort: () => liveConfig.reasoningEffort,
+  });
+  // Omp 调研 r7（cacheWarmSuffixTokens）：warm-cache 追踪器——主车道 usage
+  // 回执的 cacheHitTokens 是 warm-prefix 受害者守卫的唯一输入（observe 缝
+  // 在下方模型包装的 onUsage；消费缝在 driver 的压缩事件 invalidate 与
+  // /compact 的 manualCompact cacheState）。
+  const warmCache = createWarmCacheTracker();
+  // L3 联合面：每指针段一次的未声明分歧去重（「每因一次」纪律，指针段为因）。
+  const pointerBreachDedup = new PointerBreachDedup();
   // The per-row seam: MAIN calls only (the wrapper filters querySource-tagged
   // side calls — title/btw/summarizer ride other prefixes). The model key is
   // the ANSWERING model's (usage.model) — /model switches and failover rows
   // both move it; kill-switch gated (--no-cache-waste-notice).
-  const noteCacheWaste = (u: import("@wudao-org/core").ModelUsage): void => {
-    if (isFeatureAblated("cache-waste-notice")) return;
-    const report = cacheWasteMonitor.noteUsage({
+  // 评审修 1+6：缝本体 = makeAttributedWasteNotifier 的组合装配（monitor 的
+  // analyze 先于 cause 去重——breach 不被 miss 预算饿死；breach 真门是每
+  // 指针段一次；法证落盘走**活体**会话 id——/clear 轮换后不再写进旧目录）。
+  const noteCacheWaste = makeAttributedWasteNotifier({
+    monitor: cacheWasteMonitor,
+    ledger: prefixLedger,
+    dedup: pointerBreachDedup,
+    notify: (text) => driverBox.current?.notify(text),
+    spill: (pair) => {
+      void spillPrefixForensic(workspaceRoot, driverBox.current?.getSessionId() ?? sessionId, pair);
+    },
+    rowOf: (u) => ({
       promptTokens: u.promptTokens,
       cacheHitTokens: u.cacheHitTokens,
       ...(u.cacheWriteTokens !== undefined ? { cacheWriteTokens: u.cacheWriteTokens } : {}),
@@ -366,8 +397,11 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
       ...(liveConfig.reasoningEffort !== undefined ? { effort: liveConfig.reasoningEffort } : {}),
       modelKey: `${liveConfig.provider ?? ""}/${u.model ?? liveConfig.model}`,
       at: Date.now(),
-    });
-    if (report !== null) driverBox.current?.notify(formatCacheWasteNotice(report));
+    }),
+  });
+  const noteCacheWasteGated = (u: import("@wudao-org/core").ModelUsage): void => {
+    if (isFeatureAblated("cache-waste-notice")) return;
+    noteCacheWaste(u);
   };
   // ω-5a I19: the context-window identity receipt — every wrapper advance
   // (compaction, /edit branch cut, provider-switch rebuild) lands ONE
@@ -392,12 +426,15 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
   // (commands/status.ts:69's form — the ω99-42 reasoning line). In-process
   // only, never persisted; starts false and flips at most once per session.
   const mandatoryRepairArmed: { current: boolean } = { current: false };
-  let model = createCacheTrackingModel(providerPort().withPersona(modelOverride ?? providerPort().createProvider(liveConfig, { keyPool, attachments, personaRuntime, onMandatoryRepairApplied: () => { mandatoryRepairArmed.current = true; }, ...streamIdleOpts, onStreamIdleWarning: softWarnSlot.forward }), personaRuntime), {
+  let model = createCacheTrackingModel(withPrefixLedger(providerPort().withPersona(modelOverride ?? providerPort().createProvider(liveConfig, { keyPool, attachments, personaRuntime, onMandatoryRepairApplied: () => { mandatoryRepairArmed.current = true; }, ...streamIdleOpts, onStreamIdleWarning: softWarnSlot.forward }), personaRuntime), prefixLedger), {
     // ω99-8b: same-client child calls arrive stamped querySource="subagent"
     // — skip them HERE (the task tool's ω99-8 forwarder owns the subagent
     // row, so the child counts exactly once). Other tags/untagged still record.
     onUsage: (u, _s, _w, src) => {
       if (src === "subagent") return;
+      // Omp 调研 r7（cacheWarmSuffixTokens）：主车道回执喂养 warm-cache
+      // 追踪器（守卫的输入面；压缩事件在 driver 侧 invalidate）。
+      warmCache.observe(u);
       // ω99-13b: /goal --budget metering rides the same seam the cost
       // registry does; the controller's own ω99-8b partition drops the
       // evaluator's rows (subagent rows are already gone above).
@@ -405,7 +442,7 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
       costRegistry.record({ model: liveConfig.model, provider: liveConfig.provider, usage: u });
     },
     // P0-1: main-call rows feed the per-turn waste attribution monitor.
-    onTurnUsage: noteCacheWaste,
+    onTurnUsage: noteCacheWasteGated,
     onWindowAdvance: appendWindowEntry,
     // ω-5a I23: every observed usage row feeds the monitor's checkpoint.
     coldCache: coldCacheFeed,
@@ -442,7 +479,7 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
   // failures to the SAME gate the registry consults — a 429 storm the ladder
   // absorbs (retries eventually succeed) still converges the fan-out.
   const resolveModel = createProviderModelResolver({
-    wrap: (m) => createCacheTrackingModel(m),
+    wrap: (m) => createCacheTrackingModel(withPrefixLedger(m, prefixLedger)),
     attachments,
     onOverload: () => aimdGate.onThrottle(),
   });
@@ -779,6 +816,7 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
         thresholdRatio?: number;
         headroomTokens?: number;
         outputReserveTokens?: number;
+        reasoningElision?: boolean;
       }
     | undefined =
     props.compactionEnabled === false
@@ -787,6 +825,10 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
           contextWindowTokens,
           ...(liveConfig.windowMode !== undefined ? { windowMode: liveConfig.windowMode } : {}),
           ...compactionThresholdFields(liveConfig, compactionSettings),
+          // Omp 调研 r7 Item 2 — tier-reasoning 只对 reasoning 会回放上线的
+          // provider 武装（M47 reasoningReplay ≠ never）；回放关闭时开了也
+          // 只是空转（投影字节在 wire 上被序列化层丢弃）。
+          ...(liveConfig.reasoningReplay !== undefined && liveConfig.reasoningReplay !== "never" ? { reasoningElision: true } : {}),
         };
   const recomputeWindow = (next: ProviderConfig): void => {
     if (compactionOptions === undefined) return;
@@ -806,6 +848,13 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
     const reserve = resolveOutputReserveTokens(next.maxTokens, next.windowMode);
     if (reserve !== undefined) compactionOptions.outputReserveTokens = reserve;
     else delete compactionOptions.outputReserveTokens;
+    // Omp r7 Item 2：reasoning 回放是 per-provider 事实——tier-reasoning 的
+    // 武装门跟随 /provider 切换（同 windowMode 的跟随语义）。
+    if (next.reasoningReplay === "toolCallTurns" || next.reasoningReplay === "always") {
+      compactionOptions.reasoningElision = true;
+    } else {
+      delete compactionOptions.reasoningElision;
+    }
   };
 
   // M58 §C#8 — git status block via the MetaNote channel (projection-only;
@@ -871,6 +920,7 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
     store,
     loadedRef,
     workspaceRoot,
+    sessionsDir,
     sessionId,
     liveConfig,
     allowlist,
@@ -885,6 +935,12 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
   const driver = createAgentDriver({
     model,
     tools,
+    // 前缀账本（Prefix Ledger）：driver 侧缝（压缩事件声明、steering 注入
+    // 声明、/ctx-diff 查询面）经此引用同一实例。
+    prefixLedger,
+    // Omp 调研 r7（cacheWarmSuffixTokens）：warm-cache 追踪器（同一实例）——
+    // driver 压缩事件 invalidate，/compact 的 manualCompact 消费 snapshot。
+    warmCacheState: warmCache,
     // ω99-320: the soft-warn slot (the SAME instance the provider builds
     // above carry as onStreamIdleWarning) — the driver arms it per run
     // (count + first-warn live notice) and clears it at settle.
@@ -1075,9 +1131,10 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
             streamIdleOpts,
             softWarnSlot,
             mandatoryRepairArmed,
-            noteCacheWaste,
+            noteCacheWaste: noteCacheWasteGated,
             appendWindowEntry,
             coldCacheFeed,
+            prefixLedger,
           }),
         }
       : {}),
@@ -1087,6 +1144,10 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
     // client identity (and therefore the cache stats) stable. Without this
     // leg a browser /effort moved only the driver's display overlay.
     onModelSwitch: (selection) => {
+      // 前缀账本声明戳：/model //effort 路由改写请求面（模型/推理档）——
+      // 下一调用的前缀代价在此声明（多因并集，各自加一次）。
+      if (selection.model !== undefined && selection.model !== liveConfig.model) prefixLedger.declare("model_switch");
+      if (selection.effort !== undefined && selection.effort !== liveConfig.reasoningEffort) prefixLedger.declare("effort_change");
       applyModelSelection(liveConfig, selection);
     },
     // M49 §1: bounded auto-recall rides each run's first model call; the
@@ -1181,6 +1242,9 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
   // park the swap; it lands at run settle inside the driver.
   const unregisterExtensionSwap = registerExtensionSwapSink((fresh) => {
     const delta = skillsDeltaNote(hasReadTool ? skills : [], hasReadTool ? fresh.skills : []);
+    // 前缀账本声明戳：技能面变更走增量 note——note 发射即声明（下一调用
+    // 若因此 diverged，属已声明的缓存代价，安静）。
+    if (delta !== null) prefixLedger.declare("skills_delta");
     driverBox.current?.replaceExtensions({
       ...(delta !== null ? { systemMessage: delta } : {}),
       skills: fresh.skills,

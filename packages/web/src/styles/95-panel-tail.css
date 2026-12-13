@@ -4,28 +4,9 @@
 /* banner, 转录头 branch chip + leaf panel (advanced/buddy only). */
 /* ============================================================ */
 
-/* The hover action rides the user row's head — quiet until the row is
-   hovered (or focused via keyboard); pointer/focus-reveal keeps the transcript
-   visually identical when idle. */
-.fork-act {
-  flex: none;
-  align-self: center;
-  height: 20px;
-  padding: 0 var(--sp-2);
-  border: 1px solid var(--hair-1);
-  border-radius: var(--radius-sm); /* 119：胶囊归 chip 档 */
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: var(--fs-caption);
-  line-height: 1;
-  white-space: nowrap;
-  opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease);
-  cursor: pointer;
-}
-.entry:hover .fork-act,
-.fork-act:focus-visible { opacity: 1; }
-.fork-act:hover { border-color: var(--hair-2); color: var(--text-1); } /* 116 弧 A：hover 去品牌色 */
+/* 2026-12-10 会话流四修 Task3：hover-only .fork-act 图标钮退役——fork
+   手势迁入气泡尾部常显动作链（.bub-act「开新线」，样式见 00-base.css
+   的 Task3 段）。onForkTurn 语义零改动。 */
 
 /* The branched turn's badge — a small accent ⑂ at the row head marks every
    turn that entered on a branch (view-side keying; a replaced history drops

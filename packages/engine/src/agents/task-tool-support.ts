@@ -287,3 +287,68 @@ export async function runChild(
   return o.notes.length > 0 ? `${answer}\n\n${o.notes.join("\n")}` : answer;
 }
 
+// ---------------------------------------------------------------------------
+// round5 采纳（hive 凭据预检）——扇出失败放大消除。
+//
+// hive 在向 N 个子代理扇出之前先做一次凭据检查：凭据坏时得到的是 1 个
+// 立即错误，而不是 N 个各自独立失败的孩子。我们的同位缝：executeTask 在
+// 并发扇出（registry 已有 ≥2 个在飞孩子）时，先打一发 max_tokens=1 的
+// 最小模型请求——auth 类失败（401/403）立即向父层返回错误、不再派生；
+// 非 auth 类（网络抖动/超载等瞬时故障）放行（fail-open：孩子自己会暴露
+// 真实错误，预检不放大也不掩盖）。预检有界（10s）——挂死的凭据端点不得
+// 无限阻塞派生路径。
+//
+// 成功结果带 TTL 记忆（模块级 memo）：同一波扇出的后续派生不重复打模
+// 型；auth 失败不记忆——下一个扇出重试（用户可能刚换了 key）。
+// ---------------------------------------------------------------------------
+
+/** 预检请求的 QuerySource 标签（后台源：过载类失败不重试，直接抛）。 */
+export const CREDENTIAL_PREFLIGHT_QUERY_SOURCE = "credential-preflight";
+
+/** 成功记忆的 TTL（ms）。 */
+export const CREDENTIAL_PREFLIGHT_TTL_MS = 60_000;
+
+/** 预检的有界等待（ms）——挂死的凭据端点不得无限阻塞派生路径。 */
+export const CREDENTIAL_PREFLIGHT_DEADLINE_MS = 10_000;
+
+let preflightOkAt = 0;
+
+/** 测试隔离：清掉成功记忆（beforeEach 用）。 */
+export function resetCredentialPreflightMemoForTests(): void {
+  preflightOkAt = 0;
+}
+
+/** auth 类失败的识别：provider 缝的形状优先（ProviderHttpError.status 401/
+ * 403——key-pool 同款分类），消息文本兜底（不带 status 的适配器）。locale
+ * 无关的只是 status 位；文本位是尽力而为的补充，不作为唯一依据。 */
+export function isAuthClassError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const status = (err as { status?: unknown }).status;
+  if (typeof status === "number" && (status === 401 || status === 403)) return true;
+  return /\b(?:401|403)\b|unauthorized|forbidden|invalid[ _-]api[ _-]?key|authentication/i.test(err.message);
+}
+
+/** 阻塞式凭据预检（fail-fast，不是后台健康检查）。返回 undefined = 放行；
+ * 返回错误消息 = auth 类失败，调用方应立即失败、不派生孩子。从不抛；
+ * 超过 CREDENTIAL_PREFLIGHT_DEADLINE_MS 未答 → 按放行处理（有界）。 */
+export async function credentialPreflight(model: ModelClient): Promise<string | undefined> {
+  if (Date.now() - preflightOkAt < CREDENTIAL_PREFLIGHT_TTL_MS) return undefined; // 成功记忆有效
+  try {
+    await Promise.race([
+      model.generate({
+        systemPrompt: "credential preflight",
+        messages: [{ role: "user", content: "hi" }],
+        tools: [],
+        maxTokens: 1,
+        querySource: CREDENTIAL_PREFLIGHT_QUERY_SOURCE,
+      }),
+      new Promise((resolve) => setTimeout(resolve, CREDENTIAL_PREFLIGHT_DEADLINE_MS)),
+    ]);
+    preflightOkAt = Date.now();
+    return undefined;
+  } catch (err) {
+    if (isAuthClassError(err)) return err instanceof Error ? err.message : String(err);
+    return undefined; // 非 auth：fail-open，不拦扇出
+  }
+}
+

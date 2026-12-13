@@ -18,7 +18,7 @@
 set -e
 
 MODEL_KEY="${1:-minimax}"
-CD="/Users/qinyujie/xdev/github/wudao-harness-project/wudao-bench"
+CD="~/xdev/github/wudao-harness-project/wudao-bench"
 
 case "$MODEL_KEY" in
   minimax)

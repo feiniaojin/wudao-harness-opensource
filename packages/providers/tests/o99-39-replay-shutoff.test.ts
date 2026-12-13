@@ -60,7 +60,7 @@ afterEach(() => {
 });
 
 describe("o99-39 — deepseek shutoff at the resolution seam", () => {
-  it("RED-① deepseek + WUDAO_REASONING_REPLAY=toolCallTurns → the wire carries NO reasoning_content", async () => {
+  it("RED-① deepseek + WUDAO_REASONING_REPLAY=toolCallTurns → no reasoning CONTENT rides the wire", async () => {
     const mod = await freshModule();
     const r = mod.resolveProviderConfigResult({ WUDAO_API_KEY: "k", WUDAO_PROVIDER: "deepseek", WUDAO_REASONING_REPLAY: "toolCallTurns" });
     expect(r.ok).toBe(true);
@@ -70,7 +70,11 @@ describe("o99-39 — deepseek shutoff at the resolution seam", () => {
     const provider = mod.createOpenAICompatibleProvider(r.config, { fetch: cap.fetch });
     await provider.generate(inputOf(mod));
     const toolTurn = assistantTurns(cap.bodies[0]!).find((m) => "tool_calls" in m);
-    expect(toolTurn && "reasoning_content" in toolTurn).toBe(false); // probe-verified drop — no wasted bytes
+    // opencode round 4 修订：内容 cap（探针证丢——不计数不进缓存）不变，
+    // 但 DeepSeek 线约要求字段在所有 assistant 消息在场 —— 空串骑行
+    // （reasoningWireConvention:"always"）。浪费面：每轮 24 字节空串；
+    // 收益：opencode 实测的线形态契约保形。
+    expect(toolTurn?.reasoning_content).toBe(""); // probe-verified drop — content never rides; presence rides empty
   });
 
   it("RED-② a shutoff notice rides stderr, exactly one line, once per process", async () => {

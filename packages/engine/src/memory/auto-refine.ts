@@ -25,7 +25,7 @@
 //    且 turns 已达标时会保留 turn 复审, wudao 从简不保留（更保守, 少花调用）。
 import { truncateSafe, truncateTailSafe } from "@wudao-org/core"; // 113-A4
 import type { AgentHooks, AgentMessage, AgentState, ModelClient, StopHookDecision } from "@wudao-org/core";
-import { extractProposalJson, planRefinement, applyRefinement, serializeTrajectory } from "./refine.js";
+import { extractProposalJson, planRefinement, applyRefinement, serializeTrajectory, MEMORY_REFINE_QUERY_SOURCE } from "./refine.js";
 import { openMemoryStore, openSessionMemoryStore } from "./store.js";
 import type { MemoryStore } from "./store.js";
 import { loadRefineAutoSettings, resolveRefineAutoSettings } from "../services/refine-auto-config.js";
@@ -178,6 +178,9 @@ export async function reviewAutoRefineGate(
     systemPrompt: AUTO_REFINE_GATE_SYSTEM_PROMPT,
     messages: [{ role: "user", content: userPrompt }],
     tools: [],
+    // 前缀账本（评审修 2）：无标签会落主车道——门的独占提示词会被记成
+    // 未声明分歧且污染下一主调用的比较基点。打 side 流标签。
+    querySource: MEMORY_REFINE_QUERY_SOURCE,
   });
   const parsed = extractProposalJson(reply.content);
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {

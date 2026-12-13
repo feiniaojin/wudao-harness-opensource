@@ -5,8 +5,8 @@
 # 磁盘守卫：df -k（KB 单位），<5,000,000KB(=5GB) 触发 Docker 深度清理
 
 set -u
-cd /Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness
-BENCH=/Users/qinyujie/xdev/github/wudao-harness-project/wudao-bench
+cd ~/xdev/github/wudao-harness-project/wudao-harness
+BENCH=~/xdev/github/wudao-harness-project/wudao-bench
 REPORTS=$BENCH/swe-reports
 mkdir -p $REPORTS
 export BENCH_PROVIDER=glm-code
@@ -75,7 +75,7 @@ def walk(d):
                 unresolved.update(v)
             else:
                 walk(v)
-for f in sorted(glob.glob('/Users/qinyujie/xdev/github/wudao-harness-project/wudao-bench/swe-reports/*.json')):
+for f in sorted(glob.glob('external/swe-reports/*.json')):
     walk(json.load(open(f)))
 n = len(resolved | unresolved)
 print(f'[SWE-bench Lite 300 全量终局] resolved {len(resolved)}/{n} = {len(resolved)/n*100:.1f}%' if n else '[SWE] 无报告')

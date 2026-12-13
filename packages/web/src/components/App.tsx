@@ -34,7 +34,7 @@ import { useModelDefaults } from "../use-model-defaults.js";
 // P5 T5.3 续（F2）外提：agent-modified 盯哨族（App.tsx 瘦身弧，纯搬家）。
 import { useAgentModified } from "../use-agent-modified.js";
 // P5 T5.3 外提：泊车队列 + /btw 旁问族（App.tsx 瘦身弧，纯搬家）。
-import { useParkedQueue, useSideLane } from "../use-side-lane.js";
+import { useSideLane } from "../use-side-lane.js";
 // P5 T5.3 接线：会话面五派生收敛 engine/viewmodel 投影器（客户端本地投影）。
 import { projectComposerView, projectSessionView } from "@wudao-org/engine/viewmodel";
 import { useFinishNotify } from "../use-finish-notify.js";
@@ -764,9 +764,10 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
     onSubmitRef.current(text);
   }, []);
 
-  // P5 T5.3 外提：泊车队列（APP 级存活 + 一轮 idle 冲一条）在 use-side-lane.ts
-  // 的 useParkedQueue——解构名与渲染面原名一致，行为零变。
-  const { parked, onPark, onDropParked } = useParkedQueue({ connection: snap.connection, mainBusy, viewingMain, onSubmit });
+  // 会话流四修 Task6（spec §3.4 统一拍板）：本地泊车队列（原 P5 T5.3 外提的
+  // App 缝——APP 级存活 + 一轮 idle 冲一条）整族退役。busy 提交直通
+  // onSubmit——驱动侧服务端排队（Task4）持有消息，⏳ 气泡（Task5，史尾）
+  // 是它唯一的展示面。
 
   // P5 T5.3 外提：/btw 旁问族（本地气泡 + 一键转正）在 use-side-lane.ts 的
   // useSideLane——解构名与渲染面原名一致，行为零变（弧 C：问正在看的会话）。
@@ -787,6 +788,19 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
   const onRecallSteer = useCallback((index: number, text: string): void => {
     void client.recallSteer(index, text).catch(() => { /* socket dropped — the frame will tell */ });
   }, [client]);
+  // 会话流四修 Task 5（spec §3）— the queued bubble's 「立即发送」：Task4 的
+  // 按条抢占 op（CAS 命中 → preempt + true；miss → false）。回包驱动 UI：
+  // false（消息已被 drain/撤销）→ 通知一句，气泡由 queued 快照自然收敛
+  // （一帧隙容忍，spec §3.2）；老 server 的类型化拒绝回包（sendOp 的 err
+  // reject）同样走通知——绝不静默 no-op（detachToolCall 先例）。
+  const onSteerNow = useCallback((index: number, text: string): void => {
+    client
+      .steerNow(index, text)
+      .then((ok) => {
+        if (!ok) notify("该消息已在处理或已撤销");
+      })
+      .catch((e: unknown) => notify(`⚠️ 立即发送失败：${e instanceof Error ? e.message : String(e)}`));
+  }, [client, notify]);
   const onDetachTool = useCallback(makeDetachHandler(client, notify), [client, notify]);
   // 借鉴弧 α1 — the simple face's ask card threading (the advanced column
   // renders its own above).
@@ -962,7 +976,7 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
       chatRef={chatRef} busy={busy} onSubmit={onSubmit} onInterrupt={onInterrupt}
       onShield={onShield} onCycleMode={onCycleMode} onDraftApplied={onDraftApplied}
       onMentionApplied={onMentionApplied} onHistoryOpenFile={onHistoryOpenFile}
-      onErrorAction={onErrorAction} onRecallSteer={onRecallSteer} onDetachTool={onDetachTool}
+      onErrorAction={onErrorAction} onRecallSteer={onRecallSteer} onSteerNow={onSteerNow} onDetachTool={onDetachTool}
       onPickSession={onPickSession} onResumeLatest={onResumeLatest} onAskFromHistory={onAskFromHistory}
       recoveryMorning={recoveryMorning} recoveryLine={recoveryLine} commands={commands}
       connected={connected} composerTip={composerTip} uiMode={uiMode} editDraft={editDraft}
@@ -1092,9 +1106,7 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
           onAnswerAskUser={onAnswerAskUser}
           onShield={onShield}
           notify={notify}
-          parked={parked}
-          onPark={onPark}
-          onDropParked={onDropParked}
+          onSteerNow={onSteerNow}
           onDraftApplied={onDraftApplied}
           onBufferChange={onBufferChange}
           onImagesChange={onImagesChange}

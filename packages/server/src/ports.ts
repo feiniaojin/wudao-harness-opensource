@@ -103,7 +103,7 @@ export interface UiPetDriverPort {
 
 /** 多 driver 并发弧 B —— sid 寻址车道的驱动面：UiDriverPort 的交互切片
  *  （状态/历史两个中继道 + submit/interrupt/setMode/answerPermission 四个
- *  必选写面 + recallSteer/answerAskUser/detachToolCall 三个可选写面）。
+ *  必选写面 + recallSteer/steerNow/answerAskUser/detachToolCall 四个可选写面）。
  *  结构化注入如 UiDriverPort：本包不 import cli，真实副车道由宿主的车道
  *  管理器装配传入（参照 pet 车道的降配清单）。完整 UiDriverPort 天然满足
  *  本接口（必需面全在场）——主车道就是 opts.driver 原样入表（key "main"）。
@@ -119,7 +119,7 @@ export interface LaneDriverPort {
   getHistory(): readonly unknown[];
   /** 史推送道：副车道帧由 server 侧统一标注 sid，driver 自身零感知。 */
   onHistory(cb: (entries: readonly unknown[], reset: boolean) => void): () => void;
-  submit(text: string, opts?: { readonly plan?: boolean; readonly expand?: boolean; readonly images?: readonly unknown[]; readonly files?: readonly unknown[] }): unknown;
+  submit(text: string, opts?: { readonly plan?: boolean; readonly expand?: boolean; readonly images?: readonly unknown[]; readonly files?: readonly unknown[]; readonly steer?: "queue" | "now" }): unknown;
   interrupt(): void;
   /** 0.4.0 集成缝：车道工厂打开后恢复到该会话（主 driver 的同形方法）。 */
   resume(id: string): Promise<{ ok: boolean; not_found?: boolean; occupied?: { pid: number } }>;
@@ -128,6 +128,10 @@ export interface LaneDriverPort {
   /** 以下三面 OPTIONAL——与 UiDriverPort 的同款可选面同形，server op 层
    *  沿用「not supported by this driver」干净拒答族。 */
   recallSteer?(index: number, text: string): boolean;
+  /** 会话流四修 Task 4（spec §3）— α2 CAS 家族的抢占孪生：命中触发流抢占
+   *  返回 true；miss（已消费/撤销/移位）返回 false 且零动作。OPTIONAL 同
+   *  recallSteer。 */
+  steerNow?(index: number, text: string): boolean;
   answerAskUser?(answer?: string): boolean;
   detachToolCall?(callId?: string): unknown;
 }

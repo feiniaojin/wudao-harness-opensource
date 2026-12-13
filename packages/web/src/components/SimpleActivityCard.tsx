@@ -24,7 +24,7 @@ import type { HistoryEntry, LiveBusyTool } from "../protocol.js";
 import { firstLine } from "../log.js";
 import { balancedDiffRows, collapseContext, computeDiff } from "../diff.js";
 import { DiffView } from "./DiffView.js";
-import { IconCheck, IconSpinner, IconChevronDown } from "./icons.js";
+import { IconCheck, IconChevronDown } from "./icons.js";
 import { Icon, type IconName } from "./Icon.js";
 import { tauriInvokeCommand } from "../tauri-invoke.js";
 
@@ -87,10 +87,10 @@ export function CapToggle({ total, expanded, onToggle }: {
 }
 
 /** The row's status: done, still-running (no result yet), errored. ok/run
- *  ride the shared 1.5-stroke SVG glyphs (IconCheck / IconSpinner — the arc
- *  is static, the .spin class rotates it); err keeps the ✕ TEXT glyph (the
- *  brief's deliberate content mark). The COLOR rides data-status on the row;
- *  the WORD rides a .sr-only span — the glyph alone is invisible to
+ *  ride the shared 1.5-stroke SVG glyphs (IconCheck / the sparkle breathing
+ *  star — 会话流四修 Task8 的统一工作符号); err keeps the ✕ TEXT glyph
+ *  (the brief's deliberate content mark). The COLOR rides data-status on the
+ *  row; the WORD rides a .sr-only span — the glyph alone is invisible to
  *  assistive tech. */
 type ActStatus = "ok" | "run" | "err";
 const STATUS_TEXT: Record<ActStatus, string> = { ok: "完成", run: "进行中", err: "出错" };
@@ -140,7 +140,8 @@ function ActHead({ status, verb, file, note, open, onToggle }: {
   return (
     <button type="button" className="act-row" data-status={status} aria-expanded={open} onClick={onToggle}>
       <span className={`act-st st-${status}`} aria-hidden={true}>
-        {status === "ok" ? <IconCheck size={13} /> : status === "run" ? <IconSpinner size={13} className="spin" /> : "✕"}
+        {/* 会话流四修 Task8：run 态的 ◐ 旋转退役——sparkle 呼吸星接管（全应用唯一工作符号）。 */}
+        {status === "ok" ? <IconCheck size={13} /> : status === "run" ? <Icon name="sparkle" size={13} className="breathe" /> : "✕"}
       </span>
       <span className="sr-only">{STATUS_TEXT[status]}</span>
       <span className="act-verb">{verb}</span>

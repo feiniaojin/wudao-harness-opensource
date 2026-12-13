@@ -357,8 +357,11 @@ export interface AgentDriver {
    *  item (the loop drains it before the next model call; a late one
    *  auto-starts at run end). `expand: false` submits a pre-built envelope
    *  verbatim (skill/plugin invocations — their own @tokens are their
-   *  author's, not this user's). */
-  submit(text: string, opts?: { readonly plan?: boolean; readonly expand?: boolean; readonly images?: readonly ImageBlock[]; readonly files?: readonly FileBlock[] }): SubmitOutcome;
+   *  author's, not this user's). 会话流四修 spec §3: `steer` picks the busy
+   *  lane — `"queue"` (default, also when absent) parks WITHOUT preempting
+   *  the in-flight model stream; `"now"` parks and immediately preempts it
+   *  (the 124b instant_interrupt semantics, now an opt-in gear). */
+  submit(text: string, opts?: { readonly plan?: boolean; readonly expand?: boolean; readonly images?: readonly ImageBlock[]; readonly files?: readonly FileBlock[]; readonly steer?: "queue" | "now" }): SubmitOutcome;
   /** Interrupt the in-flight run (abort the fetch/tool race, then unwind).
    *  ω99-45: the SAME cancel point now also aborts an in-flight /compact
    *  summarizer — a manual compaction runs while "not busy", so this is the
@@ -630,6 +633,15 @@ export interface AgentDriver {
    *  user's words and are never recallable. Before-flush recall costs zero
    *  tokens and zero history bytes (M24-clean). */
   recallSteer(index: number, text: string): boolean;
+  /** 会话流四修 Task 4（spec §3）— preempt ONE still-queued steering message
+   *  NOW. Same CAS addressing as recallSteer (index+text from the same status
+   *  frame; a consumed/moved entry → false with zero action). A hit fires the
+   *  stream-preempt channel: the in-flight model call aborts immediately (the
+   *  dropped partial never enters the transcript — M24; the stream_preempted
+   *  audit path is unchanged) and the loop's next drain takes exactly this
+   *  text. The queue entry itself is NOT removed here — consumption stays
+   *  with the loop's take()/drain, isomorphic to submit's steer:"now". */
+  steerNow(index: number, text: string): boolean;
   /** 借鉴弧 ζ2（Amp Restack 思想）— /restack 的数据缝：读当前会话 JSONL
    *  的命令级归因（ω99-319 条目），把它与工作区未提交改动重组成干净的提
    *  交序列计划。`"preview"` 只出预览通知；`"apply"` 按预览执行（只 git

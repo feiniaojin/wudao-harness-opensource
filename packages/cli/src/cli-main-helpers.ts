@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline";
 import { join, dirname, relative } from "node:path";
-import { runAgentLoop, createJsonlSessionStore, createReadStateTable, createFileHistory, createAskUserTool, applySummaryMarkers, repairOrphanedToolCalls, activeBranchLeafKey, resumeChain, compactionRetentionFor, newSessionId, classifyTurnRetryError, type AgentHooks, type AgentState, type AgentMessage, type AskUserOption, type PermissionDecision, type LoopEvent, type ModelClient, type Tool, sessionLeaseBoxFor } from "@wudao-org/core";
+import { runAgentLoop, createJsonlSessionStore, createReadStateTable, createFileHistory, createAskUserTool, applyLatestSummaryWindow, repairOrphanedToolCalls, activeBranchLeafKey, resumeChain, compactionRetentionFor, newSessionId, classifyTurnRetryError, type AgentHooks, type AgentState, type AgentMessage, type AskUserOption, type PermissionDecision, type LoopEvent, type ModelClient, type Tool, sessionLeaseBoxFor } from "@wudao-org/core";
 import { createProvider, modelAcceptsImages, type ProviderConfig } from "@wudao-org/providers";
 import { createFileAttachmentStore, type ImageBlock } from "@wudao-org/core";
 // 夜移 035 (codex turn_timing): the one-shot run's phase recorder (debug tier).
@@ -294,8 +294,9 @@ export async function loadMcpToolsFor(cwd: string, plugins: readonly LoadedPlugi
 
 // Resolve the session for interactive/one-shot runs: --resume <id> rehydrates a
 // known session; --continue rehydrates the most recent; otherwise fresh id.
-// applySummaryMarkers rebuilds the tier-2 summary prefix from the frozen marker
-// lines in the JSONL, reproducing the exact in-memory shape the last run left
+// applyLatestSummaryWindow（三文件 spec §4.1）projects the tier-2 window from
+// the frozen marker lines in the JSONL: the LAST summary + everything after it
+// (the current window), reproducing the in-memory shape the last run left
 // behind (cache-stable across resume/continue). repairOrphanedToolCalls fixes
 // history truncated between a tool_use and its tool_result (crash mid-run).
 // M28: entries (model_change / thinking_level_change) ride the same JSONL —
@@ -321,10 +322,11 @@ export async function resolveSession(
       // branch in FILE order; a linear load would flatten them into one
       // conversation. Walk the chain the recorded active_branch entry names
       // (linear-last fallback when absent/corrupt), THEN project.
-      // M52 §1: chain-aware projection — keep from the FIRST summary marker so
-      // every chained summary survives; the next compaction continues after
-      // the last one instead of re-summarizing frozen bytes.
-      history: repairOrphanedToolCalls(applySummaryMarkers(resumeChain(messages, activeBranchLeafKey(entries)), { chain: true })),
+      // 三文件 spec §4.1（2026-12-11，取代 M52 §1 的 chain:true resume 语义）:
+      // 最新窗口投影 — keep from the LAST summary marker（最后一条摘要 + 其后
+      // 消息 = 当前窗口）；被更早摘要折掉的原文不再复活（pet.jsonl resume 回撑
+      // 2.14M token 的根因，docs/research/35）。chain:true 留给上下文报告等分析面。
+      history: repairOrphanedToolCalls(applyLatestSummaryWindow(resumeChain(messages, activeBranchLeafKey(entries)))),
       lastModel: lastModelState(entries),
     };
   };

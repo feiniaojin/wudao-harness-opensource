@@ -118,6 +118,9 @@ export interface LanesHandlers {
   readonly companionYield: any;
   readonly drainCronInjection: () => string | undefined;
   readonly makeSteeringTake: () => () => string | undefined;
+  /** 调研引入弧 R3：steering 队列的非破坏性用户队首窥视（loop 出口边界
+   *  规则的来源缝）。 */
+  readonly makeSteeringPeek: () => () => { text: string; source: "user" | "machine" } | undefined;
   readonly stopIdleCompactTimer: () => void;
   readonly goalController: any;
   readonly loopController: any;
@@ -482,6 +485,9 @@ export function buildLanes(core: LanesCore): LanesHandlers {
         return;
       }
       core.state.messages = compacted;
+      // 前缀账本声明戳（评审修 3）：空闲 microcompact 改写消息中段——下一
+      // 主车道调用声明 compaction（tier-1 同族语义）。
+      core.o.prefixLedger?.declare("compaction");
       const after = estimateTokens(core.state.systemPrompt, toolDefs, core.state.messages);
       core.ctxUnknown = true;
       emit();
@@ -554,6 +560,15 @@ export function buildLanes(core: LanesCore): LanesHandlers {
     // Nothing else drains it: a leftover note waits for the next run's
     // first model call instead of launching one.
     return core.systemSteerQueue.shift() ?? undefined;
+  };
+
+  // 调研引入弧 R3（MiniMax Code r3 §1.3 ① 出口边界规则）：非破坏性窥视
+  // 缝——用户队首在场 → { source:"user", text }；否则 undefined（机器车道
+  // 不可窥视，语义 =「非用户持留」→ loop 照常消费）。take 的车道优先序是
+  // 用户队列最前，故队首即 drain 的下一条。
+  const peekNext = (): { text: string; source: "user" | "machine" } | undefined => {
+    const head = core.queueRef.current[0];
+    return head === undefined ? undefined : { text: head, source: "user" };
   };
 
   // 夜移 014 → ω99-316: /btw <question> — the cache-shared side question
@@ -922,7 +937,7 @@ export function buildLanes(core: LanesCore): LanesHandlers {
     enqueueSideQuestion,
     bgPoll, cronSeam, peerSeam, monitorSeam, childMailSeam, detachSeam, companionSeam,
     detachLane, companionTurnGate, companionYield,
-    drainCronInjection, makeSteeringTake: () => take, stopIdleCompactTimer: () => idleCompactClear?.(),
+    drainCronInjection, makeSteeringTake: () => take, makeSteeringPeek: () => peekNext, stopIdleCompactTimer: () => idleCompactClear?.(),
     goalController, loopController, goalRuntime,
     btwCommand, goalCommand, missionCommand, wishCommand, pulseCommand, journalCommand,
     scheduleCommand, loopCommand,

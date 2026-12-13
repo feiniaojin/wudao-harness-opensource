@@ -78,8 +78,7 @@ function makeLocalMarket(dir: string, name = "m"): string {
   writeFileSync(join(alpha, ".mcp.json"), JSON.stringify({ mcpServers: { "alpha-srv": { command: "echo" } } }), "utf8");
   mkdirSync(join(alpha, "hooks"), { recursive: true });
   writeFileSync(join(alpha, "hooks", "hooks.json"), JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "echo hook" }] }] } }), "utf8");
-  writePlugin(join(dir, "plugins", "beta"), { name: "beta" });
-  return dir;
+  writePlugin(join(dir, "plugins", "beta"), { name: "beta" });  return dir;
 }
 
 /** Isolated home + workspace + the added market — the standard B1 test bed. */
@@ -333,6 +332,117 @@ describe("wudao plugin marketplace — add / list / update / remove", () => {
 // ---------------------------------------------------------------------------
 
 describe("wudao plugin — install / uninstall / enable / disable", () => {
+  it("list 的已安装行分隔符齐全（2026-12-11 真机反馈：id/作用域/启停三列粘连成一坨）", async () => {
+    const b = bed();
+    try {
+      // 长市场名 → id 超 34 字符（真机 superpowers@superpowers-marketplace 恰踩线）；
+      // padEnd(34) 补不到空白时 scope 直接贴上去，列粘连。
+      const longMark = "a-market-name-that-is-definitely-longer-than-34-chars";
+      await cli(b, ["marketplace", "add", b.market, "--name", longMark]);
+      await cli(b, ["install", `alpha@${longMark}`]);
+      const r = await cli(b, ["list"]);
+      const row = r.text.split("\n").find((l) => l.includes(`alpha@${longMark}`)) ?? "";
+      expect(row).toMatch(new RegExp(`alpha@${longMark}\\s+user\\s+启用\\s+1\\.0\\.0`));
+    } finally {
+      b.cleanup();
+    }
+  });
+
+  it("list 的版本优先级「市场清单 > 活体 plugin.json > 登记快照」（2026-12-11 真机：登记快照滞后）", async () => {
+    const b = bed();
+    try {
+      await cli(b, ["marketplace", "add", b.market]);
+      await cli(b, ["install", "alpha@m"]);
+      const row = async (): Promise<string> => (await cli(b, ["list"])).text.split("\n").find((l) => l.includes("alpha@m")) ?? "";
+      // ① 市场清单 1.0.0 > 活体 2.0.0：清单优先
+      const pj = join(b.home, "plugins", "alpha", ".claude-plugin", "plugin.json");
+      const body = JSON.parse(readFileSync(pj, "utf8")) as Record<string, unknown>;
+      writeFileSync(pj, JSON.stringify({ ...body, version: "2.0.0" }, null, 2));
+      expect(await row()).toContain("1.0.0");
+      // ② 市场清单不可读（目录损坏）→ 落到活体 2.0.0（不再滞留登记快照 1.0.0）
+      writeFileSync(join(b.home, "marketplaces", "m", ".claude-plugin", "marketplace.json"), "{broken", "utf8");
+      expect(await row()).toContain("2.0.0");
+      // ③ --json 同源
+      const j = (await cli(b, ["list", "--json"])).json() as { installed: Array<{ id: string; version?: string }> };
+      expect(j.installed.find((x) => x.id === "alpha@m")?.version).toBe("2.0.0");
+    } finally {
+      b.cleanup();
+    }
+  });
+
+  it("update → 市场刷新后升级已装插件到最新（真机实测缺口：升级原先要 uninstall+install 两步）", async () => {
+    const b = bed();
+    try {
+      await cli(b, ["marketplace", "add", b.market]);
+      await cli(b, ["install", "alpha@m"]);
+      // 市场端升级 alpha 到 2.0.0（清单 + plugin.json 双改，模拟上游发版）
+      const mj = join(b.market, ".claude-plugin", "marketplace.json");
+      const body = JSON.parse(readFileSync(mj, "utf8")) as { plugins: Array<Record<string, unknown>> };
+      body.plugins = body.plugins.map((p) => (p.name === "alpha" ? { ...p, version: "2.0.0" } : p));
+      writeFileSync(mj, JSON.stringify(body, null, 2));
+      const pj = join(b.market, "plugins", "alpha", ".claude-plugin", "plugin.json");
+      writeFileSync(pj, JSON.stringify({ name: "alpha", version: "2.0.0", description: "full fixture" }));
+
+      const r = await cli(b, ["update", "alpha@m"]);
+      expect(r.code).toBe(0);
+      expect(r.text).toContain("已升级 alpha@m（1.0.0 → 2.0.0）");
+      const rows = installedRows(b) as Array<{ name: string; market: string; version?: string }>;
+      expect(rows.find((x) => x.name === "alpha")?.version).toBe("2.0.0");
+
+      // 再跑一次：已最新 → 不重装
+      const again = await cli(b, ["update", "alpha@m"]);
+      expect(again.text).toContain("已是最新 2.0.0");
+      // 停用态保轨
+      await cli(b, ["disable", "alpha@m"]);
+      const pj2 = join(b.market, "plugins", "alpha", ".claude-plugin", "plugin.json");
+      writeFileSync(pj2, JSON.stringify({ name: "alpha", version: "3.0.0", description: "full fixture" }));
+      const mj2 = JSON.parse(readFileSync(mj, "utf8")) as { plugins: Array<Record<string, unknown>> };
+      mj2.plugins = mj2.plugins.map((p) => (p.name === "alpha" ? { ...p, version: "3.0.0" } : p));
+      writeFileSync(mj, JSON.stringify(mj2, null, 2));
+      await cli(b, ["update", "alpha@m"]);
+      const listed = await cli(b, ["list"]);
+      expect(listed.text).toMatch(/alpha@m\s+user\s+停用\s+3\.0\.0/);
+    } finally {
+      b.cleanup();
+    }
+  });
+
+  it("list：全部已装插件停用时，「已加载」段给明确空态提示而非只留表头（2026-12-11 真机实测）", async () => {
+    const b = bed();
+    try {
+      await cli(b, ["marketplace", "add", b.market]);
+      await cli(b, ["install", "alpha@m"]);
+      await cli(b, ["disable", "alpha@m"]);
+      const r = await cli(b, ["list"]);
+      expect(r.text).toContain("无已加载插件");
+    } finally {
+      b.cleanup();
+    }
+  });
+
+  it("update 无参 → 全部市场插件；本地装跳过；未装 id → 友好提示", async () => {
+    const b = bed();
+    try {
+      await cli(b, ["marketplace", "add", b.market]);
+      await cli(b, ["install", "alpha@m"]);
+      await cli(b, ["install", "beta@m"]);
+      const mj = join(b.market, ".claude-plugin", "marketplace.json");
+      const body = JSON.parse(readFileSync(mj, "utf8")) as { plugins: Array<Record<string, unknown>> };
+      body.plugins = body.plugins.map((p) => ({ ...p, version: "9.0.0" }));
+      writeFileSync(mj, JSON.stringify(body, null, 2));
+      const all = await cli(b, ["update"]);
+      expect(all.code).toBe(0);
+      expect(all.text).toContain("已升级 alpha@m");
+      expect(all.text).toContain("已升级 beta@m");
+      const miss = await cli(b, ["update", "nope@m"]);
+      expect(miss.text).toContain("未找到已装插件 nope@m");
+      // 使用错误形态：update 带两个位置参数 → usage
+      expect((await cli(b, ["update", "a", "b"])).code).toBe(2);
+    } finally {
+      b.cleanup();
+    }
+  });
+
   it("install <name>@<market> (default user) → dir + registry + 中文 notice with counts + rescan", async () => {
     const b = bed();
     try {
@@ -349,8 +459,7 @@ describe("wudao plugin — install / uninstall / enable / disable", () => {
       expect(r.text).toContain("技能 1");
       expect(r.text).toContain("命令 1");
       expect(r.text).toContain("MCP 1");
-      expect(rec.count()).toBe(1);
-    } finally {
+      expect(rec.count()).toBe(1);    } finally {
       b.cleanup();
     }
   });

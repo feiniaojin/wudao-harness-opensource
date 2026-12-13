@@ -25,6 +25,7 @@ import {
 import { clearTier, floorCutoff, microcompact } from "./compaction-tiers.js";
 import {
   effectiveFocus,
+  elisionMarkerSection,
   fileOpsSection,
   planModeLine,
   preserveSection,
@@ -72,6 +73,21 @@ export {
   clearTier, microcompact, alignedCutoff, stubFloor, floorCutoff, emergencyDrop,
 } from "./compaction-tiers.js";
 export type { ClearTierOptions, ClearTierResult, EmergencyDropOptions } from "./compaction-tiers.js";
+// Omp 调研 r7 Item 2 —— tier-reasoning（request-only thinking 整体省略）。
+export {
+  elideReasoning, reasoningTokensOf, REASONING_ELISION_MIN_CHARS,
+} from "./compaction-reasoning.js";
+export type { ReasoningElisionOptions, ReasoningElisionResult } from "./compaction-reasoning.js";
+export { REASONING_ELIDED_PREFIX, formatReasoningElidedMarker } from "./compaction-markers.js";
+// Kimi Code 调研 r7 Item 1 —— usage 锚定逐消息 token 校准（纯函数基座；
+// loop occupancyNow 的接线是后续工作）。
+export {
+  calibrateMessages, totalCalibrated, usageAnchoredRequestTokens,
+} from "./usage-calibration.js";
+export type { UsageAnchor, CalibratedTokenEstimate } from "./usage-calibration.js";
+// Omp 调研 r7 Item 4 —— warm-prefix 受害者守卫（tier-0/1 的 cacheState 过滤）。
+export { warmPrefixGuard, warmSuffixBoundary } from "./warm-prefix-guard.js";
+export type { WarmPrefixCacheState, WarmPrefixGuardVerdict } from "./warm-prefix-guard.js";
 export {
   // riders 域
   SUMMARY_TASK_LEAD, autoTaskFocus, stripSummaryEndMarker, withSummaryEndMarker,
@@ -103,6 +119,15 @@ export {
   renderOutstandingWork, OUTSTANDING_WORK_HEADING,
 } from "./compaction-summarizer.js";
 export type { SummaryReplayInput, OutstandingWorkItem } from "./compaction-summarizer.js";
+// 调研引入弧 R1（MiniMax Code §4 R1）——「摘要器塞不下」的候选阶梯
+//（h0→hall→hmid→hmin，request-only 投影，详见 compaction-candidates.ts 头注）。
+export {
+  buildHistoryClosures, protectedClosures, middleOutOrder,
+  buildMiddleDeletionCandidate, buildAllToolResultsCandidate,
+  buildMinimalQueryCandidate, selectSummaryCandidate,
+  SUMMARY_TOOL_RESULT_MARKER,
+} from "./compaction-candidates.js";
+export type { HistoryClosure, AllToolResultsCandidate, SummaryLadderTier, SummaryLadderTrace } from "./compaction-candidates.js";
 export {
   // summary-guard 域（调研引入弧 A，prime #3529/#3753 形）
   guardSummaryReply, summaryStopReasonOf,
@@ -113,7 +138,7 @@ export type { SummaryStopReason, SummaryGuardVerdict, SummaryGuardOptions, Compa
 export {
   // tier-2 static 域
   staticFallbackSummary, DIGEST_ASSISTANT_TEXT_CAP_CHARS, DIGEST_USER_TEXT_CAP_CHARS,
-  digestibleSpan, digestSummary, staticTier2Compact, applySummaryMarkers, compactableSpan,
+  digestibleSpan, digestSummary, staticTier2Compact, applySummaryMarkers, applyLatestSummaryWindow, compactableSpan,
   dualSummaryPartition, DUAL_TURN_PREFIX_CHARS, countSummaryMarkers,
 } from "./compaction-tier2-static.js";
 export type { Tier2Result, Tier2Options, DualSummaryOptions, DualPartition } from "./compaction-tier2-static.js";
@@ -215,7 +240,12 @@ export async function tier2Compact(
       // Absent options render "" (byte-identical status-quo summaries);
       // present options land on a boundary that rewrites the prefix anyway
       // (M24 cache declaration: zero additional cache surface).
-      `${SUMMARY_MARKER} ${windowIdentitySection(options.windowIdentity)}${worldDiffSection(options.worldDiff, options.windowIdentity)}${rotationHeaderLine(rotation)}${taskFocusLine(focus)}${stripSummaryEndMarker(summary)}\n[system note: context was compacted to fit — delegate any remaining exploration to task subagents and answer from their reports]`
+      // 末批 Item 1: the honest elision count rides the body. The digest lane
+      // already carries its own all-uncovered line inside digestSummary; the
+      // LLM lane declares 0 uncovered — the whole span was handed to the
+      // summarizer (a DECLARED coverage, not a verified one; the fallback
+      // halves below use staticFallbackSummary's own all-uncovered line).
+      `${SUMMARY_MARKER} ${windowIdentitySection(options.windowIdentity)}${worldDiffSection(options.worldDiff, options.windowIdentity)}${rotationHeaderLine(rotation)}${taskFocusLine(focus)}${stripSummaryEndMarker(summary)}${digestEligible ? "" : elisionMarkerSection(span.length, 0)}\n[system note: context was compacted to fit — delegate any remaining exploration to task subagents and answer from their reports]`
         // 113-B1: the authority declaration — kept messages outrank the
         // summary (new bytes at the boundary; zero cache involvement).
         + summaryAuthorityLine(rest.length)

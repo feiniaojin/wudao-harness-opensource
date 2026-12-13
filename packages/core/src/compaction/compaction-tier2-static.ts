@@ -18,6 +18,7 @@ import { floorCutoff } from "./compaction-tiers.js";
 import { messageCharLength } from "./compaction-estimation.js";
 import {
   effectiveFocus,
+  elisionMarkerSection,
   fileOpsSection,
   planModeLine,
   preserveSection,
@@ -103,6 +104,11 @@ export function compactableSpan(
 
 export interface Tier2Options {
   readonly keepRecent?: number; // default 6
+  /** Omp 调研 r7（cacheWarmSuffixTokens）：warm-prefix 受害者守卫——tier-2
+   *  本身不吃它（摘要替换 span 的缓存代价已由 M58 cold-turn 声明），但
+   *  manualCompact 落到免费层回退（clearTier/microcompact）时原样透传。
+   *  未设 = 历史行为。 */
+  readonly cacheState?: import("./warm-prefix-guard.js").WarmPrefixCacheState;
   /** 2026-11-06 KV 缓存弧：压缩后的目标水位。给了才启用「保前段 + 按未来占用
    *  定深度」策略；不给 = 历史行为（逐字节不变，评估/工具路径仍走老路）。 */
   readonly targetTokens?: number;
@@ -191,11 +197,14 @@ function roleCountsText(messages: readonly AgentMessage[]): string {
 
 /** Pure, deterministic fallback summary of a compacted span: the original
  *  request (first user message, capped) + role counts of the span's recent
- *  tail. Never calls a model, never throws, never varies. */
+ *  tail. Never calls a model, never throws, never varies. 末批 Item 1: the
+ *  honest elision count rides the body — a deterministic summary covers NO
+ *  message's content (the first-user quote is an anchor, not coverage), so
+ *  uncovered = all. */
 export function staticFallbackSummary(span: readonly AgentMessage[], recentN: number = STATIC_RECENT_MESSAGES): string {
   const firstUser = span.find((m) => m.role === "user");
   const head = firstUser !== undefined ? capToLineBoundary(firstUser.content, STATIC_FIRST_USER_CAP_CHARS) : "(no user message in the compacted span)";
-  return `Static fallback summary (the model summary call failed; deterministic compact of ${span.length} messages). Original request: ${head}\nRecent activity: ${roleCountsText(span.slice(-recentN))}.`;
+  return `Static fallback summary (the model summary call failed; deterministic compact of ${span.length} messages). Original request: ${head}\nRecent activity: ${roleCountsText(span.slice(-recentN))}.${elisionMarkerSection(span.length, span.length)}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -257,11 +266,14 @@ export function digestibleSpan(span: readonly AgentMessage[]): boolean {
 
 /** 波次 7 #38: the deterministic digest body — span size, the original
  *  request (capped), role counts. Pure; the task line / file ledger / board
- *  / skill riders compose around it exactly as around an LLM body. */
+ *  / skill riders compose around it exactly as around an LLM body. 末批
+ *  Item 1: same honest elision count as the static fallback — the digest is
+ *  structure (counts/quotes/riders), not per-message coverage, so uncovered
+ *  = all. */
 export function digestSummary(span: readonly AgentMessage[]): string {
   const firstUser = span.find((m) => m.role === "user" && m.content.trim() !== "");
   const head = firstUser !== undefined ? capToLineBoundary(firstUser.content, STATIC_FIRST_USER_CAP_CHARS) : "(no user message in the compacted span)";
-  return `Deterministic context digest (zero-LLM compact of ${span.length} messages — span narrative under the digest thresholds; task, files, and board carried by the riders). Original request: ${head}\nActivity: ${roleCountsText(span)}.`;
+  return `Deterministic context digest (zero-LLM compact of ${span.length} messages — span narrative under the digest thresholds; task, files, and board carried by the riders). Original request: ${head}\nActivity: ${roleCountsText(span)}.${elisionMarkerSection(span.length, span.length)}`;
 }
 
 /** The static tier-2 compact — same shape and span as tier2Compact, zero LLM. */
@@ -403,6 +415,26 @@ export function applySummaryMarkers(
     else out.push(m);
   }
   return out;
+}
+
+/** 三文件 spec §4.1（2026-12-11，步骤 1 止血）— the RESUME projection: keep
+ *  from the LAST summary marker onward (the last summary + everything after
+ *  it = the CURRENT window). This is the resume/fork-restore专属语义: the
+ *  chained `chain:true` mode above keeps the FIRST marker onward, which
+ *  re-inflates the live context back to pre-compaction size on every resume
+ *  (pet.jsonl 实测 ≈2.14M token vs 800K 阈值 → 1172 次压缩死循环; 根因见
+ *  docs/research/35-pet-lane-compaction-diagnosis.md §一). Pure; no markers →
+ *  byte-identical copy (未压缩会话不受影响). */
+export function applyLatestSummaryWindow(messages: readonly AgentMessage[]): AgentMessage[] {
+  let lastIndex = -1;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const m = messages[i];
+    if (m !== undefined && m.role === "user" && m.content.startsWith(SUMMARY_MARKER)) {
+      lastIndex = i;
+      break;
+    }
+  }
+  return lastIndex === -1 ? [...messages] : messages.slice(lastIndex);
 }
 
 /** 125 项 1: the boundary count of a message list — how many frozen summary

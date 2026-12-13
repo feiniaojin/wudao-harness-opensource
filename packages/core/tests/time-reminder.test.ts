@@ -87,13 +87,14 @@ describe("time reminder (夜移 003)", () => {
 
     expect(model.inputs.length).toBe(2);
     const call1 = model.inputs[0]?.messages ?? [];
-    const last = call1[call1.length - 1];
-    // No tool_result yet → degraded trailing user message carrying the note.
-    expect(last?.role).toBe("user");
-    expect(last?.content).toBe(`<system_note>\n${expectedNoteAt(T0)}\n</system_note>`);
+    // QC r8 §C1：无 tool_result → 降级 user 道注记；wire 副本上被提升到最新
+    // 真实用户消息之前（[note, "go"]——用户指令是模型读到的最后一件事）。
+    expect(call1[0]?.role).toBe("user");
+    expect(call1[0]?.content).toBe(`<system_note>\n${expectedNoteAt(T0)}\n</system_note>`);
     // Format pinned by hardcoding T0's semantic parts (2026-08-28 01:35, Friday).
-    expect(last?.content).toContain("[current time: 2026-08-28 01:35");
-    expect(last?.content).toContain(" Friday (local)]");
+    expect(call1[0]?.content).toContain("[current time: 2026-08-28 01:35");
+    expect(call1[0]?.content).toContain(" Friday (local)]");
+    expect(call1[call1.length - 1]?.content).toBe("go");
     // Projection-only: the persisted transcript stays clean.
     expect(JSON.stringify(state.messages)).not.toContain("current time");
     // Observability: exactly one meta_note event, on the user channel.

@@ -57,7 +57,8 @@ describe("小精灵会话弧 — withSettingsOps.forkSession（resume 的 fork �
     expect(resumed).toEqual([out.forkedId]); // resume 的是副本，不是源
     expect(existsSync(join(root, ".wudao", "sessions", `${out.forkedId}.jsonl`))).toBe(true);
     expect(readFileSync(src, "utf8")).toBe(before); // 源字节不动
-    expect(readFileSync(join(root, ".wudao", "sessions", `${out.forkedId}.jsonl`), "utf8")).toBe(before); // 字节复制
+    const forkedBytes = readFileSync(join(root, ".wudao", "sessions", `${out.forkedId}.jsonl`), "utf8");
+    expect(forkedBytes.startsWith(before)).toBe(true); // 字节复制 + fork_stamp 追加（末批 Item 3）
   });
 
   it("busy 拒：主车道运行中不换血（回执 {ok:false,reason:'busy'}，零文件产生）", async () => {

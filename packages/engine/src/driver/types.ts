@@ -12,7 +12,7 @@ import { open, readFile, readdir, realpath, rename, stat, writeFile } from "node
 import { basename, dirname, extname, join, relative, sep } from "node:path";
 import { randomUUID } from "node:crypto";
 import { runAgentLoop, resolveWorkspacePath, repairOrphanedToolCalls, parseTodoBoard, estimateTokens, estimateTokensBreakdown, toModelToolDefinition, createJsonlSessionStore, applySummaryMarkers, manualCompact, compactionRetentionFor, branchSummaryNote, chainForTurn, commonPrefixLength, forkPredatesCompaction, listBranchLeaves, nodeKey, renderBranchTree, activeBranchLeafKey, resumeChain, SUMMARY_MARKER, replaceSystemPrompt, sessionLeaseBoxFor, SESSION_ID_RE, readStateEntry, inspectToolInput } from "@wudao-org/core"
-import type { AgentHooks, AgentMessage, AgentState, FileHistory, IdentifiedOutputDelta, LoopEvent, LoopOptions, ModelClient, NotificationKind, PermissionDecision, ReadStateTable, SessionLeaseBox, SessionStartSource, Terminal, Tool, ImageBlock, FileBlock, SpoofInspection } from "@wudao-org/core";
+import type { AgentHooks, AgentMessage, AgentState, FileHistory, IdentifiedOutputDelta, LoopEvent, LoopOptions, ModelClient, NotificationKind, PermissionDecision, ReadStateTable, SessionLeaseBox, SessionStartSource, Terminal, Tool, ImageBlock, FileBlock, SpoofInspection, PrefixLedger } from "@wudao-org/core";
 import { isValidImageBlock, isValidFileBlock } from "@wudao-org/core";
 import { renderTurnDiff } from "../services/turn-diff-render.js";
 import { truncate, formatCompactedLine, modelLabel, RESULT_PREVIEW_CHARS } from "../services/log.js";
@@ -538,6 +538,17 @@ export interface DriverPersonaContext {
   clearManualLayer?: () => void;
 }
 
+/** 三文件存储 §1.2: the ctx-rebuild inputs riding the onCompacted event —
+ *  the kept-verbatim tail (the compacted event's retainedTail), the
+ *  systemPrompt BYTES at compaction time (§2.1 snapshot: resume reproduces
+ *  them verbatim, never rebuilds), and the boundary's windowIndex when the
+ *  rotation carried one. */
+export interface CompactedCtxInfo {
+  readonly retainedTail?: readonly AgentMessage[];
+  readonly systemPrompt: string;
+  readonly windowIndex?: number;
+}
+
 export interface AgentDriverOptions {
   model: ModelClient;
   tools: Tool[];
@@ -764,9 +775,22 @@ export interface AgentDriverOptions {
   /** Fired once when the AgentState is created, so the caller can hand the tool
    *  set's contextProbe / getForkContext closures a live reference. */
   onStateReady?: (state: AgentState) => void;
-  /** Fired when tier-2 compaction freezes a summary marker — append it to the
-   *  session JSONL immediately (append-only store stays authoritative). */
-  onCompacted?: (summaryMessage: AgentMessage) => void;
+  /** 三文件存储 §1.2: rides the onCompacted event — what the ctx rebuild needs
+   *  to materialize the new window: the kept-verbatim tail, the systemPrompt
+   *  BYTES at compaction time (the §2.1 snapshot — never rebuilt), and the
+   *  boundary's windowIndex when it has one. */
+  onCompacted?: (summaryMessage: AgentMessage, info?: CompactedCtxInfo) => void;
+  /** 前缀账本（Prefix Ledger，2026-12-12 spec）：driver 侧声明缝——压缩
+   *  事件（compacted case）声明 compaction；steering take 命中声明
+   *  steering_inject；run 启动设主车道流键；/ctx-diff 经 formatCtxDiffReport
+   *  查询。缺席 = 无账本（观察面全静默，行为零变化）。 */
+  prefixLedger?: PrefixLedger;
+  /** Omp 调研 r7（cacheWarmSuffixTokens）：warm-cache 追踪器——session.ts 的
+   *  模型包装 onUsage 缝在每条主车道回执上 observe(cacheHitTokens)；压缩
+   *  事件 invalidate（前缀已改写，旧命中数作废）；/compact 的
+   *  manualCompact 消费 snapshot 作为 tier-0/1 的 cacheState（warm-prefix
+   *  受害者守卫）。缺席 = 守卫 no-op（行为零变化）。 */
+  warmCacheState?: import("../services/compaction-warm-cache.js").WarmCacheTracker;
   /** M52 §1: fired when a tier-2 compaction established a boundary — persist
    *  the compact_boundary session entry (appendEntry) so a resumed session's
    *  next compaction continues the chain from the recorded firstKeptEntryId.

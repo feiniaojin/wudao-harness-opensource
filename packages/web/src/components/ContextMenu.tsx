@@ -20,14 +20,16 @@ export interface ContextMenuItem {
 }
 
 /** Copy text through the async clipboard API, never surfacing a rejection
- *  (a non-secure context or a denied permission degrades to a no-op — the
- *  menu item's promise stays fire-and-forget by contract, not by accident). */
-export function copyToClipboard(text: string): void {
+ *  to the caller's promise chain. Returns whether the copy landed
+ *  (2026-12-10 会话流四修 Task3: the bubble action chain's 复制 receipts on
+ *  this — the legacy fire-and-forget callers keep ignoring it unchanged). */
+export async function copyToClipboard(text: string): Promise<boolean> {
   try {
-    const p = navigator.clipboard?.writeText(text);
-    if (p !== undefined) void p.catch(() => {});
+    if (navigator.clipboard === undefined) return false;
+    await navigator.clipboard.writeText(text);
+    return true;
   } catch {
-    /* clipboard unavailable (older jsdom/embedded webviews) — nothing to do */
+    return false; // a non-secure context or denied permission — no throw
   }
 }
 

@@ -60,8 +60,8 @@ describe("statecover A4 — connection screen", () => {
     expect(card?.getAttribute("role")).toBe("status");
     expect(card?.textContent).toContain("正在连接 wudao 服务…");
     expect(card?.textContent).toContain("请重新打开 wudao 桌面应用"); // ω99-232: #4 — 旧句「检查 wudao 服务（sidecar）是否已启动」退役（去实现术语），同形 re-pin
-    // The spinner: IconSpinner is a static arc; the .spin class rotates it.
-    const spinner = card?.querySelector("svg.spin");
+    // The waiting glyph: the sparkle breathing star (Task8 — 全应用唯一工作符号).
+    const spinner = card?.querySelector("svg.breathe");
     expect(spinner).not.toBeNull();
     // The mono detail line keeps the state token reachable.
     expect(card?.querySelector(".connect-meta")?.textContent).toBe("wudao ui · connecting");
@@ -80,7 +80,7 @@ describe("statecover A4 — connection screen", () => {
     });
     const card = c.querySelector(".connect-card") as HTMLElement;
     expect(card.textContent).toContain("正在连接 wudao 服务…");
-    expect(card.querySelector("svg.spin")).not.toBeNull();
+    expect(card.querySelector("svg.breathe")).not.toBeNull();
     expect(card.querySelector(".connect-meta")?.textContent).toBe("wudao ui · authenticating");
   });
 
@@ -99,7 +99,7 @@ describe("statecover A4 — connection screen", () => {
     expect(card.getAttribute("role")).toBe("alert");
     expect(card.textContent).toContain("认证失败");
     expect(card.textContent).toContain("Token 无效或已过期 —— 请重新打开启动时打印的 URL 完成认证");
-    expect(card.querySelector("svg.spin")).toBeNull(); // a settled failure does not spin
+    expect(card.querySelector("svg.breathe")).toBeNull(); // a settled failure does not breathe
     // The mono detail line keeps the close code.
     expect(card.querySelector(".connect-meta")?.textContent).toBe("wudao ui · auth-failed · close 4401");
   });

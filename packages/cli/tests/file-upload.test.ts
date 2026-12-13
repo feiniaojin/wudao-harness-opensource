@@ -72,8 +72,10 @@ describe("submit with files — the full chain", () => {
     expect(raw).not.toContain(PDF_BYTES.toString("base64"));
     expect(raw).not.toContain("%PDF-1.7 wudao-omega99-55");
     const msgs = bodies[0]!.messages as Record<string, unknown>[];
-    const content = String(msgs[1]!.content);
-    expect(msgs[1]!.role).toBe("user");
+    // QC r8 §C1：wire 副本上时间注记被提升到用户消息之前——按内容定位而非固定下标。
+    const userMsg = msgs.find((m) => String(m.content).startsWith("review the attached spec"));
+    const content = String(userMsg?.content);
+    expect(userMsg?.role).toBe("user");
     expect(content.startsWith("review the attached spec\n\n[attached file \"spec.pdf\"")).toBe(true);
     expect(content).toContain(".wudao/attachments/files/");
     driver.dispose();

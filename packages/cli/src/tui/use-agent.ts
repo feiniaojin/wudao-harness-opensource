@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { createAgentDriver } from "../driver/agent-driver.js";
 import type { AgentDriver, AgentDriverOptions, DriverStatus, HistoryEntry, LiveState, RuleGate } from "../driver/agent-driver.js";
 import type { AgentHooks, AgentMessage, AgentState, LoopEvent, ModelClient, ReadStateTable, Tool } from "@wudao-org/core";
+import { PrefixLedger, withPrefixLedger } from "@wudao-org/core";
 import type { AskAnswer } from "../permission.js";
 import type { Mode } from "../permission.js";
 import type { AgentRegistry } from "../agents/index.js";
@@ -21,6 +22,9 @@ export interface UseAgentOptions {
   tools: Tool[];
   systemPrompt: string;
   canUseTool?: RuleGate;
+  /** 前缀账本（评审修 7）：宿主可注入已有账本（缺省在 driver 创建时新建
+   *  会话级单例并装饰 model——verbatim 转发纪律，subagentUpdateBox 同款）。 */
+  prefixLedger?: AgentDriverOptions["prefixLedger"];
   maxTurns?: number;
   /** ω-long-2 弧 C 续跑：撞 maxTurns 只重置预算窗。缺省由
    *  defaultMaxSlices() 给（无上限）；0 = 关掉切片（退化为硬停）。 */
@@ -291,14 +295,24 @@ export function useAgent(opts: UseAgentOptions): UseAgentResult {
   // The driver is the single owner of run/state logic; React holds it in a ref
   // (stable identity across renders) and re-reads immutable snapshots below.
   const driverRef = useRef<AgentDriver | null>(null);
+  // 前缀账本（评审修 7）：TUI 驱动道此前未挂账本——/ctx-diff 永远回「未
+  // 挂载」。会话级单例（driver 创建时装配一次），模型经装饰器观察。
+  const ledgerRef = useRef<PrefixLedger | null>(null);
   if (driverRef.current === null) {
-    driverRef.current = createAgentDriver(opts);
+    ledgerRef.current = opts.prefixLedger ?? new PrefixLedger({ sessionId: opts.sessionId ?? "tui" });
+    driverRef.current = createAgentDriver({
+      ...opts,
+      model: withPrefixLedger(opts.model, ledgerRef.current),
+      prefixLedger: ledgerRef.current,
+    });
   }
   const driver = driverRef.current;
 
   // Latest-opts refresh (the old optsRef): a run reads model/gates/hooks at
-  // ITS start, so mid-session swaps take effect on the next submit.
-  driver.setOptions(opts);
+  // ITS start, so mid-session swaps take effect on the next submit. 前缀账本
+  //（评审修 7）：刷新的 model 一律重装饰（装饰器无状态，重复包裹无害——
+  // 账本是同一单例），换 provider/模型后观察不断链。
+  driver.setOptions({ ...opts, model: withPrefixLedger(opts.model, ledgerRef.current!), prefixLedger: ledgerRef.current! });
 
   // Two channels, two useSyncExternalStore subscriptions: the status snapshot
   // is rebuilt only on change (reference equality holds between changes), the

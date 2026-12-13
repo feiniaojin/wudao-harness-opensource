@@ -122,7 +122,7 @@ import { lintPermissionRules, formatLintReport } from "wudao-harness/perms-lint"
 import { buildCompactBoundaryEntry, lastCompactBoundary, COMPACT_BOUNDARY_TYPE } from "wudao-harness/session-entry";
 import { buildContextReport, formatContextReport } from "wudao-harness/context-report";
 import {
-  applySummaryMarkers,
+  applyLatestSummaryWindow,
   dualSummaryPartition,
   manualCompact,
   messageEntryId,
@@ -5129,11 +5129,11 @@ const m52CompactionLintCtxEval: EvalDefinition<
     if (kept === undefined) throw new Error("no kept message after tier-2");
     const firstKeptId = messageEntryId(kept);
     await store.appendEntry("det37", buildCompactBoundaryEntry({ firstKeptEntryId: firstKeptId, reason: "threshold", tier: 2 }));
-    // Resume projection (exactly what the driver does), then continue.
+    // Resume projection (exactly what the driver does — 三文件 spec §4.1
+    // latest-window; 单 marker 时与旧 chain:true 逐字节等价), then continue.
     const entries = await store.loadSessionEntries("det37");
-    const resumed = applySummaryMarkers(
+    const resumed = applyLatestSummaryWindow(
       entries.filter((e): e is AgentMessage => "role" in e),
-      { chain: true },
     );
     const grown: AgentMessage[] = [...resumed];
     for (let i = 0; i < 8; i += 1) {

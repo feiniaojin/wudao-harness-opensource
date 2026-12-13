@@ -102,8 +102,9 @@ export function createAskUserPark(opts: {
 export interface AskUserLane {
   readonly park: AskUserPark;
   /** Mount on the finished driver port: merged status (pendingAskUser), the
-   *  answerAskUser op (the park), and the α2 recallSteer op (straight to the
-   *  driver's CAS face — the port-optional seam the server validates). */
+   *  answerAskUser op (the park), the α2 recallSteer op, and its Task-4
+   *  preempt twin steerNow (both straight to the driver's CAS face — the
+   *  port-optional seam the server validates). */
   mount(port: UiDriverPort, driver: AgentDriver): UiDriverPort;
 }
 
@@ -126,6 +127,8 @@ export function createAskUserLane(opts?: { readonly timeoutMs?: number }): AskUs
         getStatus: () => ({ ...(port.getStatus() as Record<string, unknown>), pendingAskUser: park.snapshot() }),
         answerAskUser: (answer?: string) => park.answer(answer),
         recallSteer: (index: number, text: string) => driver.recallSteer(index, text),
+        // 会话流四修 Task 4 — α2 CAS 家族的抢占孪生，同一 delegation 面。
+        steerNow: (index: number, text: string) => driver.steerNow(index, text),
         // An interrupt must not leave the card parked for the tool's leftover
         // 120s: reject FIRST (the tool settles as decide-yourself — the same
         // posture denyPendingAsk gives a parked permission), then interrupt.

@@ -5,7 +5,7 @@
 import type { AgentMessage } from "../types.js";
 import type { ModelToolDefinition } from "../tools/tool.js";
 import type { ModelClient } from "../ports/model-client.js";
-import { messageCharLength } from "./compaction-estimation.js";
+import { selectSummaryCandidate, type SummaryLadderTrace } from "./compaction-candidates.js";
 
 /** The full request construction for a warm-replay summary call (M24). */
 export interface SummaryReplayInput {
@@ -42,9 +42,10 @@ export interface SummaryReplayInput {
   readonly outstandingWork?: readonly OutstandingWorkItem[];
 }
 
-// The summarizer input cap, applied to the replayed span only. The cut lands
-// at the replay TAIL — everything before it stays byte-identical to the
-// conversation being compacted, so the prefix cache keeps hitting.
+// The summarizer input cap, applied to the replayed span only. Under the cap
+// the replay is byte-identical to the conversation being compacted (h0 — the
+// prefix cache keeps hitting). Over it the R1 candidate ladder rewrites the
+// replay (declared cold turn — see compaction-candidates.ts 的 M24 代价声明).
 const SUMMARY_SPAN_CAP_CHARS = 24000;
 
 // ---------------------------------------------------------------------------
@@ -144,22 +145,21 @@ export async function summarizeSpan(
   input: SummaryReplayInput,
   model: ModelClient,
   signal?: AbortSignal,
+  // R1（MiniMax Code 候选阶梯）：可选出参——测试/遥测观察哪级候选生效
+  //（hall/hmid/hmin/h0）。缺省 = 今天的调用形状，行为不变。
+  trace?: SummaryLadderTrace,
 ): Promise<string> {
   // A2（pi 996K→1.38M 事故根因）: reasoning/thinking NEVER enters the
-  // summary input — the strip runs BEFORE the cap loop, so the char budget
-  // counts exactly what is sent (messageCharLength ignores reasoning either
-  // way; the budget math is unchanged).
+  // summary input — the strip runs BEFORE the candidate ladder, so the char
+  // budget counts exactly what is sent (messageCharLength ignores reasoning
+  // either way; the budget math is unchanged).
   const replayInput = stripReasoningForSummary(input.messages);
-  // Keep messages from the head while the char budget lasts (always ≥1);
-  // the drop happens at the tail, never the head (prefix preservation).
-  const kept: AgentMessage[] = [];
-  let chars = 0;
-  for (const m of replayInput) {
-    const len = messageCharLength(m);
-    if (kept.length > 0 && chars + len > SUMMARY_SPAN_CAP_CHARS) break;
-    kept.push(m);
-    chars += len;
-  }
+  // R1（MiniMax Code §4 R1，request-only）：span 本身在帽内 → 逐字节原样
+  // （h0，R1 前后字节恒等——REGRESSION 钉死）；超帽 → hall(清空工具结果)
+  // → hmid(闭包中段删除) → hmin(最新真实用户问题)，取代旧的「从头部截、
+  // 尾部整段丢」。阶梯只改摘要器读到的这一份消息——持久化历史、summary
+  // 消息、compact_boundary 一律不动。
+  const kept = selectSummaryCandidate(replayInput, SUMMARY_SPAN_CAP_CHARS, trace) as AgentMessage[];
   // Pairing safety: never END the replay on an assistant tool_call whose
   // results fell past the cap — drop such trailing messages wholesale.
   while (kept.length > 0) {

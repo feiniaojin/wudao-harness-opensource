@@ -48,6 +48,19 @@ describe("ω99-279 deleteSessionFile — happy path 与双隐身", () => {
     expect((await readdir(sessionsDir())).includes(".trash")).toBe(true);
   });
 
+  it("三文件存储 review 修 b：ctx 视图随全量日志一起进 .trash（活区不留孤儿）", async () => {
+    const file = await seed("sess-ctx");
+    const ctxFile = join(sessionsDir(), "sess-ctx.ctx.jsonl");
+    await writeFile(ctxFile, `${JSON.stringify({ type: "ctx_header", data: { v: 1, systemPrompt: "s", createdAt: "t", fullLogBytes: 1, ctxLastEntryId: "x" } })}\n`, "utf8");
+    const r = await deleteSessionFile(sessionsDir(), "sess-ctx");
+    expect(r).toEqual({ deleted: true });
+    await expect(stat(ctxFile)).rejects.toMatchObject({ code: "ENOENT" }); // 活区没了
+    expect((await stat(join(sessionsDir(), ".trash", "sess-ctx.ctx.jsonl"))).isFile()).toBe(true); // 随 jsonl 进回收站
+    // 无 ctx 的会话（未压缩过）照常删——ctx 缺失静默。
+    await seed("sess-noctx");
+    expect(await deleteSessionFile(sessionsDir(), "sess-noctx")).toEqual({ deleted: true });
+  });
+
   it("搜索车道同集隐身：删除后 searchSessionFiles 也搜不到", async () => {
     await seed("sess-searchable", [{ role: "user", content: "needle-in-haystack 唯一正文" }]);
     const { searchSessionFiles } = await import("../src/driver/session-search.js");

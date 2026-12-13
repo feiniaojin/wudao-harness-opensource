@@ -26,11 +26,13 @@ import { tryQuotaParkError } from "./quota-park.js";
 import { ProviderHttpError, ReasoningMandatoryError, MissingRuntimeKeyError, isMandatoryReasoningRejection } from "./model-failure.js";
 import { MAX_ACCUM_CHARS, TRUNCATED_MARK, canonicalJson, capAccumulated } from "./openai-messages.js";
 import { parseToolCallArguments } from "./json-arguments.js";
+import { normalizeReasoning } from "./reasoning-blank.js";
 import {
   armMandatoryReasoningFlag,
   buildOpenAIRequestBody,
   effectiveReasoningEffort,
   enrichUsage,
+  normalizeOpenAiFinishReason,
   replayedReasoningTokens,
   toModelUsage,
   type ChatCompletionResponse,
@@ -175,12 +177,15 @@ async function generateOnce(
     role: "assistant",
     content,
     toolCalls: toolCalls && toolCalls.length > 0 ? toolCalls : undefined,
-    reasoning: reasoning || undefined,
+    reasoning: normalizeReasoning(reasoning),
     // M70 §1: the finish reason rides the message — the loop's truncated
     // tool-call guard keys on "length" (cut mid-arguments). Review F1: falsy
     // (null/empty) finish_reason values are skipped, not stored — the field
-    // stays OMITTED, per the omit-never-null discipline.
-    ...(choice?.finish_reason ? { stopReason: choice.finish_reason } : {}),
+    // stays OMITTED, per the omit-never-null discipline. 末批 Item 4: the
+    // taxonomy normalizer maps the legacy function_call spelling to
+    // tool_calls here at the wire boundary (a healthy tool-call completion
+    // must not ride as an unmapped value downstream fail-closed to error).
+    ...(choice?.finish_reason ? { stopReason: normalizeOpenAiFinishReason(choice.finish_reason) ?? choice.finish_reason } : {}),
   };
 }
 
@@ -384,6 +389,17 @@ export async function* streamOnce(
         } catch {
           continue;
         }
+        // 观测缝（pi 002fc8385）：归一化之前的原始帧旁路——纯观察不是 hook，
+        // 抛错吞掉；观察者拿到结构化克隆（chunk 是 JSON.parse 产物，
+        // structuredClone 必成功）——嵌套 delta/usage 的改写也碰不到引擎的读。
+        // 缺席 = 字节完全不变、零分配（Events ≠ Hooks）。
+        if (config.onRawFrame !== undefined) {
+          try {
+            config.onRawFrame(structuredClone(chunk));
+          } catch {
+            // 观察者的错永不进入流。
+          }
+        }
         // ω99-44: the chunk-form terminal signal (see isOpenAiStreamTerminal).
         if (isOpenAiStreamTerminal(chunk)) sawTerminal = true;
         // The usage-only trailing chunk (stream_options.include_usage) has an
@@ -521,8 +537,10 @@ export async function* streamOnce(
       role: "assistant",
       content: contentCapped ? content + TRUNCATED_MARK : content,
       toolCalls: calls.length > 0 ? calls : undefined,
-      reasoning: reasoning ? (reasoningCapped ? reasoning + TRUNCATED_MARK : reasoning) : undefined,
-      ...(finishReason !== undefined ? { stopReason: finishReason } : {}),
+      reasoning: normalizeReasoning(reasoningCapped ? reasoning + TRUNCATED_MARK : reasoning),
+      // 末批 Item 4: same taxonomy normalization as the non-streaming path
+      // (legacy function_call → tool_calls; unknown verbatim; never null).
+      ...(finishReason !== undefined ? { stopReason: normalizeOpenAiFinishReason(finishReason) ?? finishReason } : {}),
     },
   };
 }
@@ -546,7 +564,7 @@ function classifyMandatoryRejection(
   input: ModelInput,
   mr: MandatoryReasoningCall,
 ): ReasoningMandatoryError {
-  const ctx = resolveReasoningContext(config);
+  const ctx = resolveReasoningContext(config, input);
   const effort = effectiveReasoningEffort(input, config);
   const sent = mr.body ?? (effort !== undefined ? reasoningFormatBody(ctx, effort) : {});
   const repairBody = mandatoryRepairReasoningBody(ctx);

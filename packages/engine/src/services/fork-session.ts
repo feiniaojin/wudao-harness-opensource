@@ -5,6 +5,9 @@
 // entries, M33 session_name, M52 compact boundaries, and the M53
 // active_branch markers all ride over exactly as recorded — the fork starts
 // as a byte-identical twin whose future appends diverge onto their own file.
+// 末批 Item 3 的唯一例外：复制之后紧跟着追加一条 fork_stamp 通用条目
+// （见 forkSessionFile 内注释）——append-only 元数据，不是对副本字节的
+// 任何改写。
 //
 // 120-a A3 (a reference harness #6483 形) — the fork ALSO inherits the parent's
 // file-history lineage (the M37 per-session time machine under
@@ -16,10 +19,14 @@
 // style zero-copy: no snapshot payload is rewritten, no parent byte moves).
 // The fork's own new records land in its own dir; the parent's catalog and
 // payloads are untouched (no pollution in either direction).
-import { copyFile, mkdir, readFile, stat } from "node:fs/promises";
+import { appendFile, copyFile, mkdir, readFile, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { newSessionId } from "@wudao-org/core";
+
+/** 末批 Item 3（Qwen Code r8 形）：fork 戳格式的版本号。当前 1。未来戳的
+ *  形状演进时递增——旧戳按其自身版本判读，分析工具不猜。 */
+export const FORK_CACHE_VERSION = 1;
 
 /** Fresh fork id — the core UUIDv7 factory, same seam as every other
  *  session id (ω99-54; there was never a `fork-` prefix convention — the
@@ -127,6 +134,23 @@ export async function forkSessionFile(
   const targetId = pickTargetId(sessionsDir, sourceId, newId, generateId);
   await mkdir(sessionsDir, { recursive: true });
   await copyFile(source, join(sessionsDir, `${targetId}.jsonl`));
+  // 末批 Item 3（Qwen Code r8 形）：fork 时的缓存参数快照——字节复制之后
+  // 向新会话 JSONL 追加一条通用 fork_stamp 条目（append-only 元数据：
+  // { type, forkedAtSessionId, cacheVersion, at }）。未来的缓存分析工具据
+  // 此知道本会话从 sourceId fork 而来、可能与源共享前缀缓存状态；at 是
+  // 戳的落盘时刻（fork 时刻；父文件里对应字节的 mtime 语义不变）。父文件
+  // 字节永不动；再 fork 副本时旧戳随字节复制先行、新戳追加在后（链式可
+  // 判读）。无 role 字段——通用会话条目，loader 与 model_change 同样跳过。
+  await appendFile(
+    join(sessionsDir, `${targetId}.jsonl`),
+    `${JSON.stringify({
+      type: "fork_stamp",
+      forkedAtSessionId: sourceId,
+      cacheVersion: FORK_CACHE_VERSION,
+      at: new Date().toISOString(),
+    })}\n`,
+    "utf8",
+  );
   // 120-a A3: the fork's time machine inherits the parent's catalog —
   // shallow copy, reference-style payloads, fail-open. The history root
   // defaults to the .wudao convention (sibling of the sessions dir);

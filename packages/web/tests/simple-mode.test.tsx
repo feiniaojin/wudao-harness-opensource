@@ -5,7 +5,8 @@
 // the settings page's 偏好 switch is the only writer). Slice 2: activity cards (collapse/expand/
 // 8-line cap/error-first-line), the approval card (three paths, takeover),
 // and the recovery-instruction error card. Slice 3: the empty hero, the turn
-// status clock, the context ring, and the 排队/注入当前轮 lanes.
+// status clock, the context ring, and the busy-send direct path (Task6:
+// 排队/注入 lanes 退役——busy 提交直通驱动侧服务端排队，⏳ 气泡唯一展示).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -610,8 +611,8 @@ describe("M63 §D slice 3 — EmptyHero", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Slice 3 — the turn status (research 35 #6: stable label, clock only ≥15s,
-// queued/parked lines; the cancel hint retired by ω99-298 M13).
+// Slice 3 — the turn status (research 35 #6: stable label, clock only ≥15s;
+// the queue lines retired by Task6 — the ⏳ bubble is the queue's only face).
 // ---------------------------------------------------------------------------
 describe("M63 §D slice 3 — SimpleTurnStatus", () => {
   const live = (over: Partial<{ reasoning: string; answer: string; busyTools: { name: string; summary: string }[] }>) => ({
@@ -638,12 +639,12 @@ describe("M63 §D slice 3 — SimpleTurnStatus", () => {
       expect(label?.className).toContain("shimmer");
       expect(label?.closest(".ts-head")).not.toBeNull();
     }
-    // tools: BusyToolRow's .act-st spins; answering: the caret ▌ types —
+    // tools: BusyToolRow's .act-st breathes; answering: the caret ▌ types —
     // the label must not stack a SECOND spinner on top of either (0.3.81
     // user report: 回答时两个转圈).
     for (const l of [live({ busyTools: [{ name: "x", summary: "" }] }), live({ answer: "部分回答" })]) {
       const c = mount(<SimpleTurnStatus busy={true} live={l} />);
-      expect(c.querySelector(".turnstatus svg.spin")).toBeNull();
+      expect(c.querySelector(".turnstatus svg.breathe")).toBeNull();
       expect(c.querySelector(".ts-head .label")?.textContent).toContain("正在"); // the WHAT stays
       // ω99-298 (M13): the stop hint is retired — the composer's 停止 (Esc)
       // chip is the single stop affordance; the head row carries no echo.
@@ -670,10 +671,10 @@ describe("M63 §D slice 3 — SimpleTurnStatus", () => {
     expect(clock.textContent).toMatch(/已进行 1[56] 秒/);
   });
 
-  it("lists driver-queued steers; parked messages have NO line here (their one home is the composer chip)", () => {
-    const c = mount(<SimpleTurnStatus busy={true} live={live({})} queued={["注入这条"]} />);
-    expect(c.textContent).toContain("将在下一步前注入:注入这条");
-    expect(c.textContent).not.toContain("排队等下一轮"); // 0.3.81 精修: parked 双显退役
+  it("renders NOTHING per queued steer (Task6: the ⏳ bubble in the history tail is the queue's only face)", () => {
+    const c = mount(<SimpleTurnStatus busy={true} live={live({})} />);
+    expect(c.textContent).not.toContain("将在下一步前注入");
+    expect(c.querySelector(".queue-line")).toBeNull();
   });
 });
 
@@ -734,13 +735,13 @@ describe("M63 §D slice 3 — ContextMeter", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Slice 3 — the 排队/注入当前轮 lanes (research 35 #7) + the shield selector
-// riding the input area (research 35 #4).
+// Slice 3 — the busy-send direct path (Task6: 排队/注入 lanes 退役) + the
+// shield selector riding the input area (research 35 #4).
 // ---------------------------------------------------------------------------
-describe("M63 §D slice 3 — queue vs steer + shield row", () => {
+describe("M63 §D slice 3 — busy-send direct path + shield row", () => {
   const BUSY_LIVE = { live: { reasoning: "思考中", answer: "", busyTools: [] }, busy: true };
 
-  it("DEFAULT lane while busy parks locally (no submit op); the run ending flushes it", async () => {
+  it("Task6: busy submit goes DIRECT to the submit op (the driver's server-side queue); no local park", async () => {
     const h = mountedApp();
     await act(async () => {
       authOk(h.server.socket);
@@ -756,126 +757,41 @@ describe("M63 §D slice 3 — queue vs steer + shield row", () => {
     await act(async () => {
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
-    expect(opFrames(h).some((o) => o.op.op === "submit")).toBe(false); // parked, not sent
-    // 0.3.81 精修: the parked message shows EXACTLY ONCE — the composer chip
-    // (its actionable home, with the drop ×). The turn status no longer
-    // repeats it as a second line above the answer.
-    expect(h.container.querySelector(".parked-chip")).not.toBeNull();
-    expect(h.container.textContent).toContain("排队消息");
-    expect(h.container.textContent).not.toContain("排队等下一轮");
-    await act(async () => {
-      sendState(h, { busy: false });
-    });
+    // The op leaves immediately — no local parking, no lane chips, no chip row.
     expect(opFrames(h).some((o) => o.op.op === "submit" && o.op.text === "排队消息")).toBe(true);
+    expect(h.container.querySelector(".lane-toggle")).toBeNull();
     expect(h.container.querySelector(".parked-chip")).toBeNull();
+    // The busy placeholder keeps the queue semantics (Task4 default).
+    expect(input.placeholder).toContain("排队发送");
   });
 
-  it("flushes ONE parked message per run end (the rest wait for the run they start)", async () => {
+  it("Task6: the ⏳ queued bubbles ride the simple history tail (the queue's ONE face), wired to 立即发送 · 撤销", async () => {
     const h = mountedApp();
     await act(async () => {
       authOk(h.server.socket);
     });
     await replySettings(h, "simple");
     await act(async () => {
-      sendState(h, { ...BUSY_LIVE });
+      sendState(h, { ...BUSY_LIVE, queued: ["先看这个", "然后再说"] });
     });
-    const input = h.container.querySelector("textarea.wudao-input") as HTMLTextAreaElement;
-    for (const text of ["第一条", "第二条"]) {
-      await act(async () => {
-        type(input, text);
-      });
-      await act(async () => {
-        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-      });
-    }
+    const bubbles = h.container.querySelectorAll(".msg-user[data-queued]");
+    expect(bubbles.length).toBe(2);
+    expect(bubbles[0]!.querySelector(".bub")?.textContent).toContain("先看这个");
+    // The action chain rides the client seam: 立即发送 → steerNow op.
     await act(async () => {
-      sendState(h, { busy: false });
+      (Array.from(bubbles[0]!.querySelectorAll("button.bub-act")).find((b) => b.textContent === "立即发送") as HTMLButtonElement).click();
     });
-    const submits = opFrames(h).filter((o) => o.op.op === "submit");
-    expect(submits.length).toBe(1);
-    expect(h.container.querySelectorAll(".parked-chip").length).toBe(1);
-    // A new run starts and ends → the second message goes out.
+    expect(opFrames(h).some((o) => o.op.op === "steerNow" && o.op.index === 0)).toBe(true);
+    // 撤销 → recallSteer op.
     await act(async () => {
-      sendState(h, { busy: true });
+      (Array.from(bubbles[1]!.querySelectorAll("button.bub-act")).find((b) => b.textContent === "撤销") as HTMLButtonElement).click();
     });
+    expect(opFrames(h).some((o) => o.op.op === "recallSteer" && o.op.index === 1)).toBe(true);
+    // The queue drains (snapshot) → the bubbles follow.
     await act(async () => {
-      sendState(h, { busy: false });
+      sendState(h, { busy: false, queued: [] });
     });
-    expect(opFrames(h).filter((o) => o.op.op === "submit").length).toBe(2);
-  });
-
-  it("the 注入当前轮 lane submits immediately onto the steering channel", async () => {
-    const h = mountedApp();
-    await act(async () => {
-      authOk(h.server.socket);
-    });
-    await replySettings(h, "simple");
-    await act(async () => {
-      sendState(h, { ...BUSY_LIVE });
-    });
-    await act(async () => {
-      (h.container.querySelector(".lane-toggle button[data-lane='steer']") as HTMLButtonElement).click();
-    });
-    const input = h.container.querySelector("textarea.wudao-input") as HTMLTextAreaElement;
-    expect(input.placeholder).toContain("注入当前运行的任务");
-    await act(async () => {
-      type(input, "现在就插入");
-    });
-    await act(async () => {
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    });
-    expect(opFrames(h).some((o) => o.op.op === "submit" && o.op.text === "现在就插入")).toBe(true);
-    expect(h.container.querySelector(".parked-chip")).toBeNull();
-  });
-
-  // 墨线 T15 终门 — the chip language's selected state on the lane toggle: the
-  // ACTIVE lane is exactly `chip on`, the other stays bare `chip` (the pair is
-  // the whole state contract — swapping lanes swaps the suffix, nothing else).
-  it("T15 gate — lane chips: the active lane carries exactly `chip on`, the other bare `chip`", async () => {
-    const h = mountedApp();
-    await act(async () => {
-      authOk(h.server.socket);
-    });
-    await replySettings(h, "simple");
-    await act(async () => {
-      sendState(h, { ...BUSY_LIVE });
-    });
-    const queue = h.container.querySelector(".lane-toggle button[data-lane='queue']") as HTMLButtonElement;
-    const steer = h.container.querySelector(".lane-toggle button[data-lane='steer']") as HTMLButtonElement;
-    expect(queue.className).toBe("chip on"); // queue is the default lane
-    expect(steer.className).toBe("chip");
-    await act(async () => {
-      steer.click();
-    });
-    expect(queue.className).toBe("chip");
-    expect(steer.className).toBe("chip on");
-  });
-
-  it("a parked chip can be dropped; the lane toggle hides when idle", async () => {
-    const h = mountedApp();
-    await act(async () => {
-      authOk(h.server.socket);
-    });
-    await replySettings(h, "simple");
-    await act(async () => {
-      sendState(h, { ...BUSY_LIVE });
-    });
-    const input = h.container.querySelector("textarea.wudao-input") as HTMLTextAreaElement;
-    await act(async () => {
-      type(input, "会放弃的");
-    });
-    await act(async () => {
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    });
-    await act(async () => {
-      (h.container.querySelector(".parked-chip .drop") as HTMLButtonElement).click();
-    });
-    expect(h.container.querySelector(".parked-chip")).toBeNull();
-    await act(async () => {
-      sendState(h, { busy: false });
-    });
-    expect(opFrames(h).some((o) => o.op.op === "submit" && o.op.text === "会放弃的")).toBe(false);
-    expect(h.container.querySelector(".lane-toggle")).toBeNull(); // idle → hidden
+    expect(h.container.querySelectorAll(".msg-user[data-queued]").length).toBe(0);
   });
 
   it("the shield selector rides the composer toolbar; a tier pick rides setMode", async () => {
@@ -940,58 +856,12 @@ describe("M63 §D slice 4 — DiffView word-level highlight", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Review round — MEDIUM: the parked queue must SURVIVE every SimpleMode
-// unmount (the settings swap — M65-space §1's only in-app remount path);
-// LOW: a rejected answer op keeps
-// the ask answerable; NIT: an applied draft never re-arms on remount.
+// Review round — LOW: a rejected answer op keeps the ask answerable; NIT: an
+// applied draft never re-arms on remount. (The MEDIUM parked-queue survival
+// pin retired with the local queue itself — Task6: busy submits go straight
+// to the driver's server-side queue; nothing local survives a remount.)
 // ---------------------------------------------------------------------------
 describe("M63 §D review round", () => {
-  const BUSY_LIVE = { live: { reasoning: "思考中", answer: "", busyTools: [] }, busy: true };
-
-  it("MEDIUM: a parked message survives repeated settings swaps (SimpleMode unmounts), then flushes at run end", async () => {
-    const h = mountedApp();
-    await act(async () => {
-      authOk(h.server.socket);
-    });
-    await replySettings(h, "simple");
-    await act(async () => {
-      sendState(h, { ...BUSY_LIVE });
-    });
-    const input = h.container.querySelector("textarea.wudao-input") as HTMLTextAreaElement;
-    await act(async () => {
-      type(input, "排队幸存者");
-    });
-    await act(async () => {
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    });
-    expect(h.container.querySelector(".parked-chip")).not.toBeNull();
-    // Swap to the settings page (SimpleMode unmounts) and back.
-    await act(async () => {
-      // M64-visual §4: the 设置 entry is the topbar's ⚙ icon button now.
-      (h.container.querySelector(".topbar button[aria-label='设置']") as HTMLButtonElement).click();
-    });
-    expect(h.container.querySelector(".parked-chip")).toBeNull(); // the page swapped
-    await act(async () => {
-      (h.container.querySelector(".settings-head button") as HTMLButtonElement).click();
-    });
-    expect(h.container.textContent).toContain("排队幸存者"); // the park survived
-    // M65-space §1: the topbar mode pill is gone, so the second unmount cycle
-    // is another settings swap (the only in-app remount path left).
-    await act(async () => {
-      (h.container.querySelector(".topbar button[aria-label='设置']") as HTMLButtonElement).click();
-    });
-    await act(async () => {
-      (h.container.querySelector(".settings-head button") as HTMLButtonElement).click();
-    });
-    expect(h.container.textContent).toContain("排队幸存者");
-    expect(opFrames(h).some((o) => o.op.op === "submit" && o.op.text === "排队幸存者")).toBe(false);
-    // The run ends → the promise is kept.
-    await act(async () => {
-      sendState(h, { busy: false });
-    });
-    expect(opFrames(h).some((o) => o.op.op === "submit" && o.op.text === "排队幸存者")).toBe(true);
-  });
-
   it("LOW: a REJECTED answer op keeps the ask answerable and surfaces a notice; the retry resolves", async () => {
     const h = mountedApp();
     await act(async () => {
@@ -1123,7 +993,7 @@ describe("UI-3 C1 — busy tool rows in the simple face", () => {
     expect(cards[0]?.getAttribute("data-kind")).toBe("read");
     const row = cards[0]?.querySelector(".act-row") as HTMLElement;
     expect(row.tagName).toBe("DIV"); // not a button — nothing to expand while busy
-    expect(row.querySelector(".act-st.st-run svg.spin")).not.toBeNull();
+    expect(row.querySelector(".act-st.st-run svg.breathe")).not.toBeNull();
     expect(row.querySelector(".sr-only")?.textContent).toBe("进行中");
     expect(row.querySelector(".act-verb")?.textContent).toBe("读取");
     expect(row.querySelector(".act-file")?.textContent).toBe("src/pages/Login.tsx");
@@ -1300,7 +1170,7 @@ describe("UI-5 C7-A — the edit card's running state", () => {
     expect(card.getAttribute("data-status")).toBe("run"); // ◐, not a lying ✓
     const row = card.querySelector(".act-row") as HTMLElement;
     expect(row.getAttribute("data-status")).toBe("run");
-    expect(row.querySelector(".act-st.st-run svg.spin")).not.toBeNull();
+    expect(row.querySelector(".act-st.st-run svg.breathe")).not.toBeNull();
     expect(row.querySelector(".sr-only")?.textContent).toBe("进行中");
     expect((row.querySelector(".act-tail") as HTMLElement).textContent).toBe("正在写入…");
     // The dedup: the busy row for the SAME write is gone from .turnlive —
@@ -1354,7 +1224,7 @@ describe("UI-5 C7-A — the edit card's running state", () => {
     const card = h.container.querySelector(".act[data-kind='diff']") as HTMLElement;
     expect(card.getAttribute("data-status")).toBe("ok"); // ✓ — the honest flip
     expect(card.querySelector(".act-row")?.getAttribute("data-status")).toBe("ok");
-    expect(card.querySelector(".act-st svg.spin")).toBeNull();
+    expect(card.querySelector(".act-st svg.breathe")).toBeNull();
     expect((card.querySelector(".act-tail") as HTMLElement).textContent).toBe("查看改动");
   });
 
@@ -1368,7 +1238,7 @@ describe("UI-5 C7-A — the edit card's running state", () => {
       <SimpleActivityCard entry={{ kind: "tool", name: "shell", summary: "true", resultPreview: "" }} />,
     );
     expect(c.querySelector(".act")?.getAttribute("data-status")).toBe("ok");
-    expect(c.querySelector(".act .act-st svg.spin")).toBeNull();
+    expect(c.querySelector(".act .act-st svg.breathe")).toBeNull();
     expect((c.querySelector(".act .act-row .sr-only") as HTMLElement).textContent).toBe("完成");
     // isError still reads ✕ err.
     const err = mount(

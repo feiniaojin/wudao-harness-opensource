@@ -27,6 +27,8 @@
 // No pricing table exists in this codebase, so the report carries tokens
 // only (the optional missedCost field is reserved for when one lands).
 
+import { formatPrefixPointer, type ModelUsage, type PrefixCallObservation, type PrefixLedger, type PrefixPointer, type RetainedPrefixPair } from "@wudao-org/core";
+
 /** Prompt-cache TTL for idle attribution (pi port; Anthropic default 5min).
  *  The wiring overrides this with a provider's documented window when one
  *  exists (DeepSeek: 3 days, read as the maximum bound). */
@@ -200,11 +202,127 @@ export class CacheWasteMonitor {
   /** Observe one main-call row; returns the report when it is the FIRST of
    *  its cause this session, else null (deduped or no waste). */
   noteUsage(curr: CacheWasteTurn): CacheWasteReport | null {
+    const outcome = this.observeUsage(curr);
+    return outcome !== undefined && outcome.firstOfCause ? outcome.report : null;
+  }
+
+  /** 前缀账本 L3（评审修 1）：先分析、后去重的分离面。返回本次行的**原始
+   *  报告**（未被 cause 去重吞掉）+ 该 cause 是否首次——breach 路径必须绕过
+   *  monitor 的 cause 去重（一个已声明的良性 miss 不许吃掉本会话唯一的
+   *  miss 预算，让后来真正的未声明分歧静默）。baseline 照常推进。 */
+  observeUsage(curr: CacheWasteTurn): { readonly report: CacheWasteReport; readonly firstOfCause: boolean } | undefined {
     const report = analyzeCacheWaste(this.baseline, curr, this.idleTtlMs);
     const baseline = asCacheWasteBaseline(curr, this.baseline?.reportedCache ?? false);
     if (baseline !== null) this.baseline = baseline;
-    if (report === null || this.reportedCauses.has(report.cause)) return null;
+    if (report === null) return undefined;
+    const firstOfCause = !this.reportedCauses.has(report.cause);
     this.reportedCauses.add(report.cause);
-    return report;
+    return { report, firstOfCause };
   }
+}
+
+// ---------------------------------------------------------------------------
+// 前缀账本联合归因（Prefix Ledger L3，2026-12-12 spec §1.3）——miss 与账本
+// 记录的 join：声明过的 → 安静（coldTurnExpected 语义，零新通知面）；未声明
+// diverged → 通知升级为「<指针> 未声明变更（missedTokens=N）」——这是 M24
+// 不变量违规的 bug 信号。不改上面的 cause 优先级（非目标）。
+// ---------------------------------------------------------------------------
+
+/** join 的裁决：quiet=声明过（不通知）；breach=未声明分歧（升级通知）；
+ *  plain=无账本侧信号（走既有 formatCacheWasteNotice）。 */
+export interface PrefixJoinDecision {
+  readonly action: "quiet" | "breach" | "plain";
+  readonly notice?: string;
+}
+
+/** 未声明分歧的单行通知（升级形；每指针段一次会话内去重由调用侧管）。
+ *  DeepSeek-Reasonix round 4（PrefixShape.ToolSchemaTokens 对位）：工具
+ *  schema 引发的 stable 段分歧追加该面的字符体积（≈N 字符工具 schema）——
+ *  通知不只说「哪变了」，还说「多大的一面变了」。 */
+export function formatPrefixBreachNotice(pointer: PrefixPointer, missedTokens: number, toolSchemaChars?: number): string {
+  const schemaNote =
+    pointer.segment === "stable" && pointer.field === "tools" && toolSchemaChars !== undefined
+      ? `（≈${toolSchemaChars} 字符工具 schema）`
+      : "";
+  return `🩸 前缀未声明变更：${formatPrefixPointer(pointer)} —— M24 append-only 不变量疑似违规，约 ${missedTokens} tokens 重新计费${schemaNote}`;
+}
+
+/**
+ * 纯 join：一份 waste 报告 × 该调用的账本观察。只有 **未解释的 miss** 参与
+ * （cause==="miss"——model_changed/effort_changed/idle 已有自己的标签通知与
+ * 去重，join 不得吞掉既有通知面）；只有 main 流参与（修正 A）：非主流的
+ * diverged 是结构性差异（摘要器/子代理），永不升级告警。无观察（账本缺席/
+ * 未挂载）→ plain——绝不因为观察面缺席而吞掉既有通知。
+ */
+export function joinPrefixAttribution(
+  report: CacheWasteReport,
+  observation: PrefixCallObservation | undefined,
+): PrefixJoinDecision {
+  if (observation === undefined) return { action: "plain" };
+  if (observation.streamKey !== "main") return { action: "plain" };
+  if (report.cause !== "miss") return { action: "plain" };
+  // 评审修 8：quiet 需要 relation==="diverged"——声明对 identical/
+  // append_only 的调用不该吞任何东西（此处 plain 只对 miss 报告有语义）。
+  if (observation.declaredCauses.length > 0 && observation.relation === "diverged") return { action: "quiet" };
+  if (observation.undeclaredDiverged === true && observation.pointer !== undefined) {
+    return {
+      action: "breach",
+      notice: formatPrefixBreachNotice(observation.pointer, report.missedTokens, observation.toolSchemaChars),
+    };
+  }
+  return { action: "plain" };
+}
+
+/** 每指针段一次的会话内去重（「每因一次」纪律，指针段为因）。 */
+export class PointerBreachDedup {
+  private readonly seen = new Set<string>();
+
+  /** true = 本次应通知（并登记）；false = 同段已通知过。 */
+  shouldNotify(pointer: PrefixPointer): boolean {
+    const key = formatPrefixPointer(pointer);
+    if (this.seen.has(key)) return false;
+    this.seen.add(key);
+    return true;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 评审修 1+6 —— 组合面（spec §4-6 的组合测试形态）：monitor+join+dedup+
+// spill 装配成一个 per-session 通知器（session.ts 的 noteCacheWaste 缝本
+// 体）。语义：analyze 先于 cause 去重（breach 不被 monitor 预算饿死）；
+// breach 的真门是 PointerBreachDedup；既有标签通知只在 firstOfCause 时发。
+// ---------------------------------------------------------------------------
+
+export interface AttributedWasteNotifierDeps {
+  readonly monitor: CacheWasteMonitor;
+  readonly ledger: PrefixLedger;
+  readonly dedup: PointerBreachDedup;
+  readonly notify: (text: string) => void;
+  /** 法证落盘（未声明 diverged 的保留对；调用方自带 workspace/session 路径）。 */
+  readonly spill: (pair: RetainedPrefixPair) => void;
+  /** usage 行 → monitor 行（modelKey/effort/at 由装配点的活体配置决定）。 */
+  readonly rowOf: (u: ModelUsage) => CacheWasteTurn;
+}
+
+/** The session's ONE per-turn waste+prefix attribution seam. */
+export function makeAttributedWasteNotifier(deps: AttributedWasteNotifierDeps): (u: ModelUsage) => void {
+  return (u: ModelUsage): void => {
+    const outcome = deps.monitor.observeUsage(deps.rowOf(u));
+    if (outcome === undefined) return;
+    const { report, firstOfCause } = outcome;
+    const obs = deps.ledger.lastObservation();
+    if (obs !== undefined) deps.ledger.attachUsage("main", report.missedTokens);
+    const decision = joinPrefixAttribution(report, obs);
+    if (decision.action === "quiet") return;
+    if (decision.action === "breach" && obs?.pointer !== undefined) {
+      // breach 绕过 monitor 的 cause 去重——每指针段一次（真门）。
+      if (deps.dedup.shouldNotify(obs.pointer)) {
+        deps.notify(decision.notice ?? "");
+        const pair = deps.ledger.retainedPairs().at(-1);
+        if (pair !== undefined && pair.callSeq === obs.callSeq) deps.spill(pair);
+      }
+      return;
+    }
+    if (firstOfCause) deps.notify(formatCacheWasteNotice(report));
+  };
 }

@@ -423,6 +423,12 @@ export function isRetryableMutation(op: ClientOp): boolean {
     // replay (nothing left parked/queued answers false), and the vault keeps
     // a mid-flap replay from re-executing against a MOVED queue.
     case "recallSteer":
+    // 会话流四修 Task 4 — the α2 CAS family's preempt twin: a replay finds
+    // the entry consumed/moved → false (convergent), but the family law
+    // vaults driver-state mutations so a mid-flap replay re-serves the
+    // original verdict instead of re-firing the preempt against a MOVED
+    // queue. Mirrors the server's isVaultedMutation.
+    case "steerNow":
     case "answerAskUser":
     // 借鉴弧 δ — the same family law: convergent refusals on replay, the
     // vault keeps a mid-flap replay from detaching a MOVED busy row.

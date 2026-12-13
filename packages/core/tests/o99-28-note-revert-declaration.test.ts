@@ -158,10 +158,11 @@ describe("ω99-28 — the meta-note tail revert declares its cache cost", () => 
     expect(model.inputs.length).toBe(2);
     const call1 = model.inputs[0]!;
     const call2 = model.inputs[1]!;
-    expect(call1.messages[1]?.role).toBe("user");
-    expect(String(call1.messages[1]?.content)).toContain("<system_note>");
+    // QC r8 §C1：wire 副本上注记提升到最新真实用户消息之前（索引 0）。
+    expect(call1.messages[0]?.role).toBe("user");
+    expect(String(call1.messages[0]?.content)).toContain("<system_note>");
     expect(JSON.stringify(call2.messages)).not.toContain("system_note"); // reverted
-    expect(call2.messages[0]).toEqual(call1.messages[0]); // the prefix survives
+    expect(call2.messages[0]).toEqual(call1.messages[1]); // the prefix survives (past the hoisted line)
     const rows = usageRows(events);
     expect(rows[0]?.coldTurnExpected).toBeUndefined(); // the carrying call is bare
     expect(rows[1]?.coldTurnExpected).toBe(true);      // the revert is declared

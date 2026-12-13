@@ -106,6 +106,53 @@ describe("shapeGenericToolResult", () => {
       expect.stringContaining("[shaped h2/t3, +15 lines spilled]"),
     ]);
   });
+
+  // -----------------------------------------------------------------------
+  // 调研引入弧 R2（r3 §1.4 verdict）：JSON 形结果先走结构化缩短阶梯——
+  // 骨架（键名/数组形状）inline 保留，只缩长字符串；FULL 原文照旧 spill，
+  // 模型两者兼得。head/tail 降为兜底（解析失败/骨架超预算）。
+  // 旧「JSON 也一律 head/tail」无既有 pin（两套测试里无 JSON 用例——迁移
+  // 面 = 0，此处直接立新行为）。
+  // -----------------------------------------------------------------------
+
+  it("oversized JSON result: skeleton inline (all keys kept) + json-shortened line + full raw spilled", async () => {
+    const big = JSON.stringify({
+      session: "s-1",
+      results: Array.from({ length: 30 }, (_, i) => ({ id: i, body: "y".repeat(1_800) })),
+    });
+    const res = shapeGenericToolResult(big, { spillDir });
+    if (res === undefined) throw new Error("expected shaping");
+    expect(res.shaped).toContain("json-shortened: ");
+    expect(res.shaped).toContain("如需完整输出");
+    // 骨架：全部 30 个 id 字段可见（head/tail 只会剩头尾几个）。
+    expect(res.shaped).toContain('"session":"s-1"');
+    const ids = (res.shaped.match(/"id":\d+/g) ?? []).length;
+    expect(ids).toBe(30);
+    // inline 骨架在 byte 预算内。
+    expect(res.shaped.length).toBeLessThanOrEqual(DEFAULT_GENERIC_RESULT_CONFIG.byteThreshold);
+    // FULL 原文照旧 spill（模型两者兼得）。
+    const spillPath = /已保存至 (.+?)(\]| )/.exec(res.shaped)?.[1];
+    if (spillPath === undefined) throw new Error(`no spill path in:\n${res.shaped}`);
+    expect(await readFile(spillPath, "utf8")).toBe(big);
+  });
+
+  it("broken JSON falls back to legacy head/tail shaping (multi-line), single-line stays fail-open", async () => {
+    const broken = `{"partial": [\n${lines(1_500).trimEnd()},\n`; // 解析失败 + 1502 行
+    const res = shapeGenericToolResult(broken, { spillDir });
+    if (res === undefined) throw new Error("expected shaping");
+    expect(res.shaped).not.toContain("json-shortened:");
+    expect(res.shaped).toContain("省略"); // head/tail 旧行为
+    const spillPath = /完整输出已保存至 (.+?)\] \.\.\./.exec(res.shaped)?.[1];
+    expect(await readFile(spillPath ?? "/none", "utf8")).toBe(broken);
+    // 单行破损 JSON（无行粒度可切）= 既有 fail-open 透传（M46 doctrine 原样）。
+    const oneLiner = `{"partial": ${"z".repeat(60_000)}`;
+    expect(shapeGenericToolResult(oneLiner, { spillDir })).toBeUndefined();
+  });
+
+  it("compact JSON under both thresholds: untouched", () => {
+    const small = JSON.stringify({ ok: true, note: "x".repeat(200) });
+    expect(shapeGenericToolResult(small, { spillDir })).toBeUndefined();
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -193,5 +240,35 @@ describe("runAgentLoop — generic result shaping integration", () => {
     expect(msg?.content.split("\n").length).toBe(1_201); // 1200 lines + trailing newline — everything inline
     expect(msg?.content).not.toContain("省略");
     expect(await readdir(spillDir).catch(() => [])).toEqual([]); // nothing spilled
+  });
+
+  it("an MCP-style oversized JSON result lands in history as the shortened skeleton (R2 ladder)", async () => {
+    const mcpTool: Tool = {
+      name: "mcp__search__query",
+      description: "queries",
+      parameters: { type: "object", properties: { q: { type: "string" } }, required: ["q"] },
+      execute: async () => ({
+        content: JSON.stringify({
+          hits: Array.from({ length: 40 }, (_, i) => ({ rank: i, snippet: "w".repeat(1_500) })),
+        }),
+      }),
+    };
+    const model = recordingModel([
+      { role: "assistant", content: "", toolCalls: [{ id: "c1", name: "mcp__search__query", arguments: { q: "x" } }] },
+      { role: "assistant", content: "done" },
+    ]);
+    const state = stateWith([mcpTool]);
+    const { terminal } = await drain(runAgentLoop(state, model, {
+      maxTurns: 6,
+      gates: { todo: false, verify: false },
+      genericResultShaping: { spillDir },
+    }));
+
+    expect(terminal.reason).toBe("completed");
+    const msg = state.messages.find((m) => m.role === "tool");
+    expect(msg?.content).toContain("json-shortened: ");
+    // 骨架不丢：全部 40 个 rank 字段可见（head/tail 只剩头尾）。
+    expect((msg?.content.match(/"rank":\d+/g) ?? []).length).toBe(40);
+    expect(msg?.content).toContain("如需完整输出");
   });
 });

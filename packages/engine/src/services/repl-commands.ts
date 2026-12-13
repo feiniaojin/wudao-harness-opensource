@@ -299,6 +299,14 @@ export function parseReplCommand(
     return { kind: "rename", name: trimmed.slice("/rename".length).trim() };
   }
   if (trimmed === "/diff") return { kind: "diff" };
+  // 前缀账本（Prefix Ledger）：/ctx-diff [n]——bare 比较最近两次；`n` 与第
+  // n 次前比；"/ctx-diffx" 保持普通提示词（前缀邻居纪律，/diff 先例）。
+  if (trimmed === "/ctx-diff") return { kind: "ctxDiff" };
+  if (trimmed.startsWith("/ctx-diff ")) {
+    const raw = trimmed.slice("/ctx-diff".length).trim();
+    const n = /^(\d+)$/.exec(raw);
+    return n !== null ? { kind: "ctxDiff", n: Number(n[1]) } : { kind: "prompt", text: line };
+  }
   // M62 §3: /config [set local <key> <value>] — the report plus the one
   // writer (local tier; first write auto-gitignores).
   if (trimmed === "/config" || trimmed.startsWith("/config ")) {

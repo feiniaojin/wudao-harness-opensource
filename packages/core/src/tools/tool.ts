@@ -371,7 +371,16 @@ export function formatToolError(error: ToolArgumentError): string {
       // 统一用 `{ _unparsed: <原文> }` 把它交下来——这是故意的可见约定。校验器
       // 此前不认识它，报的是 "missing required argument …"，模型据此去补一个
       // 本来就有的字段。真实原因是那段 JSON 没解析出来，必须直说。
+      //
+      // Qwen Code r8 — 截断 ≠ 畸形：模型 token 用尽/流被砍会把 JSON 从中间
+      // 截断（"unexpected end of input"），这与「完整的坏 JSON」（引号/转义
+      // 错）不是一种病：前者重发即修复，后者要改写。错误串上以
+      // `[incomplete-args]` 标记区分——确定性、不依赖 V8 错误文案（见
+      // jsonLooksTruncated 的结构判定）。
       const where = error.toolName !== undefined ? ` for ${error.toolName}` : "";
+      if (jsonLooksTruncated(error.raw)) {
+        return `arguments${where} could not be parsed as JSON [incomplete-args] — the raw text was cut off before the JSON completed: ${truncateForError(error.raw)}. Re-send the complete call.`;
+      }
       return `arguments${where} could not be parsed as JSON — the raw text arrived as ${truncateForError(error.raw)}. Re-send the call with valid JSON (check quoting/escaping).`;
     }
   }
@@ -381,6 +390,31 @@ function typeName(value: unknown): string {
   if (value === null) return "null";
   if (Array.isArray(value)) return "array";
   return typeof value;
+}
+
+// Qwen Code r8 — 截断的结构判定（string/escape 感知的括号栈扫描）：扫到
+// 文本末尾时仍处于未闭合字符串、或括号栈非空 → 被截断。不用 V8 的
+// SyntaxError 文案（"Unterminated string"/"Expected ',' or '}'"… 随版本
+// 变化，且 `{"a": 1` 与完整畸形共用同一类文案）——结构信号跨引擎稳定。
+// `{"a": 1`（栈剩 `{`）与 `{"a": "bc`（未闭合字符串）都算截断；
+// `{"a": 1,}`（闭合完整、内容坏）不算。
+export function jsonLooksTruncated(raw: string): boolean {
+  let inString = false;
+  let escaped = false;
+  let sawStructure = false;
+  const stack: string[] = [];
+  for (const ch of raw) {
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') { inString = true; sawStructure = true; }
+    else if (ch === "{" || ch === "[") { stack.push(ch); sawStructure = true; }
+    else if (ch === "}" || ch === "]") stack.pop();
+  }
+  return sawStructure && (inString || stack.length > 0);
 }
 
 function escapeForDisplay(text: string): string {

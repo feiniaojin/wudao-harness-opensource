@@ -1,15 +1,14 @@
 // @vitest-environment jsdom
-// 借鉴弧 α2/α1 的 web 面：
-//   α2  LiveArea / SimpleTurnStatus 的排队行 ↩ 撤回钮（无 onRecall 时不渲染
-//       ——老面字节不变；点击带 (index, text) 上抛——CAS 对的原料）
+// 借鉴弧 α1 的 web 面：
 //   α1  AskUserCards 的 inline 形（.ask-card 无 scrim，chips+自由输入+解散都
 //       活）与 SimpleMode 的澄清卡挂载（pendingAsk + 权限卡优先）
+// （α2 的排队行 ↩ 撤回钮随本地排队整族退役——Task6：⏳ 气泡动作链接管，
+//   钉面迁 ui-queue-bubble.test.tsx。）
 import { afterEach, describe, expect, it, vi } from "vitest";
 import React from "react";
 import { act } from "react";
 import { mount, unmount } from "./css-test-utils.js";
 import { LiveArea } from "../src/components/LiveArea.js";
-import { SimpleTurnStatus } from "../src/components/SimpleTurnStatus.js";
 import { AskUserCards } from "../src/components/AskUserCards.js";
 import { SimpleMode } from "../src/components/SimpleMode.js";
 import type { DriverStatus, LiveState, PendingAskUser } from "../src/protocol.js";
@@ -27,31 +26,6 @@ const type = (el: HTMLInputElement, text: string): void => {
   setter?.call(el, text);
   el.dispatchEvent(new Event("input", { bubbles: true }));
 };
-
-describe("α2 — 排队行的 ↩ 撤回钮", () => {
-  it("LiveArea: renders the recall button per queued line; the click carries (index, text); absent onRecall renders the legacy line", async () => {
-    const onRecall = vi.fn();
-    const c = mount(<LiveArea live={live} queued={["甲", "乙"]} onRecall={onRecall} />);
-    const buttons = c.querySelectorAll("button.recall");
-    expect(buttons.length).toBe(2);
-    expect(c.textContent).toContain("将在下一步前注入:甲");
-    await act(async () => { (buttons[1] as HTMLButtonElement).click(); });
-    expect(onRecall).toHaveBeenCalledWith(1, "乙");
-    // The legacy face (no onRecall prop): the line renders WITHOUT a button.
-    const legacy = mount(<LiveArea live={live} queued={["甲"]} />);
-    expect(legacy.querySelectorAll("button.recall").length).toBe(0);
-    expect(legacy.textContent).toContain("将在下一步前注入:甲");
-  });
-
-  it("SimpleTurnStatus: the same affordance on the queue lines", async () => {
-    const onRecall = vi.fn();
-    const c = mount(<SimpleTurnStatus busy={true} live={live} queued={["排队中"]} onRecall={onRecall} />);
-    const btn = c.querySelector("button.recall") as HTMLButtonElement;
-    expect(btn).not.toBeNull();
-    await act(async () => { btn.click(); });
-    expect(onRecall).toHaveBeenCalledWith(0, "排队中");
-  });
-});
 
 describe("α1 — AskUserCards 的 inline 澄清卡", () => {
   it("inline renders .ask-card WITHOUT the scrim; chips answer by click; the dismiss lane works", async () => {
@@ -109,9 +83,6 @@ describe("α1 — SimpleMode 的澄清卡挂载", () => {
     onAnswerAskUser: async () => true,
     onShield: () => {},
     notify: () => {},
-    parked: [] as string[],
-    onPark: () => {},
-    onDropParked: () => {},
     onDraftApplied: () => {},
     rootCard: null,
     onAgentRootSwitch: async () => {},
@@ -164,14 +135,14 @@ describe("δ — 在飞工具行的「转入后台」钮", () => {
 
   it("LiveArea: renders the button only on callId-carrying rows; the click carries the callId; absent onDetachTool renders the legacy row", async () => {
     const onDetach = vi.fn();
-    const c = mount(<LiveArea live={busy} queued={[]} onDetachTool={onDetach} />);
+    const c = mount(<LiveArea live={busy} onDetachTool={onDetach} />);
     const buttons = c.querySelectorAll("button.detach");
     expect(buttons.length).toBe(1); // the callId-less row stays byte-identical
     expect(buttons[0]?.getAttribute("aria-label")).toContain("转入后台");
     await act(async () => { (buttons[0] as HTMLButtonElement).click(); });
     expect(onDetach).toHaveBeenCalledWith("call_1");
     // The legacy face (no handler): no button on ANY row.
-    const legacy = mount(<LiveArea live={busy} queued={[]} />);
+    const legacy = mount(<LiveArea live={busy} />);
     expect(legacy.querySelectorAll("button.detach").length).toBe(0);
     expect(legacy.textContent).toContain("pnpm build");
   });
@@ -195,9 +166,6 @@ describe("δ — 在飞工具行的「转入后台」钮", () => {
         onCycleMode={() => {}}
         onAnswerPermission={() => Promise.resolve(false)}
         notify={() => {}}
-        parked={[]}
-        onPark={() => {}}
-        onDropParked={() => {}}
         onDraftApplied={() => {}}
         rootCard={null}
         onAgentRootSwitch={async () => {}}

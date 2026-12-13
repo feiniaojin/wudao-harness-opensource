@@ -38,8 +38,9 @@ describe("listSlashCommands", () => {
       // PB-2（探针基础设施弧）: /probe（遥测直读查询，/context 后位的即时面）。
       "probe",
       "edit", "tree", "switch",
-      // M55 §A: the command-parity pack.
-      "init", "status", "cost", "rename", "diff", "config",
+      // M55 §A: the command-parity pack. 2026-12-12 前缀账本 L3：/ctx-diff
+      // 紧随 /diff（前缀差异报告的查询面）。
+      "init", "status", "cost", "rename", "diff", "ctx-diff", "config",
       // M55 §B: the medium-command pack. M63 §A: /provider joins after /effort.
       // 2026-08-23 persona 层：/persona joins after /provider.
       // 推理档三级配置 S4: /language joins after /effort (the session lane).

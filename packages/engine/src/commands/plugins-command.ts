@@ -59,6 +59,7 @@ export type PluginOp =
   | { readonly t: "install-local"; readonly path: string }
   | { readonly t: "install-spec"; readonly spec: string; readonly preview?: true }
   | { readonly t: "uninstall"; readonly id: string }
+  | { readonly t: "update"; readonly id?: string } // undefined = every installed market plugin
   | { readonly t: "enable"; readonly id: string }
   | { readonly t: "disable"; readonly id: string }
   | { readonly t: "market-add"; readonly source: string; readonly name?: string }
@@ -148,6 +149,14 @@ export function parsePluginArgs(argv: readonly string[]): { kind: "op"; op: Plug
       json,
     };
   }
+  if (head === "update") {
+    // plugin update [<name>[@<market>]]（2026-12-11 实测缺口：升级只能
+    // uninstall + install 两步）——缺省 = 全部已装市场插件。
+    if (rest.length > 0) return { kind: "usage", reason: `update takes at most one <name>[@<market>] (unexpected "${rest[0]}")` };
+    if (scope !== undefined) return { kind: "usage", reason: "--scope is only valid with install" };
+    if (nameFlag !== undefined) return { kind: "usage", reason: "--name is only valid with marketplace add" };
+    return { kind: "op", op: { t: "update", ...(second !== undefined ? { id: second } : {}) }, json };
+  }
   if (head === "uninstall" || head === "enable" || head === "disable") {
     if (second === undefined) return { kind: "usage", reason: `${head} expects <name>[@<market>]` };
     if (rest.length > 0) return { kind: "usage", reason: `${head} takes one <name>[@<market>] (unexpected "${rest[0]}")` };
@@ -190,6 +199,7 @@ const USAGE_BODY = `插件管理（插件是配置包：技能/命令/MCP/hooks 
   install <name>@<market> [--scope user|project]    安装（默认 user 作用域）
   install <本地路径>                                本地直装外部（CCB 家族上游包）插件 → .wudao/plugins/（project 作用域）
   uninstall <name>[@<market>]                       卸载（删目录 + 注销登记）
+  update [<name>[@<market>]]                        升级已装市场插件到市场最新（缺省 = 全部）
   enable|disable <name>[@<market>]                  启用 / 停用（停用即从映射隐藏）
   marketplace add <source> [--name <name>]          添加市场（owner/repo · git URL#ref · 本地目录 · marketplace.json 路径）
   marketplace list                                  市场清单
@@ -269,11 +279,17 @@ async function runPluginOp(op: PluginOp, ctx: RunContext): Promise<OpResult> {
           installed.length === 0
             ? "  （无已安装插件）"
             : installed
-                .map((r) => `  ${r.id.padEnd(34)}${(r.scope === "adhoc" ? "adhoc" : r.scope).padEnd(8)}${r.enabled ? "启用" : "停用"}  ${r.version ?? ""}`)
+                // 2026-12-11 真机反馈：长 id（>34 字符）时 padEnd 补不到空白，
+                // scope/启停直接贴上成「…marketplaceuser」——列间恒以两空格分隔。
+                .map((r) => `  ${r.id.padEnd(34)}  ${(r.scope === "adhoc" ? "adhoc" : r.scope).padEnd(8)}${r.enabled ? "启用" : "停用"}  ${r.version ?? ""}`)
                 .join("\n");
         return finish(
           0,
-          `已安装（登记 + 启停状态）：\n${rows}\n已加载（当前映射，含警告）：\n${formatPluginList(plugins)}`,
+          `已安装（登记 + 启停状态）：\n${rows}\n已加载（当前映射，含警告）：\n${
+            plugins.length === 0 && installed.length > 0
+              ? "  （无已加载插件——已安装的插件全部处于停用态，或磁盘目录不完整；上方登记行可核对）"
+              : formatPluginList(plugins)
+          }`,
           { installed, loaded: plugins.map(loadedJson) },
         );
       }
@@ -335,6 +351,47 @@ async function runPluginOp(op: PluginOp, ctx: RunContext): Promise<OpResult> {
         // (it refuses to guess deletions) — claim the deletion only when the
         // engine had nothing to warn about; the ⚠️ lines carry the nuance.
         return finish(0, [`✅ 已卸载 ${op.id}${warns.length === 0 ? "（目录与登记已删除）" : ""}`, receipt.text].join("\n"), { id: op.id, ...receipt.json });
+      }
+      case "update": {
+        // 市场插件升级 = 卸载 + 重装（既有 fail-closed 语义原样复用；本地/adhoc
+        // 装不属市场，跳过）。先刷新相关市场，目标版本与已装版本对比后逐条升级，
+        // 停用态随升级保轨。
+        const registered = await pluginListInstalled(engDeps);
+        const targets = op.id !== undefined
+          ? registered.filter((r) => `${r.name}@${r.market}` === op.id || r.name === op.id)
+          : registered.filter((r) => r.market !== LOCAL_PLUGIN_MARKET && r.scope !== "adhoc" && r.market !== "adhoc");
+        if (targets.length === 0) {
+          return finish(0, op.id !== undefined ? `（未找到已装插件 ${op.id}——尝试 install 而非 update）` : "（没有可升级的市场插件）", { updated: [], skipped: [] });
+        }
+        for (const m of [...new Set(targets.map((t) => t.market))]) await marketplaceUpdate(m, engDeps);
+        const updated: Array<{ id: string; from?: string; to?: string }> = [];
+        const skipped: Array<{ id: string; reason: string }> = [];
+        for (const t of targets) {
+          const id = `${t.name}@${t.market}`;
+          let entryVersion: string | undefined;
+          try {
+            entryVersion = readMarketplaceFile(join(marketplacesDir(env), t.market)).plugins.find((p) => p.name === t.name)?.version;
+          } catch {
+            entryVersion = undefined;
+          }
+          if (t.version !== undefined && entryVersion !== undefined && t.version === entryVersion) {
+            skipped.push({ id, reason: `已是最新 ${entryVersion}` });
+            continue;
+          }
+          const scope: "user" | "project" = t.scope === "project" ? "project" : "user";
+          await pluginUninstall(id, engDeps);
+          await pluginInstall(t.name, t.market, scope, engDeps);
+          if (!t.enabled) await pluginEnable(id, false, engDeps); // 停用态保轨（重装会复位）
+          updated.push({ id, ...(t.version !== undefined ? { from: t.version } : {}), ...(entryVersion !== undefined ? { to: entryVersion } : {}) });
+        }
+        const receipt = await rescanReceipt(ctx);
+        const lines = [
+          ...updated.map((u) => `✅ 已升级 ${u.id}${u.from !== undefined && u.to !== undefined ? `（${u.from} → ${u.to}）` : ""}`),
+          ...skipped.map((s) => `· ${s.id} ${s.reason}`),
+          ...(updated.length === 0 ? ["全部已是最新，无需升级"] : []),
+          receipt.text,
+        ];
+        return finish(0, lines.join("\n"), { updated, skipped, ...receipt.json });
       }
       case "enable":
       case "disable": {

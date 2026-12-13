@@ -1,27 +1,20 @@
 // SimpleComposer — M63 §D: the 简洁模式 input area around the shared
-// InputBox. While a run is in flight the lane toggle shows what a send will
-// do (research 35 #7): 排队 (default) holds the message for the NEXT run —
-// it will not disturb the current work; 注入当前轮 submits immediately —
-// the driver's steering queue injects it before the next model call. Both
-// lanes ride the SAME submit op; the difference is timing, which is exactly
-// the difference the driver's two steering outcomes ("steered" mid-run vs
-// auto-started at run end) already encode. M64-visual §2: the permanent
-// shield row is GONE — the three-shield permission selector (research 35
-// #4, B's component), the lane chips, and the parked chips all ride the
-// composer card's toolbar row through InputBox's controlsPrefix; the
-// context ring keeps its controlsSuffix slot beside the send button.
-// inkline Task 7 (spec §2): the lanes speak the chip language's `.on`
-// selected state, and ContextMeter renders the inline `.ctx` there.
+// InputBox. 会话流四修 Task6（spec §3.4 统一拍板）: the busy-send 发送档
+// chips and the parked chips are RETIRED — a busy submit
+// rides the submit seam straight to the driver, whose server-side queue
+// (Task4) holds it and whose ⏳ bubble (Task5, the history tail) is the
+// queue's ONE face. M64-visual §2: the permanent shield row is GONE — the
+// three-shield permission selector (research 35 #4, B's component) rides the
+// composer card's toolbar row through InputBox's controlsPrefix; the context
+// ring keeps its controlsSuffix slot beside the send button.
+// inkline Task 7 (spec §2): ContextMeter renders the inline `.ctx` there.
 import type { DriverStatus, Mode } from "../protocol.js";
 import type { RecentModel } from "../recent-models-store.js";
 import type { SlashCommandInfo } from "../slash.js";
 import type { ComposerImageDraft, ComposerFileDraft, SubmitWithImages } from "../attachments.js";
 import { InputBox } from "./InputBox.js";
-import { Icon } from "./Icon.js";
 import { ContextMeter } from "./ContextMeter.js";
 import type { ShieldMode } from "./ShieldSelector.js";
-
-export type SendLane = "queue" | "steer";
 
 export function SimpleComposer(props: {
   readonly busy: boolean;
@@ -29,14 +22,8 @@ export function SimpleComposer(props: {
   readonly commands: readonly SlashCommandInfo[];
   readonly connected: boolean;
   readonly ctx: DriverStatus["ctxTokens"];
-  /** The active lane (owned by SimpleMode — the flush lives there). */
-  readonly lane: SendLane;
-  readonly onLane: (lane: SendLane) => void;
-  /** Locally parked 排队 messages (chips with a drop affordance). */
-  readonly parked: readonly string[];
-  readonly onDropParked: (index: number) => void;
-  /** M79b: the widened submit seam (SimpleMode's submitRouted — images
-   *  cannot ride the queue lane, steer passes through). */
+  /** The widened submit seam (SimpleMode threads App's onSubmit through —
+   *  busy submits go DIRECT; the driver's queue or refusal owns the rest). */
   readonly onSubmit: SubmitWithImages;
   readonly onInterrupt: () => void;
   readonly onCycleMode: () => void;
@@ -81,7 +68,7 @@ export function SimpleComposer(props: {
    *  routing). Absent keeps the composer byte-identical. */
   readonly onSideAsk?: (text: string) => void;
 }): React.JSX.Element {
-  const { busy, mode, commands, connected, ctx, lane, onLane, parked, onDropParked, onSubmit, onSideAsk, onInterrupt, onCycleMode, onShield, onDraftApplied, draft, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault, controlsLead } = props;
+  const { busy, mode, commands, connected, ctx, onSubmit, onSideAsk, onInterrupt, onCycleMode, onShield, onDraftApplied, draft, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault, controlsLead } = props;
   return (
     <div className="simple-composer">
       <InputBox
@@ -95,51 +82,11 @@ export function SimpleComposer(props: {
         onShield={onShield}
         onCycleMode={onCycleMode}
         idlePlaceholder="用大白话描述你想构建什么"
-        busyPlaceholder={lane === "queue" ? "排队发送 —— 当前任务结束后处理" : "注入当前运行的任务……"}
+        // Task6: the busy placeholder keeps the queue semantics (Task4's
+        // busy-submit default) — the lane toggle that used to live here
+        // retired with the local parked queue.
+        busyPlaceholder="排队发送 —— 当前任务结束后处理"
         controlsLead={controlsLead}
-        controlsPrefix={
-          <>
-            {busy ? (
-              <div className="lane-toggle" role="radiogroup" aria-label="发送方式">
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={lane === "queue"}
-                  className={`chip${lane === "queue" ? " on" : ""}`}
-                  data-lane="queue"
-                  onClick={() => onLane("queue")}
-                  title="不打扰当前任务,等它结束后作为新任务发送 —— 当前任务结束后再处理你的消息"
-                >
-                  <Icon name="hourglass" size={13} /> 排队
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={lane === "steer"}
-                  className={`chip${lane === "steer" ? " on" : ""}`}
-                  data-lane="steer"
-                  onClick={() => onLane("steer")}
-                  title="在下一次思考前插入,立即影响当前任务 —— 消息会在下一步前插入当前任务"
-                >
-                  <Icon name="zap" size={13} /> 注入当前轮
-                </button>
-              </div>
-            ) : null}
-            {parked.length > 0 ? (
-              <div className="parked-row">
-                {parked.map((t, i) => (
-                  <span key={i} className="parked-chip">
-                    <Icon name="hourglass" size={11} />
-                    {`${t.slice(0, 24)}${t.length > 24 ? "…" : ""}`}
-                    <button type="button" className="drop" aria-label="放弃这条排队消息" onClick={() => onDropParked(i)}>
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-            ) : null}
-          </>
-        }
         controlsSuffix={<ContextMeter ctx={ctx} />}
         onDraftApplied={onDraftApplied}
         onBufferChange={onBufferChange}

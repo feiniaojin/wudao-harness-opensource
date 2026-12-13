@@ -419,3 +419,87 @@ describe("A3 review fix: livePermissionRequestHook reads the hook per decision",
     expect(await gate("read_file", {})).toBe("ask");
   });
 });
+
+// ---------------------------------------------------------------------------
+// 调研引入弧 R5（MiniMax Code r3 §2 采纳队列的工具面事实成文）——
+// Tool[] 的 run 级租约：engine/services/tools.ts 的 buildToolSet 一次性
+// 建数组，core loop 的 createDeferController(state.tools)（loop.ts:1000，
+// R3 弧后行号）在 run 起点 captured，defer.requestDefs() 执行期读的正是
+// 这份闭包数组。中途 rescan / addTools 永不换在飞 run 的引用——这是既有
+// 事实，本测试把它钉死（prompt-cache 纪律：run 内工具声明字节冻结的执行
+// 面依据）。
+// ---------------------------------------------------------------------------
+
+/** 最小具名工具（租约测试只需要名字与形状）。 */
+function stubNamedTool(name: string): Tool {
+  return buildTool({
+    name,
+    description: `stub ${name}`,
+    parameters: { type: "object" as const, properties: {}, additionalProperties: false },
+    execute: async () => ({ content: "CONTENT" }),
+  });
+}
+
+describe("R5 — the run-scoped Tool[] lease: identity-stable across a mid-run rescan", () => {
+  it("in-flight run keeps its Tool[] reference and name sequence; a new run reads the swapped set", async () => {
+    const f = tmpFixture();
+    try {
+      writeSkill(f.ws, "one");
+      const boot = await buildExtensionState(f.ws, [], { warn: quiet, env: f.env });
+      initExtensionRuntime(f.ws, [], boot, { warn: quiet, env: f.env });
+
+      const toolNamesPerCall: string[][] = [];
+      let entered = 0;
+      let release: (() => void) | undefined;
+      const model = {
+        generate: (input: { tools: { name: string }[] }): Promise<AssistantMessage> => {
+          entered += 1;
+          toolNamesPerCall.push(input.tools.map((t) => t.name));
+          return new Promise<AssistantMessage>((res) => {
+            release = () => res({ role: "assistant", content: "done" });
+          });
+        },
+      };
+      const tools = [stubReadTool()];
+      const driver = createAgentDriver({
+        model,
+        tools,
+        systemPrompt: "PROMPT",
+        summarize: summarizeToolCall,
+        canUseTool: async () => ({ behavior: "allow" as const }),
+      });
+
+      driver.submit("go");
+      await until(() => driver.getStatus().busy === true, "run to start");
+
+      // 模拟 run 中途的扩展面重扫（busy → swap 停泊）+ 迟到工具（busy →
+      // pendingTools 停泊）。两者都不许碰在飞 run 的工具数组。
+      writeSkill(f.ws, "two");
+      await rescanExtensions();
+      driver.addTools([stubNamedTool("late_tool")]);
+
+      // 租约断言：同一引用、同一名字序——requestDefs 执行期读的盒子没动。
+      expect(driver.state.tools).toBe(tools);
+      expect(driver.state.tools.map((t) => t.name)).toEqual(["read_file"]);
+
+      release?.();
+      await until(() => driver.getStatus().busy === false, "run to finish");
+
+      // 收束后停泊落地：新数组引用、追加了迟到工具——下一个 run 读新集。
+      expect(driver.state.tools).not.toBe(tools);
+      expect(driver.state.tools.map((t) => t.name)).toEqual(["read_file", "late_tool"]);
+
+      driver.submit("again");
+      await until(() => entered === 2, "second model call to enter");
+      release?.(); // 第二次 generate 重新停泊并重指 release——此刻放行
+      await until(() => driver.getStatus().busy === false, "second run to finish");
+      expect(toolNamesPerCall.length).toBe(2);
+      expect(toolNamesPerCall[0]).toEqual(["read_file"]); // 在飞 run 的请求面没动
+      expect(toolNamesPerCall[1]).toContain("late_tool"); // 新 run 拿到新集
+      driver.dispose();
+    } finally {
+      resetExtensionRuntime();
+      f.cleanup();
+    }
+  });
+});

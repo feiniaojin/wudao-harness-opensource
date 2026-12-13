@@ -541,6 +541,11 @@ describe("ω-3a reconnect replay (mutation idempotency)", () => {
       // 借鉴弧 α2/α1 — recall + ask answer are convergent-on-replay (nothing
       // left parked → false) but vaulted like every driver-state mutation.
       { op: "recallSteer", index: 0, text: "t" },
+      // 会话流四修 Task 4（spec §3）— the α2 CAS family's preempt twin:
+      // consumed/moved entry → false (convergent), vaulted so a mid-flap
+      // replay re-serves the verdict instead of re-firing the preempt
+      // against a MOVED queue.
+      { op: "steerNow", index: 0, text: "t" },
       { op: "answerAskUser", answer: "a" },
       // 借鉴弧 δ — mid-flight detach: convergent refusals on replay (the
       // call is no longer in flight → not_in_flight), vaulted like the α2/α1
@@ -727,7 +732,7 @@ describe("ω-3a reconnect replay (mutation idempotency)", () => {
     // 2026-12-01 provider-page rebuild: settingsDeleteKey (read — the
     // converging credentials delete, settingsDeleteProvider precedent)
     // joined the reads above → 81 + 1.
-    expect(actions.size).toBe(84); // 2026-12-09 草稿探活 op（83→84） // M85-pet §2 工具栏四 op 入表（77→81，写）；settingsDeleteKey 入读表（81→82）；settingsCreatePreset 入写表（82→83，重放不收敛=新 id）
+    expect(actions.size).toBe(85); // 会话流四修 steerNow op（84→85，写） // 2026-12-09 草稿探活 op（83→84） // M85-pet §2 工具栏四 op 入表（77→81，写）；settingsDeleteKey 入读表（81→82）；settingsCreatePreset 入写表（82→83，重放不收敛=新 id）
 
     // Report-86 review M1 (report 89 item 1): the count pin above is
     // RUNTIME-only — a new ClientOp action that never enters the lists trips

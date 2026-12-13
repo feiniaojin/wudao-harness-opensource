@@ -81,6 +81,73 @@ export interface ChatCompletionResponse {
   usage?: WireUsage;
 }
 
+// ---------------------------------------------------------------------------
+// 末批 Item 4（Qwen Code r8 形）— stop-reason 分类学纪律。
+// Qwen Code 维护一套各有专门处理的停因分类学；此前 openai 兼容 wire 对
+// finish_reason 只做原样透传，唯一被归一错类的形状是遗留 function_call：
+// 它是一次健康的工具调用完成，但原样透传后 core 的 summaryStopReasonOf
+// fail-closed 默认把它判成 error（健康完成被误判）。分类器穷举
+// OpenAI/DeepSeek/GLM/Qwen 实际会回的词表，每个类的预期行为逐条钉死：
+//
+//   stop           干净收尾。loop 正常最终化本轮；summary guard accept。
+//   length         输出上限截断。M70 截断工具调用守卫（loop.ts 键
+//                  stopReason==="length"）、max_tokens 自修复重试
+//                  （retry-ladder）、summary guard retry_shorter/
+//                  accept_truncated。
+//   tool_calls     模型要调工具。loop 的退出信号本来就是「收到一个
+//                  tool_use 块」（stop_reason 不可靠），此值只作旁证。
+//   function_call  【遗留拼写】同 tool_calls。在 wire 边界归一为
+//                  "tool_calls"（唯一的改写值——修的就是这个误分类）。
+//   content_filter 内容过滤截断。loop 的 content-filter 引导重试
+//                  （arc133）键 stopReason==="content_filter"；summary
+//                  guard 归 error。原样透传，绝不吞。
+//   其余/未知      原样透传（对 wire 诚实）；下游 fail-closed（如
+//                  summaryStopReasonOf 按 error 拒绝），绝不静默当 stop。
+//   null/空/缺席   忽略（omit-never-null，M70 review F1）——流式中间
+//                  chunk 的 finish_reason:null 从不落 stopReason。
+// ---------------------------------------------------------------------------
+
+/** The closed enumeration of finish_reason values the OpenAI-compatible
+ *  endpoints (OpenAI/DeepSeek/GLM/Qwen) actually return. Anything else is
+ *  an unmapped gateway quirk and passes through VERBATIM. */
+export const OPENAI_FINISH_REASON_TAXONOMY = [
+  "stop",
+  "length",
+  "tool_calls",
+  "function_call", // legacy spelling — normalized to the tool_calls class
+  "content_filter",
+] as const;
+
+/** The classification of one wire finish_reason（每个类的行为见上表）。 */
+export type OpenAiFinishClass = "stop" | "length" | "tool_calls" | "content_filter";
+
+/** Classify a wire finish_reason. Pure; unknown values return undefined
+ *  (unmapped — the caller passes them through verbatim, never silently
+ *  coerced to "stop"). */
+export function classifyOpenAiFinishReason(reason: string): OpenAiFinishClass | undefined {
+  switch (reason) {
+    case "stop":
+    case "length":
+    case "content_filter":
+      return reason;
+    case "tool_calls":
+    case "function_call": // legacy spelling → the tool_calls class
+      return "tool_calls";
+    default:
+      return undefined;
+  }
+}
+
+/** Normalize the wire's finish_reason to the AssistantMessage.stopReason
+ *  vocabulary: the legacy `function_call` spelling maps to `tool_calls`
+ *  (the one real fix of the taxonomy audit); every mapped value keeps its
+ *  own spelling; unmapped values pass through verbatim (honest to the wire);
+ *  falsy (null/""/absent) → undefined (omit-never-null). Pure. */
+export function normalizeOpenAiFinishReason(reason: string | undefined): string | undefined {
+  if (!reason) return undefined;
+  return classifyOpenAiFinishReason(reason) === "tool_calls" ? "tool_calls" : reason;
+}
+
 /** Wire usage shapes across OpenAI-compatible servers. */
 export interface WireUsage {
   prompt_tokens?: number;
@@ -165,7 +232,7 @@ export function replayedReasoningTokens(messages: readonly ModelInput["messages"
 function toOpenAIRequest(config: ProviderConfig, input: ModelInput, mr: MandatoryReasoningCall) {
   const messages = [
     { role: "system", content: input.systemPrompt },
-    ...input.messages.map((m) => toOpenAIMessage(m, config.reasoningReplay ?? "never")),
+    ...input.messages.map((m) => toOpenAIMessage(m, config.reasoningReplay ?? "never", config.reasoningWireConvention ?? "on-reasoning-only")),
   ];
   return assembleOpenAIBody(config, input, messages, mr.body);
 }
@@ -191,7 +258,7 @@ function assembleOpenAIBody(config: ProviderConfig, input: ModelInput, messages:
   // gates through effectiveReasoningEffort so they can never disagree.
   const effort = effectiveReasoningEffort(input, config);
   if (effort !== undefined) {
-    Object.assign(body, reasoningFormatBody(resolveReasoningContext(config), effort));
+    Object.assign(body, reasoningFormatBody(resolveReasoningContext(config, input), effort));
   }
   if (repairBody !== undefined) {
     Object.assign(body, repairBody);

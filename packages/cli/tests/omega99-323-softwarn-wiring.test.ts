@@ -77,7 +77,11 @@ describe("ω99-323 — 软警告接线 census（源钉）", () => {
     expect(src).toContain('softWarnSlot?: AgentDriverOptions["softWarnSlot"];');
     // 实际转发表达式（亲读定位）：opts 整个交给 driver，字段级转发不存在——
     // 重构成字段级构造时这两个字面消失 → 红 → 人裁定后演进钉。
-    expect(src).toContain("createAgentDriver(opts)");
-    expect(src).toContain("driver.setOptions(opts)");
+    // 2026-12-12 前缀账本评审修 7 演进钉：转发改为 {...opts, model: 装饰,
+    // prefixLedger} 的 spread 形（softWarnSlot 等字段仍整对象随 opts 传递，
+    // 只是外层多了账本装配）——字面随之演进，接线语义不变。
+    expect(src).toContain("createAgentDriver({");
+    expect(src).toContain("...opts,");
+    expect(src).toContain("driver.setOptions({ ...opts,");
   });
 });

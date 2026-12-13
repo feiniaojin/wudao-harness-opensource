@@ -412,11 +412,17 @@ export interface CompanionSnapshotWire {
 
 /** Upstream ops (client → server), minus the auth frame. */
 export type ClientOp =
-  | { op: "submit"; text: string; plan?: boolean; expand?: boolean; images?: readonly ImageBlockWire[]; files?: readonly FileBlockWire[]; sid?: string }
+  | { op: "submit"; text: string; plan?: boolean; expand?: boolean; images?: readonly ImageBlockWire[]; files?: readonly FileBlockWire[]; /** 会话流四修 spec §3：busy 档位——缺省/absent = "queue"（停车不抢占）；"now" = 停车 + 立即抢占在飞模型流。老客户端不带该字段 ≡ queue（协议缺省）。 */ steer?: "queue" | "now"; sid?: string }
   | { op: "interrupt"; sid?: string }
   | { op: "setMode"; mode: Mode; sid?: string }
   | { op: "answerPermission"; allow: boolean; reason?: string; /** 0.3.14 #1: the answer's scope — "session"/"always" record a rule (absent = once). */ scope?: "session" | "always"; sid?: string }
   | { op: "recallSteer"; index: number; text: string; sid?: string }
+  /** 会话流四修 Task 4（spec §3）— preempt ONE still-queued steering message
+   *  now: same CAS addressing as recallSteer (index+text from the same state
+   *  frame; consumed/moved → false with zero action). A hit fires the stream
+   *  preempt; the loop's next drain takes exactly this text. Vaulted like
+   *  recallSteer (convergent refusals on replay — the family law). */
+  | { op: "steerNow"; index: number; text: string; sid?: string }
   | { op: "answerAskUser"; answer?: string; sid?: string }
   /** 借鉴弧 δ（penguin 367ab084 思想）— move ONE in-flight tool call to the
    *  background: its result stops blocking the turn (the run closes at the

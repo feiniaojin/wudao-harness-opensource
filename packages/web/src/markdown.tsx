@@ -103,7 +103,7 @@ function CodeBlock({ lang, lines, meta }: { lang?: string; lines: string[]; meta
     if (timer.current !== undefined) window.clearTimeout(timer.current);
   }, []);
   const onCopy = (): void => {
-    copyToClipboard(lines.join("\n"));
+    void copyToClipboard(lines.join("\n")); // Task3 评审：返回值无消费者，void 对齐习惯
     setDone(true);
     if (timer.current !== undefined) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setDone(false), 1200);

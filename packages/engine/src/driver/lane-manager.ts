@@ -21,7 +21,7 @@
 // 本模块按降配 preset 新建。server/web 的车道化（lane 表、帧 sid 寻址）是
 // 后续弧——本模块是它们的生命周期地基。
 import { join } from "node:path";
-import { createJsonlSessionStore, activeBranchLeafKey, applySummaryMarkers, repairOrphanedToolCalls, resumeChain, createMultiSlotLeaseBox } from "@wudao-org/core";
+import { createJsonlSessionStore, activeBranchLeafKey, applyLatestSummaryWindow, repairOrphanedToolCalls, resumeChain, createMultiSlotLeaseBox } from "@wudao-org/core";
 import type { AgentMessage, MultiSlotSessionLeaseBox } from "@wudao-org/core";
 import type { AgentDriver } from "./agent-driver.js";
 import { createDriverSession } from "./session.js";
@@ -132,7 +132,8 @@ function sideLanePreset(base: DriverSessionOptions): Partial<DriverSessionOption
 }
 
 /** Load a session's resumable history (the pet lane's exact recipe, ui.ts
- *  380-387: branch-walk → chain-aware summary projection → orphan repair).
+ *  380-387: branch-walk → latest-window summary projection（三文件 spec §4.1）
+ *  → orphan repair).
  *  Zero messages / no file → undefined (the lane opens FRESH — the ω99-211
  *  deferred materialization then keeps an never-used lane off disk). */
 async function loadLaneHistory(sessionsDir: string, sessionId: string): Promise<AgentMessage[] | undefined> {
@@ -140,7 +141,7 @@ async function loadLaneHistory(sessionsDir: string, sessionId: string): Promise<
   const entries = await store.loadSessionEntries(sessionId);
   const messages = entries.filter((e): e is AgentMessage => "role" in e);
   if (messages.length === 0) return undefined;
-  return repairOrphanedToolCalls(applySummaryMarkers(resumeChain(messages, activeBranchLeafKey(entries)), { chain: true }));
+  return repairOrphanedToolCalls(applyLatestSummaryWindow(resumeChain(messages, activeBranchLeafKey(entries))));
 }
 
 /** 138 续（2026-11-03 用户拍板「桌面端新会话从上次工作区起步」）：把

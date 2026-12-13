@@ -100,6 +100,29 @@ export function preserveSection(preserve: string | undefined): string {
   return `\n${PRESERVED_BY_AGENT_LEAD}\n${preserve.trim()}\n`;
 }
 
+// 采纳队列末批 Item 1（Kimi Code r7 compactionRetention 形）：诚实省略标记。
+// Kimi 给每条被丢弃的消息标注「是否被摘要覆盖」；wudao 的简单版是一行
+// 计数——总共删了多少条、其中多少条未被摘要覆盖。原始字节永远可从
+// append-only 的 JSONL 会话日志重查，这行只是把「丢了什么」说出口（tier-0/1
+// 的 [cleared]/[stub] 冻结标记是更早一层的省略披露，本行是 tier-2 边界自己
+// 的那一份）。
+/** The elision marker's lead word（与摘要正文同语言的固定文案）. */
+export const ELISION_MARKER_LEAD = "已删除";
+
+/** The honest elision count line — rides the summary BODY (after the
+ *  summarized text, before the system note). `dropped` = messages removed by
+ *  THIS boundary; `uncovered` = how many of them carry no summary coverage
+ *  (deterministic digest/static paths: ALL of them — role counts and riders
+ *  are structure, not per-message summaries; the LLM lane: 0 — the whole
+ *  span was handed to the summarizer, a DECLARED coverage, not a verified
+ *  one). `dropped <= 0` renders "" (a boundary that deleted nothing must not
+ *  claim a zero-count elision — absence is the honest form). Pure. */
+export function elisionMarkerSection(dropped: number, uncovered: number): string {
+  if (dropped <= 0) return "";
+  return `\n${ELISION_MARKER_LEAD} ${dropped} 条消息（其中 ${uncovered} 条未被摘要覆盖，如需可从 JSONL 日志重查）`;
+}
+
+
 /** Read the rotation header back off a composed summary message (the tests'
  *  pin + the future 125b window-identity reader). Returns the rationale only
  *  when the header line sits directly after the marker prefix. Pure. */

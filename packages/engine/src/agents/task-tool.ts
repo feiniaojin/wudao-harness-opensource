@@ -81,7 +81,7 @@ import { canonicalJson } from "../workflow/structured-output.js";
 import {
   BUILTIN_ROLE_NAMES, DEFAULT_CHILD_TURNS, PILOT_NUDGE,
   defaultChildToolsFor, parseJsonObject, parseImageIdsArg, subagentEventWithUsage,
-  stateWord, runChild,
+  stateWord, runChild, credentialPreflight,
 } from "./task-tool-support.js";
 import type { AgentsTaskToolOptions } from "./task-tool-support.js";
 export type { AgentsTaskToolOptions } from "./task-tool-support.js";
@@ -741,6 +741,23 @@ export async function executeTask(
   // else the armed run's live level, else (guard-out / un-armed /
   // armed-unset) the boot baseline via the ?? fallback. requested untouched.
   const receipt = { requested, effective: effortToSend ?? effective };
+
+  // round5 采纳（hive 凭据预检）：本次派生进入并发扇出（registry 已有 ≥2
+  // 个 queued|running 孩子，即本次是第 3+ 个）时，先做一次阻塞式凭据预检
+  // （max_tokens=1 最小请求，10s 有界）。auth 类失败 → 一个立即错误（替代
+  // N 个各自失败的扇出孩子）；非 auth 瞬时故障放行；小扇出（<3）零开销。
+  // 阈值取 3+ 而非 2+：2 孩子重叠是 registry 的 overlap 检测常态车道，逐
+  // 派生加打模型会与脚本化模型的调用奇偶契约冲突；3+ 才是失败放大的
+  // 复合区。放在 worktree/写域等副作用之前——坏凭据不留任何已分配目录。
+  if (ctx.registry.status().filter((s) => s.status === "queued" || s.status === "running").length >= 2) {
+    const authError = await credentialPreflight(childModel);
+    if (authError !== undefined) {
+      return {
+        content: `task failed: credential preflight rejected the fan-out — the model rejected the credentials (${authError}); no children were spawned. Fix the provider credentials (key/endpoint) and retry.`,
+        isError: true,
+      };
+    }
+  }
 
   // Worktree isolation (spec §D): worktree roles run in
   // `.wudao/wt/<runId>/<role>-<n>` and their tool set is re-rooted there.

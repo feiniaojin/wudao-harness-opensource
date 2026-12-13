@@ -677,6 +677,13 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
             reply(undefined, "submit needs a text string");
             return;
           }
+          // 会话流四修 spec §3：busy 档位——缺省/absent = "queue"（老客户端
+          // 协议缺省，字节等价排队）；"now" = 停车 + 立即抢占。typed 门：
+          // 非法值早拒，driver 不被调。
+          if (o.steer !== undefined && o.steer !== "queue" && o.steer !== "now") {
+            reply(undefined, "submit steer must be \"queue\" | \"now\" when present");
+            return;
+          }
           // M79 §4: the optional `images` field (protocol v1 increment — old
           // clients omit it, no behavior change). Shape-validated here; the
           // refs were minted by attachmentSave and the driver carries them
@@ -727,6 +734,7 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
             ...(o.expand === false ? { expand: false } : {}),
             ...(images !== undefined ? { images } : {}),
             ...(files !== undefined ? { files } : {}),
+            ...(o.steer === "now" ? { steer: "now" as const } : {}),
           }));
           return;
         }
@@ -781,6 +789,24 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
             return;
           }
           reply(lane.recallSteer(o.index, o.text));
+          return;
+        // 会话流四修 Task 4（spec §3）—— 已停车消息的按条抢占：α2 recallSteer
+        // 的同款 CAS 面（index+text 同帧相符才动手）。OPTIONAL like
+        // recallSteer：未挂方法的 driver 干净拒答。
+        case "steerNow":
+          if (typeof o.index !== "number" || !Number.isInteger(o.index) || o.index < 0) {
+            reply(undefined, "steerNow needs index: non-negative integer");
+            return;
+          }
+          if (typeof o.text !== "string") {
+            reply(undefined, "steerNow needs text: string");
+            return;
+          }
+          if (lane.steerNow === undefined) {
+            reply(undefined, "steerNow not supported by this driver");
+            return;
+          }
+          reply(lane.steerNow(o.index, o.text));
           return;
         // 借鉴弧 α1（Codex 0.154 思想）— 回答停泊中的 ask_user 澄清卡：带文
         // =用户的回答（或点选的 chip 标签）；空/缺 = 解散（工具收到 error 结

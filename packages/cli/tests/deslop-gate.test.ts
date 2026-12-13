@@ -110,8 +110,10 @@ async function armedDriver(
 }
 
 const allowGate: Gate = () => ({ behavior: "allow" as const });
-const editCall = (path: string) => [
-  { role: "assistant" as const, content: "", toolCalls: [{ id: "c1", name: "edit", arguments: { path } }] },
+// QC r8 §A2：跨 submit 的重发须换 callId——同 id 同指纹的重发会被回放守卫
+// 以缓存作答（Qwen 同款语义），夹具固定 "c1" 会把「收据覆盖」测例误撞成回放。
+const editCall = (path: string, id = "c1") => [
+  { role: "assistant" as const, content: "", toolCalls: [{ id, name: "edit", arguments: { path } }] },
   { role: "assistant" as const, content: "done" },
 ];
 
@@ -150,7 +152,7 @@ describe("ω99-56 — file-edits approval gate (deslop)", () => {
       // Same path, same tool: the receipt answers — NO new ask (the run would
       // park forever if it asked, so settling IS the no-ask proof).
       driver.setOptions({
-        model: createScriptedModel(editCall("src/a.ts")),
+        model: createScriptedModel(editCall("src/a.ts", "c2")),
         tools: [editTool(flag), readTool()],
         systemPrompt: "s",
         summarize: summarizeToolCall,

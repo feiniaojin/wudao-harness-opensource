@@ -102,8 +102,11 @@ describe("MetaNote channel", () => {
     }));
     const call1 = model.inputs[0]?.messages ?? [];
     expect(call1.length).toBe(2);
-    expect(call1[1]?.role).toBe("user");
-    expect(call1[1]?.content).toBe("<system_note>\nEARLY-NOTE\n</system_note>");
+    // QC r8 §C1：降级 user 道注记在 wire 副本上被提升到最新真实用户消息之前
+    //（用户指令是模型读到的最后一件事）——[note, "hi"] 而非 ["hi", note]。
+    expect(call1[0]?.role).toBe("user");
+    expect(call1[0]?.content).toBe("<system_note>\nEARLY-NOTE\n</system_note>");
+    expect(call1[1]?.content).toBe("hi");
     // Projection-only: the state never saw the degraded message.
     expect(state.messages.length).toBe(2); // user + assistant
     const metaEvents = events.filter((e): e is Extract<LoopEvent, { type: "meta_note" }> => e.type === "meta_note");
@@ -149,7 +152,8 @@ describe("MetaNote channel", () => {
     // Call 1: the turn-0 push drained into the SAME call — no tool_result
     // yet, so it degraded to a projected user message.
     expect(model.inputs[0]?.messages.length).toBe(2);
-    expect(model.inputs[0]?.messages[1]?.content).toBe("<system_note>\nSAME-CALL-NOTE\n</system_note>");
+    // QC r8 §C1：wire 副本上注记提升到最新真实用户消息之前（索引 0）。
+    expect(model.inputs[0]?.messages[0]?.content).toBe("<system_note>\nSAME-CALL-NOTE\n</system_note>");
     // Call 2: the mid-run note (pushed during call 1) is in the tool_result tail.
     const last = model.inputs[1]?.messages.at(-1);
     expect(last?.content).toContain("<system_note>\nFILE-CHANGED-SENTINEL\n</system_note>");

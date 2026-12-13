@@ -3,7 +3,7 @@
 // 纯函数模块：零包内依赖（config 类型 + tool-call-ids 除外），无环。
 import type { FileBlock, ImageBlock, ModelInput } from "@wudao-org/core";
 import { truncateSafe } from "@wudao-org/core";
-import type { ReasoningReplay } from "./config.js";
+import type { ReasoningReplay, ReasoningWireConvention } from "./config.js";
 import { restoreToolCallId, restoreToolCallIds } from "./tool-call-ids.js";
 
 // OOM fix: per-response accumulation caps. A degenerate endpoint (or an
@@ -42,7 +42,33 @@ function replayReasoning(m: Extract<ModelInput["messages"][number], { role: "ass
   return m.toolCalls !== undefined && m.toolCalls.length > 0 ? m.reasoning : undefined;
 }
 
-export function toOpenAIMessage(m: ModelInput["messages"][number], replay: ReasoningReplay = "never") {
+/** MiMo-Code 发现（round 5，opencode 对 DeepSeek 的实测）：DeepSeek 兼容线
+ *  在 reasoning 回放里要求空 reasoning_content 也回传——empty ≠ absent，缺
+ *  字段的 tool-call 历史轮可能被拒或行为漂移。我们的空白归一
+ *  （reasoning-blank：网关 " " 不是思考）把管线内空白归 undefined——正确；
+ *  但归一发生在入站转换（openai-engine），线上层已无法区分「原本空白」与
+ *  「从未有字段」。裁定：replay 契约命中的 tool-call 轮**一律**保持字段在
+ *  场（缺存储思考 → 空串）——这正是 DeepSeek interleaved-thinking 的文档
+ *  契约（tool-call 轮携带 reasoning_content，无思考时空串）。非工具轮与
+ *  never 模式字节不变；ω-2a 截断尾仍整字段省略（不完整的不冒充完整）。 */
+function blankReasoningRides(m: Extract<ModelInput["messages"][number], { role: "assistant" }>, replay: ReasoningReplay): boolean {
+  if (replay === "never") return false;
+  if (m.reasoning !== undefined) return false; // 有存储值（含截断尾）走既有路径
+  return m.toolCalls !== undefined && m.toolCalls.length > 0;
+}
+
+/** opencode round 4 —— DeepSeek 线约的在场判定：convention "always" 时字段
+ *  在**所有** assistant 消息在场（取证：opencode transform.ts "Deepseek
+ *  requires all assistant messages to have reasoning on them"）。与内容回放
+ *  正交：内容仍由 replay 契约 + ω99-39 cap 管；被内容契约拒绝的轮（replay
+ *  never、非工具轮、截断尾）以空串保形——在场是线形态，空串零计费零缓存
+ *  损耗。缺省 on-reasoning-only = 现行行为，非 DeepSeek 线字节零变更。 */
+function fieldRidesBlank(m: Extract<ModelInput["messages"][number], { role: "assistant" }>, replay: ReasoningReplay, convention: ReasoningWireConvention): boolean {
+  if (convention === "always") return true;
+  return blankReasoningRides(m, replay);
+}
+
+export function toOpenAIMessage(m: ModelInput["messages"][number], replay: ReasoningReplay = "never", convention: ReasoningWireConvention = "on-reasoning-only") {
   switch (m.role) {
     case "user":
       return { role: "user", content: m.content };
@@ -58,7 +84,16 @@ export function toOpenAIMessage(m: ModelInput["messages"][number], replay: Reaso
           : {}),
         // Appended AFTER the pinned fields: the default (never) request bytes
         // are unchanged, and an enabled replay only grows the message tail.
-        ...(reasoning !== undefined ? { reasoning_content: reasoning } : {}),
+        // MiMo-Code: a replay-eligible tool turn with no stored reasoning
+        // rides an EMPTY reasoning_content — the field's presence is the
+        // contract (empty ≠ absent), not its content.
+        // opencode round 4: convention "always" extends the presence
+        // contract to EVERY assistant message (value = replay bytes ?? "").
+        ...(reasoning !== undefined
+          ? { reasoning_content: reasoning }
+          : fieldRidesBlank(m, replay, convention)
+            ? { reasoning_content: "" }
+            : {}),
       };
     }
     case "tool":

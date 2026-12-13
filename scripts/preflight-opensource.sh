@@ -17,8 +17,8 @@
 #   - 已知负载竞速族在并行全量下仍偶发（solo 复跑即绿；CI 遇到同款）
 set -e -o pipefail
 
-INTERNAL=/Users/qinyujie/xdev/github/wudao-harness-project/wudao-harness
-OS=/Users/qinyujie/xdev/github/wudao-harness-opensource
+INTERNAL=~/xdev/github/wudao-harness-project/wudao-harness
+OS=~/xdev/github/wudao-harness-opensource
 cd "$INTERNAL"
 
 echo "=== ① 同步清洗快照到开源仓 ==="

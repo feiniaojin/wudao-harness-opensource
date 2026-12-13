@@ -2,20 +2,21 @@
 // conversation flow novices get by default. It renders from the SAME driver
 // state as the advanced two-pane view (no second data path — one store, two
 // projections). The shell owns: the empty-state hero vs the activity-card
-// history, the live turn status, the 排队/注入当前轮 lane + its local park
-// (flushed one message per run end), and the input-area swap between the
-// composer and the approval card. Every sub-widget lives in its own file.
+// history, the live turn status, the input-area swap between the composer
+// and the approval card, and (会话流四修 Task5/6) the ⏳ queued bubbles at
+// the history tail — the queue's ONE face on either shell. Every sub-widget
+// lives in its own file.
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { DriverStatus, HistoryEntry, LiveBusyTool, PendingAskUser, PendingPermission } from "../protocol.js";
 import type { RecentModel } from "../recent-models-store.js";
 import type { SlashCommandInfo } from "../slash.js";
-import type { ComposerImageDraft, ComposerImageInput, ComposerFileDraft, ComposerFileInput, SubmitWithImages } from "../attachments.js";
+import type { ComposerImageDraft, ComposerFileDraft, SubmitWithImages } from "../attachments.js";
 // ui-review-r5 I3: the shared jump seam (the advanced column's ↓ button,
 // extracted so the simple shell rides the same rule).
 import { JumpBottomButton, useJumpBottom } from "../use-jump-bottom.js";
 // 133 #9 — 长史 resume 渲染水合（尾窗+哨兵 IO+点击兜底）。
 import { useHistoryTailWindow, historyHydrateLabel } from "../use-history-hydration.js";
-import { HistoryItem, historyKey } from "./HistoryList.js";
+import { HistoryItem, historyKey, QueuedBubbles } from "./HistoryList.js";
 // ω99-212: the computer tools' system-permission guide card (识别层在 cli)。
 import { ComputerPermGuide, computerPermGuideFor } from "./ComputerPermGuide.js";
 import { AskUserCards } from "./AskUserCards.js";
@@ -24,7 +25,6 @@ import { PlanReview } from "./PlanReview.js";
 import { SimpleActivityCard, isEditRunning } from "./SimpleActivityCard.js";
 import { SimpleApprovalCard } from "./SimpleApprovalCard.js";
 import { SimpleComposer } from "./SimpleComposer.js";
-import type { SendLane } from "./SimpleComposer.js";
 // ω99-316 (/btw 侧问): the simple column's side-QA lane mount.
 import { SideQaLane } from "./SideQaLane.js";
 import { SimpleErrorCard } from "./SimpleErrorCard.js";
@@ -53,8 +53,13 @@ export interface SimpleModeProps {
    *  the answer (true) or nothing was parked anymore (false); a rejection
    *  means the answer never left — the card stays answerable. */
   readonly onAnswerPermission: (allow: boolean) => Promise<boolean>;
-  /** 借鉴弧 α2 — the queued steer's recall (the ⏳ line's ↩ button). */
+  /** 借鉴弧 α2 / Task6 — the queued bubble's 撤销 (the ⏳ bubble's action
+   *  chain at the simple history tail; the queue-line recall retired with
+   *  the local queue family). */
   readonly onRecallSteer?: (index: number, text: string) => void;
+  /** 会话流四修 Task5/6（spec §3）— the queued bubble's 立即发送（Task4 的
+   *  steerNow preempt op），与 onRecallSteer 同位线程化进简洁史尾的 ⏳ 气泡. */
+  readonly onSteerNow?: (index: number, text: string) => void;
   /** 借鉴弧 δ — the busy tool row's 转入后台 button (the advanced timeline's
    *  twin; absent/undefined → rows render byte-identically). */
   readonly onDetachTool?: (callId: string) => void;
@@ -68,14 +73,6 @@ export interface SimpleModeProps {
   /** View-local notice channel (the vanished-ask receipt, the answer-failure
    *  line). */
   readonly notify: (text: string) => void;
-  /** ω99-167: onPrefill 退役——空态 hero 不再带预填 chips（用户令），
-   *  该 seam 的宿主只剩高级布局的 FileViewer「改这段」。 */
-  /** The 排队 lane's parked messages — APP-owned state (this shell unmounts
-   *  on mode/settings swaps; the park must outlive them; the flush lives in
-   *  App too). */
-  readonly parked: readonly string[];
-  readonly onPark: (text: string) => void;
-  readonly onDropParked: (index: number) => void;
   /** Clears the armed draft once the composer applied it. */
   readonly onDraftApplied: () => void;
   /** The external buffer-replacement seam (/edit arming; ω99-167: the hero
@@ -142,37 +139,17 @@ export function isConversationEmpty(history: readonly HistoryEntry[]): boolean {
 }
 
 export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
-  const { status, history, connected, commands, onSubmit, onInterrupt, onCycleMode, onAnswerPermission, onRecallSteer, onDetachTool, pendingAsk, onAnswerAskUser, onShield, notify, parked, onPark, onDropParked, onDraftApplied, draft, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault, workspaceRoot, bootRoot, onSwitchWorkspace, onOpenOtherWorkspace, rootCard, onAgentRootSwitch, onAgentRootKeep, fileOpsClient, onSideAsk, sideQas, onPromoteSideQa } = props;
+  const { status, history, connected, commands, onSubmit, onInterrupt, onCycleMode, onAnswerPermission, onRecallSteer, onSteerNow, onDetachTool, pendingAsk, onAnswerAskUser, onShield, notify, onDraftApplied, draft, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault, workspaceRoot, bootRoot, onSwitchWorkspace, onOpenOtherWorkspace, rootCard, onAgentRootSwitch, onAgentRootKeep, fileOpsClient, onSideAsk, sideQas, onPromoteSideQa } = props;
   const busy = status?.busy ?? false;
   const ask = status?.pendingPermission ?? null;
   const chatRef = useRef<HTMLDivElement>(null);
 
-  // Research 35 #7: the busy-send lane. 排队 (default) parks on APP state
-  // (survives this shell's unmounts; App flushes at run end); 注入当前轮
-  // submits immediately onto the driver's steering channel. M79b: images
-  // cannot park (a parked chip is text-only) — the queue lane refuses them
-  // with a notice and false, so the composer keeps its rail for the retry.
-  const [lane, setLane] = useState<SendLane>("queue");
-  const submitRouted = useCallback(
-    (text: string, images?: readonly ComposerImageInput[], files?: readonly ComposerFileInput[]): void | boolean | Promise<boolean | void> => {
-      if (busy && lane === "queue") {
-        if (images !== undefined && images.length > 0) {
-          notify("⚠️ 排队消息暂不支持图片 —— 请等当前任务结束后再发");
-          return false;
-        }
-        // ω99-55: the queue lane refuses file turns identically (a parked
-        // chip is text-only).
-        if (files !== undefined && files.length > 0) {
-          notify("⚠️ 排队消息暂不支持文件 —— 请等当前任务结束后再发");
-          return false;
-        }
-        onPark(text);
-        return;
-      }
-      return onSubmit(text, images, files);
-    },
-    [busy, lane, notify, onPark, onSubmit],
-  );
+  // 会话流四修 Task6（spec §3.4 统一拍板）: the busy-send 排队/注入 lanes and
+  // their local park are RETIRED — the composer's submit goes straight to
+  // App's seam; the DRIVER owns the rest (text queues server-side, its ⏳
+  // bubble at the history tail below is the queue's one face; busy image/
+  // file turns get the driver's own fail-closed notice — the App keeps the
+  // composer's rail on exactly that refusal outcome).
 
   // Review LOW: the answer's single-flight + answered flags track the OP,
   // not the click — a rejected answerPermission (socket drop at click time)
@@ -234,16 +211,17 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
             stay visible behind the hero, or a submit failure on a fresh
             session would be invisible. */}
         {isConversationEmpty(history) ? <EmptyHero /> : null}
-        <SimpleHistoryList history={history} onSubmit={onSubmit} busyTools={status?.live.busyTools ?? []} />
+        <SimpleHistoryList history={history} onSubmit={onSubmit} notify={notify} busyTools={status?.live.busyTools ?? []} queued={status?.queued} onSteerNow={onSteerNow} onRecallSteer={onRecallSteer} />
         {status?.planBoard != null ? (
           <PlanReview plan={status.planBoard} busy={busy} onSubmit={onSubmit} />
         ) : null}
         {status !== null && busy && ask === null ? (
           <div className="turnlive">
-            {/* 0.3.81 精修: parked 不再上状态行——composer 的 ⏳ chip 是它唯一
-                的家（带放弃钮），同一消息屏上只显一次。 */}
-            <SimpleTurnStatus busy={busy} live={status.live} queued={status.queued} onRecall={onRecallSteer} />
-            {status.live.reasoning !== "" ? <ReasoningBlock text={status.live.reasoning} streaming={status.live.thinking ?? false} defaultOpen={true} /> : null}
+            {/* 会话流四修 Task6: 排队不再上任何状态行——史尾的 ⏳ 气泡是它
+                唯一的家（带立即发送/撤销），同一消息屏上只显一次。 */}
+            <SimpleTurnStatus busy={busy} live={status.live} />
+            {/* 挂载点 trim 门（spec §1，评审 C1）：blank 不挂载——见 LiveArea 同款注记。 */}
+            {status.live.reasoning.trim() !== "" ? <ReasoningBlock text={status.live.reasoning} streaming={status.live.thinking ?? false} defaultOpen={true} /> : null}
             {status.live.answer !== "" ? <LiveAnswer text={status.live.answer} /> : null}
             {/* UI-3 C1: the in-flight tools render HERE too (mockup P1's
                 running ◐ card) — the SAME BusyToolRow the advanced timeline
@@ -310,11 +288,7 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
           commands={commands}
           connected={connected}
           ctx={status?.ctxTokens ?? null}
-          lane={lane}
-          onLane={setLane}
-          parked={parked}
-          onDropParked={onDropParked}
-          onSubmit={submitRouted}
+          onSubmit={onSubmit}
           onSideAsk={onSideAsk}
           onInterrupt={onInterrupt}
           onCycleMode={onCycleMode}
@@ -391,10 +365,25 @@ export function busyToolHasCard(tool: LiveBusyTool, history: readonly HistoryEnt
  *  `busyTools` threads the live in-flight list so an edit entry whose write
  *  is still running renders ◐ (isEditRunning); absent = settled (✓), which
  *  keeps card-level tests and the resumed-session replay honest. */
-export function SimpleHistoryList({ history, onSubmit, busyTools = [] }: {
+export function SimpleHistoryList({ history, onSubmit, notify, busyTools = [], queued, onSteerNow, onRecallSteer }: {
   readonly history: readonly HistoryEntry[];
   readonly onSubmit: (text: string) => void;
+  /** 2026-12-10 会话流四修 Task3 评审修复（Important）: the bubble chain's
+   * 复制 receipt — the App's stable notice callback threaded from this face
+   * (开新线 stays ABSENT here: W5 pins the simple-face isolation). */
+  readonly notify?: (text: string) => void;
   readonly busyTools?: readonly LiveBusyTool[];
+  /** 会话流四修 Task5/6（spec §3）— the server-side steering queue: the ⏳
+   *  user bubbles at this list's TAIL (the SAME QueuedBubbles the advanced
+   *  HistoryList rides — one contract, two faces; the queue's ONLY face now
+   *  that the local park and the queue lines retired). Snapshot-driven —
+   *  drain/recall updates the status frame and the bubbles follow. */
+  readonly queued?: readonly string[];
+  /** The queued bubble's 立即发送 — Task4's steerNow preempt op（回调缺席
+   *  → 气泡仍在、动作收口，零崩溃门）. */
+  readonly onSteerNow?: (index: number, text: string) => void;
+  /** The queued bubble's 撤销 — the EXISTING recallSteer CAS seam. */
+  readonly onRecallSteer?: (index: number, text: string) => void;
 }): React.JSX.Element {
   // 133 #9（deepagents 8ea734a80 形）— 长史 resume 只挂尾窗（简洁面的单元
   // =entry），向上滚/点击哨兵补水合。
@@ -437,12 +426,17 @@ export function SimpleHistoryList({ history, onSubmit, busyTools = [] }: {
               ) : entry.kind === "error" ? (
                 <SimpleErrorCard text={entry.text} onAction={onSubmit} />
               ) : (
-                <HistoryItem entry={entry} />
+                <HistoryItem entry={entry} notify={notify} />
               )}
             </div>
           </Fragment>
         );
       })}
+      {/* 会话流四修 Task5/6（spec §3）— the ⏳ queued bubbles at the list's
+          TAIL: the SAME QueuedBubbles the advanced HistoryList rides (the
+          local parked chips and the turn-status queue lines retired — one
+          queued message, ONE face, on either shell). */}
+      <QueuedBubbles queued={queued} onSteerNow={onSteerNow} onRecallSteer={onRecallSteer} />
     </>
   );
 }

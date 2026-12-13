@@ -2,6 +2,7 @@
 import type { AgentMessage, AssistantMessage, ModelClient, ModelInput, ModelStreamEvent, ModelUsage } from "@wudao-org/core";
 import { UnsupportedContentError, offloadRequestFiles } from "@wudao-org/core";
 import { createKeyPool, cooldownClassForStatus } from "./key-pool.js";
+import { normalizeReasoning } from "./reasoning-blank.js";
 import { MissingRuntimeKeyError } from "./model-failure.js";
 import { createRatePauseWindow, DEFAULT_RATE_PAUSE_MS, type RatePauseWindow } from "./rate-pause.js";
 import type { KeyPool } from "./key-pool.js";
@@ -118,10 +119,12 @@ function fromResponsesOutput(output: any): AssistantMessage {
   const text = capAccumulated(items.filter((i) => i?.type === "message").map((i) => (Array.isArray(i.content) ? i.content.filter((c: any) => c?.type === "output_text").map((c: any) => c.text ?? "").join("") : "")).join(""));
   const reasoning = capAccumulated(items.filter((i) => i?.type === "reasoning").map((i) => (Array.isArray(i.summary) ? i.summary.map((s: any) => s?.text ?? "").join("") : "")).join(""));
   const toolCalls = items.filter((i) => i?.type === "function_call").map((i) => ({ id: String(i.call_id), name: String(i.name), arguments: parseToolCallArgs(i.arguments) }));
+  // spec §1：网关无思考轮回传的纯空白不是思考，归一后再判定。
+  const r = normalizeReasoning(reasoning);
   return {
     role: "assistant",
     content: text,
-    ...(reasoning !== "" ? { reasoning } : {}),
+    ...(r !== undefined ? { reasoning: r } : {}),
     ...(toolCalls.length > 0 ? { toolCalls } : {}),
     stopReason: toolCalls.length > 0 ? "tool_calls" : "stop",
   };

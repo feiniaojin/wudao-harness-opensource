@@ -186,8 +186,10 @@ describe("fork inherits the file-history lineage (120-a A3)", () => {
       writeFileSync(join(sessionsDir, "src6.jsonl"), `${lines.join("\n")}\n`, "utf8");
       const fork = await forkSessionFile(sessionsDir, "src6");
       const forkBytes = readFileSync(join(sessionsDir, `${fork.newId}.jsonl`), "utf8");
-      // The rows survive the copy verbatim…
-      expect(forkBytes).toBe(`${lines.join("\n")}\n`);
+      // The rows survive the copy verbatim…（末批 Item 3：副本尾部多一条
+      // fork_stamp 追加行，比前缀不比全量）
+      expect(forkBytes.startsWith(`${lines.join("\n")}\n`)).toBe(true);
+      expect(JSON.parse(forkBytes.split("\n").filter((l) => l.trim() !== "").pop()!).type).toBe("fork_stamp");
       // …and the reader side accepts rows whose run id differs from the
       // fork's new id (blobs are workspace-global; no per-run filtering).
       const rows = snapshotIndexFromEntries(lines.map((l) => JSON.parse(l) as never));

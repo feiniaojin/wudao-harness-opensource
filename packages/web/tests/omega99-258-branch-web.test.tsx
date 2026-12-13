@@ -109,8 +109,11 @@ function replyOp(h: Harness, name: string, payload: unknown | "err"): void {
 const userRows = (h: Harness): HTMLElement[] =>
   [...h.container.querySelectorAll<HTMLElement>(".msg-user")];
 
+// 2026-12-10 会话流四修 Task3: the hover-only .fork-act button retired — the
+// fork gesture lives in the bubble tail's always-visible action chain as
+// 「开新线」 (onForkTurn semantics unchanged).
 const forkBtnOf = (row: HTMLElement): HTMLButtonElement | null =>
-  row.querySelector<HTMLButtonElement>("button.fork-act");
+  Array.from(row.querySelectorAll<HTMLButtonElement>("button.bub-act")).find((b) => b.textContent === "开新线") ?? null;
 
 const composerInput = (h: Harness): HTMLTextAreaElement | null =>
   h.container.querySelector<HTMLTextAreaElement>("textarea");
@@ -161,7 +164,7 @@ describe("ω99-258 W1/W2/W3 — 岔开手势、取消、岔轮徽标", () => {
     // the FIRST user turn forks at edit-target n=2 (1 = the most recent turn)
     const firstBtn = forkBtnOf(rows[0] as HTMLElement);
     expect(firstBtn).not.toBeNull();
-    expect(firstBtn?.textContent).toBe("从这里岔开");
+    expect(firstBtn?.textContent).toBe("开新线");
     act(() => {
       (firstBtn as HTMLButtonElement).click();
     });
@@ -288,7 +291,7 @@ describe("ω99-258 W5/W6 — 隔离与诚实降级", () => {
     await until(() => userRows(h).length >= 2, "the simple history rows");
     for (const row of userRows(h)) expect(forkBtnOf(row)).toBeNull();
     expect(h.container.textContent?.includes("条线")).toBe(false);
-    expect(h.container.textContent?.includes("从这里岔开")).toBe(false);
+    expect(h.container.textContent?.includes("开新线")).toBe(false);
     // pet lane: the pet window's own surface never imports the branch face
     // (jsdom's import.meta.url is http — probe the package root by candidates)
     const petDir = ["src/pet", "packages/web/src/pet"]
@@ -297,7 +300,7 @@ describe("ω99-258 W5/W6 — 隔离与诚实降级", () => {
     expect(petDir).toBeDefined();
     for (const f of readdirSync(petDir as string).filter((f) => /\.(ts|tsx)$/.test(f))) {
       const src = readFileSync(join(petDir as string, f), "utf8");
-      expect(src.includes("从这里岔开"), f).toBe(false);
+      expect(src.includes("开新线"), f).toBe(false);
       expect(src.includes("branchLeaves"), f).toBe(false);
       expect(src.includes("BranchBar"), f).toBe(false);
     }

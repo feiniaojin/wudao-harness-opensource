@@ -45,10 +45,22 @@ export async function deleteSessionFile(
   try {
     await mkdir(join(dir, ".trash"), { recursive: true }); // 幂等
     await rename(join(dir, `${id}.jsonl`), join(dir, ".trash", `${id}.jsonl`));
+    // 三文件存储 §1.2（review 修 b）：ctx 视图随全量日志一起进回收站——
+    // 留在活区的孤儿 ctx 会让一个「已删除」的会话在下一次 newestSessionId
+    // 类扫描里复活幻影。缺失静默（未压缩过的会话没有 ctx）。
+    await rename(join(dir, `${id}.ctx.jsonl`), join(dir, ".trash", `${id}.ctx.jsonl`)).catch(() => {});
   } catch (e) {
     // 目标不存在 = 收敛拒（mid-flap 重放会走到这——absent 即 goal state）。
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return { deleted: false, reason: "not-found" };
     throw e; // 其余（权限等基础设施错）诚实上抛
+  }
+  // 三文件 §1.3 生命周期：sidecar 跟 jsonl 一起搬进 .trash（缺失即静默——
+  // 回填前的老会话没有 meta；留着不搬会让 .trash 的首列回填写一份新的，
+  // 同样无害——搬是卫生不是正确性）。
+  try {
+    await rename(join(dir, `${id}.meta.json`), join(dir, ".trash", `${id}.meta.json`));
+  } catch {
+    // 无 sidecar（未回填过）或竞走已丢——jsonl 已搬走，正确性不受影响。
   }
   return { deleted: true };
 }
@@ -117,6 +129,18 @@ export async function restoreSessionFile(dir: string, id: string): Promise<Sessi
     await unlink(join(dir, ".trash", `${id}.jsonl`));
   } catch {
     // 崩溃窗冗余：留着不害（.trash 对两列表车道天然隐形）。
+  }
+  // 三文件 §1.3 生命周期：sidecar 一起回家（link+unlink 同款——目标已在不
+  // 覆盖；.trash 里没有 sidecar 也无害：首列会回填一份新的，bytes 一致）。
+  try {
+    await link(join(dir, ".trash", `${id}.meta.json`), join(dir, `${id}.meta.json`));
+    try {
+      await unlink(join(dir, ".trash", `${id}.meta.json`));
+    } catch {
+      // 双份冗余——不害。
+    }
+  } catch {
+    // 无 sidecar / 目标已在——恢复的正确性只系于 jsonl。
   }
   return { restored: true };
 }

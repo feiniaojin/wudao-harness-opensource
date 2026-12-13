@@ -94,7 +94,7 @@ import { attachmentSendErrorText, fileSendErrorText } from "../attachments.js";
 // ui-review-r2 P5: the formerly-dead glyphs find their slots — IconPlus (the
 // + new-chat), IconClose (the tab ×), IconFileText (a file tab's glyph,
 // IconFolder's twin for dir tabs).
-import { IconSessions, IconSettings, IconTheme, IconFolder, IconPlus, IconClose, IconFileText, IconSpinner, IconPanelLeft, IconTrash } from "./icons.js";
+import { IconSessions, IconSettings, IconTheme, IconFolder, IconPlus, IconClose, IconFileText, IconPanelLeft, IconTrash } from "./icons.js";
 // workspace-ux A2: the ONE seam for desktop-plugin calls (directory dialog /
 // finish notification / window drag) — no caller hand-rolls a `__TAURI__`
 // optional-chain again; an absent or throwing bridge reads as null/false.

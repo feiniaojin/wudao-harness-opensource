@@ -106,7 +106,10 @@ describe("stream preemption (124b 项 1, codex instant_interrupt)", () => {
     const second = calls[1]!.messages;
     expect(second.map((m) => m.role)).toEqual(["user", "user", "user"]);
     expect((second[0] as { content: string }).content).toBe("go");
-    expect((second[1] as { content: string }).content).toBe("新的指令");
+    // QC r8 §C1：抢占 MetaNote（合成注入）在 wire 副本上被提升到最新真实用户
+    // 消息之前——steer 指令是模型读到的最后一件事（#16259 纪律）。
+    expect((second[1] as { content: string }).content).toContain("[system note: your previous reply was interrupted");
+    expect((second[2] as { content: string }).content).toBe("新的指令");
     const flat = JSON.stringify(second);
     expect(flat).not.toContain("部分回答");
     expect(flat).not.toContain("思考前缀");

@@ -479,7 +479,9 @@ export function createJsonlSessionStore(rootDir: string): SessionStore {
     const legacyIds: string[] = [];
     const v7: string[] = [];
     for (const n of names) {
-      if (!n.endsWith(".jsonl") || n.startsWith("side-")) continue;
+      // 三文件存储 §1.2: `<id>.ctx.jsonl` is the materialized current-context
+      // VIEW, not a session — ends in .jsonl but must never appear in list().
+      if (!n.endsWith(".jsonl") || n.startsWith("side-") || n.endsWith(".ctx.jsonl")) continue;
       const id = n.slice(0, -6);
       if (isSessionIdV7(id)) v7.push(id);
       else legacyIds.push(id);

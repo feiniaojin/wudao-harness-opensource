@@ -432,11 +432,13 @@ describe("AgentDriver — run mapping (useAgent parity)", () => {
     driver.submit("hi");
     await until(() => driver.getStatus().busy === false, "run settles");
     // Model side: the first call carried the projected current-time note
-    // (user channel — no tool_result yet).
+    // (user channel — no tool_result yet). QC r8 §C1：wire 副本上注入注记被
+    // 提升到最新真实用户消息之前——note 在前、用户指令殿后（末位）。
     const first = inputs[0] ?? [];
     const last = first[first.length - 1];
     expect(last?.role).toBe("user");
-    expect(last?.content).toContain("[current time:");
+    expect(last?.content).toContain("hi");
+    expect(first[0]?.content).toContain("[current time:");
     // Human side: a time-only note batch produces no notice entry.
     expect(driver.getHistory().some((e) => e.kind === "notice" && e.text.includes("current time"))).toBe(false);
     driver.dispose();

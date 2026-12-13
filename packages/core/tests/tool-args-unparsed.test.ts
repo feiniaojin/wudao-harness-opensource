@@ -44,3 +44,46 @@ describe("tool args: _unparsed 兜底必须被识别", () => {
     expect(r.valid).toBe(true);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Qwen Code r8 — [incomplete-args]：截断 ≠ 畸形。
+// 模型 token 用尽把参数 JSON 砍半（"unexpected end of input"）与「完整的坏
+// JSON」必须可区分：截断 → `[incomplete-args]` 标记（重发即可修复）；畸形
+// → 既有解析失败口径（检查引号/转义）。标记是错误串的一部分，确定性。
+// ---------------------------------------------------------------------------
+describe("tool args: [incomplete-args] 截断标记", () => {
+  it("字符串中途被砍（{\"command\": \"/src/ma）→ 带标记", () => {
+    const r = validateToolArguments(schema, { _unparsed: '{"command": "/src/ma' }, "t");
+    expect(r.valid).toBe(false);
+    if (r.valid) return;
+    expect(r.error).toContain("[incomplete-args]");
+    expect(r.error).toContain("/src/ma");
+  });
+
+  it("对象括号未闭合（{\"command\": \"ls\"）→ 带标记", () => {
+    const r = validateToolArguments(schema, { _unparsed: '{"command": "ls"' }, "t");
+    expect(r.valid).toBe(false);
+    if (r.valid) return;
+    expect(r.error).toContain("[incomplete-args]");
+  });
+
+  it("完整但畸形的 JSON（尾逗号）→ 不带标记，仍是解析失败口径", () => {
+    const r = validateToolArguments(schema, { _unparsed: '{"command": "ls",}' }, "t");
+    expect(r.valid).toBe(false);
+    if (r.valid) return;
+    expect(r.error).not.toContain("[incomplete-args]");
+    expect(r.error).toContain("could not be parsed as JSON");
+  });
+
+  it("合法参数照常通过（无 _unparsed，无标记）", () => {
+    const r = validateToolArguments(schema, { command: "ls" }, "t");
+    expect(r.valid).toBe(true);
+  });
+
+  it("标记判定本身确定性：同输入两次判定字节一致", () => {
+    const raw = { _unparsed: '{"command": "git sta' };
+    const r1 = validateToolArguments(schema, raw, "t");
+    const r2 = validateToolArguments(schema, raw, "t");
+    expect(r1.error).toBe(r2.error);
+  });
+});

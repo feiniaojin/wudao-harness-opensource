@@ -6,7 +6,7 @@
 
 import { providerPort, type ProviderPort } from "../ports/provider-port.js";
 import type { PersonaRuntime, ProviderConfig } from "../ports/provider-port.js";
-import { createFileAttachmentStore } from "@wudao-org/core";
+import { createFileAttachmentStore, withPrefixLedger, type PrefixLedger } from "@wudao-org/core";
 import type { ModelUsage } from "@wudao-org/core";
 import { resolveProviderSwitch, applyProviderConfig, keyRefreshPending, configRefreshPending, PROVIDER_SWITCH_COLD_ATTRIBUTION } from "../commands/provider.js";
 import { readCredentialsFileSync, WIZARD_PLACEHOLDER_KEY } from "../services/credentials.js";
@@ -55,6 +55,9 @@ export interface ProviderSwitchCtx {
   readonly noteCacheWaste: (u: ModelUsage) => void;
   readonly appendWindowEntry: (w: WindowAdvance) => void;
   readonly coldCacheFeed: { identity: () => string; noteUsage: (identity: string, promptTokens: number) => void };
+  /** 前缀账本（Prefix Ledger）：切换重建即声明 provider_switch + 新 client
+   *  装饰（观察者纪律，同一账本实例跨重建存活）。 */
+  readonly prefixLedger: PrefixLedger;
 }
 
 export function createProviderSwitchSeam(ctx: ProviderSwitchCtx): NonNullable<AgentDriverOptions["onProviderSwitch"]> {
@@ -168,7 +171,7 @@ export function createProviderSwitchSeam(ctx: ProviderSwitchCtx): NonNullable<Ag
           reason: "provider-switch",
         }).catch(persistFailed);
       }
-      const fresh = createCacheTrackingModel(providerPort().withPersona(providerPort().createProvider(next, { keyPool, attachments, personaRuntime, onMandatoryRepairApplied: () => { mandatoryRepairArmed.current = true; }, ...streamIdleOpts, onStreamIdleWarning: softWarnSlot.forward }), personaRuntime), {
+      const fresh = createCacheTrackingModel(withPrefixLedger(providerPort().withPersona(providerPort().createProvider(next, { keyPool, attachments, personaRuntime, onMandatoryRepairApplied: () => { mandatoryRepairArmed.current = true; }, ...streamIdleOpts, onStreamIdleWarning: softWarnSlot.forward }), personaRuntime), ctx.prefixLedger), {
         // ω99-8b: same-client child calls arrive stamped querySource="subagent"
         // — skip them HERE (the task tool's ω99-8 forwarder owns the subagent
         // row, so the child counts exactly once). Other tags/untagged still record.
@@ -191,6 +194,8 @@ export function createProviderSwitchSeam(ctx: ProviderSwitchCtx): NonNullable<Ag
         pendingColdAttribution: takePendingBundleColdAttribution,
         mintedFrom: predecessorWindowId,
       });
+      // 前缀账本声明戳：provider 重建 = 整个前缀重生成——下一调用声明。
+      ctx.prefixLedger.declare("provider_switch");
       setModel(fresh);
       return fresh;
     },

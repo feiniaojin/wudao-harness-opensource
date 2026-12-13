@@ -6,6 +6,12 @@
 import type { LayerFlags, ProtocolId } from "./persona/types.js";
 import { PROTOCOL_IDS } from "./persona/schema.js";
 import { parsePersonaSpec } from "./persona/runtime.js";
+import {
+  foldHostEffortMapping,
+  foldHostWireConvention,
+  matchHostReasoningProfile,
+  type HostReasoningProfile,
+} from "./reasoning-profiles.js";
 import type { EffectiveProfile, ProviderModelEntry } from "./registry.js";
 import type { ModelInput } from "@wudao-org/core";
 
@@ -98,6 +104,12 @@ export interface ProviderProfile {
    *  MUST stay unpinned (byte-identical). Caps the user's intent at the
    *  resolution seam (see capClientReasoningReplay) — not a new knob. */
   readonly dropsClientReasoningReplay?: boolean;
+  /** opencode round 4: DeepSeek 线约——reasoning_content 字段在**所有**
+   *  assistant 消息在场（值 = 回放字节 ?? ""）。与 dropsClientReasoningReplay
+   *  正交：那个 cap 的是内容回放，这个钉的是字段在场。缺省
+   *  "on-reasoning-only" = 现行行为（未钉 profile 字节零变更）。日期门：
+   *  per-model 目录条目覆盖（见 resolveReasoningWireConvention）。 */
+  readonly reasoningWireConvention?: ReasoningWireConvention;
   /** ω-2b (I1-c): how this endpoint counts the context window against a
    *  request. "shared" — prompt and completion draw on ONE window (DeepSeek:
    *  a prompt at 63% can still 400 because max_tokens pushed the total over);
@@ -185,6 +197,13 @@ export const PROVIDER_PROFILES: Readonly<Record<BuiltinProviderName, ProviderPro
     // inert for client-sent reasoning_content). Until another endpoint gets
     // its own probe, this stays deepseek-only.
     dropsClientReasoningReplay: true,
+    // opencode round 4: transform.ts pins "all assistant messages must carry
+    // reasoning" for every deepseek-bearing model id — UNCONDITIONALLY (no
+    // release-date gate in opencode itself; checked). No boundary is known →
+    // the conservative default pins the WHOLE v4 catalog "always"; a future
+    // model whose endpoint drops the requirement flips it on its own catalog
+    // entry (resolveReasoningWireConvention).
+    reasoningWireConvention: "always",
     // P0-4 (96 队列): api-docs.deepseek.com's wallet-balance endpoint — the
     // one builtin with a documented GET /user/balance.
     balanceUrl: "https://api.deepseek.com/user/balance",
@@ -381,6 +400,36 @@ export function parseReasoningReplay(v: string): ReasoningReplay {
   return v as ReasoningReplay;
 }
 
+/** opencode round 4 —— DeepSeek 线约（reasoning_content 的**字段在场**契约）：
+ *   "always"           —— 每个 assistant 消息都带 reasoning_content（值 =
+ *                         回放契约命中的存储字节，否则 ""）。取证：opencode
+ *                         transform.ts「Deepseek requires all assistant
+ *                         messages to have reasoning on them」——对含 deepseek
+ *                         的模型 id 无条件注入空 reasoning part。与本仓
+ *                         ω99-39 正交：探针证的是**内容**被丢 → 内容回放被
+ *                         cap 在 never；空串在场零计费零缓存损耗，保住线
+ *                         形态契约。
+ *   "on-reasoning-only" —— 缺省/现行行为：只有回放契约命中的消息带字段
+ *                         （MiMo-Code 工具轮空骑行 + 常规回放），非
+ *                         DeepSeek 线字节零变更。
+ * 日期门（survey 建议的 effort-tier 式 release-date 门）：opencode 本身**没有**
+ * 对 DeepSeek 规则设日期门（其日期门只用在 OpenAI effort 档位——已核对
+ * transform.ts），无已知边界 → 保守缺省 = 整个 deepseek 目录 "always"；
+ * 未来模型的释放边界出现时，钉在该模型目录条目的同名字段上翻面（见
+ * ProviderModelEntry.reasoningWireConvention / resolveReasoningWireConvention）。 */
+export type ReasoningWireConvention = "always" | "on-reasoning-only";
+
+/** 纯折叠：per-model 目录条目覆盖 ?? profile 钉 ?? undefined（未钉 = 缺省
+ *  on-reasoning-only，字节零变更）。模型目录就是日期门的落点。 */
+export function resolveReasoningWireConvention(
+  catalog: readonly { readonly name: string; readonly reasoningWireConvention?: ReasoningWireConvention }[],
+  profileDefault: ReasoningWireConvention | undefined,
+  model: string | undefined,
+): ReasoningWireConvention | undefined {
+  const entry = model !== undefined ? catalog.find((m) => m.name === model) : undefined;
+  return entry?.reasoningWireConvention ?? profileDefault;
+}
+
 /** Narrow to the compiled-in four (pure, compile-time table). Providers-internal
  *  and evals use this; the registry adds customs on top at the CLI layer. */
 export function isBuiltinProviderName(v: string): v is BuiltinProviderName {
@@ -484,12 +533,31 @@ export function mandatoryRepairReasoningBody(ctx: ReasoningRequestContext): Reco
 }
 
 /** Resolve the reasoning request context for a config: explicit config fields
- *  beat the selected profile's defaults; unpinned rider gates sniff the baseUrl. */
-export function resolveReasoningContext(config: ProviderConfig): ReasoningRequestContext {
+ *  beat the selected profile's defaults; unpinned rider gates sniff the baseUrl.
+ *
+ *  Qwen Code r8 host 矩阵（42-qwen-code.md B1）：base thinkingLevelMap 之上
+ *  折叠命中 host 的 effortMapping——但 stands-down 律先行：用户显式钉了
+ *  effort（per-input reasoningEffort，或 config.reasoningEffort 且非
+ *  softReasoningNone 代码缺省）时 host 映射让位（只有 wire convention 不
+ *  让位，那是端点事实）。种子注册表不携带 effortMapping，故对现有配置
+ *  字节零变更；hostProfiles 参数供探针/测试注入方言表。 */
+export function resolveReasoningContext(
+  config: ProviderConfig,
+  input?: Pick<ModelInput, "reasoningEffort">,
+  hostProfiles?: readonly HostReasoningProfile[],
+): ReasoningRequestContext {
   const profile = config.provider !== undefined && isProviderName(config.provider)
     ? PROVIDER_PROFILES[config.provider]
     : undefined;
-  const map = config.thinkingLevelMap ?? profile?.thinkingLevelMap;
+  const baseMap = config.thinkingLevelMap ?? profile?.thinkingLevelMap;
+  // stands-down：显式声明 = per-input effort 在场，或 config effort 是用户
+  // 钉（softReasoningNone 标记的 "none" 是代码缺省，不算声明——与
+  // classifyMandatoryRejection 的判定同构）。
+  const userPinnedEffort =
+    (input?.reasoningEffort !== undefined && input.reasoningEffort !== "")
+    || (config.reasoningEffort !== undefined && config.softReasoningNone !== true);
+  const host = matchHostReasoningProfile(config.baseURL, hostProfiles);
+  const map = foldHostEffortMapping(baseMap, host, userPinnedEffort);
   return {
     format: config.reasoningFormat ?? profile?.reasoningFormat ?? "deepseek",
     ...(map !== undefined ? { thinkingLevelMap: map } : {}),
@@ -615,6 +683,9 @@ export interface ProviderConfig {
    *  `reasoning_content` (never | toolCallTurns | always; default never =
    *  byte-identical status quo). Set via WUDAO_REASONING_REPLAY. */
   readonly reasoningReplay?: ReasoningReplay;
+  /** opencode round 4: DeepSeek 线约折叠（per-model 目录条目 ?? profile 钉；
+   *  见 ReasoningWireConvention）。缺省缺席 = on-reasoning-only，字节零变更。 */
+  readonly reasoningWireConvention?: ReasoningWireConvention;
   /** M48 §2: terminal-shape repair gate — resolved from the profile when the
    *  hand-built config omits it (deepseek/glm/wudao true, qwen false). */
   readonly acceptsReasoningOnlyFinish?: boolean;
@@ -671,6 +742,8 @@ export interface ProviderConfig {
    *  validator; the registry refuses them at save AND load). Absent =
    *  nothing on the wire, byte-identical; an empty {} spreads to nothing. */
   readonly extraHeaders?: Readonly<Record<string, string>>;
+  /** 观测缝（pi 002fc8385）：SSE 帧 JSON.parse 后的原始 chunk 旁路——纯观察非 hook（抛错吞掉、收到结构化克隆），缺席字节不变。仅 openai-chat wire 生效；anthropic/responses 适配器暂不发帧。 */
+  readonly onRawFrame?: (frame: unknown) => void;
   /** Persona fallback (spec §6): data-only. CLI resolves the registry and
    *  constructs PersonaRuntime from this at startup. */
   readonly persona?: { readonly id: string; readonly layers?: Partial<LayerFlags> };
@@ -896,6 +969,17 @@ export function resolveProviderConfigResult(
   // sent). The parse above still throws on junk FIRST (fail-fast red line).
   const reasoningReplay = capClientReasoningReplay(profile, replayParsed);
 
+  // opencode round 4: fold the wire convention at the same seam — per-model
+  // catalog entry (the date gate's landing spot) ?? the profile pin. Absent
+  // stays absent: an unmarked profile's requests are byte-identical.
+  // Qwen Code r8 host 矩阵：命中的 host 钉覆盖其上（线约是端点事实——同一
+  // profile 指向不同 host 语义不同）。种子与现有 profile 钉一致，现有配置
+  // 逐字节不变。
+  const reasoningWireConvention = foldHostWireConvention(
+    resolveReasoningWireConvention(catalog, profile?.reasoningWireConvention, model),
+    matchHostReasoningProfile(baseURL ?? profile.defaultBaseUrl),
+  );
+
   // Phase B: selection.wire > env WUDAO_WIRE > the profile's native wire
   // (0.3.12: the anthropic builtin carries its protocol — selecting it needs
   // no WUDAO_WIRE; an explicit override still beats the profile) > absent
@@ -950,6 +1034,7 @@ export function resolveProviderConfigResult(
           ? { reasoningFormat: registered.reasoningFormat }
           : {}),
       ...(reasoningReplay !== undefined ? { reasoningReplay } : {}),
+      ...(reasoningWireConvention !== undefined ? { reasoningWireConvention } : {}),
       ...(profile.thinkingLevelMap !== undefined ? { thinkingLevelMap: profile.thinkingLevelMap } : {}),
       supportsReasoningEffort: supports,
       // M48 §2: the reasoning-only repair gate is a profile fact (the shape

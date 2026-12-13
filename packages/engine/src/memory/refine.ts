@@ -35,6 +35,11 @@ import { appendRefinementAuditAt } from "./refinements.js";
 import type { RefineEdit } from "./refinements.js";
 import { fenceUntrusted } from "./guard.js";
 
+/** 前缀账本（评审修 2）：auto-refine 门与 refine 规划器的模型调用流键——
+ *  独占提示词的 side 流，绝不落主车道（否则被记成未声明分歧并污染主链
+ *  比较基点）。CHILD_QUERY_SOURCE 同款纪律。 */
+export const MEMORY_REFINE_QUERY_SOURCE = "memory_refine";
+
 /** The frontend's thread into the session: the model to plan through and the
  *  live trajectory. A frontend without a resident model passes nothing and
  *  gets the usage line (the dream-verb precedent). */
@@ -330,6 +335,8 @@ export async function planRefinement(
     systemPrompt: REFINE_SYSTEM_PROMPT,
     messages: [{ role: "user", content: userPrompt }],
     tools: [],
+    // 前缀账本（评审修 2）：同 auto-refine 门——side 流标签，不落主车道。
+    querySource: MEMORY_REFINE_QUERY_SOURCE,
   });
   const parsed = validateProposal(extractProposalJson(reply.content));
   if (!parsed.ok) {

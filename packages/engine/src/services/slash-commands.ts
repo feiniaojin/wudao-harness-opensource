@@ -74,6 +74,9 @@ const BUILTIN_COMMANDS: readonly SlashCommandInfo[] = [
   { name: "cost", description: "本会话用量统计；/cost all 看跨会话台账+余额", source: "builtin", sources: ["builtin"] },
   { name: "rename", description: "重命名当前会话（供 /resume 与 /search 显示）", args: "<name>", source: "builtin", sources: ["builtin"] },
   { name: "diff", description: "未提交的 git 改动 + 本会话文件流水", source: "builtin", sources: ["builtin"] },
+  // 前缀账本（Prefix Ledger L3）：前缀差异报告（relation/声明方/指针/摘录）。
+  // 评审修 17（palette 诚实）：指针/摘录仅 n=1；传统 REPL 道不挂账本。
+  { name: "ctx-diff", description: "最近两次模型调用的前缀差异（relation/声明方；指针与摘录仅 n=1）；/ctx-diff n 与第 n 次前比；驱动面会话可用", args: "[<n>]", source: "builtin", sources: ["builtin"] },
   { name: "config", description: "查看生效配置（settings.json+环境变量+启动参数）；set local <k> <v> 写本地层", args: "[set local <key> <value>]", source: "builtin", sources: ["builtin"] },
   // M55 §B: the medium-command pack.
   { name: "model", description: "列出可切模型 / 会话中切换（下一轮生效，记 model_change）", args: "[name|number]", source: "builtin", sources: ["builtin"] },

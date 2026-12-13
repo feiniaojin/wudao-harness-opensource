@@ -22,7 +22,9 @@ import { runRepl } from "../src/repl.js";
 import {
   createJsonlSessionStore,
   repairOrphanedToolCalls,
-  applySummaryMarkers,
+  // 三文件 spec §4.1（2026-12-11）：resume 投影迁移到最新窗口语义
+  // （applyLatestSummaryWindow 取代 chain:true）——与生产 resolveSession 同步。
+  applyLatestSummaryWindow,
   resumeChain,
   activeBranchLeafKey,
   SUMMARY_MARKER,
@@ -586,12 +588,14 @@ describe("ω99-29 T1 — REPL main-conversation persistence", () => {
     const store = createJsonlSessionStore(join(ws, ".wudao", "sessions"));
     const SID = "wudao-o9929res";
     // resolveSession's reading shape (index.ts:263-277): entries → messages →
-    // chain-aware summary projection → orphan repair. Same composition, so
-    // the resume the boot performs is what run 2 sees here.
+    // latest-window summary projection（三文件 spec §4.1，2026-12-11：chain:true
+    // 迁移为 applyLatestSummaryWindow——最后一条摘要 + 其后消息）→ orphan
+    // repair. Same composition, so the resume the boot performs is what run 2
+    // sees here.
     const loadHistory = async (): Promise<AgentMessage[]> => {
       const entries = await store.loadSessionEntries(SID);
       const messages = entries.filter((e): e is AgentMessage => "role" in e);
-      return repairOrphanedToolCalls(applySummaryMarkers(resumeChain(messages, activeBranchLeafKey(entries)), { chain: true }));
+      return repairOrphanedToolCalls(applyLatestSummaryWindow(resumeChain(messages, activeBranchLeafKey(entries))));
     };
     const script: readonly (readonly unknown[])[] = [
       toolRound("blob_fetch", "c1", {}),

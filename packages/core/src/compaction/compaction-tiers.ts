@@ -20,6 +20,7 @@ import {
   type SkillReadMap,
 } from "./compaction-markers.js";
 import { estimateTokens } from "./compaction-estimation.js";
+import { warmSuffixBoundary, type WarmPrefixCacheState } from "./warm-prefix-guard.js";
 
 // ---------------------------------------------------------------------------
 // Tier 0: clear (M34 §3) — the FREE tier that runs before microcompact.
@@ -55,6 +56,10 @@ export interface ClearTierOptions {
   /** ω-2b (I2-a): per-tool retention — only matching tools' results are
    *  cleared (see matchesRetention). Absent = every tool (status quo). */
   readonly retention?: RetentionTarget;
+  /** Omp 调研 r7（cacheWarmSuffixTokens）：warm-prefix 受害者守卫——给了则在清除前过滤掉命中窗口
+   *  （最近 hitTokens 个 token）内的候选。未设 = 历史行为。咨询性：全拦 ⇒
+   *  cleared=0（宁可不压，不破缓存——退给更贵层级或下一轮再判）。 */
+  readonly cacheState?: WarmPrefixCacheState;
 }
 
 export interface ClearTierResult {
@@ -68,6 +73,11 @@ export function clearTier(messages: readonly AgentMessage[], options: ClearTierO
   const minChars = options.minChars === undefined ? CLEAR_TIER_MIN_CHARS : options.minChars;
   // ω-3b: floored — an unseen result (no assistant after it) is never cleared.
   const cutoff = floorCutoff(messages, keepRecent); // indices < cutoff are candidates
+  // Omp 调研 r7（cacheWarmSuffixTokens）: the warm-prefix victim guard — candidates inside the
+  // cache-hit window (indices >= warmBoundary) are cache-hot and skipped.
+  const warmBoundary = options.cacheState === undefined
+    ? Number.POSITIVE_INFINITY
+    : warmSuffixBoundary(messages, Math.max(0, Math.floor(options.cacheState.hitTokens)));
   const out = [...messages];
   let cleared = 0;
   // 2026-12-02 perf（真机取证：4.8MB 的 pet 会话在 tier-0 清除时把事件循环
@@ -82,6 +92,10 @@ export function clearTier(messages: readonly AgentMessage[], options: ClearTierO
   for (let i = 0; i < cutoff; i++) {
     const m = out[i];
     if (m === undefined || m.role !== "tool" || m.content.length <= minChars) continue;
+    // Omp 调研 r7（cacheWarmSuffixTokens）: cache-hot victims are off-limits (deleting a segment the
+    // prefix cache is currently hitting costs a full cold miss — worse than
+    // not compacting this round).
+    if (i >= warmBoundary) continue;
     // ω-2b (I2-a): retention-ineligible tools' results are never cleared.
     if (!matchesRetention(m.name, options.retention)) continue;
     // Already-cleared markers and microcompact stubs are far below minChars,
@@ -119,9 +133,15 @@ export function microcompact(messages: readonly AgentMessage[], options: Microco
   // KV 缓存弧：头部冻结——index < headKeep 的不桩化（保前缀）。桩化是**原地**
   // 换内容（tool 消息仍在原位），配对天然安全，无需 tier-2 那种轮边界对齐。
   const headKeep = Math.max(0, options.headKeep ?? 0);
+  // Omp 调研 r7（cacheWarmSuffixTokens）: the warm-prefix victim guard — cache-hot messages
+  // (indices >= warmBoundary) stay byte-identical; older candidates stub.
+  const warmBoundary = options.cacheState === undefined
+    ? Number.POSITIVE_INFINITY
+    : warmSuffixBoundary(messages, Math.max(0, Math.floor(options.cacheState.hitTokens)));
   return messages.map((m, i) => {
     if (i >= cutoff) return m;
     if (i < headKeep) return m;
+    if (i >= warmBoundary) return m;
     if (m.role !== "tool") return m;
     // ω-2b (I2-a): retention-ineligible tools' results are never stubbed.
     if (!matchesRetention(m.name, options.retention)) return m;

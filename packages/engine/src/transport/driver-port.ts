@@ -13,7 +13,7 @@ export interface UiDriverPort {
   getHistory(): readonly unknown[];
   onHistory(cb: (entries: readonly unknown[], reset: boolean) => void): () => void;
   onLoopEvent(cb: (event: unknown) => void): () => void;
-  submit(text: string, opts?: { readonly plan?: boolean; readonly expand?: boolean; readonly images?: readonly unknown[]; readonly files?: readonly unknown[] }): unknown;
+  submit(text: string, opts?: { readonly plan?: boolean; readonly expand?: boolean; readonly images?: readonly unknown[]; readonly files?: readonly unknown[]; readonly steer?: "queue" | "now" }): unknown;
   interrupt(): void;
   /** 0.4.0 集成缝：车道工厂打开后恢复到该会话（主 driver 的同形方法）。 */
   resume(id: string): Promise<{ ok: boolean; not_found?: boolean; occupied?: { pid: number } }>;
@@ -24,6 +24,11 @@ export interface UiDriverPort {
    *  User lane only. OPTIONAL like searchSessions: the ui host's ask-lane
    *  wrapper mounts it; a driver without it cleanly refuses (server op). */
   recallSteer?(index: number, text: string): boolean;
+  /** 会话流四修 Task 4（spec §3）— preempt ONE still-queued steering message
+   *  now (CAS: index+text from the same status frame; consumed/moved → false
+   *  with zero action). A hit fires the stream preempt; the loop's next drain
+   *  takes exactly this text. OPTIONAL like recallSteer. */
+  steerNow?(index: number, text: string): boolean;
   /** 借鉴弧 α1（Codex 0.154 思想）— answer the parked ask_user clarification
    *  card (an absent/empty answer = dismiss → the tool's error result tells
    *  the model to decide itself). Returns false when nothing is parked.

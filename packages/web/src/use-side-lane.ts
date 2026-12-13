@@ -1,47 +1,10 @@
-// P5 T5.3 外提（App.tsx 瘦身弧，纯搬家）——泊车队列 + /btw 旁问两族：
-// M63 §D 的 parked（APP 级存活——简洁壳/设置页/断线早退都不卸载它；一轮
-// idle 只冲一条）与 ω99-316 的 sideQas（客户端本地气泡——旁答永不进史，
-// 换会话即清）。行为与注释随迁零变。
-import { useCallback, useEffect, useRef, useState } from "react";
+// P5 T5.3 外提（App.tsx 瘦身弧，纯搬家）——ω99-316 的 /btw 旁问族
+// （sideQas：客户端本地气泡——旁答永不进史，换会话即清）。行为与注释随迁
+// 零变。（会话流四修 Task6：原同文件的本地泊车队列 App 缝随本地排队整族
+// 退役——busy 提交直通驱动侧服务端排队，⏳ 气泡是唯一展示面。）
+import { useCallback, useEffect, useState } from "react";
 import type { UiClient } from "./protocol.js";
 import { formatSidePromoteMessage, type SideQa } from "./components/SideQaLane.js";
-
-export interface ParkedQueueInput {
-  readonly connection: string;
-  /** 主车道 busy（flush 门读主车道位——弧 C：不随视角漂移）。 */
-  readonly mainBusy: boolean;
-  /** true = 看主车道（车道视图下不冲——冲了会把主视图的话发进副车道）。 */
-  readonly viewingMain: boolean;
-  readonly onSubmit: (text: string) => void;
-}
-
-/** 泊车队列（「排队 · 下一轮处理」）的 App 缝（P5 T5.3 外提，行为零变）。 */
-export function useParkedQueue(input: ParkedQueueInput) {
-  const { connection, mainBusy, viewingMain, onSubmit } = input;
-  const [parked, setParked] = useState<readonly string[]>([]);
-  const flushedThisIdleRef = useRef(false);
-  const onPark = useCallback((text: string): void => {
-    setParked((p) => [...p, text]);
-  }, []);
-  const onDropParked = useCallback((index: number): void => {
-    setParked((p) => p.filter((_, i) => i !== index));
-  }, []);
-  useEffect(() => {
-    if (connection !== "connected") return;
-    if (mainBusy) {
-      flushedThisIdleRef.current = false;
-      return;
-    }
-    if (!viewingMain) return; // 弧 C：parked 是主视图的队列——车道视图下不冲
-    if (parked.length === 0 || flushedThisIdleRef.current) return;
-    const next = parked[0];
-    if (next === undefined) return;
-    flushedThisIdleRef.current = true;
-    setParked((p) => p.slice(1));
-    onSubmit(next);
-  }, [connection, mainBusy, viewingMain, parked, onSubmit]);
-  return { parked, onPark, onDropParked };
-}
 
 export interface SideLaneInput {
   readonly client: UiClient;

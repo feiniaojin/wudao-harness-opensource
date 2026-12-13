@@ -107,6 +107,12 @@ export function buildRecapRequest(
     "- 完成了：<what got done>",
     "- 还在进行：<what is still running or unfinished; 无 if nothing>",
     "- 等你决定：<what needs the user's decision; 无 if nothing>",
+    // codex round 4（context-fragments/recap_prompt.rs）——五条已验证更优的
+    // 叙事纪律（纯 prompt 文案，机制零变更）：
+    "- status ladder: distinguish proposed, queued, implemented, tested, published, and installed work; do not claim nothing was implemented or tested when earlier turns completed work",
+    "- explicitly retain unresolved availability or validation caveats, even when a newer blocker appears — they take priority over commit IDs and timings",
+    "- missing transcript history is not evidence that work was not done",
+    "- follow the latest correction even when an earlier turn promises a different action",
     "- facts only from the transcript below; no invented details; no preamble",
   ].join("\n");
   let user = lines.join("\n");

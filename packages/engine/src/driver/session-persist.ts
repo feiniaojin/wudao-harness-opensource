@@ -4,7 +4,11 @@
 // 不双份）；model 的 rotate() 走 getModel()（/provider 重建换实例后仍指向活模型）。
 // 其余闭包自由变量收进 ctx 显式线程。
 import type { AgentMessage, SessionStore } from "@wudao-org/core";
+import { appendCtxEntries, writeCtxFile, messageEntryId } from "@wudao-org/core";
+import { stat } from "node:fs/promises";
+import { join } from "node:path";
 import type { AgentDriverOptions, AgentDriver } from "./agent-driver.js";
+import type { CompactedCtxInfo } from "./types.js";
 import type { MutableProviderConfig } from "../commands/model.js";
 import type { SessionAllowlist } from "../services/permission.js";
 import type { MissionController } from "../services/mission.js";
@@ -26,6 +30,10 @@ export interface SessionPersistCtx {
   readonly store: SessionStore;
   readonly loadedRef: AgentMessage[];
   readonly workspaceRoot: string;
+  /** 三文件存储 §1.2: the sessions root the store writes under — the ctx
+   *  view `<id>.ctx.jsonl` lives beside the full log (same directory, so
+   *  writeCtxFile's tmp+rename stays on one volume). */
+  readonly sessionsDir: string;
   readonly sessionId: string;
   readonly liveConfig: MutableProviderConfig;
   readonly allowlist: SessionAllowlist;
@@ -51,7 +59,35 @@ export function createSessionPersistenceSeams(ctx: SessionPersistCtx): Pick<
   | "onHistoryReplaced"
   | "onSessionCleared"
 > {
-  const { store, loadedRef, workspaceRoot, sessionId, liveConfig, allowlist, missionBox, memoryRuntime, driverBox, persistFailed, getModel, persistState } = ctx;
+  const { store, loadedRef, workspaceRoot, sessionsDir, sessionId, liveConfig, allowlist, missionBox, memoryRuntime, driverBox, persistFailed, getModel, persistState } = ctx;
+  // 三文件存储 §1.2: the ctx view's own FIFO — one promise tail per engine, so
+  // in-window appends and post-compaction whole-file rebuilds land strictly in
+  // issue order (a rebuild racing an append would drop the appended line; the
+  // missed bytes are recoverable via reconcile, but the tail makes the normal
+  // path correct without relying on the crash path). ctx is a REBUILDABLE
+  // view: a failed job never breaks the tail.
+  let ctxTail: Promise<void> = Promise.resolve();
+  const enqueueCtx = (job: () => Promise<void>): void => {
+    ctxTail = ctxTail.then(job, job).then(
+      () => undefined,
+      () => undefined, // ctx write failures are non-fatal — resume's reconcile heals from the full log
+    );
+  };
+  /** The dual write (spec §2.2): the full log stays the ONLY source of truth
+   *  (its append result is what the caller awaits / .catch-es); the ctx view
+   *  mirrors in-window messages when it exists (appendCtxEntries no-ops on an
+   *  uncompacted session — legacy path, ctx materializes at first compaction). */
+  const appendWithCtx = (sid: string, m: AgentMessage): Promise<void> => {
+    const p = store.append(sid, m);
+    enqueueCtx(() => appendCtxEntries(sessionsDir, sid, [m]));
+    return p;
+  };
+  // 三文件存储 §2.2: the rebuild inputs stashed by onCompacted — the rebuild
+  // itself fires from onCompactBoundary (the same loop event, dispatched
+  // immediately after), so fullLogBytes stats a full log whose summary AND
+  // boundary rows have both landed (the store's FIFO makes the two awaited
+  // appends a settled prefix).
+  let pendingCtx: { readonly sid: string; readonly summary: AgentMessage; readonly info: CompactedCtxInfo; readonly summaryLanded: Promise<void> } | undefined;
   return {
     // 夜移 017 (#31): the user's own turn persists BEFORE the first model
     // call — a crash mid-run must never lose the one un-regenerable message.
@@ -85,7 +121,7 @@ export function createSessionPersistenceSeams(ctx: SessionPersistCtx): Pick<
         // the entry is append-ready without the load-read.
         void store.appendEntry(sid, buildWorkspaceRootEntry(workspaceRoot));
       }
-      persistState.earlyUserPersist = store.append(sid, m).catch((e) => {
+      persistState.earlyUserPersist = appendWithCtx(sid, m).catch((e) => {
         const i = loadedRef.indexOf(m);
         if (i >= 0) loadedRef.splice(i, 1);
         persistFailed(e);
@@ -108,7 +144,7 @@ export function createSessionPersistenceSeams(ctx: SessionPersistCtx): Pick<
       if (toPersist.length === 0) return;
       const sid = driverBox.current?.getSessionId() ?? sessionId;
       for (const m of toPersist) {
-        await store.append(sid, m);
+        await appendWithCtx(sid, m);
         loadedRef.push(m);
       }
     },
@@ -120,19 +156,51 @@ export function createSessionPersistenceSeams(ctx: SessionPersistCtx): Pick<
         const toPersist = selectMessagesToPersist(messages, loadedRef);
         const sid = driverBox.current?.getSessionId() ?? sessionId;
         for (const m of toPersist) {
-          await store.append(sid, m);
+          await appendWithCtx(sid, m);
           loadedRef.push(m);
         }
       })().catch(persistFailed);
       // M49 §1: refresh the recall pool (the run may have written memories).
       void memoryRuntime.refresh();
     },
-    onCompacted: (summaryMessage) => {
-      store.append(driverBox.current?.getSessionId() ?? sessionId, summaryMessage).catch(persistFailed);
+    onCompacted: (summaryMessage, info) => {
+      const sid = driverBox.current?.getSessionId() ?? sessionId;
+      const summaryLanded = store.append(sid, summaryMessage).catch(persistFailed);
+      // 三文件存储 §1.2: stash the rebuild inputs (event-carried tail + the
+      // compaction-moment systemPrompt bytes); the rebuild itself fires from
+      // onCompactBoundary so fullLogBytes stats the settled full log.
+      if (info !== undefined) {
+        pendingCtx = { sid, summary: summaryMessage, info, summaryLanded };
+      }
     },
     // M52 §1: the compact_boundary entry rides the same event as the marker.
     onCompactBoundary: (info) => {
-      appendSessionEntry(store, driverBox.current?.getSessionId() ?? sessionId, buildCompactBoundaryEntry(info)).catch(persistFailed);
+      const sid = driverBox.current?.getSessionId() ?? sessionId;
+      const boundaryLanded = appendSessionEntry(store, sid, buildCompactBoundaryEntry(info)).catch(persistFailed);
+      // 三文件存储 §2.2: the ctx REBUILD — whole-file atomic replace (tmp +
+      // fsync + rename) after the summary + boundary rows landed. Window =
+      // the summary + the kept-verbatim tail; header carries the §2.1
+      // systemPrompt snapshot and the post-boundary fullLogBytes so resume's
+      // reconcileCtx has its self-contained accounting baseline.
+      const pending = pendingCtx;
+      pendingCtx = undefined;
+      if (pending === undefined) return;
+      const boundaryForRebuild = boundaryLanded;
+      enqueueCtx(async () => {
+        await pending.summaryLanded;
+        await boundaryForRebuild;
+        const window = [pending.summary, ...(pending.info.retainedTail ?? [])];
+        const fullLogBytes = await stat(join(sessionsDir, `${pending.sid}.jsonl`)).then((s) => s.size).catch(() => undefined);
+        if (fullLogBytes === undefined) return; // full log unreadable — ctx stays absent; resume falls back + rebuilds
+        await writeCtxFile(sessionsDir, pending.sid, {
+          v: 1,
+          systemPrompt: pending.info.systemPrompt,
+          ...(pending.info.windowIndex !== undefined ? { windowIndex: pending.info.windowIndex } : {}),
+          createdAt: new Date().toISOString(),
+          fullLogBytes,
+          ctxLastEntryId: messageEntryId(window[window.length - 1] ?? pending.summary),
+        }, window);
+      });
     },
     onDeferLoaded: (names) => {
       appendSessionEntry(store, driverBox.current?.getSessionId() ?? sessionId, buildDeferredLoadedEntry(names)).catch(persistFailed);

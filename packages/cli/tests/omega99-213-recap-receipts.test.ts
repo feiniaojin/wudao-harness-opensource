@@ -98,6 +98,18 @@ describe("buildRecapRequest（独立 system prompt + 切片边界）ω99-213", (
     const req = buildRecapRequest([E.user(big), E.assistant(big)])!;
     expect(req.user.length).toBeLessThan(4_000);
   });
+
+  // codex round 4（context-fragments/recap_prompt.rs）——五条已验证更优的
+  // 叙事纪律进 prompt：工作状态分层 / 未决告诫优先 / 缺史非无证 / 晚修正
+  // 优先 / 不否认已完成。只改 prompt 文案，机制零变更。
+  it("carries the codex recap directives — status ladder, caveat priority, missing-history, latest-correction", () => {
+    const req = buildRecapRequest([E.user("u"), E.assistant("a")])!;
+    expect(req.systemPrompt).toContain("proposed, queued, implemented, tested");
+    expect(req.systemPrompt).toContain("unresolved availability or validation caveats");
+    expect(req.systemPrompt).toContain("not evidence that work was not done");
+    expect(req.systemPrompt).toContain("latest correction");
+    expect(req.systemPrompt).toContain("do not claim nothing was implemented or tested");
+  });
 });
 
 describe("sanitizeRecap（叙事合同：帽/控制字符/三段标签）ω99-213", () => {

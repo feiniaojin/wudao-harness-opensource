@@ -12,8 +12,8 @@
 
 import { providerPort } from "../ports/provider-port.js";
 import { companionPort } from "../ports/companion-port.js";
-import type { AgentHooks, AgentMessage, AgentState, FileHistory, LoopEvent, LoopOptions, ModelClient, ReadStateTable, SessionLeaseBox, WorldState } from "@wudao-org/core";
-import { createJsonlSessionStore, applySummaryMarkers, manualCompact, compactionRetentionFor, resolveCompactionThresholdTokens, planCompaction, chainForTurn, commonPrefixLength, listBranchLeaves, nodeKey, renderBranchTree, activeBranchLeafKey, resumeChain, SUMMARY_MARKER, estimateTokens, estimateTokensBreakdown, truncateSafe, SESSION_ID_RE, sessionLeaseBoxFor, repairOrphanedToolCalls, forkPredatesCompaction, branchSummaryNote, worldStateDiff, toModelToolDefinition } from "@wudao-org/core";
+import type { AgentHooks, AgentMessage, AgentState, FileHistory, LoopEvent, LoopOptions, ModelClient, PrefixLedger, ReadStateTable, SessionLeaseBox, WorldState } from "@wudao-org/core";
+import { createJsonlSessionStore, applyLatestSummaryWindow, manualCompact, compactionRetentionFor, resolveCompactionThresholdTokens, planCompaction, chainForTurn, commonPrefixLength, listBranchLeaves, nodeKey, renderBranchTree, activeBranchLeafKey, resumeChain, SUMMARY_MARKER, estimateTokens, estimateTokensBreakdown, truncateSafe, SESSION_ID_RE, sessionLeaseBoxFor, repairOrphanedToolCalls, forkPredatesCompaction, branchSummaryNote, worldStateDiff, toModelToolDefinition, reconcileCtx, writeCtxFile, latestSummaryWindow, messageEntryId, replaceSystemPrompt } from "@wudao-org/core";
 
 
 import type { LoadedSkill } from "../services/skills.js";
@@ -142,6 +142,12 @@ export interface PersistenceOptionsView {
     readonly runNow: (id: string, opts?: { readonly resetBreaker?: boolean }) => Promise<string>;
   };
   readonly onCompacted?: (summaryMessage: AgentMessage) => void;
+  /** 前缀账本（Prefix Ledger）：受戒改写缝（replaceSystemPrompt）声明
+   *  prompt_tail_append。 */
+  readonly prefixLedger?: PrefixLedger;
+  /** Omp 调研 r7（cacheWarmSuffixTokens）：/compact 的 manualCompact 消费
+   *  snapshot 作为免费层回退的 cacheState（warm-prefix 受害者守卫）。 */
+  readonly warmCacheState?: import("../services/compaction-warm-cache.js").WarmCacheTracker;
   readonly onCompactBoundary?: (info: {
     readonly firstKeptEntryId: string;
     readonly reason: string;
@@ -295,6 +301,11 @@ export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
     core.pendingEditCut = null;
     core.rewoundCutKey = null;
     core.state.messages = [...messages];
+    // 前缀账本（评审修 3）：整段历史替换（loadHistory/resume、/rewind、/switch、
+    // /edit 剪枝共用本缝）——声明 history_rewrite 并重置主链比较基点（下一
+    // 调用回到 first/session_start 语义；回溯环保留给 /ctx-diff）。
+    core.o.prefixLedger?.declare("history_rewrite");
+    core.o.prefixLedger?.resetStream("main");
     core.queueRef.current = [];
     core.queued = [];
     const resumedBase = messages.length > 0 ? resumeEntries(messages, id) : [];
@@ -554,12 +565,14 @@ export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
       if (summaryNote !== "") core.metaNotes.push({ text: summaryNote, source: "压缩摘要" });
     }
     // M53 review fix: the swap rebuilds the chain with the SAME load-time
-    // projection resume uses — chained summary markers applied (pre-marker
-    // bytes stay swallowed) and orphaned tool calls repaired — so switching
-    // to a branch that compacted on its own never resurrects frozen bytes.
+    // projection resume uses — 三文件 spec §4.1（2026-12-11）：最新窗口投影
+    // （最后一条摘要 + 其后消息；更早窗口的冻结字节不再复活——旧 chain:true
+    // 会把 2.14M token 撑回上下文）and orphaned tool calls repaired — so
+    // switching to a branch that compacted on its own never resurrects
+    // frozen bytes.
     // And the swap changes WHICH chain is active: record it so a restart
     // resumes the switched-to branch, never the flattened file.
-    loadHistoryFn(repairOrphanedToolCalls(applySummaryMarkers(chain, { chain: true })), core.sessionId);
+    loadHistoryFn(repairOrphanedToolCalls(applyLatestSummaryWindow(chain)), core.sessionId);
     recordActiveBranch(leaf.leafKey);
     return `⑂ switched to branch ${n} · ${chain.length} messages on the chain${summaryNote !== "" ? ` (branch-summary injected: ${summaryNote.length} chars)` : ""}`;
   };
@@ -650,6 +663,9 @@ export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
     // uses, cleared at the compaction's settle.
     const compactAbort = new AbortController();
     core.compactionAbort = compactAbort;
+    // 前缀账本声明戳（三审修正词表）：手动压缩 = messages 整段改写——下一
+    // 主车道调用声明 manual_compact（区别于自动压缩边界 compaction）。
+    core.o.prefixLedger?.declare("manual_compact");
     void (async () => {
       try {
         const toolDefs = core.state.tools.map(toModelToolDefinition);
@@ -695,6 +711,13 @@ export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
           { systemPrompt: core.state.systemPrompt, tools: toolDefs, messages: core.state.messages, model: core.o.model, signal: compactAbort.signal },
           {
             keepRecent: core.o.compaction?.keepRecent ?? 6,
+            // Omp 调研 r7（cacheWarmSuffixTokens）：warm-prefix 受害者守卫——
+            // 免费层回退（clearTier/microcompact）不碰当前命中窗口内的候选
+            //（tier-2 摘要的缓存代价已由 M58 cold-turn 声明，不受此守卫约束）。
+            // 无快照（未观察/压缩后已作废）= undefined = 守卫 no-op。
+            ...(core.o.warmCacheState?.snapshot() !== undefined
+              ? { cacheState: core.o.warmCacheState?.snapshot() }
+              : {}),
             systemPrompt: core.state.systemPrompt,
             tools: toolDefs,
             skillReads: reads,
@@ -976,7 +999,15 @@ export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
   const resumeFn = async (id: string): Promise<ResumeOutcome> => {
     if (core.o.workspaceRoot === undefined) return { ok: false, reason: "not_found" };
     try {
-      const store = createJsonlSessionStore(join(core.o.workspaceRoot, ".wudao", "sessions"));
+      const sessionsDir = join(core.o.workspaceRoot, ".wudao", "sessions");
+      const store = createJsonlSessionStore(sessionsDir);
+      // 三文件存储 §3.2（review 修 3）：对账写回的 by-construction 纪律——
+      // fullLogBytes 必须取**内容读取之前**的 stat。落在 stat 之后、读取之
+      // 前的 append 会进 entries 却不进 bytes（recorded < actual = 安全向，
+      // 下次 resume 尾部对账补齐）；取**晚于读取**的 fresh stat 则可能记
+      // 入 ctx 体内没有的消息（recorded > covered = 下次 resume 判 ok 静默
+      // 丢消息）。大小相等判死循环不存在：observed 永远 ≤ actual。
+      const logSizeAtRead = await stat(join(sessionsDir, `${id}.jsonl`)).then((s) => s.size).catch(() => undefined);
       const entries = await store.loadSessionEntries(id);
       // An id with no recorded entries is not a session the store knows —
       // report not-found instead of adopting an empty conversation.
@@ -998,10 +1029,71 @@ export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
       // M53 review fix: branch-aware — walk the chain the recorded
       // active_branch entry names (linear-last fallback when absent or
       // corrupt), exactly like the CLI's resolveSession.
-      // M52 §1: chain-aware projection — keep from the FIRST summary marker
-      // so every chained summary survives; the next compaction continues
-      // after the last one instead of re-summarizing frozen bytes.
-      const messages = repairOrphanedToolCalls(applySummaryMarkers(resumeChain(entries.filter((e): e is AgentMessage => "role" in e), activeBranchLeafKey(entries)), { chain: true }));
+      // 三文件 spec §4.1（2026-12-11，取代 M52 §1 的 chain:true resume 语义）:
+      // 最新窗口投影 — keep from the LAST summary marker (最后一条摘要 + 其后
+      // 消息 = 当前窗口)；更早摘要折掉的原文不再复活（resume 回撑 2.14M 的
+      // 根因，见 docs/research/35）。chain:true 仍归上下文报告等分析面。
+      //
+      // 三文件存储 §2.3/§3.2（spec 2026-12-11）：resume 先读 ctx 视图——这条
+      // 路径上不再有任何投影函数；ctx 不可信（缺失/损坏/定位失败/新边界已
+      // 落）才走全量日志兜底（Step 1 的 applyLatestSummaryWindow，语义与
+      // ctx 内容形状 latestSummaryWindow 逐字对齐）。
+      const chainMessages = resumeChain(entries.filter((e): e is AgentMessage => "role" in e), activeBranchLeafKey(entries));
+      const chainWindow = latestSummaryWindow(chainMessages);
+      let messages: AgentMessage[];
+      const reconciled = await reconcileCtx(sessionsDir, id);
+      // review 修 2（分支锚校验）：ctx 快路径必须与**分支选择后的**活跃链
+      // 逐字一致才可信。仅比链尾 entry id 不够——/rewind turn 后链尾与 ctx
+      // 尾可以重新会合（ctx 继续追加 post-rewind 消息），而被回退掉的轮
+      // 次仍留在文件里：尾部对账从锚点往后取**一切**消息（分支盲），会把
+      // 废弃分支的内容并回 live 上下文。全窗口 deep-equal（双方都是 JSON
+      // round-trip 形，键序稳定）一并关死 rewind / /switch / 文件内 fork 的
+      // 分叉；不一致 → 全量兜底 + 按**当前活跃链**重建 ctx（自愈回快路径）。
+      const chainWindowJson = JSON.stringify(chainWindow);
+      if (reconciled.kind === "ok" && JSON.stringify(reconciled.messages) === chainWindowJson) {
+        messages = repairOrphanedToolCalls(reconciled.messages);
+        // §2.1 系统提示字节快照：header 的字节是权威事实——resume 逐字节复
+        // 现（重建会让前缀在第 0 字节分叉，M24）。走 replaceSystemPrompt
+        // （idle 边界的唯一受戒改写缝——本会话还没有任何模型调用）。空串
+        // 是合法快照（isCtxHeaderLine 已做形状门），不做 !=="" 的误杀。
+        replaceSystemPrompt(core.state, reconciled.header.systemPrompt);
+        // 前缀账本声明戳：resume 的逐字节复现走受戒改写缝——已声明。
+        core.o.prefixLedger?.declare("prompt_tail_append");
+        // 崩溃 A 修复：把对账补齐的尾部物化回 ctx。fullLogBytes 记**对账
+        // 观测值**（reconcileCtx 的 stat 在读日志之前——recorded ≤ covered
+        // 恒成立，见函数头纪律），不是 fresh stat（见 review 修 3 的竞态）。
+        // 失败静默——ctx 是可重建视图。
+        if (reconciled.healedTail.length > 0) {
+          void (async () => {
+            const last = reconciled.messages[reconciled.messages.length - 1];
+            if (last === undefined) return;
+            await writeCtxFile(sessionsDir, id, { ...reconciled.header, fullLogBytes: reconciled.observedFullLogBytes, ctxLastEntryId: messageEntryId(last) }, reconciled.messages);
+          })().catch(() => {});
+        }
+      } else {
+        messages = repairOrphanedToolCalls(applyLatestSummaryWindow(chainMessages));
+        // §3.3 ctx 重建（修复路径 + 懒重建）：对账失败（ctx 损坏/定位失败/
+        // 分支分叉）或新边界已落（崩溃 C）→ 用**活跃链**的窗口重建 ctx。
+        // 内容 = latestSummaryWindow 形状（Step 1 的 applyLatestSummaryWindow
+        // 语义，逐字对齐）；系统提示取本会话当前字节（压缩时刻的快照已不
+        // 可得，诚实记录本会话将用的字节）；fullLogBytes 记 entries 读取前
+        // 的 stat（同一 by-construction 纪律）。未压缩过的会话没有窗口 → 不建。
+        const window = chainWindow;
+        const hasMarker = window[0] !== undefined && window[0].role === "user" && window[0].content.startsWith(SUMMARY_MARKER);
+        if (hasMarker && logSizeAtRead !== undefined) {
+          void (async () => {
+            const last = window[window.length - 1];
+            if (last === undefined) return;
+            await writeCtxFile(sessionsDir, id, {
+              v: 1,
+              systemPrompt: core.state.systemPrompt,
+              createdAt: new Date().toISOString(),
+              fullLogBytes: logSizeAtRead,
+              ctxLastEntryId: messageEntryId(last),
+            }, window);
+          })().catch(() => {});
+        }
+      }
       // (ω99-217 #1 续 → 118 续修 09-27)：resume 路径也改锚定交错（此前
       // 尾端并入是收据堆底部的残余路径）。锚点从同批已载条目计算，经
       // loadHistoryFn 的第五参（anchors）传入交错重建。

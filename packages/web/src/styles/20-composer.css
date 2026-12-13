@@ -156,7 +156,8 @@
 /* 2026-12-10 Task3（D 语言 .composer .send）：发送钮=右下角主题色箭头
    图标钮——30px 方圆（md 档）accent 实底 + accent-ink，margin-left:auto
    右贴；旧形 34px 正圆（50%）与顶光投影 --edge-hi 退役（见删除清单）。
-   图标本就是 IconArrowUp（aria-label=发送，无文字）。 */
+   图标本就是 IconArrowUp（aria-label=发送，无文字）。Task8 忙碌态：图标换
+   sparkle 呼吸星，aria 双分流（排队发送/正在处理），`.off` 只在闲空时上。 */
 .composer .send {
   margin-left: auto;
   width: 30px;
@@ -533,7 +534,7 @@ textarea.wudao-input:focus { border-color: var(--hair-3); }
 }
 .connect-card .connect-title { color: var(--text-1); font-size: var(--fs-display); }
 .connect-card .connect-row { display: flex; align-items: center; gap: var(--sp-2); }
-.connect-card .connect-row .spin { color: var(--text-2); flex: none; } /* 116 弧 A：连接 spinner 中性化（live 态的 accent 留给会话内 run 标记） */
+.connect-card .connect-row .breathe { color: var(--text-2); flex: none; } /* 116 弧 A：连接等待态中性化（Task8 呼吸星；live 态的 accent 留给会话内 run 标记） */
 .connect-card .connect-msg { color: var(--text-2); font-size: var(--fs-ui); }
 .connect-card .connect-msg.err { color: var(--danger); }
 .connect-card .connect-meta { color: var(--text-3); font-family: var(--mono); font-size: var(--fs-caption); }

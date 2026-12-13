@@ -491,7 +491,7 @@ export class HttpSseClient {
   /** Submit one input line. Driver-executable commands (/plan, /skill:…,
    *  /rewind, plan review ok/改…) route server-side; a "frontend" outcome
    *  means the line was a UI-presentational command THIS frontend renders. 弧 C：sid=副车道路由（缺省主车道）。 */
-  submit(text: string, opts?: { readonly plan?: boolean; readonly expand?: boolean; readonly images?: readonly ImageBlockWire[]; readonly files?: readonly FileBlockWire[]; readonly sid?: string }): Promise<SubmitOutcome> {
+  submit(text: string, opts?: { readonly plan?: boolean; readonly expand?: boolean; readonly images?: readonly ImageBlockWire[]; readonly files?: readonly FileBlockWire[]; readonly steer?: "queue" | "now"; readonly sid?: string }): Promise<SubmitOutcome> {
     return this.sendOp<SubmitOutcome>({
       op: "submit",
       text,
@@ -499,6 +499,7 @@ export class HttpSseClient {
       ...(opts?.expand === false ? { expand: false } : {}),
       ...(opts?.images !== undefined && opts.images.length > 0 ? { images: opts.images } : {}),
       ...(opts?.files !== undefined && opts.files.length > 0 ? { files: opts.files } : {}),
+      ...(opts?.steer === "now" ? { steer: "now" as const } : {}),
       ...(opts?.sid !== undefined ? { sid: opts.sid } : {}),
     });
   }
@@ -517,6 +518,12 @@ export class HttpSseClient {
    *  (CAS: index+text from the same state frame; consumed → false). */
   recallSteer(index: number, text: string): Promise<boolean> {
     return this.sendOp<boolean>({ op: "recallSteer", index, text });
+  }
+
+  /** 会话流四修 Task 4（spec §3）— preempt ONE still-queued steering message
+   *  now (CAS hit → stream preempt + true; miss → false, zero action). */
+  steerNow(index: number, text: string): Promise<boolean> {
+    return this.sendOp<boolean>({ op: "steerNow", index, text });
   }
 
   /** 借鉴弧 α1（Codex 0.154 思想）— answer the parked ask_user clarification

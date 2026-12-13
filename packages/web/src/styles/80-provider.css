@@ -358,6 +358,10 @@ button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
   /* DESIGN-SYSTEM P3：呼吸语言的灭灯——shimmer 回实色文字，sweep 光带消失 */
   .shimmer { animation: none; color: var(--text-2); background: none; }
   .sweep-line::after { content: none; }
+  /* 会话流四修 Task7（spec §4）：sparkle 呼吸的灭灯——静态 .7 透明度
+     （keyframes 的 0%/100% 端是 .35，单次 .01ms 迭代会停在过暗的一端，
+     显式 none + .7 给它一个安稳的静止相）。 */
+  .breathe { animation: none; opacity: .7; }
 }
 
 /* --- 0.3.13 provider page redesign (216; user trial feedback: 供应商维护页

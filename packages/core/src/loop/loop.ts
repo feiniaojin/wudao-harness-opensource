@@ -7,6 +7,7 @@ import type { AgentState } from "./state.js";
 import type { MicrocompactOptions, SkillReadMap, Tier2Result } from "../compaction/compaction.js";
 import { tier2Compact, dualTier2Compact, messageEntryId } from "../compaction/compaction.js";
 import { alignedCutoff, emergencyDrop, clearTier, microcompact } from "../compaction/compaction-tiers.js";
+import { elideReasoning } from "../compaction/compaction-reasoning.js";
 import { planCompaction } from "../compaction/compaction-plan.js";
 import { SUMMARY_MARKER, CompactionThrashError } from "../compaction/compaction-markers.js";
 import { compactableSpan, staticTier2Compact, countSummaryMarkers } from "../compaction/compaction-tier2-static.js";
@@ -59,6 +60,8 @@ import type { ContinuationMarkerEntry } from "./turn-slicing.js";
 // circuit breaker and the generic large-result shaping backstop. Both ride
 // ONE run-scoped seam around executeToolCall (see executeGuardedToolCall).
 import { createRepetitionInspector, repetitionBreakerMessage } from "../tools/repetition.js";
+import { createReplayGuard, replayGuardRefusalMessage } from "./replay-guard.js";
+import { reorderInjectedContext } from "./prompt-context-order.js";
 import { shapeGenericToolResult, UNSHAPED_TOOLS, type GenericResultShaping } from "../tools/generic-result.js";
 // 125 项 1 — the model-side context-rotation port (new_context 工具的运行期接线).
 import { AGENT_ROTATION_CAP } from "../tools/new-context.js";
@@ -457,6 +460,13 @@ export interface LoopOptions {
     /** 125 项 1：触发线之下的固定安全余量（token）。缺省 2048。misc-config
      *  家族 compaction.headroomTokens。 */
     readonly headroomTokens?: number;
+    /** 三文件 spec §4.2（2026-12-11，步骤 1 止血）— 压缩「无进展」守卫的
+     *  会话级盒子（driver 持有、跨 run 存活；run 局部的 thrash 计数每 run
+     *  归零正是 pet.jsonl 1172 次压缩死循环的帮凶之一）。压缩落地后
+     *  occupancy 仍 ≥ 触发线 → 置位；置位期间本会话的轮顶自动压缩
+     *  （immediate/pending/boundary）跳过并记 no-progress 归因；occupancy
+     *  回落到阈值之下自动重臂。缺省 undefined = 行为与今日逐字节一致。 */
+    readonly noProgressGuard?: { current: boolean };
     /** 125 项 1：请求侧完成预留 —— 本会话请求实际携带的 maxTokens（CLI 从
      *  config.maxTokens / profile defaultMaxTokens 解析；windowMode 未画像
      *  或请求帽未知时缺省 undefined）。在场时触发线变为
@@ -464,6 +474,18 @@ export interface LoopOptions {
      *  触发，prompt+maxTokens 撑爆窗口之前压缩；dsh 三次 1M 窗真实死亡的
      *  尸检背书）；缺席 = 平比，行为与 M24 逐字节一致。 */
     readonly outputReserveTokens?: number;
+    /** Omp 调研 r7 Item 2 —— tier-reasoning 的武装门（缺省 false = 行为与
+     *  今日逐字节一致）。true 时启用 pre-tier-0 的 request-only thinking
+     *  整体省略：occupancy ≥ 触发线且省略后估算回到线下的轮，主循环把旧
+     *  assistant 的 reasoning 投影成 `[reasoning elided — N chars]` 冻结标记
+     *  （最近 keepRecent 消息窗原样保留；keepRecent/minChars 骑压缩选项本
+     *  身）。只改模型可见投影——state.messages 与持久化历史不动（M24）。
+     *  只对 reasoning 会回放上线的 provider 有意义（M47 reasoningReplay ≠
+     *  never；CLI/engine 从 profile 接线），回放关闭时开了也只是空转（投影
+     *  字节在 wire 上被丢弃）。缓存代价（M24 声明）：武装的首轮改写旧前缀
+     *  字节 → 一个冷转（coldTurnExpected 归因）；此后纯函数推导确定性 ⇒
+     *  前缀稳定。 */
+    readonly reasoningElision?: boolean;
     /** 波次 7 #38 (OH C2): skip the tier-2 LLM summary when the span passes
      *  the digest sufficiency gate. Default TRUE (the gate is the safety);
      *  false restores the always-LLM path. Threaded straight into
@@ -617,7 +639,17 @@ export interface LoopOptions {
   // a user message — a pure append, so the KV-cache prefix stays byte-stable
   // — and surfaced as a `steered` event. Absent, or a queue that stays
   // empty, changes nothing.
-  readonly steering?: { take(): string | undefined };
+  // 调研引入弧 R3（MiniMax Code r3 §1.3 ① 出口边界规则）：peekNext 是
+  // 非破坏性窥视缝——返回 drain 下一条的来源与文本（用户队首在场 →
+  // source:"user"；机器车道不可窥视 → undefined，语义 =「非用户持留」）。
+  // 在场且本轮已产生 final assistant 文本时，用户来源的 steering 不消费
+  // （留队列、发 steer_held 回执，run 收口后由结算缝起全新轮——用户转向
+  // 绝不延长已收口的回答）；机器来源（cron/peer/monitor/task report）照常
+  // 注入。peekNext 缺席 = 旧调用方零行为变化（一律消费）。
+  readonly steering?: {
+    take(): string | undefined;
+    peekNext?(): { readonly text: string; readonly source: "user" | "machine" } | undefined;
+  };
   // 弧 C（nanobot turn_continuation）— 预算切片续跑。在场时 maxTurns 从
   // run 终点变为切片边界：上一停因是 tool_use（还有活儿）且本轮 drain 无
   // steer 落地时，loop 不排「answer NOW」最终化 nudge，直接注入一条内部
@@ -736,6 +768,30 @@ export interface LoopOptions {
   // genuinely identical call streams isolate what they measure from the
   // breaker's refusals; production callers never set it).
   readonly repetitionBreaker?: boolean;
+  // QC r8 §A2（Qwen Code agent-loop duplicate/replay 检测）——回放守卫：会话
+  // 被重放（resume/rewind）后模型把**本 run 之前已应答过**的 tool call 原样
+  // 重发时，不重执行副作用——前次结果可得回缓存结果（配新 callId 入史），
+  // 结果被压缩吞掉回类型化拒绝。默认只走 **id 道**（同 callId 重发且指纹一
+  // 致——Qwen 语义，零误伤：合法新调用必是新 id）。表 = callId → {指纹,
+  // 应答轮, 结果?}；request-only + in-memory：run 入口从 state.messages 重建
+  // （resume 覆盖）；run 内执行的调用不入表（run 内重发归重复熔断/loop-safety
+  // 管）。false = 消融（M53 §5 同款模式——脚本化重复调用流的测试/评估隔离
+  // 所测对象）。
+  readonly replayGuard?: boolean;
+  // QC r8 §A2 激进道：不同 callId 但指纹一致也判回放（「provider 重发已应答
+  // 调用且换 id」的故障形）。默认关——跨 run 的合法重调用（盯看轮询同一
+  // URL、plan 批准后重试先前被拒的写、权限面同参重询问）与重放 glitches 在
+  // loop 层不可区分，缓存道会静默吞掉它们的真实重执行（ω99-118/ω99-56 实
+  // 证）。只供知道自己 provider 会换 id 重发的调用方显式开启。
+  readonly replayGuardFingerprint?: boolean;
+  // QC r8 §C1（Qwen Code prompt-context-order）——注入上下文重排（wire-only
+  // 投影）：合成 user 注入（steering/skills delta/system note，命中
+  // synthetic-user-notes 清单）在 buildModelInput 缝被提升到其后第一条真实
+  // 用户消息之前（尾部注入 → 最新真实用户消息之前），相对序保持；真实用户
+  // 与 assistant/tool 消息永不移动；最新真实用户消息留在末尾（模型回应的就
+  // 是它）。纯函数、对所有条目统一变形（M24：同输入恒同输出字节）；无注入时
+  // 原引用直通（字节零变化）。false = 消融。
+  readonly promptContextOrder?: boolean;
   // ω-1b (goose large_response_handler.rs, digest 98a) — the generic
   // large-result backstop at the loop seam: EVERY tool's string result (not
   // just shell's M46 lane) is shaped head/tail + spill over loose
@@ -799,6 +855,7 @@ export type LoopEvent =
   | { type: "tool_call_finished"; turn: number; toolCallId: string; isError: boolean; result: string; provenance?: string; /** ω-5b (I21): wall time from this call's gate start to result settle (gate + execution, performance.now()). Omitted on the truncated-guard path (never executed) and absent on pre-I21 events (additive-only). */ durationMs?: number; /** 弧 δ (additive-only): present when the call was moved to the background mid-flight — the result field is the BACKGROUNDED synthetic (the execution is still running; its real result merges later through the consumer's background lane). The started+finished pairing doctrine holds. */ backgrounded?: true }
   | { type: "turn_finished"; turn: number; toolCallCount: number }
   | { type: "compacted"; turn: number; summaryMessage?: AgentMessage; beforeTokens: number; afterTokens: number; tier: 0 | 1 | 2 | 3; trigger: "threshold" | "boundary" | "immediate" | "reactive" | "static-fallback" | "manual" | "emergency" | "agent-rotation"; /** M52 §1: WHY it fired — manual (/compact), threshold (the 0.8×window trigger, any timing), overflow (post-413 reactive). */ reason: "manual" | "threshold" | "overflow" | "economic"; /** 借鉴弧 B1（a reference project C1）：economic = 边界经济学门放行（盈亏平衡 ≤ 期距）。 */ /** M52 §1: tier-2 only — the fingerprint of the first kept ORIGINAL message; persisted as the compact_boundary session entry so a resumed session's next compaction continues the chain. */ firstKeptEntryId?: string; /** M70 §2 (pi): the messages the compact kept VERBATIM after the boundary (tier 0/1: the keep-recent window; tier 2: the post-span tail). Carried on compaction entries so future compactions can rebuild from it. */ retainedTail?: readonly AgentMessage[]; /** 借鉴弧 B1（a reference project C1）：边界经济学的决策回执——只在轮边界审议武装的压缩上携带（压力/溢出/手动路径不带）。面板与测试的消费面。 */ economics?: CompactionEconomicsReport; /** 125 项 1：tier-2 only — 该边界开启的窗口序号（base + 本 run 已落边界数 + 1）；驱动层把它落进 compact_boundary 条目的 additive 字段 windowIndex。缺省 = 无窗口概念（pre-125 行为）。 */ windowIndex?: number; /** 125 项 2：tier-2 only — 轮转时刻的世界快照（driver 侧提取），作为 additive 字段落进 compact_boundary，供下一窗口做差分基线。 */ worldState?: WorldState; /** 125 项 1（codex new_context 形）：模型侧轮转的回执字段——trigger 为 agent-rotation 时携带。 */ agentRotation?: { window: number; rationale: string } }
+  | { type: "reasoning_elided"; turn: number; /** 省略的 reasoning 块数。 */ elided: number; /** 本次回收的 reasoning token 估算。 */ elidedTokens: number }
   // M24: prompt usage for the model call that just finished, forwarded from
   // ModelInput.onUsage (the provider's only usage channel). Emitted after
   // model_call_finished, before any tool events of the same turn.
@@ -807,6 +864,11 @@ export type LoopEvent =
   // steered text (it never entered history) — the event is the notice channel
   // (front-ends render why the steer did not land); text is the dropped text.
   | { type: "steered"; turn: number; text: string; blockedReason?: string }
+  // 调研引入弧 R3（MiniMax Code r3 §1.3 ① 出口边界规则）：回答已收口后
+  // drain 遇到用户来源的 steering——不消费、留队列（run 收口后由结算缝起
+  // 全新轮），本事件即「已排队到下一轮」的回执。Additive-only：未知事件
+  // 的消费者忽略它。
+  | { type: "steer_held"; turn: number; text: string }
   // 弧 C（nanobot turn_continuation）：一次预算切片落地——迭代上限边界
   // 注入了第 sliceIndex 条内部续跑消息（internalContinuation 打标；前端
   // 渲染一行「预算切片续跑 #N」通知而非消息本体）。Additive-only：未知
@@ -1002,8 +1064,52 @@ async function* runAgentLoopBody(
   const repetition = options.repetitionBreaker === false
     ? undefined
     : createRepetitionInspector({ threshold: options.repetitionThreshold });
+  // QC r8 §A2 — the replay guard, the third seam member: run-scoped, rebuilt
+  // from state.messages at run ENTRY (the resume discipline — a replayed
+  // conversation's already-answered calls are all in the persisted history),
+  // then grown by every response that leaves executeGuardedToolCall. A replay
+  // verdict answers WITHOUT re-executing: cached result when the previous
+  // execution's bytes survive, the typed refusal when compaction ate them —
+  // both through the same message channel the breaker's trips use.
+  const replayGuard = options.replayGuard === false
+    ? undefined
+    : createReplayGuard(state.messages);
   const genericShaping = options.genericResultShaping;
   const executeGuardedToolCall = async (call: ToolCall, signal?: AbortSignal): Promise<{ message: ToolResultMessage; provenance?: string }> => {
+    // 回放检测先于重复熔断：回放是更强的信号（「已应答」），命中即以缓存/
+    // 拒绝作答，不进入 streak 记账。默认只认 id 道（同 id 重发——零误伤）；
+    // 指纹道（不同 id 同指纹）须 replayGuardFingerprint 显式开启（跨 run 的
+    // 合法重调用与重放不可区分，见 LoopOptions.replayGuardFingerprint 注）。
+    if (replayGuard !== undefined) {
+      const replay = replayGuard.check(call.id, call.name, call.arguments);
+      if (replay.replay && replay.previous !== undefined && (replay.by === "id" || options.replayGuardFingerprint === true)) {
+        const previous = replay.previous;
+        const cached = previous.result;
+        // 别名登记：新 id 也指向同一份结果——第三次重发（又换 id）同样命中。
+        replayGuard.record(call.id, call.name, call.arguments, turn, cached);
+        if (cached !== undefined) {
+          return {
+            message: {
+              role: "tool",
+              toolCallId: call.id,
+              name: call.name,
+              content: cached.content,
+              ...(cached.isError === true ? { isError: true } : {}),
+            },
+            ...(cached.provenance !== undefined ? { provenance: cached.provenance } : {}),
+          };
+        }
+        return {
+          message: {
+            role: "tool",
+            toolCallId: call.id,
+            name: call.name,
+            content: replayGuardRefusalMessage(call.name, previous.respondedAt),
+            isError: true,
+          },
+        };
+      }
+    }
     // `turn` (the generator-scope counter, declared further down) rides the
     // inspect call so the streak counts per M48's doctrine: one decision per
     // (turn, call) — same-batch fan-out copies neither trip nor accumulate.
@@ -1024,6 +1130,10 @@ async function* runAgentLoopBody(
     // detached lane's stop path — an ordinary run (and an ordinary abort,
     // which abandons the promise) never fires it.
     const outcome = await executeToolCall(execTools, call, options.onToolUpdate, signal, options.taskWallBudget);
+    // QC r8 §A2：run 内执行的调用**不**入表——表只认本 run 开始前已应答的
+    // 调用（回放本体 = resume/rewind 重发历史调用）；run 内相同调用重发归
+    // 重复熔断/loop-safety 管，缓存道在 run 内生效会破坏权限面「新同参调用
+    // 重新询问」与写后重读的新鲜性（见 replay-guard.ts 头注）。
     if (
       genericShaping !== undefined
       && !UNSHAPED_TOOLS.includes(call.name)
@@ -1073,6 +1183,11 @@ async function* runAgentLoopBody(
   // ω-2b (I1-d): this turn's admission-clip cap (set by the occupancy check
   // above buildModelInput, consumed by it; reset every turn).
   let admissionClip: number | undefined;
+  // Omp r7 Item 2 — tier-reasoning 的武装位：本轮投影是否省略旧 reasoning
+  //（request-only；buildModelInput 缝消费）。每轮轮顶重估：occupancy ≥ 触发线
+  // 且省略后回到线下 → 武装；否则解除（解除轮的投影回退到完整 reasoning，
+  // 前缀字节变化走 ω99-28 T2 同款的 revert 声明）。
+  let reasoningElisionActive = false;
 
   // 借鉴弧 B1/B2（a reference project C1/C2）— run 级经济学追踪器 + 边界信号面。
   // pendingTodoBoundaries 由 gateTodoTransition 登记（callId → 新 board 未完
@@ -1503,7 +1618,26 @@ async function* runAgentLoopBody(
   ): Promise<{ events: LoopEvent[]; deferred?: string }> => {
     const guard = options.turnProfile?.beginCompaction();
     try {
-      return await runCompact(turn, trigger, econDecision);
+      const out = await runCompact(turn, trigger, econDecision);
+      // 三文件 spec §4.2 — the no-progress tripwire: a compaction that
+      // LANDED (a compacted event exists; state.messages already swapped)
+      // yet left the occupancy at/above the trigger line cannot be helped
+      // by doing it again — park the session's auto compaction (the box is
+      // DRIVER-owned, so the flag survives across runs; run-local thrash
+      // counters reset every run — the pet-lane death loop's accomplice).
+      // Re-arms at the turn top when a genuinely smaller context dips back
+      // below the threshold. The REACTIVE arms call doCompact directly and
+      // never consult the flag — post-413, skipping means a hard failure.
+      const noProgressBox = options.compaction?.noProgressGuard;
+      if (
+        noProgressBox !== undefined
+        && !noProgressBox.current
+        && out.events.some((ev) => ev.type === "compacted")
+        && occupancyNow() >= effectiveThreshold()
+      ) {
+        noProgressBox.current = true;
+      }
+      return out;
     } finally {
       guard?.end();
     }
@@ -1718,6 +1852,12 @@ async function* runAgentLoopBody(
   // one-shot escalation flag the nudge arms for the next model call.
   let outputLimitNudges = 0;
   let emptyFinalNudges = 0;
+  // 调研引入弧 R3（r3 §1.3 ①）：本轮 run 已出现过 final assistant 文本
+  // （非空、无工具调用——走到了 stop 门/onRunStop 的收口判定）。此后若
+  // loop 只是被 stop 门/stop hook 拉回补课，drain 对用户来源的 steering
+  // 持留不消费；一旦后续模型调用真调了工具（回答被推翻、回到工作态），
+  // 此旗复位、消费重新武装。
+  let finalAnswerSeen = false;
   // 133 #5 — content_filter 指导的 run 级一次性旗标。
   let contentFilterGuided = false; // 夜移 024: consecutive blank finals this streak has spent
   let escalateNextCall = false;
@@ -2002,6 +2142,9 @@ async function* runAgentLoopBody(
     // nothing defers).
     const toolDefs = defer.requestDefs();
 
+    // 三文件 spec §4.2 — iteration-scope receipt of the no-progress gate
+    // below (the boundary fire at the turn END consults it too).
+    let noProgressSkipThisTurn = false;
     if (options.compaction) {
       // B2：边界信号轮顶清零（候选窗口=本轮；统计已入账、候选自然过期）。
       boundarySignalThisTurn = null;
@@ -2009,12 +2152,69 @@ async function* runAgentLoopBody(
       // 调用拿到的是诚实的 already-rotated 拒绝，不是第二个边界）。
       agentRotationFiredThisTurn = false;
       const occupancy = occupancyNow();
-      if (occupancy >= effectiveThreshold() + COMPACT_DEFER_BAND_TOKENS) {
+      // 三文件 spec §4.2 — the session-level no-progress gate. While the box
+      // is set (a landed compaction left occupancy ≥ threshold), every
+      // turn-top auto arm (immediate AND the approaching/pending park) and
+      // the boundary fire below are SKIPPED with one attribution per skip —
+      // the honest receipt instead of another boundary that cannot shrink
+      // the window. A turn top that sees occupancy back UNDER the threshold
+      // re-arms the guard (a genuinely smaller context deserves compaction
+      // again).
+      const noProgressBox = options.compaction?.noProgressGuard;
+      if (noProgressBox !== undefined && noProgressBox.current) {
+        if (occupancy < effectiveThreshold()) {
+          noProgressBox.current = false;
+        } else {
+          noProgressSkipThisTurn = true;
+          pendingCompaction = false;
+          yield {
+            type: "compact_deferred",
+            turn,
+            reason: "no-progress: post-compaction occupancy still ≥ threshold — auto compaction parked (session-level guard; re-arms below the threshold)",
+          };
+        }
+      }
+      // Omp r7 Item 2 — tier-reasoning（pre-tier-0 免费层，request-only）：
+      // occupancy ≥ 触发线时先试「整体省略旧 reasoning 能否独自救回」。能 →
+      // 武装投影、本轮的 immediate/pending 压缩让位（更便宜的层赢）；不能 →
+      // 照旧走状态改写层（tier-0/1/2）。decisionOccupancy 是省略后的估算占用
+      //（usage-anchor 语义保留：anchor 的 promptTokens 含回放 reasoning 字节，
+      // 减去 elidedTokens 正是投影后的诚实算术）。武装/解除的首个变化轮盖
+      // coldTurnExpected 归因（M24：改写旧前缀字节 = 一个冷转；纯函数推导此后
+      // 字节稳定）。
+      let decisionOccupancy = occupancy;
+      let elisionArmedThisTurn = false;
+      if (options.compaction.reasoningElision === true && !noProgressSkipThisTurn && occupancy >= effectiveThreshold()) {
+        const elision = elideReasoning(state.messages, {
+          keepRecent: options.compaction.keepRecent,
+          systemPrompt: state.systemPrompt,
+          tools: defer.requestDefs(),
+        });
+        if (elision.elided > 0 && occupancy - elision.tokens < effectiveThreshold()) {
+          elisionArmedThisTurn = true;
+          decisionOccupancy = Math.max(0, occupancy - elision.tokens);
+          if (!reasoningElisionActive && coldAttribution === undefined) {
+            coldAttribution = "reasoning elision (request-only projection)";
+          }
+          yield { type: "reasoning_elided", turn, elided: elision.elided, elidedTokens: elision.tokens };
+        }
+      }
+      if (reasoningElisionActive && !elisionArmedThisTurn && coldAttribution === undefined) {
+        // ω99-28 T2 同款回退声明：上一轮带省略投影、本轮不带 → 前缀字节回
+        // 退到完整 reasoning（一个旧消息处的差异，声明而非异常措辞）。本轮
+        // 落地的压缩归因优先（压缩自己会盖）。
+        coldAttribution = "reasoning elision revert";
+      }
+      reasoningElisionActive = elisionArmedThisTurn;
+      if (
+        !noProgressSkipThisTurn
+        && decisionOccupancy >= effectiveThreshold() + COMPACT_DEFER_BAND_TOKENS
+      ) {
         const out = await doCompact(turn, "immediate");
         if (out.deferred !== undefined) yield { type: "compact_deferred", turn, reason: out.deferred };
         for (const ev of out.events) yield ev;
         pendingCompaction = false;
-      } else if (occupancy >= effectiveThreshold()) {
+      } else if (!noProgressSkipThisTurn && decisionOccupancy >= effectiveThreshold()) {
         // Approaching: let THIS call go out on the warm full suffix; compact
         // at the turn boundary (below) instead of rewriting the prefix now.
         pendingCompaction = true;
@@ -2048,13 +2248,33 @@ async function* runAgentLoopBody(
         if (fitting === undefined && room > 0) admissionClip = Math.floor(room);
       }
       if (options.compaction.windowMode === "shared") {
-        const postCompactOccupancy = occupancyNow();
+        // Omp r7 Item 1 — 地板命中信号：Omp output-budget 形的完成预算 =
+        // effectiveWindow − 占用 − reserve（reserve 即 framing 余量；系统
+        // 提示词/工具定义已计入占用估算）。当裸余量连 MIN_CLIP 地板都装不下
+        // 时，旧语义只会把 cap 夹到地板——prompt + 地板 cap 仍可能 > 窗口，
+        // 400 在请求到达模型之前发生。新语义：那是「先压缩再请求」的信号 ——
+        // doCompact(turn,"immediate") 在本请求之前落地（同轮已压过/无进展
+        // 守卫置位时让位，避免同轮双压与死循环），压完重算；仍装不下才回到
+        // 既有夹地板行为（诚实最后手段）。elision 武装时 decisionOccupancy
+        // 已是投影后的占用——预算按模型真正要看到的字节算。
+        let postCompactOccupancy = decisionOccupancy;
         if (postCompactOccupancy >= effectiveThreshold()) {
-          // 复测 0.3 反馈（P1）：occupancy 是「校准比×字符估算」的浮点值，
-          // 直接 window−occupancy−reserve 会把小数 max_tokens 发给端点
-          // （deepseek 422: invalid type: floating point …, expected u32）。
-          // 先 floor 成整数再夹 MIN_CLIP_TOKENS。
-          admissionClip = Math.max(MIN_CLIP_TOKENS, Math.floor(effectiveWindow() - postCompactOccupancy - OUTPUT_BUDGET_RESERVE_TOKENS));
+          const rawRoom = effectiveWindow() - postCompactOccupancy - OUTPUT_BUDGET_RESERVE_TOKENS;
+          if (rawRoom < MIN_CLIP_TOKENS && !noProgressSkipThisTurn && lastAutoCompactTurn !== turn) {
+            const out = await doCompact(turn, "immediate");
+            if (out.deferred !== undefined) yield { type: "compact_deferred", turn, reason: out.deferred };
+            for (const ev of out.events) yield ev;
+            postCompactOccupancy = occupancyNow();
+          }
+          // 压缩可能已把占用救回线下 → 复检再武装（救回了就不夹 cap——
+          // 全额默认预算正是压缩买回来的东西）。
+          if (postCompactOccupancy >= effectiveThreshold()) {
+            // 复测 0.3 反馈（P1）：occupancy 是「校准比×字符估算」的浮点值，
+            // 直接 window−occupancy−reserve 会把小数 max_tokens 发给端点
+            // （deepseek 422: invalid type: floating point …, expected u32）。
+            // 先 floor 成整数再夹 MIN_CLIP_TOKENS。
+            admissionClip = Math.max(MIN_CLIP_TOKENS, Math.floor(effectiveWindow() - postCompactOccupancy - OUTPUT_BUDGET_RESERVE_TOKENS));
+          }
         }
       }
       // B1：本请求入账（请求数=期距分母、占用增量、债偿还；POST-compact 占
@@ -2081,6 +2301,18 @@ async function* runAgentLoopBody(
     let steeredThisCall = 0;
     if (options.steering) {
       for (;;) {
+        // 调研引入弧 R3（r3 §1.3 ① 出口边界规则）：回答已收口（只被 stop
+        // 门/stop hook 拉回补课）且 drain 的下一条是用户来源 → 不消费、留
+        // 队列、发 steer_held 回执——run 收口后由驱动层结算缝起全新轮（M14
+        // 既有路径），用户转向绝不延长已收口的回答。机器来源不可窥视
+        // （peekNext → undefined）→ 照常消费；peekNext 缺席 → 一律消费（旧
+        // 调用方零行为变化）。注：用户队首持留时，排在其后的机器车道本次
+        // drain 也一并等待（下车道各有自己的 poll/结算缝，不丢）。
+        const held = finalAnswerSeen ? options.steering.peekNext?.() : undefined;
+        if (held !== undefined && held.source === "user") {
+          yield { type: "steer_held", turn, text: held.text };
+          break;
+        }
         const steered = options.steering.take();
         if (steered === undefined) break;
         let steerDecision: string | { block: true; reason: string } = steered;
@@ -2308,9 +2540,21 @@ async function* runAgentLoopBody(
     //  的调用（主调用/压缩/反射）看到同一投影；state.messages 与持久化面永
     //  不被改写（投影输出是模型输入专用道）。缺省=直通，字节零变化。
     const buildModelInput = (rawMessages: readonly AgentMessage[]) => {
-      const messages = options.messagesProjection !== undefined
-        ? options.messagesProjection(rawMessages)
+      // Omp r7 Item 2 — tier-reasoning 投影：武装轮在用户投影之前先省略旧
+      // reasoning（纯函数 + 幂等 ⇒ append-only 历史上推导字节稳定；同一缝
+      // 覆盖主调用/压缩/反射）。state.messages 永不被它改写（M24）。
+      const elidedBase = reasoningElisionActive && options.compaction !== undefined
+        ? elideReasoning(rawMessages, { keepRecent: options.compaction.keepRecent }).messages
         : rawMessages;
+      const projectedBase = options.messagesProjection !== undefined
+        ? options.messagesProjection(elidedBase)
+        : elidedBase;
+      // QC r8 §C1：注入上下文重排——最后一道投影（合成 user 注入提升到其后
+      // 第一条真实用户消息之前）。纯函数 + 无注入原引用直通 ⇒ M24 确定性；
+      // state.messages 永不被改写（wire 副本专用道）。
+      const messages = options.promptContextOrder === false
+        ? projectedBase
+        : reorderInjectedContext(projectedBase);
       const attribution = coldAttribution;
       coldAttribution = undefined;
       return {
@@ -3941,6 +4185,9 @@ async function* runAgentLoopBody(
         }
         return { reason: "completed", finalMessage: finalAssistant };
       }
+      // R3：非空最终文本抵达收口判定——此后本 run 若只被门/hook 拉回补课，
+      // 用户转向持留（见顶部 drain 的出口边界规则）。
+      finalAnswerSeen = true;
       // M23 stop gates run BEFORE onRunStop: an illegitimate stop is nudged
       // back to work without consuming turn quota.
       const gateText = stopGateInjection();
@@ -3973,13 +4220,17 @@ async function* runAgentLoopBody(
       return { reason: "completed", finalMessage: finalAssistant };
     }
 
+    // R3：真调了工具 = 回到工作态（此前收口的回答被推翻）——持留解除，后续
+    // drain 对用户转向重新照常消费。
+    finalAnswerSeen = false;
+
     // Turn boundary (M24 B5 → 借鉴弧 B1/B2, a reference project C1/C2): the deferred
     // "approaching" compaction AND the boundary-signal candidate are decided
     // HERE. B1（经济学门）：盈亏平衡对期距裁决、债连本带息、窗口保护覆盖一
     // 切、压力无边界证据 fail-open（ω-2b 语义不动，债照记）。B2（边界优先）：
     // todo 完成是压缩候选（压力带以下也是——最便宜的遗忘时刻）；压完同 run
     // 继续（轮边界原生操作，无 barrier hack）。
-    if (options.compaction && (pendingCompaction || boundarySignalThisTurn !== null)) {
+    if (options.compaction && !noProgressSkipThisTurn && (pendingCompaction || boundarySignalThisTurn !== null)) {
       const occupancy = occupancyNow();
       if (pendingCompaction || (boundarySignalThisTurn !== null && occupancy >= economics.boundaryCandidateFloor(effectiveThreshold()))) {
         const decision = economics.decide({

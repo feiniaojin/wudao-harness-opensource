@@ -60,6 +60,8 @@ describe("tier2Compact — summary end marker (M47 §4)", () => {
     const derivedTask = "task one " + "x".repeat(191);
     expect(r!.summaryMessage.content).toBe(
       `${SUMMARY_MARKER} Task: ${derivedTask}\nSUMMARY-TEXT\n` +
+      // 末批 Item 1：LLM 车道的诚实省略行——span 全部交给摘要器（0 未覆盖）。
+      "已删除 1 条消息（其中 0 条未被摘要覆盖，如需可从 JSONL 日志重查）\n" +
       "[system note: context was compacted to fit — delegate any remaining exploration to task subagents and answer from their reports]\n" +
       // 113-B1：权威行常驻 rider，随 summary message 落（新契约重钉）。
       "保留的消息权威于本摘要\n" +

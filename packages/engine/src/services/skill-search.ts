@@ -34,6 +34,7 @@ export { tokenizeText } from "./tokenize.js";
 
 import { buildTool, type Tool } from "@wudao-org/core";
 import { hasCjk, tokenizeText } from "./tokenize.js";
+import { expandBilingual } from "./skill-search-bilingual.js";
 import type { LoadedSkill } from "./skills.js";
 
 /** Tool registration threshold: at fewer VISIBLE skills the manifest scans
@@ -70,6 +71,23 @@ export interface SkillSearchResult {
   readonly relPath: string;
   readonly description: string;
   readonly score: number;
+}
+
+/** Maximal runs of CJK characters (2+ chars) — the substring-domain view the
+ *  bigram guard alone cannot see. */
+function cjkRunsOf(text: string): string[] {
+  return text.match(/[\u4e00-\u9fff\u3400-\u4dbf]{2,}/g) ?? [];
+}
+
+/** Do a and b share any CJK substring of length >= minLen? (CJK \u65e0\u5206\u8bcd\uff1a
+ *  \u957f\u53e5\u67e5\u8be2\u4e0e\u6280\u80fd\u63cf\u8ff0\u7684\u4ea4\u96c6\u662f\u5171\u4eab\u5b50\u4e32\uff0c\u6574\u4e32\u5305\u542b\u4e24\u5411\u90fd\u4e0d\u53ef\u8fbe\u3002) */
+function sharedCjkSubstring(a: string, b: string, minLen: number): boolean {
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (short.length < minLen) return false;
+  for (let i = 0; i + minLen <= short.length; i += 1) {
+    if (long.includes(short.slice(i, i + minLen))) return true;
+  }
+  return false;
 }
 
 /** Hyphen/underscore parts of a name (>= 3 chars) — "deploy-tool" must
@@ -124,6 +142,9 @@ interface IndexedSkill {
   readonly tokens: ReadonlySet<string>;
   readonly vector: ReadonlyMap<string, number>;
   readonly normalizedName: string;
+  /** 连续 CJK 串（tokenize 前的原词）——子串守卫用（2026-12-11 实测：单词
+   *  中文查询「润色」只有一枚 bigram，必被 CJK 守卫归零）。 */
+  readonly cjkRuns: readonly string[];
 }
 
 /** Search the loaded skills for a free-text task description. Pure: no fs,
@@ -134,15 +155,16 @@ export function searchSkills(
   limit = 5,
 ): SkillSearchResult[] {
   if (skills.length === 0 || !query.trim()) return [];
-  const queryTokens = tokenizeText(query);
+  const queryTokens = expandBilingual(tokenizeText(query));
   if (queryTokens.length === 0) return [];
 
   // -- index side -----------------------------------------------------------
   const indexed: IndexedSkill[] = skills.map((skill) => {
-    const nameTokens = [...tokenizeText(skill.name), ...nameParts(skill.name)];
-    const whenTokens = tokenizeText(skill.whenToUse ?? "");
-    const descTokens = tokenizeText(skill.description);
-    const toolsTokens = tokenizeText((skill.allowedTools ?? []).join(" "));
+    // 2026-12-11：双语词表桥——技能文本侧扩展（英文技能库 × 中文查询）。
+    const nameTokens = expandBilingual([...tokenizeText(skill.name), ...nameParts(skill.name)]);
+    const whenTokens = expandBilingual(tokenizeText(skill.whenToUse ?? ""));
+    const descTokens = expandBilingual(tokenizeText(skill.description));
+    const toolsTokens = expandBilingual(tokenizeText((skill.allowedTools ?? []).join(" ")));
     return {
       skill,
       tokens: new Set([...nameTokens, ...whenTokens, ...descTokens, ...toolsTokens]),
@@ -153,6 +175,7 @@ export function searchSkills(
         { tokens: toolsTokens, weight: FIELD_WEIGHT.allowedTools },
       ]),
       normalizedName: skill.name.toLowerCase().replace(/[-_]/g, " "),
+      cjkRuns: cjkRunsOf([skill.name, skill.whenToUse ?? "", skill.description].join(" ")),
     };
   });
 
@@ -183,6 +206,7 @@ export function searchSkills(
   }
 
   const queryCjk = queryTokens.filter((t) => hasCjk(t));
+  const queryRuns = cjkRunsOf(query);
   const queryAscii = queryTokens.filter((t) => !hasCjk(t));
   const queryLower = query.toLowerCase().replace(/[-_]/g, " ");
 
@@ -190,12 +214,23 @@ export function searchSkills(
   for (const entry of indexed) {
     let score = cosineSimilarity(queryVec, entry.vector);
 
-    // CJK guard: one accidental bigram with no ascii support is noise.
+    // CJK guard: one accidental bigram with no ascii support is noise —
+    // UNLESS the query run is a literal substring of a skill-side CJK run
+    // (「润色」⊂「润色中文」: 单词中文查询在 bigram 域里只有一枚 bigram，
+    // bigram 计数对它结构性失明；子串命中即真实意图。guard 的抗噪作用
+    // 只针对「字面不相交的偶合重合」，两个真实中文查询仍然不互命中)。
     if (queryCjk.length > 0 && score > 0) {
       const matching = queryCjk.filter((t) => entry.tokens.has(t)).length;
       if (matching < CJK_MIN_BIGRAM_MATCHES) {
         const asciiHit = queryAscii.some((t) => entry.tokens.has(t));
-        if (!asciiHit) score = 0;
+        // 双向包含 + 共享 ≥2 字子串：doc run 含 query run（「润色」⊂
+        // 「润色中文」）、query run 含 doc run，或两者共享长 CJK 子串
+        // （「帮我润色一下」与「润色中文文本」共享「润色」——CJK 无分词时
+        // 整句是一个 run，整串包含对长查询结构性失明）。
+        const runHit = queryRuns.some((q) =>
+          q.length >= 2 && entry.cjkRuns.some((r) => r.length >= 2 && (r.includes(q) || q.includes(r) || sharedCjkSubstring(q, r, 3))),
+        );
+        if (!asciiHit && !runHit) score = 0;
       }
     }
 

@@ -99,7 +99,10 @@ export function freshnessError(
   const entry = readState?.get(absPath);
   if (entry === undefined) return undefined;
   if (currentMtimeMs !== entry.mtimeMs) {
-    return `file changed since your last read — re-read it (mtime ${entry.mtimeMs} → ${currentMtimeMs})`;
+    // Omp r7 字节稳定纪律：mtime 是墙钟刻度，跨运行必然不同——错误串里
+    // 不携带数字（同输入必须同字节，前缀缓存才不被击穿）。与 content 分支
+    // 同款口径：只说「变了」，不报刻度。
+    return `file changed since your last read — re-read it (modification time differs from what you saw)`;
   }
   if (currentContent !== undefined && hashContent(currentContent) !== entry.contentHash) {
     return `file changed since your last read — re-read it (content differs from what you saw)`;

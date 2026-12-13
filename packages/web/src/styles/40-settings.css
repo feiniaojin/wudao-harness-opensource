@@ -17,37 +17,12 @@
 .turnstatus .label { font-weight: var(--fw-strong); }
 .turnstatus .clock { color: var(--text-3); }
 /* ω99-298 (M13): .cancel-hint 随尾注退役删除（停止的唯一家=输入框 chip）。 */
-.turnstatus .queue-line { color: var(--text-2); font-size: var(--fs-ui); }
+/* 会话流四修 Task6: 排队/泊车族的全部 CSS 规则（发送档 chips、泊车 chips、
+   注入行、撤回钮）随本地排队整族退役——排队消息的唯一展示面是史尾的 ⏳ 气泡。 */
 
-/* --- M64-visual §2: the composer chrome (lane chips + parked chips ride the
-       toolbar row now — the shield row is gone, the selector is a chip) --- */
+/* --- M64-visual §2: the composer chrome (the shield selector is a chip on
+       the toolbar row — the shield row is gone) --- */
 .simple-composer { display: flex; flex-direction: column; }
-.lane-toggle { display: inline-flex; align-items: center; gap: var(--sp-1); }
-.parked-row { display: inline-flex; gap: var(--sp-1); flex-wrap: wrap; }
-.parked-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  height: 26px;
-  padding:  0 var(--sp-3);
-  color: var(--warn);
-  background: rgb(var(--warn-rgb) / .1);
-  border: 1px solid rgb(var(--warn-rgb) / .3);
-  border-radius: var(--radius-sm); /* 119：胶囊归 chip 档 */
-  font-family: var(--font);
-  font-weight: var(--fw-strong);
-  font-size: var(--fs-caption);
-  max-width: 100%;
-}
-.parked-chip .drop {
-  font: inherit;
-  color: var(--text-3);
-  background: transparent;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-}
-.parked-chip .drop:hover { color: var(--danger); }
 
 /* --- inkline Task 7 (spec §2): the context readout = the inline `.ctx` — a
        12px ring + the mono ▲N.Nk count; the legend stays M63 §D's honest

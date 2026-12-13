@@ -185,12 +185,14 @@ describe("M64-visual §3 — activity card (.act)", () => {
       <SimpleActivityCard entry={{ kind: "tool", name: "shell", summary: "npm t" }} />,
     );
     expect(c.querySelector(".act .act-row")?.getAttribute("data-status")).toBe("ok");
-    expect(c.querySelector(".act .act-row .act-st.st-run svg.spin")).toBeNull();
+    expect(c.querySelector(".act .act-row .act-st.st-run svg.breathe")).toBeNull();
     expect(c.querySelector(".act .act-row .sr-only")?.textContent).toBe("完成");
     // cssstyle drops var()-bearing `animation:` shorthands — pin the raw sheet
-    // (the suite's no-raw-color guard precedent) for name/duration/iteration.
-    expect(STYLES_CSS).toMatch(/\.spin\s*\{\s*animation:\s*spin var\(--dur-med\) linear infinite;\s*\}/);
-    expect(STYLES_CSS).toMatch(/@keyframes spin\s*\{/);
+    // (the suite's no-raw-color guard precedent). Task8: the rotation idiom is
+    // RETIRED — `.spin`/`@keyframes spin` must stay gone (zero-consumption
+    // pin lives in ui-sparkle; this is the local mirror).
+    expect(STYLES_CSS).not.toMatch(/\.spin\s*\{/);
+    expect(STYLES_CSS).not.toMatch(/@keyframes spin\s*\{/);
   });
 
   it("the err variant: ✕ + .act.err danger border and row text; the error's first line stays the collapsed tail", () => {
@@ -254,7 +256,7 @@ describe("M64-visual §3 — activity card (.act)", () => {
     const live = mount(<HistoryItem entry={{ ...entry }} running={true} />);
     const liveCard = live.querySelector(".act[data-kind='diff']") as HTMLElement;
     expect(liveCard.getAttribute("data-status")).toBe("run");
-    expect(live.querySelector(".act-row[data-status='run'] .act-st.st-run svg.spin")).not.toBeNull();
+    expect(live.querySelector(".act-row[data-status='run'] .act-st.st-run svg.breathe")).not.toBeNull();
     expect(live.querySelector(".act-row .act-tail")?.textContent).toContain("正在写入…");
     // One click opens the folded diff (the 查看改动 contract).
     await act(async () => {
@@ -447,19 +449,17 @@ describe("M64-visual §3 — deferred hex migration + red-discipline sweep", () 
       ".composer .chip.interrupt:hover:not(:disabled)",
       // ω99-55: the file-rail × — the image-rail ×'s file-lane twin.
       ".file-card .rm:hover",
-      // M79b: the image-rail × — same family as the parked-chip drop (a
-      // small destructive affordance inside a chip/thumb).
+      // M79b: the image-rail × — a small destructive affordance inside a
+      // chip/thumb.
       ".img-thumb .rm:hover",
-      ".parked-chip .drop:hover",
       // 2026-12-01 §2: the Key row's 删除 Key — the same small destructive
       // affordance family (removes the stored credential).
       ".provider-detail .key-del:hover:not(:disabled)",
       // round 6: the 0.3.24 model-table × → 2026-12-01 §2 the inline model
       // row's ✕ (the single-form rebuild retired the ModelConfigModal).
       ".provider-detail .model-row .model-remove:hover:not(:disabled)",
-      // 借鉴弧 α2: the queued steer's recall — the parked-chip drop's
-      // server-queue sibling (same small destructive affordance family).
-      ".recall:hover",
+      // Task6: the queue-line recall (.recall) retired with the local queue
+      // family — the ⏳ bubble's .bub-act owns the destructive affordance.
       // ω99-317: the schedules panel's row delete — the enumerated family's
       // breaker-panel member (same channel-token danger form).
       ".sch-act.sch-del:hover",
@@ -535,7 +535,7 @@ describe("墨线 T10 — tool-flow timeline panel (.panel) + statusline skin", (
   };
 
   it("tool panel: head carries title + mono count; rows share .act-row", () => {
-    const c = mount(<LiveArea live={live} queued={[]} />);
+    const c = mount(<LiveArea live={live}/>);
     expect(c.querySelector(".panel-head .panel-title")?.textContent).toBe("工具流");
     // ω99-160: 计数词随源中文化——钉的是计数与「工具流」标题同现，文案随源走。
     expect(c.querySelector(".panel-count")?.textContent).toMatch(/\d+ 项/);
@@ -547,24 +547,23 @@ describe("墨线 T10 — tool-flow timeline panel (.panel) + statusline skin", (
     // A pure answering turn (the 0.3.81 clutter report): no tools, no
     // reasoning block, nothing queued → the panel must not appear at all
     // (a 「工具流 0 项」head above a bare streaming answer is noise).
-    const c = mount(<LiveArea live={{ reasoning: "", answer: "只有回答", busyTools: [] }} queued={[]} />);
+    const c = mount(<LiveArea live={{ reasoning: "", answer: "只有回答", busyTools: [] }}/>);
     expect(c.querySelector(".panel")).toBeNull();
     expect(c.querySelector(".live-answer")).not.toBeNull(); // the answer still streams
-    // …and each real content source alone still opens the panel.
-    const withReasoning = mount(<LiveArea live={{ reasoning: "想", answer: "", busyTools: [] }} queued={[]} />);
+    // …and a real content source alone still opens the panel (Task6: the
+    // steering queue no longer opens it — its face is the ⏳ bubble).
+    const withReasoning = mount(<LiveArea live={{ reasoning: "想", answer: "", busyTools: [] }}/>);
     expect(withReasoning.querySelector(".panel")).not.toBeNull();
-    const withQueued = mount(<LiveArea live={{ reasoning: "", answer: "", busyTools: [] }} queued={["等"]} />);
-    expect(withQueued.querySelector(".panel")).not.toBeNull();
   });
 
   it("busy rows reuse the Task-5 contract: .act root[data-kind][data-status] > .act-row (st-run spin + verb + mono file + gating tail), no chevron/body", () => {
-    const c = mount(<LiveArea live={live} queued={[]} />);
+    const c = mount(<LiveArea live={live}/>);
     const roots = [...c.querySelectorAll(".panel-list > .act")] as HTMLElement[];
     expect(roots.length).toBe(live.busyTools.length);
     expect(roots.map((r) => r.getAttribute("data-status"))).toEqual(["run", "run", "run"]);
     expect(roots[0]?.getAttribute("data-kind")).toBe("read"); // the same kind table the cards read
     expect(roots[2]?.getAttribute("data-kind")).toBe("inout");
-    expect(c.querySelector(".act-row[data-status='run'] .act-st.st-run .spin")).not.toBeNull();
+    expect(c.querySelector(".act-row[data-status='run'] .act-st.st-run svg.breathe")).not.toBeNull();
     expect(c.querySelector(".act-row .act-verb")?.textContent).toBe("读取");
     expect(c.querySelector(".act-row .act-file")?.textContent).toBe("src/a.ts");
     // ω99-160: gating 尾随源中文化——钉的是 gating 尾在场，文案随源走。
@@ -573,18 +572,18 @@ describe("墨线 T10 — tool-flow timeline panel (.panel) + statusline skin", (
     expect(c.querySelector(".act .act-body")).toBeNull();
   });
 
-  // T5 寄存项 (controller r1, T11 scope): the braille .spin surface converts
-  // to IconSpinner — the same static-arc-plus-.spin-rotation idiom the
-  // history cards use (SimpleActivityCard), not a forked animation.
-  it("the busy spinner is IconSpinner's static arc: svg.spin, the slot carries no braille frames", () => {
-    const c = mount(<LiveArea live={live} queued={[]} />);
-    expect(c.querySelector(".act-row[data-status='run'] .act-st.st-run svg.spin")).not.toBeNull();
+  // T5 寄存项 (controller r1, T11 scope) → 会话流四修 Task8: the working
+  // glyph is now the sparkle breathing star (`<Icon name="sparkle"
+  // className="breathe" />` — 全应用唯一工作符号), not a forked animation.
+  it("the busy glyph is the sparkle breathing star: svg.breathe, the slot carries no braille frames", () => {
+    const c = mount(<LiveArea live={live}/>);
+    expect(c.querySelector(".act-row[data-status='run'] .act-st.st-run svg.breathe")).not.toBeNull();
     // The glyph is the svg alone — the braille text frames are gone.
     expect(c.querySelector(".act-row[data-status='run'] .act-st.st-run")?.textContent).toBe("");
   });
 
-  it("the reasoning head / answer / steering queue ride the same timeline (hairline children of .panel-list)", () => {
-    const c = mount(<LiveArea live={live} queued={["steer this"]} />);
+  it("the reasoning head / answer ride the same timeline (hairline children of .panel-list)", () => {
+    const c = mount(<LiveArea live={live}/>);
     expect(c.querySelector(".panel-list > details.reasoning")).not.toBeNull();
     // 2026-08-26 §3.2: the answer moved OUT of the timeline — it rides below
     // the panel in the same AssistantReply card the history commits.
@@ -593,8 +592,8 @@ describe("墨线 T10 — tool-flow timeline panel (.panel) + statusline skin", (
     expect(ans.closest(".panel-list")).toBeNull();
     expect(ans.querySelector(".reply-card")).not.toBeNull();
     expect(ans.querySelector(".reply-card")?.textContent).toBe("partial ans▌"); // byline excluded
-    // ω99-160: steering 行随源中文化（前缀镜像简洁面词表）——钉的是 .steer 队列行在场，文案随源走。
-    expect(c.querySelector(".panel-list > .steer")?.textContent).toContain("将在下一步前注入:steer this");
+    // Task6: the .steer queue line retired — the ⏳ bubble is the queue's face.
+    expect(c.querySelector(".panel-list > .steer")).toBeNull();
   });
 
   it("panel chrome: border-left hairline, 34px head, mono count; separators are the adjacent-sibling rule (no dangling last border)", () => {
@@ -665,7 +664,7 @@ describe("UI-3 — streaming pending polish (C3 busy segment + C4 caret)", () =>
   });
 
   it("C4: the caret is LiveAnswer's tail — one aria-hidden ▌ span on the streaming text", () => {
-    const c = mount(<LiveArea live={live({ answer: "流式中" })} queued={[]} />);
+    const c = mount(<LiveArea live={live({ answer: "流式中" })}/>);
     const caret = c.querySelector(".live-answer .caret") as HTMLElement;
     expect(caret).not.toBeNull();
     expect(caret.textContent).toBe("▌");

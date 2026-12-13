@@ -978,13 +978,24 @@ export async function pluginListInstalled(deps: PluginEngineDeps = {}): Promise<
   const disabled = await disabledPluginIds(env);
   const rows: InstalledPluginRow[] = (await readInstalledRegistry(env)).map((r) => {
     const id = `${r.name}@${r.market}`;
+    // 2026-12-11 真机：登记表的 version 是安装时快照（手工升级 plugin.json 后
+    // 会滞后）。显示优先级遵既有纪律：市场清单版本 > 活体 plugin.json > 登记
+    // 快照——市场读取失败（市场已移除等）时仍能显示真实安装版本。
+    let marketVersion: string | undefined;
+    try {
+      marketVersion = readMarketplaceFile(join(marketplacesDir(env), r.market)).plugins.find((p) => p.name === r.name)?.version;
+    } catch {
+      marketVersion = undefined;
+    }
+    const liveVersion = inspectPluginDir(join(resolveGlobalHome(env), "plugins", r.name), ws)?.version;
+    const version = marketVersion ?? liveVersion ?? r.version;
     return {
       id,
       name: r.name,
       market: r.market,
       scope: r.scope,
       enabled: !disabled.has(id),
-      ...(r.version !== undefined ? { version: r.version } : {}),
+      ...(version !== undefined ? { version } : {}),
     };
   });
   for (const p of deps.adhocPaths ?? []) {

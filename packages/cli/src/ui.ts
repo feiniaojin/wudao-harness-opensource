@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createAskUserTool, createJsonlSessionStore, activeBranchLeafKey, applySummaryMarkers, repairOrphanedToolCalls, resumeChain, mergeConsecutiveAssistantText, spokeNaturally } from "@wudao-org/core";
+import { createAskUserTool, createJsonlSessionStore, activeBranchLeafKey, applyLatestSummaryWindow, repairOrphanedToolCalls, resumeChain, mergeConsecutiveAssistantText, spokeNaturally } from "@wudao-org/core";
 import type { AgentMessage, LoopGates, ModelClient, SessionLeaseBox, Tool } from "@wudao-org/core";
 import type { ProviderConfig } from "@wudao-org/providers";
 import { createUiServer } from "@wudao-org/server";
@@ -89,7 +89,7 @@ export interface RunUiProps {
   readonly resolveWindowTokens?: (provider: string | undefined, model: string) => number;
   /** M62 §7: the auto-compaction master switch (session settings). */
   readonly compactionEnabled?: boolean;
-  /** Resumed history (already applySummaryMarkers/repair-processed); seeds state.messages. */
+  /** Resumed history (already latest-window-projected/repair-processed — 三文件 spec §4.1); seeds state.messages. */
   readonly resumeHistory?: AgentMessage[];
   readonly sessionId?: string;
   /** ω99-211: fresh-mint boot id → the engine defers the session file's
@@ -584,14 +584,14 @@ export async function startUiSession(props: RunUiProps): Promise<UiSession> {
       );
     } else {
       // resumeHistory 走既有 load 预处理缝（index.ts resolveSession 同款变换：
-      // branch-walk → chain-aware summary projection → orphan repair）；文件
+      // branch-walk → 最新窗口投影（三文件 spec §4.1）→ orphan repair）；文件
       // 不存在/零消息 = fresh（sessionFresh:true 沿 ω99-211 落盘延迟——一个
       // 从未提问的精灵不落 pet.jsonl 空行）。
       const petStore = createJsonlSessionStore(join(workspaceRoot, ".wudao", "sessions"));
       const petEntries = await petStore.loadSessionEntries(PET_SESSION_ID);
       const petMessages = petEntries.filter((e): e is AgentMessage => "role" in e);
       const petHistory = petMessages.length > 0
-        ? repairOrphanedToolCalls(applySummaryMarkers(resumeChain(petMessages, activeBranchLeafKey(petEntries)), { chain: true }))
+        ? repairOrphanedToolCalls(applyLatestSummaryWindow(resumeChain(petMessages, activeBranchLeafKey(petEntries))))
         : undefined;
       // Plan8 T2 — companion 接入位门（settings lanes.pet 真源；缺省 true）。
       // runtime 的 late-bound driver 引用：takeInjection 要在 createDriverSession

@@ -98,10 +98,18 @@
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-6:24px; --sp-8:32px;
   /* 动效三档 + 统一缓动（快出慢停）；prefers-reduced-motion 见 styles.css。
      2026-12-10 Task1（spec §7）：时长收敛两档 120/200——slow 档退役，唯一
-     消费（.spin）归 med。 */
+     消费（旧 .spin 旋转）归 med。Task8 后 .spin 已退役，med 档的交互消费
+     照旧（fade/pop/todo-bar 等）。 */
   --dur-fast:120ms; --dur-med:200ms; --ease:cubic-bezier(.2,.8,.2,1);
   /* DESIGN-SYSTEM P3：加载呼吸语言的两个循环节拍（shimmer 1.5s / sweep 2.6s） */
   --dur-shimmer:1.5s; --dur-sweep:2.6s;
+  /* 2026-12-10 会话流四修 Task7（spec §4）：sparkle 四角星的呼吸节拍——
+     3200ms 长周期档（.breathe 消费）。同样只在暗色 :root 定义，亮色块
+     继承（对偶完整性门的 light⊆dark 语义，--dur-shimmer 同款）。 */
+  --dur-breathe:3200ms;
+  /* 2026-12-11 真机反馈：忙碌发送钮的醒目呼吸档（1.6s 主脉动 / 0.8s 色调
+     呼吸）——只服务 .send 内那颗星，其他消费面保持长周期安静呼吸。 */
+  --dur-breathe-strong:1600ms; --dur-breathe-tone:800ms;
   /* —— 119 用户反馈修正（0.4.2「会话区直角/会话框圆角不统一」）：圆角
      收敛为单一 scale，全站按族消费——sm 6（chip/小件/徽标）、md 8（卡片/
      工具卡/输入条/气泡——气泡与卡片同族）、lg 12（浮层：菜单/弹窗/toast/

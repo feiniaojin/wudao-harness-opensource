@@ -7,7 +7,7 @@
 // Presentation only: the F5 theme/reconnect interplay is untouched (the
 // settingsStatus effect in App requires "connected"; the theme button lives
 // in the topbar this branch never renders).
-import { IconSpinner } from "./icons.js";
+import { Icon } from "./Icon.js";
 import type { UiSnapshot } from "../protocol.js";
 
 /** The pre-app connection screen（state ∈ auth-failed | closed | connecting…）. */
@@ -41,7 +41,7 @@ export function ConnectScreen(props: {
           ) : (
             <>
               <div className="connect-row">
-                <IconSpinner className="spin" />
+                <Icon name="sparkle" size={16} className="breathe" />
                 <span className="connect-title">正在连接 wudao 服务…</span>
               </div>
               {/* ω99-232: #3 — connecting 卡 msg 去实现术语（user-facing

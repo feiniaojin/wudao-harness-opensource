@@ -24,6 +24,9 @@ describe("inkline tokens v2", () => {
     // 时长两档 120/200（slow 退役）、圆角三档 6/10/14（spec §2.2/§7）。
     for (const v of ["--sp-1:4px", "--sp-8:32px", "--dur-fast:120ms", "--dur-med:200ms",
       "--ease:cubic-bezier(.2,.8,.2,1)",
+      // 2026-12-10 会话流四修 Task7（spec §4）：sparkle 呼吸长周期档——
+      // 循环节拍同 shimmer/sweep 家族，不入 120/200 交互档。
+      "--dur-breathe:3200ms", "--dur-breathe-strong:1600ms", "--dur-breathe-tone:800ms",
       "--radius-sm:6px", "--radius-md:10px", "--radius-lg:14px"]) {
       expect(css).toContain(v);
     }

@@ -17,6 +17,19 @@ export type { LoopEvent, LoopOptions, PermissionDecision, AgentHooks, LoopGates,
 export {
   callFingerprint, canonicalJson,
 } from "./loop/loop-safety.js";
+// 前缀账本（Prefix Ledger，2026-12-12 spec）：声明式前缀差异器——指纹/增量
+// 比较/指针提取 + 内存账本 + ModelClient 装饰器（零 loop 改动、零 wire 变更）。
+export {
+  fingerprintOf, diffPrefix, extractPrefixPointer, formatPrefixPointer, prefixPointerKey,
+  declaredCauseLabel, streamKeyOfInput, withPrefixLedger, PrefixLedger,
+  formatCtxDiffReport, prefixEvidenceExcerpt,
+  PREFIX_LEDGER_RING_SIZE, PREFIX_RETAINED_PAIRS,
+} from "./loop/prefix-ledger.js";
+export type {
+  PrefixFingerprint, PrefixRelation, PrefixDiff, PrefixPointer,
+  DeclaredPrefixCause, LedgerRecord, PrefixCallObservation, RetainedPrefixPair,
+  PrefixLedgerOptions, PrefixCanonicalBody, CtxDiffOptions,
+} from "./loop/prefix-ledger.js";
 
 // 弧 C（research-import-2026-10，nanobot turn_continuation）— 预算切片续
 // 跑：maxTurns 从 run 终点变为切片边界的判定/构造纯函数面（loop 接线见
@@ -40,6 +53,11 @@ export {
 // latency forensics for a run (see turn-profile.ts).
 export { createTurnProfileRecorder } from "./loop/turn-profile.js";
 export type { TurnProfileRecorder } from "./loop/turn-profile.js";
+// QC r8 §A2（Qwen Code duplicate/replay 检测）— 回放 tool call 守卫。
+export { toolCallFingerprint, checkReplay, createReplayGuard, replayGuardRefusalMessage } from "./loop/replay-guard.js";
+export type { ReplayGuard, ReplayGuardEntry, ReplayGuardResultSnapshot, ReplayVerdict } from "./loop/replay-guard.js";
+// QC r8 §C1（Qwen Code prompt-context-order）— 注入上下文重排（wire-only 投影）。
+export { reorderInjectedContext, isRealUserMessage } from "./loop/prompt-context-order.js";
 // 夜移 036 (codex rollout_budget.rs): the session-tree token budget — shared
 // accounting across the root loop and every subagent, weighted units (cached
 // input free), threshold reminders per {thread, window}, sticky exhaustion.
@@ -69,6 +87,7 @@ export { MAX_TOKENS_THINKING_BUDGET_CONFLICT_CODE } from "./ports/model-client.j
 export { hasConfigCapConflict, CONFIG_CAP_ALSO_CONFLICTS_FIELD } from "./ports/model-client.js";
 
 export { buildTool, validateToolArguments, toModelToolDefinition } from "./tools/tool.js";
+export type { ModelToolDefinition } from "./tools/tool.js";
 export {
   collectToolPromptEntries, renderToolGuideSection, TOOL_GUIDE_HEADING,
 } from "./tools/tool-prompt.js";
@@ -269,6 +288,13 @@ export type { LongOutputConfig } from "./tools/long-output.js";
 export { DEFAULT_GENERIC_RESULT_CONFIG } from "./tools/generic-result.js";
 export type { GenericResultShaping } from "./tools/generic-result.js";
 
+// 调研引入弧 R2（MiniMax Code r3 §1.4）——JSON 结构化缩短阶梯（纯函数，
+// 无 I/O）：strings → array_items → object_keys → depth → head 兜底；内嵌
+// JSON 递归同规则；compactJsonText 是行数车道的零切割紧凑化面。表面增长
+// 声明：+2 值（shortenJsonResult/compactJsonText）+ 5 类型。
+export { shortenJsonResult, compactJsonText } from "./tools/json-shorten.js";
+export type { JsonShortenResult, JsonShortenReport, JsonShortenPhase, JsonShortenHeadReason, JsonShortenPathCount } from "./tools/json-shorten.js";
+
 // 借鉴弧 C1（a reference project C3）— evidence-preserving log slimming: the verified
 // cheap-tier first-read for oversized diagnostic logs. The seam is shell.ts's
 // finish() (spill/M46 相邻处); every gate failure fails open to the exact
@@ -382,6 +408,13 @@ export type { SessionLeaseBox } from "./session/lease.js";
 export { createMultiSlotLeaseBox } from "./session/lease.js";
 export type { MultiSlotSessionLeaseBox } from "./session/lease.js";
 export type { SessionStore, SessionEntry, ModelChangeEntry, ThinkingLevelChangeEntry, ProviderChangeEntry, GenericSessionEntry } from "./session/store.js";
+// 三文件存储 §1.2（spec 2026-12-11-session-three-file-store-design）：当前上
+// 下文文件 `<id>.ctx.jsonl` 的物化视图面——写（writeCtxFile 整份原子重建 /
+// appendCtxEntries 窗口内追加）、读（readCtxFile）、崩溃对账（reconcileCtx，
+// §3.2）。latestSummaryWindow 是 Step 1 `applyLatestSummaryWindow` 的本地
+// 等价物（最后一条 summary marker + 其后消息），形状逐字对齐以便合并。
+export { writeCtxFile, appendCtxEntries, readCtxFile, reconcileCtx, latestSummaryWindow, ctxFilePath, fullLogPath } from "./session/ctx-store.js";
+export type { CtxHeader, CtxFileContents, CtxReconcileResult } from "./session/ctx-store.js";
 // ω99-249: #3 — the model-side GoalState — a budgeted goal object that stays
 // alive across turns, riding the M35 §2 generic lane as `goal_state` rows
 // (append-only; the derivation-from-mission wiring lives in the CLI).
@@ -462,7 +495,7 @@ export {
   estimateTokens, microcompact, COMPACTION_STUB_PREFIX,
   // M76-ux2 §8 — the per-section split behind the ctx hover (ctxInfo op).
   estimateTokensBreakdown,
-  summarizeSpan, tier2Compact, applySummaryMarkers, SUMMARY_MARKER,
+  summarizeSpan, tier2Compact, applySummaryMarkers, applyLatestSummaryWindow, SUMMARY_MARKER,
   SUMMARY_END_MARKER,
   staticTier2Compact,
   // 波次 7 #38 (OH C2) — zero-LLM digest front stage of tier-2.
@@ -475,8 +508,21 @@ export {
   // M58 §C#3 — the compaction thrash breaker's typed failure.
   CompactionThrashError,
   clearTier, CLEARED_MARKER,
+  // 调研引入弧 R1（MiniMax Code §4 R1）——摘要候选阶梯（h0→hall→hmid→hmin，
+  // request-only 投影）。
+  buildHistoryClosures, protectedClosures, middleOutOrder,
+  buildMiddleDeletionCandidate, buildAllToolResultsCandidate,
+  buildMinimalQueryCandidate, selectSummaryCandidate, SUMMARY_TOOL_RESULT_MARKER,
   // ω-2b (I2-a) — per-tool retention targeting on the cheap tiers.
   matchesRetention, compactionRetentionFor,
+  // Omp 调研 r7 Item 2 —— tier-reasoning：request-only thinking 整体省略
+  //（pre-tier-0 免费层，纯函数 + 幂等 + 最旧优先 + 预算停）。
+  elideReasoning, reasoningTokensOf, REASONING_ELISION_MIN_CHARS,
+  REASONING_ELIDED_PREFIX, formatReasoningElidedMarker,
+  // Kimi Code 调研 r7 —— usage 锚定逐消息 token 校准（纯函数基座）。
+  calibrateMessages, totalCalibrated, usageAnchoredRequestTokens,
+  // Omp 调研 r7（cacheWarmSuffixTokens）—— warm-prefix 受害者守卫。
+  warmPrefixGuard, warmSuffixBoundary,
   // ω-2b (I2-b) — the emergency truncate tier (reactive-corner only).
   emergencyDrop, EMERGENCY_DROP_PREFIX,
   // M52 §1 — compaction correctness: shared aligned cutoff, dual merged
@@ -507,6 +553,7 @@ export {
 } from "./compaction/compaction.js";
 export type { OccupancyBreakdown } from "./compaction/compaction.js";
 export type { OutstandingWorkItem } from "./compaction/compaction.js";
+export type { HistoryClosure, AllToolResultsCandidate, SummaryLadderTier, SummaryLadderTrace } from "./compaction/compaction.js";
 export type { WindowIdentity, WorldState } from "./compaction/window-chain.js";
 // 借鉴弧 B1/B2（a reference project C1/C2）— 压缩经济学决策层的类型面 + 缺省 ratio 常量
 //（providers 的推导链与 core 的 tracker 共用同一缺省——单一真值点）。其余

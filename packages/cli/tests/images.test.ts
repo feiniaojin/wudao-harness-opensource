@@ -127,7 +127,9 @@ describe("driver submit with images → provider wire (deterministic fake model)
     await until(() => driver.getStatus().busy === false, "run to finish");
     expect(bodies).toHaveLength(1);
     const msgs = bodies[0]!.messages as Record<string, unknown>[];
-    expect(msgs[1]).toEqual({
+    // QC r8 §C1：wire 副本上时间注记被提升到用户消息之前——按内容定位而非固定下标。
+    const userMsg = msgs.find((m) => Array.isArray(m.content) && (m.content as { type: string }[])[0]?.type === "text");
+    expect(userMsg).toEqual({
       role: "user",
       content: [
         { type: "text", text: "what is in this picture?" },
@@ -146,7 +148,8 @@ describe("driver submit with images → provider wire (deterministic fake model)
     expect(driver.submit("", { images: [block] })).toBe("started");
     await until(() => driver.getStatus().busy === false, "run to finish");
     const body = bodies[0] as { messages: { role: string; content: unknown }[] };
-    const user = body.messages.find((m) => m.role === "user");
+    const user = body.messages.find((m) => Array.isArray(m.content));
+    expect(user).toBeDefined();
     expect(user.content).toEqual([{ type: "image_url", image_url: { url: `data:image/png;base64,${PNG_BYTES.toString("base64")}` } }]);
     driver.dispose();
   });

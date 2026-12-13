@@ -14,6 +14,7 @@ import { ProviderHttpError, isContextLengthFailure, parseContextLimitBody } from
 // OOM 上限（r1a task 2）：与 openai 引擎同一常量、同一截断方向（逐字照抄其用法，
 // 不自创第二语义）——只截断响应侧本地解析缓冲，永不触碰请求构造/序列化。
 import { MAX_ACCUM_CHARS, TRUNCATED_MARK, capAccumulated } from "./openai-compatible.js";
+import { normalizeReasoning } from "./reasoning-blank.js";
 import { ContextLengthError } from "./openai-compatible.js";
 // 加固移植（r8 §4.1）：共享梯子 + M58 §B idle 看门狗 —— 与 openai 引擎同一套部件，
 // 零新分类逻辑（本适配器抛的 ProviderHttpError 消息本就匹配梯子的 regex）。
@@ -201,10 +202,12 @@ function fromAnthropicResponse(payload: any): AssistantMessage {
   const toolCalls = blocks
     .filter((b) => b?.type === "tool_use")
     .map((b: any) => ({ id: String(b.id), name: String(b.name), arguments: (b.input ?? {}) as Record<string, unknown> }));
+  // spec §1：网关无思考轮回传的纯空白不是思考，归一后再判定。
+  const r = normalizeReasoning(reasoning);
   return {
     role: "assistant",
     content: text,
-    ...(reasoning !== "" ? { reasoning } : {}),
+    ...(r !== undefined ? { reasoning: r } : {}),
     ...(toolCalls.length > 0 ? { toolCalls } : {}),
     ...(mapStopReason(payload?.stop_reason) !== undefined ? { stopReason: mapStopReason(payload?.stop_reason) } : {}),
   };
@@ -530,10 +533,12 @@ async function* streamAnthropicOnce(config: ProviderConfig, input: ModelInput, d
     try { args = json === "" ? {} : JSON.parse(json); } catch { args = { _unparsed: json }; }
     return { id: t.id, name: t.name, arguments: args };
   });
+  // spec §1：网关无思考轮回传的纯空白不是思考，归一后再判定。
+  const r = normalizeReasoning(reasoning);
   const message: AssistantMessage = {
     role: "assistant",
     content: textCapped ? text + TRUNCATED_MARK : text,
-    ...(reasoning !== "" ? { reasoning: reasoningCapped ? reasoning + TRUNCATED_MARK : reasoning } : {}),
+    ...(r !== undefined ? { reasoning: reasoningCapped ? reasoning + TRUNCATED_MARK : reasoning } : {}),
     ...(toolCalls.length > 0 ? { toolCalls } : {}),
     ...(mapStopReason(stop) !== undefined ? { stopReason: mapStopReason(stop) } : {}),
   };

@@ -177,11 +177,20 @@ describe("prefix-freeze census (core)", () => {
     // the dual splits history / turn-prefix / kept tail (M52 §1). The split
     // boundary is the production floorCutoff (stub-floor aware) — the test
     // reads it, not a hand-rolled guess.
+    //
+    // R1 迁移（docs/research/34-minimax-code-comparison.md §4 R1 +
+    // compaction-candidates.ts）：摘要候选阶梯（hall/hmid/hmin）会在 span
+    // 单独超 24000 字符帽时改写重放字节——旧的头截断路径在那个区间保前缀，
+    // 阶梯有意的冷转声明在即。本夹具的历史半段与轮前缀半段都收在帽内
+    //（任务/回答压到 500 字符、大问题用 CJK 载荷——ω-1 脚本感知估算下
+    // 1 token/char，token 体量不缩水，轮依然 oversized），冻结契约在它
+    // 辖域（帽内重放）内测试；超帽的阶梯行为由
+    // compaction-candidates.test.ts 钉。
     const messages: AgentMessage[] = [
-      { role: "user", content: "task 0 " + "x".repeat(2000) },
-      { role: "assistant", content: "answer 0 " + "y".repeat(2000) },
-      { role: "user", content: "big ask " + "t".repeat(20_000) },
-      { role: "assistant", content: "big answer " + "u".repeat(20_000) },
+      { role: "user", content: "task 0 " + "x".repeat(500) },
+      { role: "assistant", content: "answer 0 " + "y".repeat(500) },
+      { role: "user", content: "big ask " + "问".repeat(19_000) },
+      { role: "assistant", content: "big answer " + "答".repeat(3_000) },
       { role: "user", content: "final nudge" },
     ];
     const parent: ModelInput = { systemPrompt: SYSTEM, tools: TOOLS, messages };
@@ -238,10 +247,18 @@ describe("prefix-freeze census (core)", () => {
     });
     // Big enough to land in the immediate zone (~21k tokens against a 1.5k
     // window): the compaction must run BEFORE the first model call.
+    // R1 迁移（docs/research/34-minimax-code-comparison.md §4 R1 +
+    // compaction-candidates.ts）：夹具从 ASCII×80k 字符改为 CJK 载荷——
+    // ω-1 脚本感知估算下 CJK 1 token/char，occupancy 仍落在即时压缩区
+    //（~23k tokens 对 1.5k 窗），而压缩 span 收在 24000 字符摘要帽内，
+    // 阶梯（hall/hmid/hmin）不触发，h0 逐字节重放——冻结契约在其辖域
+    // （帽内重放）内测试；超帽的阶梯冷转行为由 compaction-candidates.test.ts 钉。
+    // 裕度注记：总量 ~23.0k 字符对 24000 帽留 ~1k 余量——keepRecent/stubFloor
+    // 的边界挪动一条消息不至于把 span 顶过帽（一过帽阶梯即冷转、本测试误红）。
     const bigHistory: AgentMessage[] = [];
-    for (let i = 0; i < 20; i += 1) {
-      bigHistory.push({ role: "user", content: `task ${i} ` + "x".repeat(2000) });
-      bigHistory.push({ role: "assistant", content: `answer ${i} ` + "y".repeat(2000) });
+    for (let i = 0; i < 10; i += 1) {
+      bigHistory.push({ role: "user", content: `task ${i} ` + "题".repeat(1_140) });
+      bigHistory.push({ role: "assistant", content: `answer ${i} ` + "答".repeat(1_140) });
     }
     bigHistory.push({ role: "user", content: "go" });
     const state: AgentState = {

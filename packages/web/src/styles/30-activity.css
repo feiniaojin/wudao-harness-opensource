@@ -139,10 +139,51 @@
 /* Red discipline: the err card is one of --danger's enumerated homes — a
    40% border tint + danger row text, everything else stays quiet. */
 .act.err { border-color: rgb(var(--danger-rgb) / .4); }
-/* IconSpinner (T3) is a STATIC arc — the .spin class supplies the rotation.
-   @keyframes spin did not exist (tree-spin-pulse / msg-ai-fade only). */
-.spin { animation: spin var(--dur-med) linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
+/* 2026-12-10 会话流四修 Task7（spec §4）：sparkle 四角星呼吸——全应用统一
+   「正在工作」符号。工作指示是「脉动」不是「旋转」：transform:scale
+   + opacity 双通道，长周期档 --dur-breathe（3200ms，duration 门零字面量）。
+   Task8 已迁完全部消费面：旧旋转语言（静态弧图标 + 它的旋转类与
+   keyframes）整体退役，呼吸星是唯一工作符号。reduced-motion 的静态降级在全局
+   唯一灭灯块（80-provider.css 尾，.shimmer 同款位置，不另开第二块）。 */
+.breathe { animation: breathe var(--dur-breathe) ease-in-out infinite; transform-origin: center; }
+@keyframes breathe {
+  0%, 100% { opacity: .35; transform: scale(.85); }
+  50%      { opacity: 1;   transform: scale(1.08); }
+}
+
+/* 2026-12-11 真机反馈（「忙碌时四角星是静态的，看不出是否在跑」）：
+ * 工作符号加强——颜色呼吸（accent 通道 alpha 深浅）+ 尺寸脉动叠加，
+ * 并给发送钮的忙碌星单独一档（更快周期 + 更大振幅，一眼可辨「在干活」）。
+ * 颜色走 accent-rgb 通道（WKWebView 安全，禁 color-mix）；reduced-motion
+ * 仍由全局唯一灭灯块静态化（本族不另开第二块）。 */
+.breathe {
+  color: var(--accent);
+  animation:
+    breathe var(--dur-breathe) ease-in-out infinite,
+    breathe-tone calc(var(--dur-breathe) / 2) ease-in-out infinite;
+}
+@keyframes breathe-tone {
+  0%, 100% { color: rgb(var(--accent-rgb) / .45); }
+  50%      { color: rgb(var(--accent-rgb) / 1); }
+}
+
+/* 发送钮忙碌态：更醒目的档——周期 1.6s、振幅 0.9→1.18、墨色 + opacity 脉动。
+ * 2026-12-12 真机修复×2：①钮底 var(--accent) 绿 + .breathe 基类 color 也是
+ * 绿 = 绿底画绿星不可见 → 改 accent-ink；②breathe-tone-strong 的 keyframes
+ * 动画会把 color 拉回 rgb(--accent-rgb) 绿色（CSS 动画期间覆盖静态声明）→
+ * 发送钮档只保留 breathe-strong（opacity/scale 脉动），去掉颜色动画。 */
+.composer .send .breathe {
+  color: var(--accent-ink);
+  animation: breathe-strong var(--dur-breathe-strong) ease-in-out infinite;
+}
+@keyframes breathe-strong {
+  0%, 100% { opacity: .55; transform: scale(.9) rotate(-6deg); }
+  50%      { opacity: 1;   transform: scale(1.18) rotate(6deg); }
+}
+@keyframes breathe-tone-strong {
+  0%, 100% { color: rgb(var(--accent-rgb) / .55); }
+  50%      { color: rgb(var(--accent-rgb) / 1); }
+}
 
 /* --- 墨线 T10 (spec §5): the live tool-flow TIMELINE PANEL — LiveArea's
        list container, once loose .live lines, now .panel > .panel-head
@@ -186,12 +227,12 @@
 /* A busy row has no body to expand — the row language stays (hover reads as
    the timeline's affordance) but the pointer lies; say it doesn't. */
 .panel-list .act-row { cursor: default; }
-/* The timeline's non-tool children (reasoning head, the steering queue) pad
-   themselves to the row inset — the .act rows bring their own via
-   .act-row. The streaming answer left the list (2026-08-26 §3.2): it rides
-   below the panel in AssistantReply's card. */
-.panel-list > details.reasoning,
-.panel-list > .steer { padding: var(--sp-1) var(--sp-2); }
+/* The timeline's non-tool children (the reasoning head) pad themselves to
+   the row inset — the .act rows bring their own via .act-row. The streaming
+   answer left the list (2026-08-26 §3.2): it rides below the panel in
+   AssistantReply's card. (Task6: the steer queue row retired — the ⏳
+   bubble at the history tail is the queue's one face.) */
+.panel-list > details.reasoning { padding: var(--sp-1) var(--sp-2); }
 /* The busy row's sidecar check rides the right-edge tail in the warn tone
    (the retired .busytool .gating rule's signal, same slot in the row). */
 .panel-list .act-tail.gating { color: var(--warn); }
@@ -235,7 +276,6 @@ details.reasoning[open] .body { max-height: 220px; overflow-y: auto; }
 /* 0.3.8: the committed reply card carries the thought ABOVE the body — a
    hairline seam so the two don't fuse. */
 .reply-card > details.reasoning { margin-bottom: var(--sp-2); }
-.steer { color: var(--text-2); }
 
 /* --- M63 §D: the recovery-instruction error card (research 35 #8) --- */
 .simple-error {
@@ -561,32 +601,14 @@ details.reasoning[open] .body { max-height: 220px; overflow-y: auto; }
 }
 
 
-/* --- 借鉴弧 α2（CC 2.1.269 思想）: the queued steer's recall button — the
-       parked-chip drop idiom (SimpleComposer 的 .parked-chip .drop 家族) on
-       the SERVER-side steering queue lines (.steer 高级面 / .queue-line 极简
-       面)。Ghost until hover on pointer devices; always visible where hover
-       cannot exist (none today — touch carries title-less tap targets fine
-       at this size). --- */
-.recall {
-  font-family: var(--font);
-  font-size: var(--fs-caption);
-  color: var(--text-3);
-  background: none;
-  border: 0;
-  padding: 0 var(--sp-1);
-  margin-left: var(--sp-2);
-  cursor: pointer;
-  border-radius: var(--radius-sm);
-}
-.recall:hover { color: var(--danger); }
-.recall:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
 /* --- 借鉴弧 δ（penguin-harness 367ab084 思想）: the busy tool row's 转入后台
-       button — the α2 recall idiom on the in-flight face (.act-row tail).
+       button — the in-flight face's quiet tail action (.act-row tail).
        Accent tone (it is a navigation action, not a destructive one); the
        row is data-status=run so the tail right-aligns via margin-left:auto.
        Same no-color-mix law as every channel-token style (macOS 12 WKWebView
-       lesson). Ghost-quiet like .recall; title carries the semantics. --- */
+       lesson). Ghost-quiet, title carries the semantics. (Task6: the α2
+       recall rule retired with the queue lines — the ⏳ bubble's .bub-act
+       owns the queue's destructive affordance.) --- */
 .act-row .detach {
   font-family: var(--font);
   font-size: var(--fs-caption);

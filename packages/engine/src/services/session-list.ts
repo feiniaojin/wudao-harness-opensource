@@ -14,13 +14,13 @@
 import { truncateSafe } from "@wudao-org/core"; // 113-A4
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { stat } from "node:fs/promises";
+import { stat, readFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { createJsonlSessionStore, type AgentMessage, type SessionEntry, type SessionStore } from "@wudao-org/core";
-import { lastModelState } from "./run.js";
 import { hardenedGitArgs } from "./git-hardened.js";
 import { truncate } from "./log.js";
 import { parseAllFlag } from "./args.js";
+import { readSessionMeta, writeSessionMeta, deriveSessionMeta, sessionRowFromMeta } from "./session-meta.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -252,15 +252,35 @@ export function isErrorTail(messages: readonly AgentMessage[]): boolean {
 const FIRST_USER_CHARS = 50;
 
 // Whitespace-collapsed + truncated to the first 50 chars (a trailing … marks
-// the cut, same convention as log.ts truncate).
-function collapse(text: string): string {
+// the cut, same convention as log.ts truncate). Exported as collapseFirstUser
+// for session-meta.ts's shared derivation (sidecar row == full-read row).
+export function collapseFirstUser(text: string): string {
   return truncate(text, FIRST_USER_CHARS);
+}
+
+function countNonEmptyLines(raw: Buffer): number {
+  let n = 0;
+  for (const line of raw.toString("utf8").split("\n")) {
+    if (line.trim() !== "") n += 1;
+  }
+  return n;
 }
 
 /** Collect one row per session file, oldest-first (the store's list order —
  *  the same order `--continue` uses to find the most recent). M58 §C#7: a
  *  `filterWorkspaceRoot` hides sessions whose RECORDED root differs (see
- *  defaultSessionListFilter); sessions with no recording stay visible. */
+ *  defaultSessionListFilter); sessions with no recording stay visible.
+ *
+ *  三文件 spec §1.3/§2.3 — the meta-sidecar fast path (lazy design): stat
+ *  the jsonl; when `<id>.meta.json` exists, is v1, and its `fullLogBytes`
+ *  equals stat().size, the row is built from the sidecar alone and the jsonl
+ *  is NEVER read (93 real sessions were 9.9 MB / 17,950 lines / ~1.1 s per
+ *  list). Anything else — missing, corrupt, wrong version, byte mismatch —
+ *  falls back to the existing full read, derives through the SHARED
+ *  deriveSessionMeta, and refreshes the sidecar (first list backfills every
+ *  existing session). Both paths build their row via sessionRowFromMeta, so
+ *  sidecar rows and full-read rows cannot drift. mtime always comes from
+ *  stat (cheap, display-only). */
 export async function collectSessionRows(
   sessionsDir: string,
   opts: { readonly filterWorkspaceRoot?: string } = {},
@@ -269,32 +289,66 @@ export async function collectSessionRows(
   const ids = await store.list();
   const rows: SessionRow[] = [];
   for (const id of ids) {
+    const jsonl = join(sessionsDir, `${id}.jsonl`);
     let mtime = new Date(0);
+    let size = -1;
     try {
-      mtime = (await stat(join(sessionsDir, `${id}.jsonl`))).mtime;
+      const s = await stat(jsonl);
+      mtime = s.mtime;
+      size = s.size;
     } catch {
-      // raced away between list() and stat() — keep the epoch placeholder
+      // raced away between list() and stat() — keep the epoch placeholder.
+      // A still-valid sidecar serves the row (size<0 skips the byte check);
+      // the id is gone from disk either way and disappears once the sidecar
+      // is moved/deleted with it.
     }
+    const meta = await readSessionMeta(sessionsDir, id);
+    if (meta !== undefined && (size < 0 || meta.fullLogBytes === size)) {
+      // Fast path: the sidecar's byte coin matches the log — no jsonl read.
+      if (opts.filterWorkspaceRoot !== undefined) {
+        const recorded = meta.workspaceRoot;
+        if (recorded !== undefined && recorded !== opts.filterWorkspaceRoot) continue;
+      }
+      rows.push(sessionRowFromMeta(id, mtime, meta));
+      continue;
+    }
+    // Fallback: the existing full read, derived through the shared helper,
+    // then refresh the sidecar so the NEXT list takes the fast path.
     const entries = await store.loadSessionEntries(id);
+    // Byte-coin TOCTOU discipline (review Important): the coin is the
+    // PRE-read stat size — the same number the fast path validates against.
+    // A raw read that DISAGREES with it means an append landed between the
+    // entries load and the readFile; writing that bigger coin would make
+    // the next list's stat match and serve a row derived from OLDER entries
+    // — persistently stale. Skip the refresh instead: the too-small-coin
+    // direction self-heals (stat mismatch → fallback re-derives).
+    let fullLogLines = entries.length;
+    let refresh = size >= 0;
+    if (size >= 0) {
+      try {
+        const raw = await readFile(jsonl);
+        if (raw.byteLength === size) {
+          fullLogLines = countNonEmptyLines(raw);
+        } else {
+          refresh = false; // raced append mid-fallback — leave the sidecar alone
+        }
+      } catch {
+        // raced away — keep the stat-derived coin; entries are the truth
+      }
+    }
+    const derived = deriveSessionMeta(entries, size, fullLogLines);
+    if (refresh) {
+      try {
+        await writeSessionMeta(sessionsDir, id, derived);
+      } catch {
+        // cache refresh failure never breaks listing (read-only posture)
+      }
+    }
     if (opts.filterWorkspaceRoot !== undefined) {
-      const recorded = recordedWorkspaceRoot(entries);
+      const recorded = derived.workspaceRoot;
       if (recorded !== undefined && recorded !== opts.filterWorkspaceRoot) continue;
     }
-    const name = sessionName(entries);
-    rows.push({
-      id,
-      mtime,
-      messages: entries.filter((e) => "role" in e).length,
-      firstUser: collapse(firstUserMessage(entries) ?? ""),
-      model: lastModelState(entries).model ?? "",
-      ...(name !== undefined ? { name } : {}),
-      // ω99-286（续，标记见上）— 未完成位：同一批已读 entries 的尾部形状
-      // 派生（消息视图 = 跳过 notice/generic 等非消息 entry 后的角色序）。
-      unfinished: isUnfinishedTail(entries.filter((e): e is AgentMessage => "role" in e)),
-      // ω99-289（续，标记见上）— 失败位：同一批 entries 的姊妹派生（与
-      // unfinished 互斥——错误尾必是 settled assistant 形，判据形状自身保证）。
-      errored: isErrorTail(entries.filter((e): e is AgentMessage => "role" in e)),
-    });
+    rows.push(sessionRowFromMeta(id, mtime, derived));
   }
   return rows;
 }

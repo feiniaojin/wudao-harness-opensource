@@ -1705,6 +1705,10 @@ export async function runRepl(opts: {
           } else if (event.type === "compact_deferred" && ge("info")) {
             // M63-B (A-round a): a PreCompact hook deferred this compaction.
             stdout.write(`\x1b[2m⏸ 压缩已推迟：${truncate(event.reason, 120)}\x1b[0m\n`); // ω99-166f-iii: #7-孪生（repl 事件回执）
+          } else if (event.type === "reasoning_elided" && ge("info")) {
+            // Omp r7 Item 2 — tier-reasoning（request-only 免费层）的透明回执：
+            // 旧 thinking 换成冻结标记，持久化历史不动。
+            stdout.write(`\x1b[2m🧠 旧推理已省略：${event.elided} 块 / ≈${event.elidedTokens} tokens（模型可见投影；完整 reasoning 留在会话里）\x1b[0m\n`);
           } else if (event.type === "prompt_blocked") {
             // M63-B (A-round b): the user-channel notice for a blocked prompt.
             stdout.write(`⛔ 提示词被钩子拦截：${truncate(event.reason, 80)}\n`); // ω99-166f-iii: #6-孪生（repl 事件回执；o99-32:235 钉读此处）
@@ -2803,6 +2807,12 @@ export async function runRepl(opts: {
         } catch (err) {
           stdout.write(`⚠️ diff 失败：${err instanceof Error ? err.message : String(err)}\n\n`); // ω99-166a: #9 failed 回执中文化。
         }
+        continue;
+      }
+      // 前缀账本（Prefix Ledger L3）：/ctx-diff 是驱动面命令（账本挂在
+      // 引擎会话装配处）——传统 REPL 无账本，诚实说明而非装作比较。
+      if (cmd.kind === "ctxDiff") {
+        stdout.write("（ctx-diff）前缀账本未挂载——本命令在驱动面会话（TUI/Web）可用。\n\n");
         continue;
       }
       // M55 §A6 + M62 §3: /config — the effective-settings view; `set local

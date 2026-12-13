@@ -9,7 +9,7 @@
 import { providerPort } from "../ports/provider-port.js";
 import type { BuiltinProviderName, PersonaRegistry, PersonaRuntime, ProtocolId, ProviderConfig, ProviderName, ReasoningEffort, ResolvedPersona } from "../ports/provider-port.js";
 import { companionPort } from "../ports/companion-port.js";
-import { truncateSafe, truncateTailSafe } from "@wudao-org/core"; // 113-A4
+import { truncateSafe, truncateTailSafe, formatCtxDiffReport } from "@wudao-org/core"; // 113-A4
 import { open, readFile, readdir, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, sep } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -71,6 +71,8 @@ import { deleteSessionFile, sessionLeaseAlive, restoreSessionFile, listTrashedSe
 // 夜移 005: the background title call's pure helpers.
 import { buildTitleRequest, sanitizeTitle, TITLE_QUERY_SOURCE } from "../services/session-title.js";
 import { fireResumePrewarm } from "../services/resume-prewarm.js";
+// round5 采纳（helixharness 变更清单封存）：run 收束缝的封存器。
+import { sealWorkspaceChanges, CHANGE_MANIFEST_ENTRY_TYPE } from "../services/change-manifest.js";
 import { runRestack } from "../services/restack.js";
 // The away-recap pure layer (the title lane's read-only cousin).
 import type { RecapPayload } from "../services/session-recap.js";
@@ -480,6 +482,12 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
   // until a boundary carried one).
   let windowBoundaryCount = 0;
   let lastWorldSnapshot: WorldState | undefined;
+  // 三文件 spec §4.2（2026-12-11，步骤 1）— 压缩「无进展」守卫的会话级盒子：
+  // 压缩落地后 occupancy 仍 ≥ 触发线 → loop 置位，本会话后续 run 的自动压缩
+  // 跳过并记 no-progress 归因；occupancy 回落阈值之下自动重臂。盒子归 driver
+  // （会话级）而非 run 局部 —— pet.jsonl 1172 次压缩死循环的根因之一正是
+  // run 局部 thrash 计数每 run 归零（docs/research/35 §一.3）。
+  const compactionNoProgress: { current: boolean } = { current: false };
   /** 125 项 2: the driver-side WorldState extractor — the mechanical face the
    *  spec pins (GoalState + 文件台账 + 活跃工具), a pure read of the live
    *  goal runtime and the message chain. Called at rotation time (auto: the
@@ -519,6 +527,9 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     // after its loadHistoryFn swap below).
     windowBoundaryCount = 0;
     lastWorldSnapshot = undefined;
+    // 三文件 spec §4.2: the guard is session-scoped — a fresh id starts
+    // fresh (the adopted session's own runs re-trip it if pathological).
+    compactionNoProgress.current = false;
   };
   let lastPromptTokens = 0;
   // 弧 B1：报告时刻的前缀指纹（与 lastPromptTokens 同生命周期，run 边界不重置——报告值就是跨 run 有效的占用真相）
@@ -617,7 +628,11 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     // setOptions can never land a prompt: the loop reads STATE. The swap is
     // the ONE seam that may rewrite it (idle, or at run settle) — through
     // core's sanctioned rewriter, which documents the tail-only contract.
-    if (ext.systemPrompt !== undefined) replaceSystemPrompt(state, ext.systemPrompt);
+    if (ext.systemPrompt !== undefined) {
+      replaceSystemPrompt(state, ext.systemPrompt);
+      // 前缀账本声明戳：受戒改写缝（尾缀追加）——已声明的缓存代价。
+      o.prefixLedger?.declare("prompt_tail_append");
+    }
     // 提示词冻结后的中途变化：尾追加（早先字节不动）+ 进持久历史（不是一次性投影）。
     if (ext.systemMessage !== undefined && ext.systemMessage !== "") {
       const tail = state.messages.at(-1);
@@ -1498,7 +1513,19 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       const preemptChannel = createStreamPreemptChannel();
       streamPreemptRef.current = preemptChannel;
       // 内核架构弧 P3：steering take（run 内轮界排空）外提 driver/lanes.ts（纯搬家）。
-      const take = makeSteeringTake();
+      // 调研引入弧 R3：peekNext 同缝带出（用户队首的非破坏性窥视——loop 的
+      // 出口边界规则据此持留用户转向，见 lanes.ts peekNext 注释）。
+      // 前缀账本声明戳：run 内轮界排空的 steering 注入改写消息前缀——
+      // 每次实际取到文本即声明（未取到不声明）。
+      const rawSteerTake = makeSteeringTake();
+      const take = (): string | undefined => {
+        const t = rawSteerTake();
+        if (t !== undefined) o.prefixLedger?.declare("steering_inject");
+        return t;
+      };
+      // 二审修正 D：运行边界设盒——主车道 run 启动即设流键（loop 内所有
+      // 未打 querySource 的调用自然继承）。
+      o.prefixLedger?.beginStream("main");
       // M61 §3: the goal evaluator composes at the STOP hook position — the
       // user-configured hook runs FIRST (its block wins), then the goal's.
       // M63-C §3: the skill-position overlay composes over the configured
@@ -1610,6 +1637,9 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
           ? {
               compaction: {
                 ...o.compaction,
+                // 三文件 spec §4.2: the session-level no-progress box (see
+                // compactionNoProgress above) — cross-run by construction.
+                noProgressGuard: compactionNoProgress,
                 // 借鉴弧 B1：压缩经济学定价（catalog > env > 缺省；显式值优先）。
                 ...(o.compaction.cachePricing === undefined ? { cachePricing: resolveSessionCachePricing(modelLive.provider, modelLive.model ?? o.model.modelId) } : {}),
                 classifySkillRead: createSkillReadClassifier(o.skills ?? []),
@@ -1722,7 +1752,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
             emit: (fp) => { cmdFootprints.push(fp); },
           });
         })(),
-        steering: { take },
+        steering: { take, peekNext: makeSteeringPeek() },
         // 124b 项 1：流抢占通道（见 streamPreemptRef 的注释）——loop 拿它
         // 给每次模型调用换新 signal；AbortError 归类出抢占时被弃 partial
         // 走旁路审计（stream_preempted 事件），循环立即续跑注入新指令。
@@ -2379,6 +2409,16 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
               });
               break;
             }
+            case "steer_held": {
+              // 调研引入弧 R3（r3 §1.3 ① 出口边界规则）：回答已收口，用户
+              // 转向被持留——不延长本轮，run 收口后由结算缝起全新轮（文本
+              // 仍在停泊队列）。一条 dim 通知告诉用户它去哪了。
+              appendHistory({
+                kind: "notice",
+                text: `↳ steering held for next turn（回答已收口,不延长本轮）: ${truncate(ev.text, 60)}`,
+              });
+              break;
+            }
             case "stream_preempted": {
               // 124b 项 1（codex instant_interrupt）：在飞模型流被用户的
               // 新提交抢占——被弃 partial 已在 loop 侧彻底丢弃（不进转录/
@@ -2460,6 +2500,15 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
               if (ev.economics !== undefined) runCacheDebtTokens = ev.economics.carriedDebtTokens; // 借鉴弧 B1：回执采样
               break;
             }
+            case "reasoning_elided": {
+              // Omp r7 Item 2 — tier-reasoning（request-only 免费层）的透明
+              // 回执：旧 thinking 换成冻结标记，持久化历史不动（M24）。
+              appendHistory({
+                kind: "notice",
+                text: `🧠 旧推理已省略：${ev.elided} 块 / ≈${ev.elidedTokens} tokens（模型可见投影；完整 reasoning 留在会话里）`,
+              });
+              break;
+            }
             case "output_limit_recovery":
               onOutputLimitRecovery(ev);
               break;
@@ -2472,6 +2521,12 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
                 kind: "notice",
                 text: formatCompactedLine(ev.tier, ev.trigger, ev.beforeTokens, ev.afterTokens),
               });
+              // 前缀账本声明戳：压缩边界 = 下一主车道调用的已声明缓存代价
+              // （摘要器侧由流键自带声明；这里盖主流）。
+              o.prefixLedger?.declare("compaction");
+              // Omp 调研 r7（cacheWarmSuffixTokens）：压缩边界落地 = 旧命中
+              // 数作废（前缀已改写，旧快照不再描述任何现存缓存段）。
+              o.warmCacheState?.invalidate();
               if (ev.economics !== undefined) runCacheDebtTokens = ev.economics.carriedDebtTokens; // 借鉴弧 B1：入账后的新债为现值
               // ω99-249: the live goal's lifetime compaction count — mid-turn
               // compaction + same-run continuation just counts (persisted on
@@ -2491,7 +2546,16 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
               clearSkillHooks("compaction");
               // Tier-2 marker: persist immediately so the JSONL is authoritative
               // even if the run dies mid-flight (mirrors the one-shot CLI).
-              if (ev.summaryMessage) o.onCompacted?.(ev.summaryMessage);
+              // 三文件存储 §1.2: the second argument carries the ctx-rebuild
+              // inputs — event-carried (retainedTail/windowIndex) plus the
+              // CURRENT state.systemPrompt bytes (§2.1 snapshot, never rebuilt).
+              if (ev.summaryMessage) {
+                o.onCompacted?.(ev.summaryMessage, {
+                  systemPrompt: state.systemPrompt,
+                  ...(ev.retainedTail !== undefined ? { retainedTail: ev.retainedTail } : {}),
+                  ...(ev.windowIndex !== undefined ? { windowIndex: ev.windowIndex } : {}),
+                });
+              }
               // M52 §1: the boundary entry rides the same event — the session
               // records where the kept region began (chain continuation).
               // 125 项 1/项 2: the rotation's windowIndex + worldState ride the
@@ -2692,6 +2756,9 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
           state.messages.push({ role: "assistant", content: `(error: ${msg})` });
         }
       } finally {
+        // 前缀账本（评审修 8）：run 收口即声明过期——声明不被「读取即清空」
+        // 烧掉（同轮声明可覆盖后续多次调用），只在 run 边界清空。
+        o.prefixLedger?.expireDeclarations();
         // Plan8 T3 — companion 轮收口（与 repl 的工具面恢复同款纪律）：
         // state.tools 恢复全量 + 认定门在途位复位（claim → settle 严格配对，
         // 让位判定回到准确态）。置于 finally 首位——三条收口路径（正常/中断/
@@ -3088,6 +3155,25 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
             })();
           }
           o.onRunComplete?.(state.messages);
+          // round5 采纳（helixharness 变更清单封存）：成功收束的 run 把工作区
+          // 变更集（staged + unstaged + untracked）封存成内容寻址清单，落会话
+          // JSONL 的 generic entry 车道（append-only）。fire-and-forget +
+          // fail-open（无 git / 非仓库 / 封存失败 → 静默跳过，绝不打断收束
+          // 缝）——同 autoTitle 的异步纪律。用户事后可用一份新的 git status
+          // 重推导 manifestDigest 与封存的 manifestSha256 对比，验证「agent
+          // 改了什么」的答案未被篡改。
+          if (runOk && o.workspaceRoot !== undefined) {
+            void (async () => {
+              try {
+                const sealed = await sealWorkspaceChanges(o.workspaceRoot as string, sessionId);
+                if (sealed === undefined) return; // 无可封存的 git 事实
+                const store = sessionStore ?? createJsonlSessionStore(join(o.workspaceRoot as string, ".wudao", "sessions"));
+                await store.appendEntry(sessionId, { type: CHANGE_MANIFEST_ENTRY_TYPE, data: JSON.parse(sealed) });
+              } catch {
+                // fail-closed on the receipt only：封存失败不影响 run 语义。
+              }
+            })();
+          }
           // M63-A: the run settled — the completion notification.
           notificationHook("idle");
           touchLastSettle(); // 123-5 — 空闲清理的计时锚（内核架构弧 P3：收口 driver/lanes.ts） // 123-5 — 空闲清理的计时锚（每次收束重置）
@@ -3450,7 +3536,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     resumeFn, continueSessionFn,
   } = buildPersistence(persistenceCore);
 
-  const submitCore = (text: string, plan: boolean, images?: readonly ImageBlock[], files?: readonly FileBlock[]): SubmitOutcome => {
+  const submitCore = (text: string, plan: boolean, images?: readonly ImageBlock[], files?: readonly FileBlock[], steer?: "queue" | "now"): SubmitOutcome => {
     // M61 §3: a user prompt resumes a stall-paused goal's evaluation.
     goalController?.onUserPrompt();
     if (busy) {
@@ -3478,13 +3564,17 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       queueRef.current = [...queueRef.current, text];
       queued = [...queueRef.current];
       emit();
-      // 124b 项 1（codex instant_interrupt）：busy-submit 即时抢占在飞模型流
-      // ——用户提交了新指令，排队等一个可能还有数分钟的长 reasoning 流是
-      // 最差的 UX。request() 只中断当前模型调用（工具执行/压缩不受影响）；
-      // 被弃 partial 由 loop 旁路审计（stream_preempted 事件），循环立即
-      // 续跑并从 steering 队列取到刚停车的这条文本。模型调用之间的空窗
-      // request() 是无害空操作（那种提交照旧在轮界落地）。
-      streamPreemptRef.current?.request();
+      // 124b 项 1（codex instant_interrupt）：busy-submit 的抢占档。会话流
+      // 四修 spec §3（用户裁定）：缺省 queue——停车即止，在飞模型流跑到
+      // 自然结束（排队文本由轮界 take()/结算 drain 落地，「发送打断 LLM」
+      // 不再是缺省体验）；显式 now 才即时抢占（用户明确要改主意时）。
+      // request() 只中断当前模型调用（工具执行/压缩不受影响）；被弃 partial
+      // 由 loop 旁路审计（stream_preempted 事件），循环立即续跑并从 steering
+      // 队列取到刚停车的这条文本。模型调用之间的空窗 request() 是无害空操
+      // 作（那种提交照旧在轮界落地）。内部调用方（/review 自动提示、plan
+      // 执行/修订、skill 替换）不带 steer → 天然继承排队语义（spec 波及
+      // 声明）。
+      if (steer === "now") streamPreemptRef.current?.request();
       return "steered";
     }
     // ω99-85 (45's parked debt): the fourth concurrency mouth — an idle
@@ -3664,7 +3754,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
   // @-mention expansion run HERE; UI-presentational commands return
   // "frontend" untouched. The parse names mirror parseReplCommand's routing
   // (builtin > plugin > extension), so both frontends agree on every line.
-  const routedSubmit = (text: string, submitOpts?: { readonly plan?: boolean; readonly expand?: boolean; readonly images?: readonly ImageBlock[]; readonly files?: readonly FileBlock[] }): SubmitOutcome => {
+  const routedSubmit = (text: string, submitOpts?: { readonly plan?: boolean; readonly expand?: boolean; readonly images?: readonly ImageBlock[]; readonly files?: readonly FileBlock[]; readonly steer?: "queue" | "now" }): SubmitOutcome => {
     const expand = submitOpts?.expand !== false;
     // M79 §5: the submit envelope's optional images. Admission is fail-closed
     // BEFORE any routing side effect: junk blocks refuse with a notice, a
@@ -3700,11 +3790,11 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     if (submitOpts?.plan === true) {
       // A pre-flagged plan submission (the /plan path below and the one-shot
       // seam): the envelope is already built — no re-parse, no expansion.
-      return submitCore(text, true, images, files);
+      return submitCore(text, true, images, files, submitOpts?.steer);
     }
     if (!expand) {
       // A pre-built envelope (plugin/extension invocation): verbatim.
-      return submitCore(text, false, images, files);
+      return submitCore(text, false, images, files, submitOpts?.steer);
     }
     const cmd = parseReplCommand(text, (o.pluginCommands ?? []).map((c) => c.name), (o.extensionCommands ?? []).map((c) => c.name), o.skills ?? []);
     // ui-review-r5 C1: an IMAGE-ONLY send (empty text + staged images) is a
@@ -3715,7 +3805,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     // ω99-55: a FILE-ONLY send arms the same way ("review this pdf").
     if ((images !== undefined && images.length > 0) || (files !== undefined && files.length > 0)) {
       if (text.trim() === "") {
-        return submitCore(text, true, images, files);
+        return submitCore(text, true, images, files, submitOpts?.steer);
       }
     }
     if ((images !== undefined || files !== undefined) && cmd.kind !== "prompt") {
@@ -3751,6 +3841,10 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
         const from = sessionId;
         clearConversation();
         setSessionId(newSessionId());
+        // 前缀账本（评审修 3）：/clear = 整段历史替换 + 轮换——声明
+        // history_rewrite 并重置主链（下一调用回到 first/session_start）。
+        o.prefixLedger?.declare("history_rewrite");
+        o.prefixLedger?.resetStream("main");
         // The fresh segment is nameless — the pre-clear session's name must
         // not ride the new id's status face.
         setSessionNameCached(null);
@@ -3797,6 +3891,9 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
           appendHistory({ kind: "notice", text: "（memory 不可用——无工作区）" }); // ω99-166d-ii: #17（括号 notice 族中文化）
           return "notice";
         }
+        // 前缀账本声明戳（评审修 3）：/memory refresh 的长期记忆注入块走
+        // 尾缀换轨（replaceSystemPrompt 同形）——prompt_tail_append。
+        o.prefixLedger?.declare("prompt_tail_append");
         void (async () => {
           const lts = longtermMemoryRuntimeFor();
           const ltsText = lts === undefined
@@ -4000,6 +4097,17 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
           .catch((err) => {
             appendHistory({ kind: "notice", text: `⚠️ diff 失败：${err instanceof Error ? err.message : String(err)}` }); // ω99-166c-i: #16 failed 回执中文化（diff token 保留 ASCII；err 三元原样）。
           });
+        return "notice";
+      }
+      // 前缀账本 L3：/ctx-diff [n]——缺省最近两次；回溯窗外诚实拒绝。
+      // 评审修 7：未挂载与「挂载但无记录」分开说（TUI/Web 驱动道挂载，
+      // 传统 REPL 道不挂载）。
+      case "ctxDiff": {
+        const text =
+          o.prefixLedger !== undefined
+            ? formatCtxDiffReport(o.prefixLedger, { ...(cmd.n !== undefined ? { n: cmd.n } : {}) })
+            : "（ctx-diff）前缀账本未挂载——本命令在驱动面会话（TUI/Web 引擎道）可用。";
+        appendHistory({ kind: "notice", text });
         return "notice";
       }
       // M55 §A6 + M62 §3: /config — the effective-settings view; `set local
@@ -4397,7 +4505,11 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
         // the conversation (read_file constraints + the <file> envelope).
         // Notices surface as dim lines; expansion must never block a prompt —
         // a failure falls back to the raw text. No workspaceRoot → verbatim.
-        if (o.workspaceRoot === undefined) return submitCore(cmd.text, false, images, files);
+        // 会话流四修 spec §3：这是用户自己的 prompt 通道（含 @-mention 展开
+        // 后的文本）——steer 档随迁（缺省/absent = queue；"now" = 停车+抢占）。
+        // 系统侧生成的提交（/review 自动提示、plan 执行/修订、skill 替换）
+        // 不带 steer → 天然继承排队语义（spec 波及声明）。
+        if (o.workspaceRoot === undefined) return submitCore(cmd.text, false, images, files, submitOpts?.steer);
         void (async () => {
           let expanded = cmd.text;
           try {
@@ -4407,7 +4519,9 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
           } catch {
             // fall back to the raw text
           }
-          submitCore(expanded, false, images, files);
+          // steer 档直传：非 busy 时 submitCore 不读它（新 run 照常起跑），
+          // busy 臂才分档——档位属于提交时刻的用户意图。
+          submitCore(expanded, false, images, files, submitOpts?.steer);
         })();
         return busy ? "steered" : "started";
       }
@@ -4472,7 +4586,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     startLanes, resetSideTurns, touchLastSettle, enqueueSideQuestion,
     bgPoll, cronSeam, peerSeam, monitorSeam, childMailSeam, detachSeam, companionSeam,
     detachLane, companionTurnGate, companionYield,
-    drainCronInjection, makeSteeringTake, stopIdleCompactTimer,
+    drainCronInjection, makeSteeringTake, makeSteeringPeek, stopIdleCompactTimer,
     goalController, loopController, goalRuntime,
     btwCommand, goalCommand, missionCommand, wishCommand, pulseCommand, journalCommand,
     scheduleCommand, loopCommand,
@@ -4806,7 +4920,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     get persona(): DriverPersonaContext | undefined {
       return o.persona;
     },
-    submit(text: string, submitOpts?: { readonly plan?: boolean; readonly expand?: boolean; readonly images?: readonly ImageBlock[]; readonly files?: readonly FileBlock[] }): SubmitOutcome {
+    submit(text: string, submitOpts?: { readonly plan?: boolean; readonly expand?: boolean; readonly images?: readonly ImageBlock[]; readonly files?: readonly FileBlock[]; readonly steer?: "queue" | "now" }): SubmitOutcome {
       return routedSubmit(text, submitOpts);
     },
     isIdle(): boolean {
@@ -5333,6 +5447,22 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       queued = [...queueRef.current];
       appendHistory({ kind: "notice", text: `↩ 已撤回排队消息:${truncate(text, 60)}` });
       emit();
+      return true;
+    },
+    // 会话流四修 Task 4（spec §3）—— 已停车消息的按条抢占：busy 缺省排队
+    // （submitCore 的 steer 档）之后，用户对队列里某条仍未消费的消息显式
+    // 改主意「现在就说」。与 α2 recallSteer 同款 CAS 寻址（index 是状态帧
+    // 快照里的下标，text 是同帧文本——两者仍逐字相符才动手，防「帧到按钮
+    // 点之间队列已被动过」的错杀；已 drain/撤销/移位的条目天然不在数组里
+    // → false 且零动作）。命中只调 request()：正在流式的模型调用立即中断
+    // （stream_preempted 旁路审计照旧），循环立即续跑从队列取到这条文本；
+    // 模型调用之间的空窗 request() 是无害空操作。存储不改——队列仍是
+    // string[]。注意：抢占不删队列条目（消费仍走 loop 的 take()/drain，
+    // 与 submit steer:"now" 的停车+抢占两步完全同构）。
+    steerNow(index: number, text: string): boolean {
+      const q = queueRef.current;
+      if (!Number.isInteger(index) || index < 0 || index >= q.length || q[index] !== text) return false;
+      streamPreemptRef.current?.request();
       return true;
     },
     // 借鉴弧 ζ2（Amp Restack 思想）— /restack 的数据缝：会话归因条目 +

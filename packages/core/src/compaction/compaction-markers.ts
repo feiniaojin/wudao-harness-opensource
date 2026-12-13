@@ -4,6 +4,7 @@
 // 113-A4 引入的 text-truncate（叶子模块，零依赖，无环）。
 import type { Tool } from "../tools/tool.js";
 import { truncateSafe } from "../text-truncate.js";
+import type { WarmPrefixCacheState } from "./warm-prefix-guard.js";
 
 export const COMPACTION_STUB_PREFIX = "[compacted";
 
@@ -59,6 +60,11 @@ export interface MicrocompactOptions {
    *  失效；保住头部一段，系统提示词 + 任务原话那几条就继续命中。0/未设 = 历史
    *  行为（从最旧可桩处开始）。由 planCompaction 的相对预算给出，随窗口缩放。 */
   readonly headKeep?: number;
+  /** Omp 调研 r7（cacheWarmSuffixTokens）：warm-prefix 受害者守卫——给了则在桩化前过滤掉命中窗口
+   *  （最近 hitTokens 个 token）内的候选（warmSuffixBoundary 精确切分）。
+   *  未设 = 历史行为（不看缓存状态，逐字节不变）。咨询性：全拦 ⇒ 本轮
+   *  tier-1 不发生（宁可不压，不破缓存）。 */
+  readonly cacheState?: WarmPrefixCacheState;
 }
 
 // ---------------------------------------------------------------------------
@@ -138,6 +144,26 @@ export const CLEAR_TIER_MIN_CHARS = 30_000;
 
 /** Marker prefix; the frozen drop-count user message leads with it. */
 export const EMERGENCY_DROP_PREFIX = "[emergency context drop:";
+
+// ---------------------------------------------------------------------------
+// Omp 调研 r7（41-omp-kimi-code，shake compaction 的 reasoning-elision 段）—
+// tier-reasoning：thinking/reasoning 块整体省略的冻结标记。推理优先（本项目
+// 核心命题）下 reasoning 往往是最大的上下文消费者；上下文吃紧时把旧
+// reasoning 整体换成这条确定性标记，是比 tier-0（30k+ 字符工具结果）更便宜的
+// 第一层。标记是 reasoning 字节数的纯函数（确定性 ⇒ 前缀字节跨 run/resume
+// 稳定）。REQUEST-ONLY：只进模型可见投影，持久化历史保留完整 reasoning
+//（M24「模型可见 ≠ 持久化」）。
+// ---------------------------------------------------------------------------
+
+/** Marker prefix; the frozen elided-reasoning replacement leads with it. */
+export const REASONING_ELIDED_PREFIX = "[reasoning elided";
+
+/** The frozen marker replacing an elided reasoning block: the char count is
+ *  the recovery hint (the full bytes live on in the session history). */
+export function formatReasoningElidedMarker(chars: number): string {
+  return `${REASONING_ELIDED_PREFIX} — ${chars} chars]`;
+}
+
 
 // ---------------------------------------------------------------------------
 // Tier 2: LLM-summary compaction (M4)

@@ -160,7 +160,8 @@ export function IconMenu(props: { size?: 16 | 13 | 11; className?: string }): Re
 // inkline Task 3 (spec §1.5) — the second wave: the sidebar search /
 // composer send / permission trio / status glyphs later tasks consume
 // (IconSearch, IconArrowUp: Task 8/7; IconSlash, IconShield: Task 7;
-// IconCheck, IconSpinner: Tasks 5/11). Same base() convention — lucide
+// IconCheck: Task 5 — the old rotation glyph retired by 会话流四修 Task8).
+// Same base() convention — lucide
 // 24-grid paths hand-written, zero dependencies.
 export function IconSearch(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
@@ -199,13 +200,8 @@ export function IconCheck(props: { size?: 16 | 13 | 11; className?: string }): R
     </svg>
   );
 }
-export function IconSpinner(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
-  return (
-    <svg {...base(props)}>
-      <path d="M12 3a9 9 0 1 0 9 9" />
-    </svg>
-  );
-}
+// 会话流四修 Task8: 旧旋转图标退役——旋转不是本应用的工作语言，全应用
+// 「正在工作」符号统一为 <Icon name="sparkle" className="breathe" />（呼吸）。
 /** The 推理强度 chip's glyph (lucide zap) — the composer-chips arc's
  *  effort switcher. */
 export function IconBolt(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {

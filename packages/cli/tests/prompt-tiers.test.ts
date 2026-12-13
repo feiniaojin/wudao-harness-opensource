@@ -37,6 +37,22 @@ const SKILL: LoadedSkill = {
 /** Everything up to (not including) the environment section — TIER 1 only. */
 const staticPrefix = (p: string): string => p.slice(0, p.indexOf("# Environment"));
 
+// 2026-12-11 插件市场实测弧：`paths:` 门是文档化的设计债——skillVisibleForPath /
+// gateSkillsForPath 纯函数与 det-52 都在，但**生产接线不存在**：全仓无「当前
+// 文件」信号，系统提示词实际不过滤 paths。这条钉把现状固定为「已知缺口」，
+// 防止有人误以为它已生效（接线方案待产品拍板：需要引入文件焦点信号）。
+describe("paths: 门——已知缺口（生产未接线，文档承诺未兑现）", () => {
+  it("携带 paths 的技能仍进系统提示（接线缺失的现状钉；接线后此钉应改为按当前文件过滤）", () => {
+    const gated: LoadedSkill = {
+      ...SKILL,
+      name: "path-gated",
+      paths: ["docs/**"],
+    };
+    const p = assembleSystemPrompt("/tmp/tiers", false, [gated]);
+    expect(p.text).toContain("name: path-gated");
+  });
+});
+
 /** Everything up to the first tail-only marker — TIER 1 + TIER 2. */
 const prefixWithoutTail = (p: string): string => {
   const at = ["# MCP tools", "# Peer messaging", "# Computer operation", "<available_skills>"].reduce(

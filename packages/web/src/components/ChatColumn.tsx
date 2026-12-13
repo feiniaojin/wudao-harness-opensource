@@ -71,6 +71,9 @@ export function ChatColumn(props: {
   readonly onHistoryOpenFile: (path: string) => void;
   readonly onErrorAction: (text: string) => void;
   readonly onRecallSteer: (index: number, text: string) => void;
+  /** 2026-12-10 会话流四修 Task5（spec §3）— the queued bubble's 立即发送
+   *  (steerNow)；与 onRecallSteer 同位线程化进 HistoryList 尾部气泡. */
+  readonly onSteerNow: (index: number, text: string) => void;
   readonly onDetachTool: (callId: string) => void;
   readonly onPickSession: (id: string) => void;
   readonly onResumeLatest: () => void;
@@ -91,7 +94,7 @@ export function ChatColumn(props: {
     client, notify, status, view, gateStatus, viewModel, composerVM, recap, history,
     awaitingNames, heroLatest, runningEditPaths, branchFace, drafts, jump, roots, sideLane, modelDefaults,
     chatRef, busy, onSubmit, onInterrupt, onShield, onCycleMode, onDraftApplied,
-    onMentionApplied, onHistoryOpenFile, onErrorAction, onRecallSteer, onDetachTool,
+    onMentionApplied, onHistoryOpenFile, onErrorAction, onRecallSteer, onSteerNow, onDetachTool,
     onPickSession, onResumeLatest, onAskFromHistory, recoveryMorning, recoveryLine,
     commands, connected, composerTip, uiMode, editDraft, mentionArm, resumeRows,
     clearPending, refreshGateStatus,
@@ -171,12 +174,22 @@ export function ChatColumn(props: {
               与 pet 车道不挂此列，结构隔离零渲染) + 岔轮 ⑂ 徽标 (keys as a PROP —
               the memoized list re-renders on exactly the badge update). */
           onForkTurn={onForkTurn}
+          /* 2026-12-10 会话流四修 Task3: the bubble chain's 复制 receipt
+              channel (「已复制」/「⚠️ 剪贴板不可用」 rides the App notice). */
+          notify={notify}
           forkBadgeKeys={forkBadgeKeys}
           /* 0.3.82: the shared EditCard's live in-flight flag — an
               IDENTITY-STABLE path set (content-equal frames keep the
               previous Set) so streaming frames re-render nothing unless the
               running-edit set itself changed. */
           runningEditPaths={runningEditPaths}
+          /* 2026-12-10 会话流四修 Task5（spec §3）— ⏳ 排队气泡：queued 挂在
+              DriverStatus（主车道位；副车道快照尚无该字段——车道视图暂无
+              气泡，缝留待 lane snapshot 增字段），渲染于 HistoryList 尾部；
+              立即发送/撤销动作链同住气泡（既有 ⏳ 行 Task6 退役）。 */
+          queued={viewingMain ? status?.queued : undefined}
+          onSteerNow={onSteerNow}
+          onRecallSteer={onRecallSteer}
         />
         {viewingMain && status?.planBoard != null ? (
           <PlanReview plan={status.planBoard} busy={busy} onSubmit={onSubmit} />
@@ -184,7 +197,7 @@ export function ChatColumn(props: {
         {/* 弧 C：LiveArea 是主车道的 live 面（副车道 v1 无 live 数据——车道
             busy 由 composer 的 interrupt 位表达）。 */}
         {status !== null && viewingMain && busy && ask === null ? (
-          <LiveArea live={status.live} queued={status.queued} onRecall={onRecallSteer} onDetachTool={onDetachTool} />
+          <LiveArea live={status.live} onDetachTool={onDetachTool} />
         ) : null}
       </div>
       <JumpBottomButton show={showJumpBottom} onJump={jumpToBottom} />

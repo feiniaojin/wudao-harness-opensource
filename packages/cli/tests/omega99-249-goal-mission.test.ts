@@ -422,9 +422,11 @@ describe("ω99-249 R4 — driver 缝：注入落模型输入、前缀字节零�
       expect(goalRunInputs[0]!.systemPrompt).toBe(controlPrompt);
       // the injected line landed on the FIRST model call's message tail (MetaNote projection), never in the system prompt.
       expect(goalRunInputs[0]!.systemPrompt.includes("goal_context")).toBe(false);
-      const firstCallTail = goalRunInputs[0]!.messages[goalRunInputs[0]!.messages.length - 1]!;
-      expect(firstCallTail.content).toContain("goal_context");
-      expect(firstCallTail.content).toContain("t2");
+      // QC r8 §C1：goal 注入行（MetaNote）在 wire 副本上被提升到最新真实用户
+      // 消息之前——按内容定位，用户指令殿后（末位）。
+      const goalLine = goalRunInputs[0]!.messages.find((m) => typeof m.content === "string" && m.content.includes("goal_context"))!;
+      expect(goalLine.content).toContain("t2");
+      expect(goalRunInputs[0]!.messages[goalRunInputs[0]!.messages.length - 1]!.content).toContain("work on it");
       // settlement landed at the run boundary: the status face carries the goal with the split usage.
       const g = goalSession.driver.getStatus().goal;
       expect(g).toMatchObject({ missionTaskId: "t2", status: "active", usedTokens: 1500, budgetTokens: 5000, progress: { done: 1, total: 2 } });

@@ -78,6 +78,48 @@ describe("searchSkills", () => {
     expect(out.length).toBe(0);
   });
 
+  test("D2 单词中文查询命中技能串（2026-12-11 实测：bigram 计数对单词查询结构性失明——「润色」⊂「润色中文」只有可数 bigram=1，旧守卫归零）", () => {
+    const skills = [
+      skill({ name: "humanizer-zh", description: "去AI味", whenToUse: "润色中文文本，让行文更自然" }),
+      skill({ name: "db-migrate", description: "数据库 schema 迁移工具" }),
+      garden(),
+    ];
+    const out = searchSkills(skills, "润色");
+    expect(out.length).toBe(1);
+    expect(out[0]!.name).toBe("humanizer-zh");
+    // 3 字重叠的长查询也命中（2 字重叠与 C 钉的偶合噪声不可区分，
+    // 共享子串门下限实测定为 3）
+    expect(searchSkills(skills, "润色中文").map((r) => r.name)).toEqual(["humanizer-zh"]);
+  });
+
+  test("D3 字面不相交的中文查询仍然被守卫拦下（子串补救不削弱抗噪）", () => {
+    const skills = [
+      skill({ name: "humanizer-zh", description: "去AI味", whenToUse: "润色中文文本" }),
+      skill({ name: "db-migrate", description: "数据库 schema 迁移工具" }),
+      garden(),
+    ];
+    // 「翻译」与「润色中文」字面不相交——不得借用子串通道混进来
+    expect(searchSkills(skills, "翻译")).toEqual([]);
+  });
+
+  test("D4 双语桥：中文查询命中英文技能库（2026-12-11 实测：superpowers 15 个英文技能，中文查询零命中）", () => {
+    const skills = [
+      skill({ name: "systematic-debugging", description: "Use when debugging a bug or failure" }),
+      skill({ name: "dispatching-parallel-agents", description: "Dispatch parallel sub-agents for independent tasks" }),
+      skill({ name: "writing-plans", description: "Use when you have a spec for a multi-step task, before touching code" }),
+      garden(),
+    ];
+    expect(searchSkills(skills, "调试").map((r) => r.name)).toEqual(["systematic-debugging"]);
+    expect(searchSkills(skills, "并行派发").map((r) => r.name)).toEqual(["dispatching-parallel-agents"]);
+    // 英文查询仍正常（桥不破坏原路径）
+    expect(searchSkills(skills, "debug").map((r) => r.name)).toEqual(["systematic-debugging"]);
+  });
+
+  test("D5 双语桥不放大噪声：不相干中文查询仍无命中", () => {
+    const skills = [skill({ name: "systematic-debugging", description: "Use when debugging a bug" }), garden()];
+    expect(searchSkills(skills, "烤面包")).toEqual([]);
+  });
+
   test("D CJK guard: two matching bigrams pass (real Chinese query finds the skill)", () => {
     const skills = [
       skill({ name: "db-migrate", description: "数据库 schema 迁移工具" }),

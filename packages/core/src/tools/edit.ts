@@ -450,8 +450,29 @@ export function createEditTool(options: {
           : [];
         return { content: appendDiagnosticsLines(shapeVerifiedResult(base, verified), newOnly) };
       } catch (err) {
-        return { content: `edit failed: ${err instanceof Error ? err.message : String(err)}`, isError: true };
+        return { content: `edit failed: ${editIoErrorMessage(err, path as string, resolved.absPath, options.workspaceRoot)}`, isError: true };
       }
     },
   });
+}
+
+// Omp r7 — edit 错误串字节稳定（prefix-cache 纪律）：同一失败输入必须产生
+// 同样的错误字节。Node fs 错误的 message 携带绝对路径（ENOENT 的
+// `open '/var/folders/…'`）与运行相关变量，跨 workspace 根即分叉。此处把
+// 常见 fs 错误码重写为「码语义 + 模型给的相对 path」的确定性短语；未知
+// 错误兜底：message 里的绝对路径/根前缀替换回模型视角的相对 path，其余
+// 字节原样保留（errno 文案本身对同输入是稳定的）。
+function editIoErrorMessage(err: unknown, pathArg: string, absPath: string, workspaceRoot: string): string {
+  const code = (err as { code?: string } | null)?.code;
+  switch (code) {
+    case "ENOENT": return `file not found: ${pathArg}`;
+    case "EISDIR": return `path is a directory: ${pathArg}`;
+    case "ENOTDIR": return `path is not a directory: ${pathArg}`;
+    case "EACCES":
+    case "EPERM": return `permission denied: ${pathArg}`;
+    default: {
+      const msg = err instanceof Error ? err.message : String(err);
+      return msg.split(absPath).join(pathArg).split(`${workspaceRoot}/`).join("");
+    }
+  }
 }

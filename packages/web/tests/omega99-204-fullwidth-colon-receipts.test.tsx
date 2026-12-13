@@ -95,7 +95,7 @@ describe("ω99-204 — A 正向：43 面全角在场（源钉法）", () => {
     // P5 T5.3 续（F2）随源演进：模型/持久化小族四面（pickModel 尾/
     // 默认模型保存/保存失败×2）外提 use-model-defaults.ts，13→9；共享会话列
     // 外提 ChatColumn.tsx 再带走 /effort 一面，9→8。
-    expect(countOf(srcOf("components/App.tsx"), "失败：")).toBe(8);
+    expect(countOf(srcOf("components/App.tsx"), "失败：")).toBe(9); // 会话流四修 Task5：onSteerNow 立即发送失败（+1），8→9
     expect(countOf(srcOf("use-branch-face.ts"), "失败：")).toBe(2);
     expect(countOf(srcOf("use-workspace-roots.ts"), "失败：")).toBe(3);
     expect(countOf(srcOf("use-side-lane.ts"), "失败：")).toBe(1);

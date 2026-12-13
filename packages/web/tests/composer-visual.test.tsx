@@ -92,6 +92,40 @@ describe("inkline Task 7 — the composer card shell (spec §2)", () => {
     });
     expect(send.className).toBe("send");
   });
+
+  // 2026-12-10 会话流四修 Task8 — 发送钮忙碌态：busy 时图标换 sparkle 呼吸
+  // 星（全应用唯一工作符号），双 aria 分流——有输入 =「排队发送」可点（点击
+  // 走既有 submit，Task4/5 的排队语义）；无输入 =「正在处理」纯指示，仍
+  // disabled（空稿不可提交）但不 `.off` 死灰（忙不是闲空，四态不破）。
+  it("Task8 busy — the send button becomes the breathing sparkle: armed=排队发送 clickable, empty=正在处理 indicator (no .off dim)", async () => {
+    const c = mount(<InputBox {...INPUT_PROPS} busy={true} />);
+    const send = c.querySelector("button.send") as HTMLButtonElement;
+    // 无输入：纯指示——呼吸星 + 正在处理；disabled 仍在，`.off` 死灰退位。
+    expect(send.className).toBe("send");
+    expect(send.disabled).toBe(true);
+    expect(send.getAttribute("aria-label")).toBe("正在处理");
+    // 2026-12-12 真机修×3：BreathingStar 是 JS rAF 驱动的 span 包裹（macOS Reduce
+    // Motion 下 CSS 动画被灭灯）——星 svg 在 span 内，class 不再带 .breathe。
+    expect(send.querySelector("span > svg.ic")).not.toBeNull();
+    // 有输入：排队发送——可点，点击即排队（onSubmit 收到草稿）。
+    const input = c.querySelector("textarea.wudao-input") as HTMLTextAreaElement;
+    await act(async () => {
+      type(input, "排队");
+    });
+    expect(send.disabled).toBe(false);
+    expect(send.getAttribute("aria-label")).toBe("排队发送");
+    await act(async () => {
+      send.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(INPUT_PROPS.onSubmit).toHaveBeenCalledWith("排队");
+  });
+
+  it("Task8 idle regression — 非 busy 面零变化：箭头 + aria 发送（呼吸星只在忙时出现）", () => {
+    const c = mount(<InputBox {...INPUT_PROPS} />);
+    const send = c.querySelector("button.send") as HTMLButtonElement;
+    expect(send.getAttribute("aria-label")).toBe("发送");
+    expect(send.querySelector("svg.breathe")).toBeNull();
+  });
 });
 
 describe("M64-visual §2 → inkline — InputBox: the composer card", () => {
@@ -222,10 +256,6 @@ describe("inkline Task 7 — SimpleComposer: the chip toolbar + the inline .ctx"
     commands: [],
     connected: true,
     ctx: { used: 400, window: 1000, nearLimit: false },
-    lane: "queue" as const,
-    onLane: vi.fn(),
-    parked: [],
-    onDropParked: vi.fn(),
     onSubmit: vi.fn(),
     onInterrupt: vi.fn(),
     onCycleMode: vi.fn(),
@@ -271,10 +301,12 @@ describe("inkline Task 7 — SimpleComposer: the chip toolbar + the inline .ctx"
     expect(c.querySelector(".composer-right .send")?.classList.contains("off")).toBe(true);
   });
 
-  it("while busy the lane chips ride the tools row as chips", () => {
+  it("Task6: while busy NO lane chips ride the tools row — the busy placeholder carries the queue semantics", () => {
     const c = mount(<SimpleComposer {...COMPOSER_PROPS} busy={true} />);
-    expect(c.querySelector(".composer-tools .lane-toggle button[data-lane='steer']")).not.toBeNull();
-    expect(c.querySelector(".lane-hint")).toBeNull(); // the hint folded into the chip titles
+    expect(c.querySelector(".lane-toggle")).toBeNull();
+    expect(c.querySelector(".parked-chip")).toBeNull();
+    const ta = c.querySelector("textarea.wudao-input") as HTMLTextAreaElement;
+    expect(ta.placeholder).toContain("排队发送");
   });
 });
 

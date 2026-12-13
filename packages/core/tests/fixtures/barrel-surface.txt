@@ -1,7 +1,7 @@
 # wudao core barrel surface snapshot (omega99-96 pin fixture)
 # caliber: comment-stripped export-name parse — see omega99-94 report §4.1;
 # audit-596/coarse-599 historical deltas are comment-position parse artifacts.
-# names: 647 (sorted; one identifier per line)
+# names: 722 (sorted; one identifier per line)
 # regenerate from the repo root:
 #   node scripts/count-barrel-exports.mjs --snapshot packages/core/src/index.ts > packages/core/tests/fixtures/barrel-surface.txt
 ABORTED_NOT_STARTED_TOOL_RESULT
@@ -26,6 +26,7 @@ AgentState
 AgentStatusInfo
 AimdGate
 AimdGateOptions
+AllToolResultsCandidate
 AskUserOption
 AskerInfo
 AssistantMessage
@@ -88,6 +89,10 @@ CriticReviewOptions
 CronStoreRefusedError
 CronTask
 CronTaskSchedule
+CtxDiffOptions
+CtxFileContents
+CtxHeader
+CtxReconcileResult
 DEFAULT_CACHE_CLOCK_POLICY
 DEFAULT_CACHE_DYING_SOFT_RATIO
 DEFAULT_CACHE_WRITE_READ_RATIO
@@ -103,6 +108,7 @@ DEFAULT_MAX_REQUEST_FILE_BYTES
 DEFAULT_MAX_REQUEST_IMAGE_BYTES
 DEFAULT_PENDING_READ_TOOL_NAMES
 DETACH_LANDING_NOTICE_PREFIX
+DeclaredPrefixCause
 DetachedCall
 DiagnosticsLayer
 DnsLookup
@@ -132,6 +138,7 @@ GoalStateData
 GoalStatus
 GoalTokensSplit
 HANDOFF_MAX_CHARS
+HistoryClosure
 HistorySearchCorpus
 HistorySearchEntry
 HistorySearchHit
@@ -142,9 +149,15 @@ ImageAttachmentRef
 ImageBlock
 ImageSaveInput
 InstructionsLoadedSource
+JsonShortenHeadReason
+JsonShortenPathCount
+JsonShortenPhase
+JsonShortenReport
+JsonShortenResult
 LOGIN_SHELL_SNAPSHOT_MAX_BYTES
 LOGIN_SHELL_SNAPSHOT_TIMEOUT_MS
 LOG_SLIMMING_SYSTEM_PROMPT
+LedgerRecord
 LiveGoalStatus
 LoadedRoster
 LogSlimmingConfig
@@ -176,6 +189,7 @@ ModelChangeEntry
 ModelClient
 ModelInput
 ModelStreamEvent
+ModelToolDefinition
 ModelUsage
 MonitorEvent
 MonitorRegistry
@@ -213,6 +227,8 @@ PERSISTENT_SHELL_OUT_HEAD_CHARS
 PERSISTENT_SHELL_OUT_TAIL_CHARS
 PERSISTENT_SHELL_PRUNE_MS
 PERSIST_FAILED_TOOL_RESULT
+PREFIX_LEDGER_RING_SIZE
+PREFIX_RETAINED_PAIRS
 PROBE_ENV
 PYTHON_KERNEL_DEFAULT_IDLE_TIMEOUT_MS
 PYTHON_KERNEL_TMP_PREFIX
@@ -231,7 +247,15 @@ PostToolBatchCall
 PostToolBatchDecision
 PreCompactDecision
 PreToolUseDecision
+PrefixCallObservation
+PrefixCanonicalBody
+PrefixDiff
+PrefixFingerprint
 PrefixFreezeContract
+PrefixLedger
+PrefixLedgerOptions
+PrefixPointer
+PrefixRelation
 ProbeBus
 ProbeBusStatsEntry
 ProbeCategory
@@ -239,13 +263,20 @@ ProbeEvent
 ProviderChangeEntry
 ProxyEgressError
 QuotaParkErrorShape
+REASONING_ELIDED_PREFIX
+REASONING_ELISION_MIN_CHARS
 RECENCY_ANCHOR_CAP_CHARS
 REFLECTION_DEFAULT_TIMEOUT_MS
 ReadStateTable
 ReceiptProvenance
 RecoveryLeg
 RegistryResult
+ReplayGuard
+ReplayGuardEntry
+ReplayGuardResultSnapshot
+ReplayVerdict
 ReportValidator
+RetainedPrefixPair
 RewarmEstimate
 RosterPluginAgent
 SEARCH_HISTORY_LIMIT_DEFAULT
@@ -263,6 +294,7 @@ SUBAGENT_DENIAL_CONTRACT_PREFIX
 SUMMARY_AUTHORITY_LINE
 SUMMARY_END_MARKER
 SUMMARY_MARKER
+SUMMARY_TOOL_RESULT_MARKER
 SessionBudget
 SessionEndSource
 SessionEntry
@@ -284,6 +316,8 @@ StopTreePlan
 StreamPreemptChannel
 SubagentStopDecision
 SubsetSchema
+SummaryLadderTier
+SummaryLadderTrace
 TASK_CHAIN_ID_RE
 TODO_BOARD_PREFIX
 TODO_GENERATOR_DEFAULT_POLICY
@@ -351,20 +385,27 @@ activeToolsOf
 advanceWatch
 alignedCutoff
 analyzeTornTail
+appendCtxEntries
 appendShellOutput
 applyEgressChildEnv
 applyGoalSettlement
+applyLatestSummaryWindow
 applySummaryMarkers
 argumentFingerprint
 armExpansionRound
 base64EncodedLength
 branchSummaryNote
+buildAllToolResultsCandidate
 buildAuthzExcerpt
 buildContextRotationEntry
 buildGoalStateEntry
+buildHistoryClosures
 buildLoginShellCaptureScript
+buildMiddleDeletionCandidate
+buildMinimalQueryCandidate
 buildTool
 cacheIdentityEqual
+calibrateMessages
 callFingerprint
 canTransitionGoal
 canonicalArguments
@@ -374,6 +415,7 @@ capSearchOutput
 censusFromBoard
 chainForTurn
 checkMessagePlaneInvariants
+checkReplay
 checkTodoExpansion
 classifyAddress
 classifyAuthzMessage
@@ -384,6 +426,7 @@ coldCacheOffer
 collectToolPromptEntries
 commandLooksDestructive
 commonPrefixLength
+compactJsonText
 compactionOpportunity
 compactionRetentionFor
 continuationMarkerEntry
@@ -419,6 +462,7 @@ createProjectionDriver
 createPythonKernelTool
 createReadFileTool
 createReadStateTable
+createReplayGuard
 createRunScriptTool
 createScriptedModel
 createSearchHistoryTool
@@ -440,12 +484,16 @@ createWebSearchTool
 createWriteFileTool
 cronDisabled
 cronMatches
+ctxFilePath
 cumulativeModifiedFiles
+declaredCauseLabel
 degradePendingReads
 describeMessagePlane
+diffPrefix
 digestibleSpan
 domainMatchesAllowlist
 dualSummaryPartition
+elideReasoning
 emergencyDrop
 endWatch
 endpointGuardReason
@@ -454,18 +502,23 @@ estimateRewarm
 estimateTokens
 estimateTokensBreakdown
 extractFileOps
+extractPrefixPointer
 fileVisibleRelPath
 finalizeShell
 findProxyEgressCause
+fingerprintOf
 floorCutoff
 foldConfusables
 forkPredatesCompaction
+formatCtxDiffReport
 formatDetachedResultInjection
 formatFileOperations
 formatMailText
 formatMonitorInjection
 formatPendingActions
 formatPendingReadDowngrade
+formatPrefixPointer
+formatReasoningElidedMarker
 formatScheduledInjection
 formatSearchResults
 formatSkillPrunedMarker
@@ -476,6 +529,7 @@ formatTaskWallBudgetNote
 formatTurnDiffPreview
 formatVerifiedWork
 formatWriteScope
+fullLogPath
 globToRegex
 goalBudgetNote
 goalNearBudgetRemaining
@@ -507,6 +561,7 @@ isIpLiteralHost
 isLiveGoalStatus
 isOneShotTask
 isQuotaParkError
+isRealUserMessage
 isValidAgentMessage
 isValidFileBlock
 isValidImageBlock
@@ -515,6 +570,7 @@ isWriteScopeEmpty
 isZeroOutputOverflow
 iterationLimitContextBlock
 lastStopReasonOf
+latestSummaryWindow
 listBranchLeaves
 listNotes
 listPersistentShells
@@ -529,6 +585,7 @@ mergeConsecutiveAssistantText
 mergeFileOps
 messageEntryId
 microcompact
+middleOutOrder
 monitorDisabled
 monitorQueuePush
 monitorQueueTake
@@ -578,16 +635,22 @@ persistentShellDir
 persistentShellRuntime
 pipe
 planCompaction
+prefixEvidenceExcerpt
+prefixPointerKey
 probeBus
 probeEnabled
 probeModelClient
 probeModelRetry
+protectedClosures
 pruneStaleShells
+readCtxFile
 readMemoryFile
 readShellOutput
 readStateEntry
 readTextWindow
+reasoningTokensOf
 recencyAnchorOf
+reconcileCtx
 recurringLateJitterMs
 removeChildWorktree
 renderAskDigest
@@ -596,9 +659,11 @@ renderBranchTree
 renderReceipt
 renderTaskChainBaton
 renderToolGuideSection
+reorderInjectedContext
 repairOrphanedToolCalls
 replaceSystemPrompt
 replayGoalStates
+replayGuardRefusalMessage
 resolveCompactionThresholdTokens
 resolveEgressPolicy
 resolveOutputReserveTokens
@@ -610,15 +675,18 @@ safePauseSuggestion
 scrubChildEnv
 scrubChildEnvOf
 searchHistory
+selectSummaryCandidate
 sessionLeaseBoxFor
 settleExpansionRound
 shellExitCode
 shellRecordIdentity
+shortenJsonResult
 shouldFinalizeOnLimit
 shouldTrustUsage
 slimToolLog
 spokeNaturally
 staticTier2Compact
+streamKeyOfInput
 stubFloor
 subagentDenialNotice
 summarizeSpan
@@ -636,18 +704,25 @@ toSubagentType
 todoExhaustionNote
 todoExpansionDirective
 todoProjection
+toolCallFingerprint
 toolResultRef
+totalCalibrated
 touchSeen
 truncateSafe
 truncateTailSafe
+usageAnchoredRequestTokens
 usagePrefixFingerprint
 validateNewContextArgs
 validateToolArguments
 verifyReceipt
 verifyWrittenFile
+warmPrefixGuard
+warmSuffixBoundary
 windowId
 windowIdentityLine
 windowIdentitySection
+withPrefixLedger
 worldDiffSection
 worldStateDiff
 worthCompacting
+writeCtxFile

@@ -63,8 +63,8 @@ describe("Task3 批1 —— D 语言·工具终端卡", () => {
     expect(decl(".toolcard .mark", "margin-left")).toBe("auto");
     expect(decl(".toolcard .mark", "font-size")).toBe("var(--fs-caption)");
   });
-  it("卡身：88% 宽帽", () => {
-    expect(decl(".toolcard", "max-width")).toBe("88%");
+  it("卡身：满列宽（真机裁定 2026-12-10：88% 帽退役，右侧空隙过大）", () => {
+    expect(decl(".toolcard", "max-width")).toBe("100%");
   });
 });
 

@@ -55,7 +55,7 @@ describe("ω99-243 C1 — recap banner border token", () => {
 // ---------------------------------------------------------------------------
 // C2 — 缓动统一：tokens.css 立了 `--ease`（快出慢停）为唯一交互缓动，但表
 // 里漂着裸 `ease` 的同族声明。统一后：交互 transition/animation 的缓动只
-// 经 var(--ease)；三个装饰循环（spin 线性旋转 / tree-spin-pulse / blink）
+// 经 var(--ease)；三个装饰循环（tree-spin-pulse / blink / breathe）
 // 保留自己的节拍曲线（时长门既有白名单同款豁免，按动画名锚定）。
 // ---------------------------------------------------------------------------
 describe("ω99-243 C2 — one easing family (var(--ease))", () => {
@@ -64,7 +64,10 @@ describe("ω99-243 C2 — one easing family (var(--ease))", () => {
     for (const m of css.matchAll(/(?:transition|animation)\s*:\s*([^;{}]+)/g)) {
       const v = m[1]!;
       // 装饰循环按名豁免（时长门 durationViolations 的同款名字锚定）。
-      if (/\b(?:spin|tree-spin-pulse|blink)\b/.test(v)) continue;
+      // Task8：spin 线性旋转已随 .spin 退役——豁免表里除名。
+      // breathe（Task7 sparkle 呼吸）：3200ms 装饰脉冲的对称节拍——统一
+      // 缓动 var(--ease) 是「快出慢停」的交互曲线，呼吸要的是进出同速。
+      if (/\b(?:tree-spin-pulse|blink|breathe)\b/.test(v)) continue;
       // 剥掉令牌本体后再查裸曲线关键词——var(--ease) 里的 "ease" 不是漂移。
       const stripped = v.replace(/var\(--ease\)/g, "");
       if (/\bease(?:-in|-out|-in-out)?\b|\blinear\b|cubic-bezier\(|steps\(/.test(stripped)) {

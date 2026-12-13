@@ -646,9 +646,14 @@ describe("M79b §4 — the history-image cache (generation counter, dsh pattern)
   });
 });
 
-// --- §5: SimpleMode's queue lane refuses image turns ------------------------
+// --- §5: SimpleMode's busy + image turn goes DIRECT (Task6) ------------------
+// The local queue lane (its client-side image refusal) retired with the
+// parked-queue family: a busy image submit rides the submit seam straight to
+// the driver, whose OWN fail-closed refusal (history notice「运行中无法提交
+// 图片」+ "notice" outcome) surfaces the rejection — the composer keeps its
+// rail on exactly that outcome (App's image lease).
 
-describe("M79b §5 — SimpleMode: the 排 queue lane cannot park images", () => {
+describe("M79b §5 — SimpleMode: busy + images submits direct; the driver owns the refusal", () => {
   const status = (busy: boolean): DriverStatus => ({
     live: { reasoning: "", answer: "", busyTools: [] },
     busy,
@@ -664,7 +669,7 @@ describe("M79b §5 — SimpleMode: the 排 queue lane cannot park images", () =>
     sidecar: null,
   });
 
-  it("busy + queue lane: notice, rail kept, no submit", async () => {
+  it("busy + images: onSubmit called DIRECT with the images (no client-side lane refusal)", async () => {
     const notify = vi.fn();
     const onSubmit = vi.fn();
     const c = mount(
@@ -679,9 +684,6 @@ describe("M79b §5 — SimpleMode: the 排 queue lane cannot park images", () =>
         onAnswerPermission={() => Promise.resolve(true)}
         onShield={() => {}}
         notify={notify}
-        parked={[]}
-        onPark={() => {}}
-        onDropParked={() => {}}
         onDraftApplied={() => {}}
         workspaceRoot="/w/cur"
         onSwitchWorkspace={() => {}}
@@ -699,9 +701,9 @@ describe("M79b §5 — SimpleMode: the 排 queue lane cannot park images", () =>
     });
     enter(c);
     await flush();
-    expect(notify).toHaveBeenCalledWith("⚠️ 排队消息暂不支持图片 —— 请等当前任务结束后再发");
-    expect(onSubmit).not.toHaveBeenCalled();
-    expect(thumbs(c).length).toBe(1);
-    expect(ta.value).toBe("排队带图");
+    // Task6: no local refusal — the seam fires with the staged images; the
+    // DRIVER's busy refusal (notice outcome) is what keeps the rail.
+    expect(onSubmit).toHaveBeenCalledWith("排队带图", [{ data: "AQID", mediaType: "image/png" }]);
+    expect(notify).not.toHaveBeenCalledWith("⚠️ 排队消息暂不支持图片 —— 请等当前任务结束后再发");
   });
 });

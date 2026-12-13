@@ -24,7 +24,9 @@ import { runRepl } from "../src/repl.js";
 import {
   createJsonlSessionStore,
   repairOrphanedToolCalls,
-  applySummaryMarkers,
+  // 三文件 spec §4.1（2026-12-11）：resume 投影迁移到最新窗口语义
+  // （applyLatestSummaryWindow 取代 chain:true）——与生产 resolveSession 同步。
+  applyLatestSummaryWindow,
   resumeChain,
   activeBranchLeafKey,
   SUMMARY_MARKER,
@@ -119,8 +121,8 @@ async function driveRepl(o: {
 
 // The session readers: raw entries (messages + generic entries like the
 // boundary), the message projection, and resolveSession's exact resume
-// composition (o99-29 ⑥'s loadHistory — entries → messages → chain-aware
-// summary projection → orphan repair).
+// composition (o99-29 ⑥'s loadHistory — entries → messages → latest-window
+// summary projection（三文件 spec §4.1）→ orphan repair).
 type RawEntry = AgentMessage | { readonly type: string; readonly data: Record<string, unknown> };
 
 async function readEntries(ws: string, sid: string): Promise<readonly RawEntry[]> {
@@ -136,7 +138,7 @@ async function readMessages(ws: string, sid: string): Promise<AgentMessage[]> {
 async function loadHistory(ws: string, sid: string): Promise<AgentMessage[]> {
   const entries = await readEntries(ws, sid);
   const messages = entries.filter((e): e is AgentMessage => "role" in e);
-  return repairOrphanedToolCalls(applySummaryMarkers(resumeChain(messages, activeBranchLeafKey(entries)), { chain: true }));
+  return repairOrphanedToolCalls(applyLatestSummaryWindow(resumeChain(messages, activeBranchLeafKey(entries))));
 }
 
 const isClearBoundary = (e: RawEntry): boolean => !("role" in e) && e.type === "clear_boundary";

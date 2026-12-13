@@ -184,10 +184,12 @@ describe("App conversation surface", () => {
     // mono file (读取 src/x.ts), not the raw `name(summary)` RPC line.
     expect(text).toContain("读取");
     expect(text).toContain("src/x.ts");
-    // ω99-160: gating 尾 / steering 行随源中文化——钉的语义不变
-    // （gating 尾在场 / 队列行在场），文案随源走。
+    // ω99-160: gating 尾随源中文化——钉的是 gating 尾在场，文案随源走。
+    // Task6: the steering queue's face is the ⏳ bubble at the history tail
+    // (the LiveArea .steer line retired with the local queue family).
     expect(text).toContain("检查中");
-    expect(text).toContain("将在下一步前注入:steer this");
+    expect(h.container.querySelector(".msg-user[data-queued] .bub")?.textContent).toContain("steer this");
+    expect(h.container.querySelector(".msg-user[data-queued] .bub-qtag")?.textContent).toContain("排队中");
     // ω99-152: interrupt chip 文案中文化（原 "interrupt (Esc)"）——
     // 断言语义不变：busy 帧 ⇒ 中断 chip 可见。
     expect(text).toContain("停止 (Esc)");
@@ -1023,11 +1025,11 @@ describe("InputBox auto-grow (M75-ux2 §12)", () => {
 // same tree; `container.querySelector("svg")` is the identical probe.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { IconSearch, IconArrowUp, IconSlash, IconShield, IconCheck, IconSpinner } from "../src/components/icons.js";
+import { IconSearch, IconArrowUp, IconSlash, IconShield, IconCheck } from "../src/components/icons.js";
 
 describe("inkline icons v2", () => {
-  it("ships the 6 new glyphs at stroke 1.5", () => {
-    for (const I of [IconSearch, IconArrowUp, IconSlash, IconShield, IconCheck, IconSpinner]) {
+  it("ships the inkline glyphs at stroke 1.5 (Task8: IconSpinner retired with .spin)", () => {
+    for (const I of [IconSearch, IconArrowUp, IconSlash, IconShield, IconCheck]) {
       const container = mount(<I />);
       const svg = container.querySelector("svg");
       if (svg === null) throw new Error(`${I.name} rendered no svg`);

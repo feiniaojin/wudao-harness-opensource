@@ -20,6 +20,10 @@ describe("PROVIDER_PROFILES", () => {
       // ω99-39: the only probe-verified client-replay drop (billing + cache
       // both inert — see capClientReasoningReplay).
       dropsClientReasoningReplay: true,
+      // opencode round 4: the field-presence wire convention (ALL assistant
+      // messages carry reasoning_content; content still capped by the drop
+      // fact above — the two are orthogonal).
+      reasoningWireConvention: "always",
       // P0-4 (96 队列): the only documented wallet-balance endpoint.
       balanceUrl: "https://api.deepseek.com/user/balance",
       // 反馈① 收口 (2026-08-29 夜): doc-verified per-model context pins.
@@ -218,6 +222,9 @@ describe("resolveProviderConfig — provider selection", () => {
       omitsReasoningOnToolTurns: false,
       // ω-2b (I1-c): threaded from the deepseek profile pin.
       windowMode: "shared",
+      // opencode round 4: the DeepSeek field-presence convention folds onto
+      // the resolved config (per-model catalog entry ?? profile pin).
+      reasoningWireConvention: "always",
       // P0-4 (96 队列): the wallet-balance endpoint rides the resolved config
       // (bearerAuth fold pattern).
       balanceUrl: "https://api.deepseek.com/user/balance",

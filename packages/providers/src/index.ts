@@ -123,6 +123,9 @@ export {
   // ω99-39: the probe-verified replay cap — shared by the resolution seam
   // and the CLI's provider-switch carry lane (one rule, both config faces).
   capClientReasoningReplay,
+  // opencode round 4: the DeepSeek field-presence wire convention + its
+  // per-model date-gate fold.
+  resolveReasoningWireConvention,
   parseWire,
   reasoningFormatBody,
   // ω99-42: the repair body a mandatory-reasoning rejection re-sends with
@@ -158,6 +161,7 @@ export type {
   ReasoningEffort,
   ReasoningFormat,
   ReasoningReplay,
+  ReasoningWireConvention,
   ReasoningRequestContext,
   WindowMode,
   // M63 §B: the credentials-file fallback map (env wins; see config.ts).
@@ -191,6 +195,17 @@ export {
   reasoningContentStreams,
   MODEL_EFFORT_PINS,
 } from "./effort-catalog.js";
+// Qwen Code round 8（42-qwen-code.md B1）— reasoning profile × host 矩阵：
+// host 维度的 effort 档名映射与线约覆盖 + stands-down 律（用户显式钉
+// effort 时内置 host 规范化器让位）。
+export {
+  HOST_REASONING_OVERRIDES,
+  foldHostEffortMapping,
+  foldHostWireConvention,
+  hostMatchesPattern,
+  matchHostReasoningProfile,
+} from "./reasoning-profiles.js";
+export type { HostReasoningProfile } from "./reasoning-profiles.js";
 // P0-4 (96 队列) — the wallet-balance face (DeepSeek GET /user/balance;
 // unconfigured → undefined, never an error; amounts stay the API's strings).
 export { fetchProviderBalance, BALANCE_TIMEOUT_MS } from "./balance.js";

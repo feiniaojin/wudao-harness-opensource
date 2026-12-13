@@ -22,6 +22,12 @@ export function isVaultedMutation(o: Record<string, unknown>): boolean {
     // original reply instead of re-executing against a MOVED queue (a same-
     // text entry at the same index would be the wrong kill).
     case "recallSteer":
+    // 会话流四修 Task 4 — the preempt twin joins the α2 CAS family: a replay
+    // converges (the entry is consumed/moved → false), but the family law
+    // vaults driver-state mutations so a mid-flap replay re-serves the
+    // original verdict instead of re-firing the preempt against a MOVED
+    // queue. Mirrors the client's isRetryableMutation.
+    case "steerNow":
     case "answerAskUser":
     // 借鉴弧 δ — convergent on replay (a replayed detach finds the call no
     // longer in flight and answers not_in_flight), but the driver-state

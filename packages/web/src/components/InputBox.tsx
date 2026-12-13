@@ -13,7 +13,7 @@
 // exchanges them through the host: onSubmit(text, imageInputs) returns
 // success/failure and ONLY success releases the drafts (dsh pattern — a
 // failed send keeps the rail and the text for retry).
-import { useEffect, useId, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import type { Mode } from "../protocol.js";
 import { cycleMode } from "../protocol.js";
 import type { RecentModel } from "../recent-models-store.js";
@@ -41,6 +41,40 @@ import {
 import type { ComposerImageDraft, ComposerImageInput, ComposerFileDraft, ComposerFileInput, SubmitWithImages } from "../attachments.js";
 import { IconArrowUp, IconClose, IconFile, IconPaperclip, IconSlash } from "./icons.js";
 import { Icon } from "./Icon.js";
+
+/** 2026-12-12 真机修复×4：JS rAF 呼吸星，大幅振幅版。macOS Reduce Motion
+ *  灭灯 CSS 动画后，前几轮修的振幅在小图标上不够明显。这版把 scale 从
+ *  0.6→1.4（约 2.3× 视觉差）+ opacity 0.3→1.0（近消失→全亮），确保在
+ *  绿底小钮上一眼可辨「正在干活」。unmount 时 rAF 自动停。 */
+function BreathingStar(): React.JSX.Element {
+  const ref = React.useRef<HTMLSpanElement>(null);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (el === null) return;
+    const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const dur = reduce ? 2400 : 1400;
+    let raf = 0;
+    const t0 = performance.now();
+    const tick = (t: number): void => {
+      const phase = ((t - t0) % dur) / dur;
+      const s = Math.sin(phase * Math.PI * 2);
+      const norm = 0.5 + 0.5 * s; // 0..1 smooth cycle
+      const o = 0.3 + 0.7 * norm; // 0.3 → 1.0
+      const sc = 0.6 + 0.8 * norm; // 0.6 → 1.4
+      const rot = -12 + 24 * norm; // -12° → 12°
+      el.style.opacity = String(o);
+      el.style.transform = `scale(${sc}) rotate(${rot}deg)`;
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return (
+    <span ref={ref} style={{ display: "inline-flex", color: "var(--accent-ink)", transformOrigin: "center" }}>
+      <Icon name="sparkle" size={13} />
+    </span>
+  );
+}
 import { dropIntentChips } from "../drop-intent.js";
 import { ShieldSelector, shieldValueOf } from "./ShieldSelector.js";
 import type { ShieldMode } from "./ShieldSelector.js";
@@ -869,14 +903,19 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
           ) : null}
           <div className="composer-right">
             {controlsSuffix}
+            {/* 会话流四修 Task8 + 2026-12-12 真机修复×3：busy 时图标换 sparkle
+                呼吸星。macOS Reduce Motion 开启时 CSS 动画被全局灭灯（.01ms
+                !important），改用 JS requestAnimationFrame 驱动呼吸——对
+                Reduce Motion 用户用更慢更柔和的节奏（关键状态指示器不能
+                完全静默）。双 aria 分流保持不变。 */}
             <button
               type="button"
-              className={`send${value.trim() === "" && images.length === 0 ? " off" : ""}`}
+              className={`send${!busy && value.trim() === "" && images.length === 0 ? " off" : ""}`}
               onClick={() => submit()}
               disabled={!connected || sending || (value.trim() === "" && images.length === 0)}
-              aria-label="发送"
+              aria-label={busy ? (value.trim() === "" && images.length === 0 ? "正在处理" : "排队发送") : "发送"}
             >
-              <IconArrowUp size={13} />
+              {busy ? <BreathingStar /> : <IconArrowUp size={13} />}
             </button>
           </div>
         </div>

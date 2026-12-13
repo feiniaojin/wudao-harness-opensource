@@ -33,6 +33,11 @@ export interface ProviderModelEntry {
   readonly name: string;
   readonly contextLength?: number;
   readonly prices?: ModelPrices;
+  /** opencode round 4: per-model wire-convention override — the DATE GATE's
+   *  landing spot (a model released after the DeepSeek requirement changed
+   *  flips to "on-reasoning-only" here; the profile default stays "always").
+   *  Absent = follow the profile (resolveReasoningWireConvention). */
+  readonly reasoningWireConvention?: ProviderProfile["reasoningWireConvention"];
 }
 
 /** The user-facing slice of a profile (registry file shape). Every field is

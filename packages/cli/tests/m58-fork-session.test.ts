@@ -55,8 +55,11 @@ describe("forkSessionFile (M58 §C#5)", () => {
       // 新旧并存
       expect(existsSync(join(dir, "source01.jsonl"))).toBe(true);
       expect(existsSync(join(dir, `${result.newId}.jsonl`))).toBe(true);
-      // The fork is a byte-identical twin…
-      expect(readFileSync(join(dir, `${result.newId}.jsonl`), "utf8")).toBe(before);
+      // The fork is a byte-identical twin + the fork_stamp entry appended
+      // after the copy (末批 Item 3, Qwen Code r8)…
+      const forked = readFileSync(join(dir, `${result.newId}.jsonl`), "utf8");
+      expect(forked.startsWith(before)).toBe(true);
+      expect(JSON.parse(forked.slice(before.length).trim()).type).toBe("fork_stamp");
       // …and the original did not move a byte.
       expect(readFileSync(join(dir, "source01.jsonl"), "utf8")).toBe(before);
     } finally {
@@ -72,7 +75,8 @@ describe("forkSessionFile (M58 §C#5)", () => {
       await store.append("orig02", { role: "assistant", content: "hello", uuid: "bbb", parentUuid: "aaa" });
       const before = readFileSync(join(dir, "orig02.jsonl"), "utf8");
       const { newId } = await forkSessionFile(dir, "orig02");
-      expect(readFileSync(join(dir, `${newId}.jsonl`), "utf8")).toBe(before);
+      const forked = readFileSync(join(dir, `${newId}.jsonl`), "utf8");
+      expect(forked.startsWith(before)).toBe(true); // copy verbatim + fork_stamp (末批 Item 3)
       // The fork loads through the same store the CLI resumes with.
       const entries = await store.loadSessionEntries(newId);
       expect(entries.filter((e) => "role" in e)).toHaveLength(2);
@@ -123,7 +127,12 @@ describe("forkSessionFile (M58 §C#5)", () => {
       expect(r.newId).toBe("fresh01");
       expect(existsSync(join(dir, "fresh01.jsonl"))).toBe(true);
       expect(readFileSync(join(dir, "taken.jsonl"), "utf8")).toBe(takenBefore); // never clobbered
-      expect(readFileSync(join(dir, "fresh01.jsonl"), "utf8")).toBe(readFileSync(join(dir, "srcC.jsonl"), "utf8"));
+      // 末批 Item 3：fork 后副本 = 源字节 + fork_stamp 追加行（父文件无戳，
+      // 故不与源逐字节相等；只比前缀 + 戳类型）。
+      const freshBytes = readFileSync(join(dir, "fresh01.jsonl"), "utf8");
+      const srcBytes = readFileSync(join(dir, "srcC.jsonl"), "utf8");
+      expect(freshBytes.startsWith(srcBytes)).toBe(true);
+      expect(JSON.parse(freshBytes.slice(srcBytes.length).trim()).type).toBe("fork_stamp");
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
