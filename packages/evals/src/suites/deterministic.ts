@@ -169,7 +169,7 @@ import { loadLayeredSettings, resolveGlobalHome } from "wudao-harness/settings-l
 import { loadSidecarSettings } from "wudao-harness/sidecar";
 import { loadPermissionSettings } from "wudao-harness/permission";
 // M58: the reliability/UX surface (det-44) — fork/bang/history/git-note.
-import { forkSessionFile } from "wudao-harness/fork-session";
+import { forkSessionFile, FORK_CACHE_VERSION } from "wudao-harness/fork-session";
 import { parseBangCommand, runBangCommand, buildBangContextPrefix } from "wudao-harness/bang";
 import { appendPromptHistory, loadPromptHistory } from "wudao-harness/prompt-history";
 import { createGitStatusProber } from "wudao-harness/git-status-note";
@@ -6624,7 +6624,10 @@ interface M58Evidence {
     readonly newId: string;
     readonly bothExist: boolean;
     readonly originalUnchanged: boolean;
-    readonly forkIsTwin: boolean;
+    /** b6676f40（末批 Item 3，Qwen Code r8 形）起契约：副本 = 原字节 +
+     * 追加一条 fork_stamp 通用条目——byte-twin 加 append-only 元数据，
+     * 不是对副本字节的任何改写。 */
+    readonly forkIsTwinPlusStamp: boolean;
   };
   /** 8) bang mode: the envelope prefixes the next user message. */
   readonly bang: {
@@ -7108,7 +7111,20 @@ const det44Eval: EvalDefinition<{ dir: string }, M58Evidence> = {
         newId: forkResult.newId,
         bothExist: existsSync(join(sessionsDir, "det44src.jsonl")) && existsSync(join(sessionsDir, `${forkResult.newId}.jsonl`)),
         originalUnchanged: originalAfter === originalBefore,
-        forkIsTwin: forkAfter === originalBefore,
+        // 副本 = 原字节原样前缀 + 恰一行 fork_stamp JSON（type/源 id/版本/时刻）。
+        forkIsTwinPlusStamp: forkAfter.startsWith(originalBefore) && (() => {
+          const rest = forkAfter.slice(originalBefore.length);
+          if (!rest.endsWith("\n")) return false;
+          const line = rest.slice(0, -1);
+          if (line.includes("\n")) return false;
+          try {
+            const stamp = JSON.parse(line) as { type?: string; forkedAtSessionId?: string; cacheVersion?: number; at?: string };
+            return stamp.type === "fork_stamp" && stamp.forkedAtSessionId === "det44src"
+              && stamp.cacheVersion === FORK_CACHE_VERSION && typeof stamp.at === "string";
+          } catch {
+            return false;
+          }
+        })(),
       },
       bang: {
         modelSawEnvelope: bangLastContent.startsWith("<shell_context>") && bangLastContent.includes("D44BANGMARKER") && bangLastContent.endsWith(bangPrompt),
@@ -7170,7 +7186,7 @@ const det44Eval: EvalDefinition<{ dir: string }, M58Evidence> = {
     if (e.fork.newId === "det44src" || !/^[A-Za-z0-9_-]+$/.test(e.fork.newId)) errors.push(`the fork id must be a fresh store-legal id, got ${JSON.stringify(e.fork.newId)}`);
     if (!e.fork.bothExist) errors.push("the fork and the original must coexist");
     if (!e.fork.originalUnchanged) errors.push("the original session file must be byte-identical after the fork");
-    if (!e.fork.forkIsTwin) errors.push("the fork must be a byte-identical twin of the original");
+    if (!e.fork.forkIsTwinPlusStamp) errors.push("the fork must be the original bytes + exactly one appended fork_stamp entry");
     // --- 8) bang mode -------------------------------------------------------
     if (!e.bang.modelSawEnvelope) errors.push("the next user message must carry the shell_context envelope, the capture, and the prompt");
     if (!e.bang.persistedVerbatim) errors.push("the composed message must be persisted verbatim");

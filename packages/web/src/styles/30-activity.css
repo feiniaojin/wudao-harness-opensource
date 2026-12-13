@@ -170,7 +170,7 @@
 /* 发送钮忙碌态：更醒目的档——周期 1.6s、振幅 0.9→1.18、墨色 + opacity 脉动。
  * 2026-12-12 真机修复×2：①钮底 var(--accent) 绿 + .breathe 基类 color 也是
  * 绿 = 绿底画绿星不可见 → 改 accent-ink；②breathe-tone-strong 的 keyframes
- * 动画会把 color 拉回 rgb(--accent-rgb) 绿色（CSS 动画期间覆盖静态声明）→
+ * 动画会把 color 拉回 --accent-rgb 通道色（CSS 动画期间覆盖静态声明）→
  * 发送钮档只保留 breathe-strong（opacity/scale 脉动），去掉颜色动画。 */
 .composer .send .breathe {
   color: var(--accent-ink);

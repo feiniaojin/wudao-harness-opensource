@@ -68,8 +68,8 @@ export interface NightPorting2Evidence {
   readonly timeoutToolIsError?: boolean;
   readonly timeoutRunReason?: string;
   // ③ 夜移 003 — time reminder projection
-  readonly firstCallTailRole?: string;
-  readonly firstCallTailHasTime: boolean;
+  readonly firstCallHeadRole?: string;
+  readonly firstCallHeadHasTime: boolean;
   readonly humanSawTimeNotice: boolean;
   // ④ 夜移 006 — shell arity rules
   readonly ruleSimple?: string | null;
@@ -225,9 +225,11 @@ export const det58Eval: EvalDefinition<{ readonly root: string }, NightPorting2E
     for (let i = 0; i < 500 && driver.getStatus().busy; i += 1) await new Promise((r) => setTimeout(r, 10));
     await new Promise((r) => setTimeout(r, 20));
     const firstCall = seenInputs[0] ?? [];
-    const firstTail = firstCall[firstCall.length - 1] as { role?: string; content?: string } | undefined;
-    const firstCallTailRole = firstTail?.role;
-    const firstCallTailHasTime = typeof firstTail?.content === "string" && firstTail.content.includes("[current time:");
+    // 1c421048（Qwen Code r8 §C1 注入上下文重排）：时间注记从尾部挪到首个
+    // 模型调用的头部——断言跟契约走，读 firstCall[0] 而不是尾条。
+    const firstHead = firstCall[0] as { role?: string; content?: string } | undefined;
+    const firstCallHeadRole = firstHead?.role;
+    const firstCallHeadHasTime = typeof firstHead?.content === "string" && firstHead.content.includes("[current time:");
     const humanSawTimeNotice = driver.getHistory().some((e) => e.kind === "notice" && typeof (e as { text?: string }).text === "string" && ((e as { text: string }).text.includes("current time")));
     driver.dispose();
 
@@ -311,7 +313,7 @@ export const det58Eval: EvalDefinition<{ readonly root: string }, NightPorting2E
       root: ctx.root,
       abortMidPrefix, abortMidFlag, sawInterruptedEvent, abortEarlyLen,
       timeoutToolContent, timeoutToolIsError, timeoutRunReason,
-      firstCallTailRole, firstCallTailHasTime, humanSawTimeNotice,
+      firstCallHeadRole, firstCallHeadHasTime, humanSawTimeNotice,
       ruleSimple, ruleHead, ruleDestructive, ruleCompound, ruleUnknown, ruleBareEver,
       checkoutReplayAllowed, checkoutSiblingAllowed, npmInstallAllowed,
       class429, class401, class500, rateHoldsAt59s, rateLapsesAt60s, authHoldsAt60s, authLapsesAt15min, crossClassMaxWins,
@@ -336,9 +338,9 @@ export const det58Eval: EvalDefinition<{ readonly root: string }, NightPorting2E
     need(e.timeoutToolIsError === true, "② the timeout result is an error result (isError)");
     need(e.timeoutRunReason === "completed", `② the run completes after the timeout (got ${String(e.timeoutRunReason)})`);
 
-    // ③ 003 — projection-only time grounding.
-    need(e.firstCallTailRole === "user" && e.firstCallTailHasTime,
-      `③ the first model call carries the projected [current time: note in the user channel (tail=${JSON.stringify(e.firstCallTailRole)}, hasTime=${String(e.firstCallTailHasTime)})`);
+    // ③ 003 — projection-only time grounding (§C1: note rides the HEAD).
+    need(e.firstCallHeadRole === "user" && e.firstCallHeadHasTime,
+      `③ the first model call carries the projected [current time: note in the user channel at its head (head=${JSON.stringify(e.firstCallHeadRole)}, hasTime=${String(e.firstCallHeadHasTime)})`);
     need(!e.humanSawTimeNotice, "③ the human history never sees a time notice");
 
     // ④ 006 — arity rules; one approval is never every command.
