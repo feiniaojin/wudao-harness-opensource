@@ -1,4 +1,4 @@
-// 调研 139 E19（a reference harness formal-proof 范式）—— lane-verdicts.ts 决策表的验收：
+// 调研 139 E19（formal-proof 裁决表范式）—— lane-verdicts.ts 决策表的验收：
 //   ① 全叉积枚举：每张表 State×Action 全组合各断言一条（表驱动生成），
 //      oracle 是改造前 lanes.ts 各 if 链的**独立转录**（不是表的再读——
 //      表读表等于同义反复，oracle 与表分立才构成等价证明）；
@@ -218,7 +218,7 @@ function buildGoldenContent(): Record<string, unknown> {
     },
   };
   const contentsSha256 = createHash("sha256").update(JSON.stringify(families), "utf8").digest("hex");
-  return { provenance: "调研 139 E19（a reference harness formal-proof 范式）—— lanes.ts 门禁决策表化首冻", contentsSha256, families };
+  return { provenance: "调研 139 E19（formal-proof 裁决表范式）—— lanes.ts 门禁决策表化首冻", contentsSha256, families };
 }
 
 describe("调研 139 E19 — 黄金一致性守卫", () => {
