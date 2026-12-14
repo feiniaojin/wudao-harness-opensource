@@ -27,6 +27,10 @@ const SITES = [
   { file: "packages/providers/package.json", kind: "package-json" },
   { file: "packages/server/package.json", kind: "package-json" },
   { file: "packages/browser/package.json", kind: "package-json" },
+  // 2026-12-14 补：evals 同属 './packages/*' 通发面（publish job 全包 publish，
+  // continue-on-error 吸收同号冲突）——不在 npm 上（E404）但漂移十版无人知，
+  // 0.5.74 漂到 0.5.84 才被发版取证发现。入册防再漂。
+  { file: "packages/evals/package.json", kind: "package-json" },
   { file: "../wudao-brain/packages/companion/package.json", kind: "package-json" },
   { file: "../wudao-brain/packages/companion-wiring/package.json", kind: "package-json" },
   { file: "apps/desktop/package.json", kind: "package-json" },

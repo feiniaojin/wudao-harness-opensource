@@ -9,6 +9,8 @@
 // Money never enters a float: the API's amount STRINGS ride through verbatim,
 // untouched by arithmetic.
 import { truncateSafe } from "@wudao-org/core";
+// 调研 139 A3：跨源重定向拒绝——钱包 GET 也带 Bearer key，同律钉 origin。
+import { originPinnedFetch } from "./redirect-guard.js";
 
 export interface BalanceInfo {
   readonly currency: string;
@@ -84,7 +86,7 @@ export async function fetchProviderBalance(
 ): Promise<ProviderBalance | undefined> {
   const url = config.balanceUrl?.trim();
   if (url === undefined || url === "") return undefined;
-  const doFetch = opts?.fetchImpl ?? fetch;
+  const doFetch = originPinnedFetch(opts?.fetchImpl ?? fetch);
   const headers: Record<string, string> = { accept: "application/json" };
   if (config.apiKey !== undefined && config.apiKey !== "") {
     headers.authorization = `Bearer ${config.apiKey}`;

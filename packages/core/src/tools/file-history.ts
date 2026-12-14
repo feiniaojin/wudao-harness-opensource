@@ -11,9 +11,10 @@
 // snapshot failure never blocks a write; that step just has no rewind), and
 // fail-closed for the REWIND path (a missing snapshot is an error, never a
 // silent skip).
-import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { hashContent } from "./read-state.js";
+import { nonRegularWriteTarget } from "./write-target.js";
 
 /** The tool that produced a step. */
 export type FileHistoryOp = "write_file" | "edit";
@@ -142,6 +143,15 @@ export function createFileHistory(dir: string): FileHistory {
           if (e.snapshot !== undefined) content = await readFile(e.snapshot, "utf8").catch(() => undefined);
           if (content === undefined) {
             throw new Error(`snapshot missing for step ${e.seq} (${e.snapshot ?? "no snapshot path"}) — cannot rewind`);
+          }
+          // 调研 139 B4（codex e8bc202b80）：恢复写落在快照记录时的工作区路
+          // 径上——若其间被换成 FIFO/设备，裸 writeFile 会永远等读者（进程挂
+          // 死）。回滚本就 fail-closed，此处同律：干净抛错，绝不 open。目标
+          // 已消失（外部删除）则照常重建（既有行为）。
+          const target = await stat(e.file).catch(() => undefined);
+          const badKind = target !== undefined ? nonRegularWriteTarget(target) : undefined;
+          if (badKind !== undefined) {
+            throw new Error(`cannot rewind step ${e.seq}: ${e.file} is a ${badKind} — refusing to open a non-regular file for writing`);
           }
           await writeFile(e.file, content, "utf8");
         } else {

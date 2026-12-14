@@ -47,6 +47,7 @@ import {
   type WebFetchOptions,
   type WebSearchConfig,
   type WriteVerifyConfig,
+  createWaitTool,
   type DiagnosticsLayer,
   type CronTask,
   type MonitorRegistry,
@@ -106,6 +107,10 @@ import type { ScheduleToolFace } from "./schedules.js";
 // 持久 bash（prime-agent #3640 引进弧）— the persistent-shell trio
 // (shell_start / shell_read / shell_stop) over core's runtime + storage.
 import { createPersistentShellTools } from "./persistent-shell-tools.js";
+// 139 E17（opencode wait 同形）— the in-call park over background jobs:
+// the composite WaitJobs seam (persistent shells + monitor watches).
+import { createWaitJobs } from "./wait-jobs.js";
+import type { MonitorRuntime } from "./monitor.js";
 // 127 项 1: the cross-session chain handoff tool (continue_task) over the
 // same daemon face + the live session id seam.
 import { createContinueTaskTool } from "@wudao-org/core";
@@ -605,6 +610,11 @@ export function buildToolSet(opts: {
   readonly monitor?: {
     readonly registry: MonitorRegistry;
     readonly refusal?: string;
+    /** 139 E17（opencode wait 同形）：wait 工具的 monitor 车道——泊等
+     *  watch 终态 + 内联后取消排队副本。整个 MonitorRuntime 结构满足此
+     *  pick（driver 直接传 runtime 实例）。缺席 = wait 只有持久 shell
+     *  车道。 */
+    readonly waitFace?: Pick<MonitorRuntime, "wait" | "cancelPending">;
   };
   /** M61 §2: the late-bound /loop controller seam — present → the
    *  schedule_wakeup model tool joins the top-level set (session-start
@@ -1122,7 +1132,23 @@ export function buildToolSet(opts: {
     // 姿态）。driver 的 outstandingWork getter 消费 outstanding()（存活
     // shell 进压缩摘要的 Outstanding Work——跨任务恢复指针）。
     ...(opts.sandbox === undefined
-      ? createPersistentShellTools({ workspaceRoot: opts.workspaceRoot })
+      ? [
+        ...createPersistentShellTools({ workspaceRoot: opts.workspaceRoot }),
+        // 139 E17（opencode wait 同形）：wait 工具——单次工具调用内泊等
+        // 后台作业（持久 shell + monitor watch），终态内联返回、帽 270s
+        // 锚 prompt-cache TTL、仅 steer/stop 唤醒（execute 的 signal 面）、
+        // 内联后取消 monitor 排队副本。紧跟持久 shell 三件之后的
+        // append-only 尾位（M24：新槽位=声明过的跨版本一次性冷点，MCP
+        // 尾部位置不动）；top-level only（子代理不带——泊等的作业归父
+        // 会话）；沙箱会话零注册（持久 shell 族缺席——无作业可等，
+        // browser 家族的 fail-closed 缺席姿态）。
+        createWaitTool({
+          jobs: createWaitJobs({
+            workspaceRoot: opts.workspaceRoot,
+            ...(opts.monitor?.waitFace !== undefined ? { monitor: opts.monitor.waitFace } : {}),
+          }),
+        }),
+      ]
       : []),
     // MCP tools stay eager (see DEFER_CANDIDATE_TOOL_NAMES). M62 §6: a
     // server marked alwaysLoad:true is guaranteed-eager by construction —

@@ -6,7 +6,7 @@ import type { McpFrameRecord } from "../src/mcp/trace.js";
 const FIXTURE = fileURLToPath(new URL("./fixtures/fake-mcp-server.mjs", import.meta.url));
 
 const clients: JsonRpcClient[] = [];
-function makeClient(opts: { timeoutMs?: number; env?: Record<string, string>; maxLineBytes?: number; shutdownGraceMs?: number; killGraceMs?: number; trace?: (r: McpFrameRecord) => void } = {}): JsonRpcClient {
+function makeClient(opts: { timeoutMs?: number; env?: Record<string, string>; maxLineBytes?: number; shutdownGraceMs?: number; killGraceMs?: number; trace?: (r: McpFrameRecord) => void; onStderr?: (line: string) => void } = {}): JsonRpcClient {
   const c = new JsonRpcClient({
     command: process.execPath,
     args: [FIXTURE],
@@ -16,6 +16,7 @@ function makeClient(opts: { timeoutMs?: number; env?: Record<string, string>; ma
     shutdownGraceMs: opts.shutdownGraceMs,
     killGraceMs: opts.killGraceMs,
     ...(opts.trace !== undefined ? { trace: opts.trace } : {}),
+    ...(opts.onStderr !== undefined ? { onStderr: opts.onStderr } : {}),
   });
   clients.push(c);
   return c;
@@ -112,6 +113,41 @@ describe("JsonRpcClient (stdio)", () => {
     await expect(c.request("tools/list", {})).rejects.toThrow(/exceeded|too large/i);
     // The connection is dead for future requests too — fail-closed, never hung.
     await expect(c.request("tools/list", {})).rejects.toThrow(/closed/i);
+  });
+});
+
+// 调研 139 B7（qwen 9758e015）—— stdio stderr 有界环与失败原因富化（传输面）。
+// 环形缓冲装崩溃原因（丢头保尾），1MiB 单行杀连接的既有行为保留但杀前并入
+// 已有缓冲；健康连接的 stderr 噪声只更新缓冲，onStderr 调试面（trace 面）不变。
+describe("JsonRpcClient stderr diagnostics (139 B7)", () => {
+  it("keeps only the ring tail when stderr exceeds the cap — the connection stays healthy", async () => {
+    const c = makeClient({ env: { FAKE_STDERR_FLOOD: "1" } });
+    const result = await c.request("tools/list", {}); // >24KiB stderr chatter, still serving
+    expect((result as { tools: unknown[] }).tools).toHaveLength(7);
+    // One loop turn for the late-arriving stderr data events to land.
+    await new Promise((resolve) => setImmediate(resolve));
+    const tail = c.stderrTail();
+    expect(tail).toContain("FLOOD-TAIL");
+    expect(tail).not.toContain("FLOOD-HEAD"); // evicted — the reason lives at the end
+    expect(tail.length).toBeLessThanOrEqual(2048); // the accessor caps what it hands out
+  });
+
+  it("a stderr line exceeding the cap kills the connection WITH the buffered tail merged into the error", async () => {
+    const c = makeClient({ env: { FAKE_STDERR_HUGE: "1" }, maxLineBytes: 1024 });
+    let message = "";
+    await c.request("tools/list", {}).catch((err: Error) => { message = err.message; });
+    expect(message).toMatch(/stderr line exceeded/); // the kill behavior is unchanged
+    expect(message).toContain("--- server stderr 尾 ---"); // …but the buffer rides along
+    expect(message).toContain("STDERR-HUGE-PRIOR");
+    // The connection is dead for future requests too — fail-closed, never hung.
+    await expect(c.request("tools/list", {})).rejects.toThrow(/closed/i);
+  });
+
+  it("healthy stderr noise keeps the onStderr debug sink unchanged", async () => {
+    const lines: string[] = [];
+    const c = makeClient({ env: { FAKE_STDERR_NOISE: "1" }, onStderr: (line) => lines.push(line) });
+    await c.request("initialize", { protocolVersion: "2025-06-18" });
+    expect(lines.some((l) => l.includes("warmup deprecation warning"))).toBe(true);
   });
 });
 

@@ -4,7 +4,7 @@ import { relative, resolve, sep } from "node:path";
 import { execFile } from "node:child_process";
 import { buildTool } from "./tool.js";
 import type { AgentMessage } from "../types.js";
-import { resolveWorkspacePath } from "./workspace.js";
+import { resolveWorkspacePathProbing } from "./workspace.js";
 import { readStateEntry, type ReadStateTable } from "./read-state.js";
 
 // M24 dual cap: the DEFAULT (no explicit limit) read window is the file head,
@@ -197,6 +197,10 @@ export function createReadFileTool(options?: {
     isReadOnly: () => true,
     isConcurrencySafe: () => true,
     async execute({ path, offset, limit, force, rev }) {
+      // 139 B6：路径拼写探测的回显面（声明在 try 外——catch 的 ENOENT 附
+      // 注也要读它们）。
+      let pathNote: string | undefined;
+      let probedVariants: readonly string[] = [];
       try {
         const positiveInt = (name: string, v: unknown): number | undefined => {
           if (v === undefined) return undefined;
@@ -220,13 +224,15 @@ export function createReadFileTool(options?: {
           if (workspaceRoot === undefined) {
             return { content: "read_file failed: rev requires a workspace root (this session has none configured)", isError: true };
           }
-          const r = await resolveWorkspacePath(workspaceRoot, path as string);
+          const r = await resolveWorkspacePathProbing(workspaceRoot, path as string);
           if (!r.ok) return { content: `read_file failed: ${r.error}`, isError: true };
+          pathNote = r.path.note;
+          probedVariants = r.path.probed;
           // resolveWorkspacePath anchors the result at the REAL root (symlink
           // walk) — derive the git-relative form against that same real root,
           // or /var → /private/var style aliases read as escapes.
           const realRoot = await realpath(resolve(workspaceRoot)).catch(() => resolve(workspaceRoot));
-          const relPath = relative(realRoot, r.absPath).split(sep).join("/");
+          const relPath = relative(realRoot, r.path.absPath).split(sep).join("/");
           if (relPath === "" || relPath === ".." || relPath.startsWith("../")) {
             return { content: `read_file failed: path escapes workspace: ${path}`, isError: true };
           }
@@ -239,7 +245,7 @@ export function createReadFileTool(options?: {
           // which misleads for a historical window; a rev read always
           // returns the full window. Pagination (readTextWindow) is shared
           // verbatim with live reads.
-          if (blob.content === "") return { content: blob.content, provenance: "user-file" };
+          if (blob.content === "") return { content: pathNote !== undefined ? `[path note: ${pathNote}]` : blob.content, provenance: "user-file" };
           let out: string;
           try {
             out = readTextWindow(blob.content, offsetLine, limitLines);
@@ -250,13 +256,17 @@ export function createReadFileTool(options?: {
           if (blob.truncated) {
             out += `\n[rev read truncated at ${Math.round(REV_BLOB_CAP_BYTES / 1024)}KB — the file at ${gitRev} is larger; page the rest with the shell tool: git show ${gitRev}:./${relPath} | sed -n '<start>,<end>p']`;
           }
+          // 139 B6：rev 读同律回显（唯一变体命中/多义不选边）。
+          if (pathNote !== undefined) out += `\n[path note: ${pathNote}]`;
           return { content: out, provenance: "user-file" };
         }
 
         if (workspaceRoot !== undefined) {
-          const r = await resolveWorkspacePath(workspaceRoot, path as string);
+          const r = await resolveWorkspacePathProbing(workspaceRoot, path as string);
           if (!r.ok) return { content: `read_file failed: ${r.error}`, isError: true };
-          absPath = r.absPath;
+          absPath = r.path.absPath;
+          pathNote = r.path.note;
+          probedVariants = r.path.probed;
         }
         const content = await readFile(absPath, "utf8");
 
@@ -268,8 +278,9 @@ export function createReadFileTool(options?: {
           if (st !== undefined) readState.record(absPath, readStateEntry(content, st.mtimeMs));
         }
 
-        // Empty file: nothing to page — return it verbatim.
-        if (content === "") return { content, provenance: "user-file" };
+        // Empty file: nothing to page — return it verbatim (139 B6: a note
+        // still rides when the spelling was rescued).
+        if (content === "") return { content: pathNote !== undefined ? `[path note: ${pathNote}]` : content, provenance: "user-file" };
 
         // Pagination: split without the trailing "" a final newline produces.
         let out: string;
@@ -288,8 +299,9 @@ export function createReadFileTool(options?: {
           const present = contextProbe().some((m) => m.content.includes(out));
           if (present) {
             const hash8 = createHash("sha256").update(out).digest("hex").slice(0, 8);
+            const stub = `[elided] ${path} unchanged — identical content already in your context (pass force=true to re-read; sha256:${hash8})`;
             return {
-              content: `[elided] ${path} unchanged — identical content already in your context (pass force=true to re-read; sha256:${hash8})`,
+              content: pathNote !== undefined ? `${stub}\n[path note: ${pathNote}]` : stub,
               isError: false,
             };
           }
@@ -297,10 +309,16 @@ export function createReadFileTool(options?: {
         // M49 §4: file bytes are USER-PROVIDED content — the result carries
         // the provenance mark (the elided stub above stays unmarked: it is a
         // harness-generated note, not file bytes).
-        return { content: out, provenance: "user-file" };
+        return { content: pathNote !== undefined ? `${out}\n[path note: ${pathNote}]` : out, provenance: "user-file" };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        return { content: `read_file failed: ${message}`, isError: true };
+        // 139 B6：原样 miss 的 ENOENT 维持原拼写报错，附「候选都试过」/
+        // 歧义提示（note 优先——多义时它就是下一步指引）。
+        const code = (err as NodeJS.ErrnoException | null)?.code;
+        let hint = "";
+        if (code === "ENOENT" && pathNote !== undefined) hint = ` [path note: ${pathNote}]`;
+        else if (code === "ENOENT" && probedVariants.length > 0) hint = ` (Unicode-space variants also tried: ${probedVariants.join(", ")})`;
+        return { content: `read_file failed: ${message}${hint}`, isError: true };
       }
     },
   });

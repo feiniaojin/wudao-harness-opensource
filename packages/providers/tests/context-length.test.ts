@@ -10,8 +10,11 @@ import {
   isContextLengthFailure,
   sniffContextLengthBody,
   isRetryableProviderError,
+  isNetworkClassFailure,
   matchContextLimitInputLength,
+  ProviderHttpError,
 } from "../src/index.js";
+import { classifyContextLength } from "../src/retry-ladder.js";
 
 // ---------------------------------------------------------------------------
 // Classification — representative real bodies per vendor
@@ -150,6 +153,128 @@ describe("GLM/vLLM input-length spelling (120-b B2)", () => {
       { fetch, retry: { maxRetries: 3, baseDelayMs: 1, sleep: async () => {} } },
     );
     await expect(model.generate(INPUT)).rejects.toMatchObject({ name: "ProviderHttpError", status: 400 });
+    expect(calls).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 139 D14 (pi e2e8a4fb2 / #12625) + 137 B5 (omp 002ea62d / #22302) — the
+// gateway request-BYTE-cap family, merged into one. Some gateways/proxies
+// reject a request body over THEIR byte limit (below the declared context
+// window) with an HTTP 400 that carries none of the token vocabulary above.
+// Unclassified, the 400 surfaces as a plain ProviderHttpError: the reactive
+// compact layer never runs, the oversized history never shrinks, and every
+// later prompt in the session fails the same way (pi: the same-体积 request
+// retried until the budget died; omp: the session became permanently
+// unresumable). Two production wordings anchor the family:
+//   • OpenCode Go: "decoded body exceeds 50331648 bytes" (48 MiB cap, 400).
+//   • Misc OpenAI-compatible gateways: "read body failed" (400) — an
+//     AMBIGUOUS phrase (at other statuses it can be a transient server-side
+//     read problem), so it classifies on 400 ONLY (omp pinned 408/429/500
+//     with the same text NOT overflow).
+// ---------------------------------------------------------------------------
+
+/** pi #12625 verbatim — OpenCode Go's 48 MiB request body cap. */
+const OPENCODE_GO_400 =
+  '400: {"param":null,"type":"invalid_request_error","code":"invalid_request_error","message":"Upstream request failed: [invalid_request_error] decoded body exceeds 50331648 bytes (request_id: gw-ede9672ddf8c-33635dd)"}';
+/** omp #22302 verbatim — the gateway read-failure wording (400-carried). */
+const GATEWAY_READ_BODY_400 =
+  "The request is invalid: read body failed. Please check the request body, required fields, and request format. (type=invalid_request_error param=400001)";
+
+describe("gateway request-byte-cap family (139 D14 + 137 B5)", () => {
+  it("classifies the task-pinned 400 decoded-body text", () => {
+    expect(isContextLengthFailure(400, "decoded body exceeds 1048576 bytes")).toBe(true);
+  });
+
+  it("classifies the OpenCode Go 400 verbatim envelope (pi #12625)", () => {
+    expect(isContextLengthFailure(400, OPENCODE_GO_400)).toBe(true);
+  });
+
+  it("matches case and digit variants of the decoded-body wording", () => {
+    expect(isContextLengthFailure(400, "decoded body exceeds 1 bytes")).toBe(true);
+    expect(isContextLengthFailure(400, "Decoded body exceeds 2048 bytes.")).toBe(true);
+    expect(isContextLengthFailure(400, "UPSTREAM SAYS: DECODED BODY EXCEEDS 999999999 BYTES")).toBe(true);
+  });
+
+  it("classifies the gateway read-body-failed 400 (137 B5, omp #22302)", () => {
+    expect(isContextLengthFailure(400, GATEWAY_READ_BODY_400)).toBe(true);
+    expect(isContextLengthFailure(400, "read body failed")).toBe(true);
+  });
+
+  it("read-body-failed stays unclassified off the 400 (ambiguous at other statuses)", () => {
+    // omp's pinned negative discipline: the same phrase at 408/429/500 can be
+    // a transient server-side read problem — retry is the correct answer there.
+    expect(isContextLengthFailure(408, GATEWAY_READ_BODY_400)).toBe(false);
+    expect(isContextLengthFailure(429, GATEWAY_READ_BODY_400)).toBe(false);
+    expect(isContextLengthFailure(500, GATEWAY_READ_BODY_400)).toBe(false);
+  });
+
+  it("decoded-body is unambiguous: a 500-carried variant classifies like the rest of the vocabulary", () => {
+    // A gateway folding the byte-cap complaint into a 500 would otherwise ride
+    // the retryable-status ladder (the pi hammer scenario in our architecture).
+    expect(isContextLengthFailure(500, "internal error: decoded body exceeds 1048576 bytes")).toBe(true);
+    // The family gate stays 413/400/500 — 429 is quota/rate territory.
+    expect(isContextLengthFailure(429, "decoded body exceeds 1048576 bytes")).toBe(false);
+  });
+
+  it("near-misses stay unclassified (no speculative widening)", () => {
+    // No number+bytes pair, no gateway read-failure wording.
+    expect(isContextLengthFailure(400, "decoded body exceeds the configured maximum")).toBe(false);
+    expect(isContextLengthFailure(400, "failed to decode body")).toBe(false);
+    expect(isContextLengthFailure(400, "request body validation failed")).toBe(false);
+    expect(sniffContextLengthBody("decoded body exceeds the configured maximum")).toBe(false);
+  });
+
+  it("classifyContextLength types the hit — byte caps carry no token pair (OPAQUE)", () => {
+    const err = classifyContextLength(400, "decoded body exceeds 1048576 bytes", { baseURL: "https://x/v1", model: "m" }, INPUT);
+    expect(err.name).toBe("ContextLengthError");
+    expect(err.status).toBe(400);
+    // No parseable (promptTokens, windowTokens) — the loop falls back to its
+    // char estimates on the clip ladder, same as a bare 413.
+    expect(err.observed).toBeUndefined();
+  });
+
+  it("the retry ladder's transient surface never matches the family (negative pins)", () => {
+    // Even UNclassified (raw ProviderHttpError), the 400-carried bodies are
+    // not ladder material; once classified, the ContextLengthError name
+    // check refuses regardless of status (pinned above, M58 §A).
+    expect(isRetryableProviderError(new ProviderHttpError("request", 400, OPENCODE_GO_400))).toBe(false);
+    expect(isRetryableProviderError(new ProviderHttpError("request", 400, GATEWAY_READ_BODY_400))).toBe(false);
+    // The network-class detector (the grace-window widener) sees no fetch
+    // vocabulary in either wording.
+    expect(isNetworkClassFailure(new Error(OPENCODE_GO_400))).toBe(false);
+    expect(isNetworkClassFailure(new Error(GATEWAY_READ_BODY_400))).toBe(false);
+  });
+
+  it("generate: the OpenCode Go 400 becomes ContextLengthError — one fetch, no ladder retries", async () => {
+    let calls = 0;
+    const fetch = (async () => {
+      calls += 1;
+      return jsonRes(400, {
+        error: { message: "Upstream request failed: [invalid_request_error] decoded body exceeds 50331648 bytes" },
+      });
+    }) as typeof fetch;
+    const model = createOpenAICompatibleProvider(
+      { apiKey: "k", baseURL: "https://x/v1", model: "m" },
+      { fetch, retry: { maxRetries: 3, baseDelayMs: 1, sleep: async () => {} } },
+    );
+    await expect(model.generate(INPUT)).rejects.toMatchObject({ name: "ContextLengthError", status: 400 });
+    expect(calls).toBe(1);
+  });
+
+  it("generate: a 500-carried decoded-body text stops hammering the retryable-status ladder", async () => {
+    let calls = 0;
+    const fetch = (async () => {
+      calls += 1;
+      return jsonRes(500, { error: { message: "decoded body exceeds 1048576 bytes" } });
+    }) as typeof fetch;
+    const model = createOpenAICompatibleProvider(
+      { apiKey: "k", baseURL: "https://x/v1", model: "m" },
+      { fetch, retry: { maxRetries: 3, baseDelayMs: 1, sleep: async () => {} } },
+    );
+    await expect(model.generate(INPUT)).rejects.toMatchObject({ name: "ContextLengthError", status: 500 });
+    // Without the classification a plain-text 500 walks all 4 retry rungs,
+    // re-sending the identical oversized body each time.
     expect(calls).toBe(1);
   });
 });

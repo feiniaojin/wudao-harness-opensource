@@ -142,3 +142,177 @@ export function commandArityRule(command: string): string | null {
   }
   return exact(); // 未知头：精确命令，绝不放大
 }
+
+// ---------------------------------------------------------------------------
+// 调研 139 A1（2026-12-15，DeepCode d5df6dcf）—— 复合命令逐段评估。
+// commandHeadTokens 对复合命令返回 null（识别即弃权），deny/ask 规则只看
+// 首段 → `cd infra && terraform apply` 绕过 deny terraform apply。修法：
+// commandSegments 按 shell 语义切段——分隔符为 && || ; | & 换行与
+// $()/反引号命令替换（引号内分隔符不算；替换内部递归——嵌套替换也可能是
+// 复合）；每段给出可执行 head tokens（VAR= 剥离 + 引号原样保留，与
+// commandHeadTokens 的 token 形状一致——匹配两边同形即同义）。
+// 仅 deny/ask 匹配面（permission-rules 的 strictRuleMatches）消费；
+// allow 面（会话/settings 放行、回执）保持旧语义——复合命令仍不前缀
+// 放行（夜移 006 的防扩权设计，双向不对称是刻意的）。
+// 解析失败（未闭合引号/替换、超深嵌套）返回 null：调用方 fail-closed
+// （decideRichPermission 按 ask 处理），绝不静默放行。
+// ---------------------------------------------------------------------------
+
+/** 复合命令的一个可执行段。 */
+export interface CommandSegment {
+  /** 该段可执行的 head tokens：前导 VAR= 赋值已剥、引号原样保留。 */
+  readonly head: readonly string[];
+  /** 该段原文（fnmatch 类 glob 规则的匹配面）。 */
+  readonly raw: string;
+}
+
+/** 引号外的段分隔符。&&/|| 无需特判——两字符各自切段，中间空段丢弃。 */
+const SEGMENT_SEPARATORS = new Set([";", "|", "&", "\n"]);
+/** 命令替换递归深度上限（嵌套 $($( $(…))) 防炸弹；超限 fail-closed null）。 */
+const MAX_SUBSTITUTION_DEPTH = 4;
+
+/** 段文本 → 可执行 head tokens（commandHeadTokens 的尾部语义：空白切分
+ *  + 前导 VAR= 剥离；段内已无未引用分隔符，无需再弃权）。 */
+function headTokensOfSegment(raw: string): readonly string[] {
+  const tokens = raw.split(/\s+/).filter((t) => t !== "");
+  let first = 0;
+  while (first < tokens.length && ENV_ASSIGN.test(tokens[first] as string)) first += 1;
+  return tokens.slice(first);
+}
+
+/** `$(` 之后的配对 `)` 下标（括号深度 + 内部引号感知；未闭合 -1）。 */
+function findSubstitutionEnd(s: string, from: number): number {
+  let depth = 1;
+  let quote: "'" | '"' | null = null;
+  for (let i = from; i < s.length; i++) {
+    const c = s[i] as string;
+    if (quote !== null) {
+      if (c === quote) quote = null;
+      continue;
+    }
+    if (c === "'" || c === '"') quote = c;
+    else if (c === "\\") i += 1; // 转义字符不参与配对
+    else if (c === "(") depth += 1;
+    else if (c === ")") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/** 反引号块的配对 `` ` `` 下标（内部反斜杠转义感知；未闭合 -1）。 */
+function findBacktickEnd(s: string, from: number): number {
+  for (let i = from; i < s.length; i++) {
+    const c = s[i] as string;
+    if (c === "\\") i += 1;
+    else if (c === "`") return i;
+  }
+  return -1;
+}
+
+/** `src[i]` 的 `&` 是否重定向粘连（2>&1 / >&2 / <& / &>）——不是段分隔符。 */
+function ampersandIsRedirect(s: string, i: number): boolean {
+  const prev = i > 0 ? s[i - 1] : "";
+  const next = i + 1 < s.length ? s[i + 1] : "";
+  return prev === ">" || prev === "<" || next === ">";
+}
+
+/** 切段扫描主体。返回 false = 无法安全切分（向上传播为 null）。 */
+function collectSegments(src: string, depth: number, out: CommandSegment[]): boolean {
+  let cur: string[] = [];
+  const flush = (): void => {
+    const raw = cur.join("").trim();
+    cur = [];
+    if (raw === "") return;
+    const head = headTokensOfSegment(raw);
+    if (head.length === 0) return; // 纯 VAR= 赋值段：无可执行命令
+    out.push({ head, raw });
+  };
+  const extractSubstitution = (interior: string): boolean =>
+    depth >= MAX_SUBSTITUTION_DEPTH ? false : collectSegments(interior, depth + 1, out);
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i] as string;
+    if (c === "'") {
+      // 单引号：完全字面量（POSIX——替换与分隔符都不生效）。
+      const close = src.indexOf("'", i + 1);
+      if (close === -1) return false;
+      cur.push(src.slice(i, close + 1));
+      i = close + 1;
+      continue;
+    }
+    if (c === '"') {
+      // 双引号：分隔符不切段，但 $()/反引号替换照样执行（POSIX）——
+      // 内部递归成段；替换本体从段文本中剔除（其余字符原样保留）。
+      cur.push(c);
+      let j = i + 1;
+      while (j < src.length && src[j] !== '"') {
+        const d = src[j] as string;
+        if (d === "\\" && j + 1 < src.length) {
+          cur.push(src.slice(j, j + 2));
+          j += 2;
+          continue;
+        }
+        if (d === "$" && src[j + 1] === "(") {
+          const end = findSubstitutionEnd(src, j + 2);
+          if (end === -1) return false;
+          if (!extractSubstitution(src.slice(j + 2, end))) return false;
+          j = end + 1;
+          continue;
+        }
+        if (d === "`") {
+          const end = findBacktickEnd(src, j + 1);
+          if (end === -1) return false;
+          if (!extractSubstitution(src.slice(j + 1, end))) return false;
+          j = end + 1;
+          continue;
+        }
+        cur.push(d);
+        j += 1;
+      }
+      if (j >= src.length) return false; // 未闭合双引号
+      cur.push('"');
+      i = j + 1;
+      continue;
+    }
+    if (c === "\\" && i + 1 < src.length) {
+      cur.push(src.slice(i, i + 2)); // 转义字符是字面量（\; \| \" …不切段）
+      i += 2;
+      continue;
+    }
+    if (c === "$" && src[i + 1] === "(") {
+      const end = findSubstitutionEnd(src, i + 2);
+      if (end === -1) return false;
+      if (!extractSubstitution(src.slice(i + 2, end))) return false;
+      i = end + 1;
+      continue;
+    }
+    if (c === "`") {
+      const end = findBacktickEnd(src, i + 1);
+      if (end === -1) return false;
+      if (!extractSubstitution(src.slice(i + 1, end))) return false;
+      i = end + 1;
+      continue;
+    }
+    if (SEGMENT_SEPARATORS.has(c) && !(c === "&" && ampersandIsRedirect(src, i))) {
+      flush();
+      i += 1;
+      continue;
+    }
+    cur.push(c);
+    i += 1;
+  }
+  flush();
+  return true;
+}
+
+/** 把（可能是复合的）命令按 shell 语义切成可执行段序列。单段命令返回
+ *  一个段（head 与 commandHeadTokens 同形）；空/纯空白输入返回 []；
+ *  无法安全切分（未闭合引号/替换、超深嵌套替换）返回 null——调用方
+ *  fail-closed，绝不静默放行。 */
+export function commandSegments(command: string): CommandSegment[] | null {
+  const out: CommandSegment[] = [];
+  if (!collectSegments(command, 0, out)) return null;
+  return out;
+}

@@ -13,7 +13,7 @@ import { truncateSafe, truncateTailSafe, formatCtxDiffReport } from "@wudao-org/
 import { open, readFile, readdir, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, sep } from "node:path";
 import { randomUUID } from "node:crypto";
-import { runAgentLoop, observeRun, createOtlpExporterFromEnv, resolveWorkspacePath, repairOrphanedToolCalls, parseTodoBoard, estimateTokens, estimateTokensBreakdown, toModelToolDefinition, createJsonlSessionStore, applySummaryMarkers, applyLatestSummaryWindow, manualCompact, compactionRetentionFor, compactionOpportunity, resolveCompactionThresholdTokens, planCompaction, classifyCacheClock, usagePrefixFingerprint, shouldTrustUsage, chainForTurn, commonPrefixLength, listBranchLeaves, nodeKey, renderBranchTree, activeBranchLeafKey, resumeChain, SUMMARY_MARKER, replaceSystemPrompt, sessionLeaseBoxFor, SESSION_ID_RE, readStateEntry, isValidImageBlock, isValidFileBlock, clearTier, isQuotaParkError, createStreamPreemptChannel, microcompact, cumulativeModifiedFiles, activeToolsOf, goalTokensTotal, StopCoordinator, persistentShellRuntime } from "@wudao-org/core"
+import { runAgentLoop, observeRun, createOtlpExporterFromEnv, resolveWorkspacePath, repairOrphanedToolCalls, parseTodoBoard, estimateTokens, estimateTokensBreakdown, toModelToolDefinition, createJsonlSessionStore, applySummaryMarkers, applyLatestSummaryWindow, manualCompact, compactionRetentionFor, compactionOpportunity, resolveCompactionThresholdTokens, planCompaction, classifyCacheClock, usagePrefixFingerprint, shouldTrustUsage, chainForTurn, commonPrefixLength, listBranchLeaves, nodeKey, renderBranchTree, activeBranchLeafKey, resumeChain, SUMMARY_MARKER, replaceSystemPrompt, sessionLeaseBoxFor, SESSION_ID_RE, readStateEntry, isValidImageBlock, isValidFileBlock, clearTier, isQuotaParkError, createStreamPreemptChannel, microcompact, cumulativeModifiedFiles, activeToolsOf, goalTokensTotal, StopCoordinator, persistentShellRuntime, DEFAULT_TODO_STALE_INTERVAL_TURNS, DEFAULT_TODO_STALE_COOLDOWN_TURNS } from "@wudao-org/core"
 import type { AgentHooks, AgentMessage, AgentState, FileHistory, IdentifiedOutputDelta, LoopEvent, LoopOptions, ModelClient, NotificationKind, PermissionDecision, ReadStateTable, SessionLeaseBox, SessionStartSource, Terminal, Tool, ImageBlock, FileBlock, SpoofInspection, RosterPluginAgent, StreamPreemptChannel, WorldState } from "@wudao-org/core";
 import { renderTurnDiff } from "../services/turn-diff-render.js";
 import { truncate, formatCompactedLine, modelLabel, RESULT_PREVIEW_CHARS } from "../services/log.js";
@@ -1856,6 +1856,14 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
         // 轮必注入、其后墙钟漂移 ≥30min 再注入；走 MetaNote 投影（前缀缓存
         // 安全、不落盘）。纯模型侧信息，人类侧 notice 过滤（见 meta_note）。
         timeReminder: { intervalMs: 30 * 60_000 },
+        // 调研 139 D15（deepseek ad9c7144d2）：todo 板 stale 清单和解提醒——
+        // 板上有 open 项且距上次板变更 ≥10 个 assistant 轮、距上次提醒 ≥5 个
+        // assistant 轮时，经同一轮水位线 note 发射面注入有界摘录（open 项
+        // ≤10 行）+ 和解指令（更新状态或清板）。节拍锚从消息链推（resume
+        // 自动重建）；净板/无板/todo_write 不在活动工具集 → 零提醒零开销；
+        // 投影-only，前缀与转录零接触。子 agent 经 loopOptions 展开继承，
+        // 无 todo_write 的子集自动静默（工具在场门）。
+        todoStale: { intervalTurns: DEFAULT_TODO_STALE_INTERVAL_TURNS, cooldownTurns: DEFAULT_TODO_STALE_COOLDOWN_TURNS },
         // ω-long-1 (114 §4.2-3, P5e 截止盲视 4/7 真实超时): turn-budget
         // watermark — the model learns how many turns of the current slice
         // remain at the 50%/20% milestones, so it can stop opening new

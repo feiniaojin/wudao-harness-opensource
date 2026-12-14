@@ -1,7 +1,7 @@
 # wudao core barrel surface snapshot (omega99-96 pin fixture)
 # caliber: comment-stripped export-name parse — see omega99-94 report §4.1;
 # audit-596/coarse-599 historical deltas are comment-position parse artifacts.
-# names: 722 (sorted; one identifier per line)
+# names: 742 (sorted; one identifier per line)
 # regenerate from the repo root:
 #   node scripts/count-barrel-exports.mjs --snapshot packages/core/src/index.ts > packages/core/tests/fixtures/barrel-surface.txt
 ABORTED_NOT_STARTED_TOOL_RESULT
@@ -107,6 +107,8 @@ DEFAULT_MAX_IMAGES
 DEFAULT_MAX_REQUEST_FILE_BYTES
 DEFAULT_MAX_REQUEST_IMAGE_BYTES
 DEFAULT_PENDING_READ_TOOL_NAMES
+DEFAULT_TODO_STALE_COOLDOWN_TURNS
+DEFAULT_TODO_STALE_INTERVAL_TURNS
 DETACH_LANDING_NOTICE_PREFIX
 DeclaredPrefixCause
 DetachedCall
@@ -243,6 +245,8 @@ PersistentShellRecord
 PersistentShellRuntime
 PersistentShellState
 PersistentShellStatus
+PersistentShellWait
+PersistentShellWaitTerminal
 PostToolBatchCall
 PostToolBatchDecision
 PreCompactDecision
@@ -260,6 +264,8 @@ ProbeBus
 ProbeBusStatsEntry
 ProbeCategory
 ProbeEvent
+ProbedResolution
+ProbedWorkspacePath
 ProviderChangeEntry
 ProxyEgressError
 QuotaParkErrorShape
@@ -322,6 +328,7 @@ TASK_CHAIN_ID_RE
 TODO_BOARD_PREFIX
 TODO_GENERATOR_DEFAULT_POLICY
 TODO_LINE_MARKS
+TODO_STALE_EXCERPT_MAX_LINES
 TOOL_GUIDE_HEADING
 TRUNCATED_TOOL_CALL_RESULT
 TURN_RECOVERY_NOTE
@@ -341,6 +348,9 @@ TodoExhaustionReason
 TodoExpansionGate
 TodoGeneratorPolicy
 TodoGeneratorState
+TodoStaleChainFacts
+TodoStaleReminderCall
+TodoStaleReminderDecision
 Tool
 ToolCall
 ToolDef
@@ -367,9 +377,13 @@ UrlInspectionResult
 UsageEvidence
 UserMessage
 VerifiedEvidence
+WAIT_CAP_MS
 WEB_FETCH_MAX_BYTES
 WEB_SEARCH_MAX_QUERY_CHARS
 WORLD_DIFF_CAP_CHARS
+WaitJob
+WaitJobTerminal
+WaitJobs
 WebFetchOptions
 WebSearchConfig
 WebSearchProvider
@@ -479,6 +493,7 @@ createTodoTool
 createToolDetachHub
 createTurnDiffTracker
 createTurnProfileRecorder
+createWaitTool
 createWebFetchTool
 createWebSearchTool
 createWriteFileTool
@@ -488,6 +503,7 @@ ctxFilePath
 cumulativeModifiedFiles
 declaredCauseLabel
 degradePendingReads
+deriveTodoStaleFacts
 describeMessagePlane
 diffPrefix
 digestibleSpan
@@ -528,6 +544,7 @@ formatTaskContextMessage
 formatTaskWallBudgetNote
 formatTurnDiffPreview
 formatVerifiedWork
+formatWaitElapsed
 formatWriteScope
 fullLogPath
 globToRegex
@@ -628,6 +645,7 @@ parseTaskChainHistory
 parseTodoBoard
 parseWorldStateData
 pathInWriteScope
+pathSpellingCandidates
 pendingActionLine
 pendingActionsSection
 pendingLedgerOf
@@ -668,6 +686,7 @@ resolveCompactionThresholdTokens
 resolveEgressPolicy
 resolveOutputReserveTokens
 resolveWorkspacePath
+resolveWorkspacePathProbing
 resumeChain
 runAgentLoop
 runSubagent
@@ -704,6 +723,7 @@ toSubagentType
 todoExhaustionNote
 todoExpansionDirective
 todoProjection
+todoStaleReminder
 toolCallFingerprint
 toolResultRef
 totalCalibrated

@@ -1,0 +1,2663 @@
+{
+  "provenance": "调研 139 E19（ZCode formal-proof 范式）—— lanes.ts 门禁决策表化首冻",
+  "contentsSha256": "ebe2a8046adea932cbbc87f6fe27ec2661121854e90627fc08c07d30ad4579eb",
+  "families": {
+    "idleSeam": {
+      "count": 32,
+      "entries": [
+        {
+          "state": {
+            "busy": false,
+            "interrupted": false,
+            "compacting": false,
+            "inactive": false,
+            "disposed": false
+          },
+          "verdict": "open"
+        },
+        {
+          "state": {
+            "busy": false,
+            "interrupted": false,
+            "compacting": false,
+            "inactive": false,
+            "disposed": true
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": false,
+            "interrupted": false,
+            "compacting": false,
+            "inactive": true,
+            "disposed": false
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": false,
+            "interrupted": false,
+            "compacting": false,
+            "inactive": true,
+            "disposed": true
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": false,
+            "interrupted": false,
+            "compacting": true,
+            "inactive": false,
+            "disposed": false
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": false,
+            "interrupted": false,
+            "compacting": true,
+            "inactive": false,
+            "disposed": true
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": false,
+            "interrupted": false,
+            "compacting": true,
+            "inactive": true,
+            "disposed": false
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": false,
+            "interrupted": false,
+            "compacting": true,
+            "inactive": true,
+            "disposed": true
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": false,
+            "interrupted": true,
+            "compacting": false,
+            "inactive": false,
+            "disposed": false
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": false,
+            "interrupted": true,
+            "compacting": false,
+            "inactive": false,
+            "disposed": true
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": false,
+            "interrupted": true,
+            "compacting": false,
+            "inactive": true,
+            "disposed": false
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": false,
+            "interrupted": true,
+            "compacting": false,
+            "inactive": true,
+            "disposed": true
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": false,
+            "interrupted": true,
+            "compacting": true,
+            "inactive": false,
+            "disposed": false
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": false,
+            "interrupted": true,
+            "compacting": true,
+            "inactive": false,
+            "disposed": true
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": false,
+            "interrupted": true,
+            "compacting": true,
+            "inactive": true,
+            "disposed": false
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": false,
+            "interrupted": true,
+            "compacting": true,
+            "inactive": true,
+            "disposed": true
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": true,
+            "interrupted": false,
+            "compacting": false,
+            "inactive": false,
+            "disposed": false
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": true,
+            "interrupted": false,
+            "compacting": false,
+            "inactive": false,
+            "disposed": true
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": true,
+            "interrupted": false,
+            "compacting": false,
+            "inactive": true,
+            "disposed": false
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": true,
+            "interrupted": false,
+            "compacting": false,
+            "inactive": true,
+            "disposed": true
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": true,
+            "interrupted": false,
+            "compacting": true,
+            "inactive": false,
+            "disposed": false
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": true,
+            "interrupted": false,
+            "compacting": true,
+            "inactive": false,
+            "disposed": true
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": true,
+            "interrupted": false,
+            "compacting": true,
+            "inactive": true,
+            "disposed": false
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": true,
+            "interrupted": false,
+            "compacting": true,
+            "inactive": true,
+            "disposed": true
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": true,
+            "interrupted": true,
+            "compacting": false,
+            "inactive": false,
+            "disposed": false
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": true,
+            "interrupted": true,
+            "compacting": false,
+            "inactive": false,
+            "disposed": true
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": true,
+            "interrupted": true,
+            "compacting": false,
+            "inactive": true,
+            "disposed": false
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": true,
+            "interrupted": true,
+            "compacting": false,
+            "inactive": true,
+            "disposed": true
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": true,
+            "interrupted": true,
+            "compacting": true,
+            "inactive": false,
+            "disposed": false
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": true,
+            "interrupted": true,
+            "compacting": true,
+            "inactive": false,
+            "disposed": true
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": true,
+            "interrupted": true,
+            "compacting": true,
+            "inactive": true,
+            "disposed": false
+          },
+          "verdict": "hold"
+        },
+        {
+          "state": {
+            "busy": true,
+            "interrupted": true,
+            "compacting": true,
+            "inactive": true,
+            "disposed": true
+          },
+          "verdict": "hold"
+        }
+      ]
+    },
+    "steeringDrain": {
+      "count": 128,
+      "table": [
+        {
+          "lane": "user",
+          "ruleId": "steer/user-queue"
+        },
+        {
+          "lane": "cron",
+          "ruleId": "steer/cron-scheduled"
+        },
+        {
+          "lane": "peer",
+          "ruleId": "steer/peer"
+        },
+        {
+          "lane": "childMail",
+          "ruleId": "steer/child-mail"
+        },
+        {
+          "lane": "monitor",
+          "ruleId": "steer/monitor"
+        },
+        {
+          "lane": "detach",
+          "ruleId": "steer/detach"
+        },
+        {
+          "lane": "system",
+          "ruleId": "steer/system-notes"
+        }
+      ],
+      "entries": [
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": false,
+            "childMail": false,
+            "monitor": false,
+            "detach": false,
+            "system": false
+          },
+          "winner": null
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": false,
+            "childMail": false,
+            "monitor": false,
+            "detach": false,
+            "system": true
+          },
+          "winner": "system"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": false,
+            "childMail": false,
+            "monitor": false,
+            "detach": true,
+            "system": false
+          },
+          "winner": "detach"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": false,
+            "childMail": false,
+            "monitor": false,
+            "detach": true,
+            "system": true
+          },
+          "winner": "detach"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": false,
+            "childMail": false,
+            "monitor": true,
+            "detach": false,
+            "system": false
+          },
+          "winner": "monitor"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": false,
+            "childMail": false,
+            "monitor": true,
+            "detach": false,
+            "system": true
+          },
+          "winner": "monitor"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": false,
+            "childMail": false,
+            "monitor": true,
+            "detach": true,
+            "system": false
+          },
+          "winner": "monitor"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": false,
+            "childMail": false,
+            "monitor": true,
+            "detach": true,
+            "system": true
+          },
+          "winner": "monitor"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": false,
+            "childMail": true,
+            "monitor": false,
+            "detach": false,
+            "system": false
+          },
+          "winner": "childMail"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": false,
+            "childMail": true,
+            "monitor": false,
+            "detach": false,
+            "system": true
+          },
+          "winner": "childMail"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": false,
+            "childMail": true,
+            "monitor": false,
+            "detach": true,
+            "system": false
+          },
+          "winner": "childMail"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": false,
+            "childMail": true,
+            "monitor": false,
+            "detach": true,
+            "system": true
+          },
+          "winner": "childMail"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": false,
+            "childMail": true,
+            "monitor": true,
+            "detach": false,
+            "system": false
+          },
+          "winner": "childMail"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": false,
+            "childMail": true,
+            "monitor": true,
+            "detach": false,
+            "system": true
+          },
+          "winner": "childMail"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": false,
+            "childMail": true,
+            "monitor": true,
+            "detach": true,
+            "system": false
+          },
+          "winner": "childMail"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": false,
+            "childMail": true,
+            "monitor": true,
+            "detach": true,
+            "system": true
+          },
+          "winner": "childMail"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": true,
+            "childMail": false,
+            "monitor": false,
+            "detach": false,
+            "system": false
+          },
+          "winner": "peer"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": true,
+            "childMail": false,
+            "monitor": false,
+            "detach": false,
+            "system": true
+          },
+          "winner": "peer"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": true,
+            "childMail": false,
+            "monitor": false,
+            "detach": true,
+            "system": false
+          },
+          "winner": "peer"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": true,
+            "childMail": false,
+            "monitor": false,
+            "detach": true,
+            "system": true
+          },
+          "winner": "peer"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": true,
+            "childMail": false,
+            "monitor": true,
+            "detach": false,
+            "system": false
+          },
+          "winner": "peer"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": true,
+            "childMail": false,
+            "monitor": true,
+            "detach": false,
+            "system": true
+          },
+          "winner": "peer"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": true,
+            "childMail": false,
+            "monitor": true,
+            "detach": true,
+            "system": false
+          },
+          "winner": "peer"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": true,
+            "childMail": false,
+            "monitor": true,
+            "detach": true,
+            "system": true
+          },
+          "winner": "peer"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": true,
+            "childMail": true,
+            "monitor": false,
+            "detach": false,
+            "system": false
+          },
+          "winner": "peer"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": true,
+            "childMail": true,
+            "monitor": false,
+            "detach": false,
+            "system": true
+          },
+          "winner": "peer"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": true,
+            "childMail": true,
+            "monitor": false,
+            "detach": true,
+            "system": false
+          },
+          "winner": "peer"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": true,
+            "childMail": true,
+            "monitor": false,
+            "detach": true,
+            "system": true
+          },
+          "winner": "peer"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": true,
+            "childMail": true,
+            "monitor": true,
+            "detach": false,
+            "system": false
+          },
+          "winner": "peer"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": true,
+            "childMail": true,
+            "monitor": true,
+            "detach": false,
+            "system": true
+          },
+          "winner": "peer"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": true,
+            "childMail": true,
+            "monitor": true,
+            "detach": true,
+            "system": false
+          },
+          "winner": "peer"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": false,
+            "peer": true,
+            "childMail": true,
+            "monitor": true,
+            "detach": true,
+            "system": true
+          },
+          "winner": "peer"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": false,
+            "childMail": false,
+            "monitor": false,
+            "detach": false,
+            "system": false
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": false,
+            "childMail": false,
+            "monitor": false,
+            "detach": false,
+            "system": true
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": false,
+            "childMail": false,
+            "monitor": false,
+            "detach": true,
+            "system": false
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": false,
+            "childMail": false,
+            "monitor": false,
+            "detach": true,
+            "system": true
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": false,
+            "childMail": false,
+            "monitor": true,
+            "detach": false,
+            "system": false
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": false,
+            "childMail": false,
+            "monitor": true,
+            "detach": false,
+            "system": true
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": false,
+            "childMail": false,
+            "monitor": true,
+            "detach": true,
+            "system": false
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": false,
+            "childMail": false,
+            "monitor": true,
+            "detach": true,
+            "system": true
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": false,
+            "childMail": true,
+            "monitor": false,
+            "detach": false,
+            "system": false
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": false,
+            "childMail": true,
+            "monitor": false,
+            "detach": false,
+            "system": true
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": false,
+            "childMail": true,
+            "monitor": false,
+            "detach": true,
+            "system": false
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": false,
+            "childMail": true,
+            "monitor": false,
+            "detach": true,
+            "system": true
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": false,
+            "childMail": true,
+            "monitor": true,
+            "detach": false,
+            "system": false
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": false,
+            "childMail": true,
+            "monitor": true,
+            "detach": false,
+            "system": true
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": false,
+            "childMail": true,
+            "monitor": true,
+            "detach": true,
+            "system": false
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": false,
+            "childMail": true,
+            "monitor": true,
+            "detach": true,
+            "system": true
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": true,
+            "childMail": false,
+            "monitor": false,
+            "detach": false,
+            "system": false
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": true,
+            "childMail": false,
+            "monitor": false,
+            "detach": false,
+            "system": true
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": true,
+            "childMail": false,
+            "monitor": false,
+            "detach": true,
+            "system": false
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": true,
+            "childMail": false,
+            "monitor": false,
+            "detach": true,
+            "system": true
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": true,
+            "childMail": false,
+            "monitor": true,
+            "detach": false,
+            "system": false
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": true,
+            "childMail": false,
+            "monitor": true,
+            "detach": false,
+            "system": true
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": true,
+            "childMail": false,
+            "monitor": true,
+            "detach": true,
+            "system": false
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": true,
+            "childMail": false,
+            "monitor": true,
+            "detach": true,
+            "system": true
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": true,
+            "childMail": true,
+            "monitor": false,
+            "detach": false,
+            "system": false
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": true,
+            "childMail": true,
+            "monitor": false,
+            "detach": false,
+            "system": true
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": true,
+            "childMail": true,
+            "monitor": false,
+            "detach": true,
+            "system": false
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": true,
+            "childMail": true,
+            "monitor": false,
+            "detach": true,
+            "system": true
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": true,
+            "childMail": true,
+            "monitor": true,
+            "detach": false,
+            "system": false
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": true,
+            "childMail": true,
+            "monitor": true,
+            "detach": false,
+            "system": true
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": true,
+            "childMail": true,
+            "monitor": true,
+            "detach": true,
+            "system": false
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": false,
+            "cron": true,
+            "peer": true,
+            "childMail": true,
+            "monitor": true,
+            "detach": true,
+            "system": true
+          },
+          "winner": "cron"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": false,
+            "childMail": false,
+            "monitor": false,
+            "detach": false,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": false,
+            "childMail": false,
+            "monitor": false,
+            "detach": false,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": false,
+            "childMail": false,
+            "monitor": false,
+            "detach": true,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": false,
+            "childMail": false,
+            "monitor": false,
+            "detach": true,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": false,
+            "childMail": false,
+            "monitor": true,
+            "detach": false,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": false,
+            "childMail": false,
+            "monitor": true,
+            "detach": false,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": false,
+            "childMail": false,
+            "monitor": true,
+            "detach": true,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": false,
+            "childMail": false,
+            "monitor": true,
+            "detach": true,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": false,
+            "childMail": true,
+            "monitor": false,
+            "detach": false,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": false,
+            "childMail": true,
+            "monitor": false,
+            "detach": false,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": false,
+            "childMail": true,
+            "monitor": false,
+            "detach": true,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": false,
+            "childMail": true,
+            "monitor": false,
+            "detach": true,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": false,
+            "childMail": true,
+            "monitor": true,
+            "detach": false,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": false,
+            "childMail": true,
+            "monitor": true,
+            "detach": false,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": false,
+            "childMail": true,
+            "monitor": true,
+            "detach": true,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": false,
+            "childMail": true,
+            "monitor": true,
+            "detach": true,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": true,
+            "childMail": false,
+            "monitor": false,
+            "detach": false,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": true,
+            "childMail": false,
+            "monitor": false,
+            "detach": false,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": true,
+            "childMail": false,
+            "monitor": false,
+            "detach": true,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": true,
+            "childMail": false,
+            "monitor": false,
+            "detach": true,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": true,
+            "childMail": false,
+            "monitor": true,
+            "detach": false,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": true,
+            "childMail": false,
+            "monitor": true,
+            "detach": false,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": true,
+            "childMail": false,
+            "monitor": true,
+            "detach": true,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": true,
+            "childMail": false,
+            "monitor": true,
+            "detach": true,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": true,
+            "childMail": true,
+            "monitor": false,
+            "detach": false,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": true,
+            "childMail": true,
+            "monitor": false,
+            "detach": false,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": true,
+            "childMail": true,
+            "monitor": false,
+            "detach": true,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": true,
+            "childMail": true,
+            "monitor": false,
+            "detach": true,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": true,
+            "childMail": true,
+            "monitor": true,
+            "detach": false,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": true,
+            "childMail": true,
+            "monitor": true,
+            "detach": false,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": true,
+            "childMail": true,
+            "monitor": true,
+            "detach": true,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": false,
+            "peer": true,
+            "childMail": true,
+            "monitor": true,
+            "detach": true,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": false,
+            "childMail": false,
+            "monitor": false,
+            "detach": false,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": false,
+            "childMail": false,
+            "monitor": false,
+            "detach": false,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": false,
+            "childMail": false,
+            "monitor": false,
+            "detach": true,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": false,
+            "childMail": false,
+            "monitor": false,
+            "detach": true,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": false,
+            "childMail": false,
+            "monitor": true,
+            "detach": false,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": false,
+            "childMail": false,
+            "monitor": true,
+            "detach": false,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": false,
+            "childMail": false,
+            "monitor": true,
+            "detach": true,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": false,
+            "childMail": false,
+            "monitor": true,
+            "detach": true,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": false,
+            "childMail": true,
+            "monitor": false,
+            "detach": false,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": false,
+            "childMail": true,
+            "monitor": false,
+            "detach": false,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": false,
+            "childMail": true,
+            "monitor": false,
+            "detach": true,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": false,
+            "childMail": true,
+            "monitor": false,
+            "detach": true,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": false,
+            "childMail": true,
+            "monitor": true,
+            "detach": false,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": false,
+            "childMail": true,
+            "monitor": true,
+            "detach": false,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": false,
+            "childMail": true,
+            "monitor": true,
+            "detach": true,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": false,
+            "childMail": true,
+            "monitor": true,
+            "detach": true,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": true,
+            "childMail": false,
+            "monitor": false,
+            "detach": false,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": true,
+            "childMail": false,
+            "monitor": false,
+            "detach": false,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": true,
+            "childMail": false,
+            "monitor": false,
+            "detach": true,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": true,
+            "childMail": false,
+            "monitor": false,
+            "detach": true,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": true,
+            "childMail": false,
+            "monitor": true,
+            "detach": false,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": true,
+            "childMail": false,
+            "monitor": true,
+            "detach": false,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": true,
+            "childMail": false,
+            "monitor": true,
+            "detach": true,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": true,
+            "childMail": false,
+            "monitor": true,
+            "detach": true,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": true,
+            "childMail": true,
+            "monitor": false,
+            "detach": false,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": true,
+            "childMail": true,
+            "monitor": false,
+            "detach": false,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": true,
+            "childMail": true,
+            "monitor": false,
+            "detach": true,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": true,
+            "childMail": true,
+            "monitor": false,
+            "detach": true,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": true,
+            "childMail": true,
+            "monitor": true,
+            "detach": false,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": true,
+            "childMail": true,
+            "monitor": true,
+            "detach": false,
+            "system": true
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": true,
+            "childMail": true,
+            "monitor": true,
+            "detach": true,
+            "system": false
+          },
+          "winner": "user"
+        },
+        {
+          "available": {
+            "user": true,
+            "cron": true,
+            "peer": true,
+            "childMail": true,
+            "monitor": true,
+            "detach": true,
+            "system": true
+          },
+          "winner": "user"
+        }
+      ]
+    },
+    "cronDrain": {
+      "count": 4,
+      "entries": [
+        {
+          "state": {
+            "present": false,
+            "isWake": false
+          },
+          "verdict": "none"
+        },
+        {
+          "state": {
+            "present": false,
+            "isWake": true
+          },
+          "verdict": "none"
+        },
+        {
+          "state": {
+            "present": true,
+            "isWake": false
+          },
+          "verdict": "steer"
+        },
+        {
+          "state": {
+            "present": true,
+            "isWake": true
+          },
+          "verdict": "wake-consumed"
+        }
+      ]
+    },
+    "quotaWake": {
+      "count": 4,
+      "entries": [
+        {
+          "state": {
+            "started": false,
+            "overCap": false
+          },
+          "verdict": "rearm"
+        },
+        {
+          "state": {
+            "started": false,
+            "overCap": true
+          },
+          "verdict": "halt"
+        },
+        {
+          "state": {
+            "started": true,
+            "overCap": false
+          },
+          "verdict": "consumed"
+        },
+        {
+          "state": {
+            "started": true,
+            "overCap": true
+          },
+          "verdict": "consumed"
+        }
+      ]
+    },
+    "microcompact": {
+      "count": 48,
+      "entries": [
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": false,
+            "emptyMessages": false,
+            "idleOverHour": false,
+            "opportunity": "none"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": false,
+            "emptyMessages": false,
+            "idleOverHour": false,
+            "opportunity": "usage_over"
+          },
+          "verdict": {
+            "proceed": true,
+            "reason": "usage_over"
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": false,
+            "emptyMessages": false,
+            "idleOverHour": false,
+            "opportunity": "cache_dying"
+          },
+          "verdict": {
+            "proceed": true,
+            "reason": "cache_dying"
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": false,
+            "emptyMessages": false,
+            "idleOverHour": true,
+            "opportunity": "none"
+          },
+          "verdict": {
+            "proceed": true
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": false,
+            "emptyMessages": false,
+            "idleOverHour": true,
+            "opportunity": "usage_over"
+          },
+          "verdict": {
+            "proceed": true
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": false,
+            "emptyMessages": false,
+            "idleOverHour": true,
+            "opportunity": "cache_dying"
+          },
+          "verdict": {
+            "proceed": true
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": false,
+            "emptyMessages": true,
+            "idleOverHour": false,
+            "opportunity": "none"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": false,
+            "emptyMessages": true,
+            "idleOverHour": false,
+            "opportunity": "usage_over"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": false,
+            "emptyMessages": true,
+            "idleOverHour": false,
+            "opportunity": "cache_dying"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": false,
+            "emptyMessages": true,
+            "idleOverHour": true,
+            "opportunity": "none"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": false,
+            "emptyMessages": true,
+            "idleOverHour": true,
+            "opportunity": "usage_over"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": false,
+            "emptyMessages": true,
+            "idleOverHour": true,
+            "opportunity": "cache_dying"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": true,
+            "emptyMessages": false,
+            "idleOverHour": false,
+            "opportunity": "none"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": true,
+            "emptyMessages": false,
+            "idleOverHour": false,
+            "opportunity": "usage_over"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": true,
+            "emptyMessages": false,
+            "idleOverHour": false,
+            "opportunity": "cache_dying"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": true,
+            "emptyMessages": false,
+            "idleOverHour": true,
+            "opportunity": "none"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": true,
+            "emptyMessages": false,
+            "idleOverHour": true,
+            "opportunity": "usage_over"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": true,
+            "emptyMessages": false,
+            "idleOverHour": true,
+            "opportunity": "cache_dying"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": true,
+            "emptyMessages": true,
+            "idleOverHour": false,
+            "opportunity": "none"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": true,
+            "emptyMessages": true,
+            "idleOverHour": false,
+            "opportunity": "usage_over"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": true,
+            "emptyMessages": true,
+            "idleOverHour": false,
+            "opportunity": "cache_dying"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": true,
+            "emptyMessages": true,
+            "idleOverHour": true,
+            "opportunity": "none"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": true,
+            "emptyMessages": true,
+            "idleOverHour": true,
+            "opportunity": "usage_over"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": false,
+            "killSwitch": true,
+            "emptyMessages": true,
+            "idleOverHour": true,
+            "opportunity": "cache_dying"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": false,
+            "emptyMessages": false,
+            "idleOverHour": false,
+            "opportunity": "none"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": false,
+            "emptyMessages": false,
+            "idleOverHour": false,
+            "opportunity": "usage_over"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": false,
+            "emptyMessages": false,
+            "idleOverHour": false,
+            "opportunity": "cache_dying"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": false,
+            "emptyMessages": false,
+            "idleOverHour": true,
+            "opportunity": "none"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": false,
+            "emptyMessages": false,
+            "idleOverHour": true,
+            "opportunity": "usage_over"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": false,
+            "emptyMessages": false,
+            "idleOverHour": true,
+            "opportunity": "cache_dying"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": false,
+            "emptyMessages": true,
+            "idleOverHour": false,
+            "opportunity": "none"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": false,
+            "emptyMessages": true,
+            "idleOverHour": false,
+            "opportunity": "usage_over"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": false,
+            "emptyMessages": true,
+            "idleOverHour": false,
+            "opportunity": "cache_dying"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": false,
+            "emptyMessages": true,
+            "idleOverHour": true,
+            "opportunity": "none"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": false,
+            "emptyMessages": true,
+            "idleOverHour": true,
+            "opportunity": "usage_over"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": false,
+            "emptyMessages": true,
+            "idleOverHour": true,
+            "opportunity": "cache_dying"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": true,
+            "emptyMessages": false,
+            "idleOverHour": false,
+            "opportunity": "none"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": true,
+            "emptyMessages": false,
+            "idleOverHour": false,
+            "opportunity": "usage_over"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": true,
+            "emptyMessages": false,
+            "idleOverHour": false,
+            "opportunity": "cache_dying"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": true,
+            "emptyMessages": false,
+            "idleOverHour": true,
+            "opportunity": "none"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": true,
+            "emptyMessages": false,
+            "idleOverHour": true,
+            "opportunity": "usage_over"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": true,
+            "emptyMessages": false,
+            "idleOverHour": true,
+            "opportunity": "cache_dying"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": true,
+            "emptyMessages": true,
+            "idleOverHour": false,
+            "opportunity": "none"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": true,
+            "emptyMessages": true,
+            "idleOverHour": false,
+            "opportunity": "usage_over"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": true,
+            "emptyMessages": true,
+            "idleOverHour": false,
+            "opportunity": "cache_dying"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": true,
+            "emptyMessages": true,
+            "idleOverHour": true,
+            "opportunity": "none"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": true,
+            "emptyMessages": true,
+            "idleOverHour": true,
+            "opportunity": "usage_over"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        },
+        {
+          "state": {
+            "occupied": true,
+            "killSwitch": true,
+            "emptyMessages": true,
+            "idleOverHour": true,
+            "opportunity": "cache_dying"
+          },
+          "verdict": {
+            "proceed": false
+          }
+        }
+      ]
+    },
+    "commandFaces": {
+      "count": 14,
+      "gateNotices": [
+        {
+          "command": "btw",
+          "gateNotice": "用法：/btw <问题> — 不打断主任务，借用会话缓存前缀旁路提问",
+          "ruleId": "cmd/btw-empty-arg"
+        },
+        {
+          "command": "goal",
+          "gateNotice": "(此会话无 goal 界面——/goal 在当前运行时不可用)",
+          "ruleId": "cmd/goal-absent"
+        },
+        {
+          "command": "mission",
+          "gateNotice": "(此会话无任务战役界面——/mission 在当前运行时不可用)",
+          "ruleId": "cmd/mission-absent"
+        },
+        {
+          "command": "wish",
+          "gateNotice": "（此会话无工作区根——/wish 需要 .wudao/companion 存储）",
+          "ruleId": "cmd/wish-absent"
+        },
+        {
+          "command": "journal",
+          "gateNotice": "（此会话无工作区根——/journal 需要 .wudao/companion 存储）",
+          "ruleId": "cmd/journal-absent"
+        },
+        {
+          "command": "schedule",
+          "gateNotice": "（durable 调度由 `wudao ui` 宿主承载——启动它管理 durable 任务；会话级调度是 cron_create/cron_list/cron_delete）",
+          "ruleId": "cmd/schedule-absent"
+        },
+        {
+          "command": "loop",
+          "gateNotice": "(无调度器可用——检查 WUDAO_DISABLE_CRON 与 .wudao/cron.json)",
+          "ruleId": "cmd/loop-absent"
+        }
+      ],
+      "entries": [
+        {
+          "command": "btw",
+          "available": true,
+          "verdict": "dispatch"
+        },
+        {
+          "command": "btw",
+          "available": false,
+          "verdict": "gate"
+        },
+        {
+          "command": "goal",
+          "available": true,
+          "verdict": "dispatch"
+        },
+        {
+          "command": "goal",
+          "available": false,
+          "verdict": "gate"
+        },
+        {
+          "command": "mission",
+          "available": true,
+          "verdict": "dispatch"
+        },
+        {
+          "command": "mission",
+          "available": false,
+          "verdict": "gate"
+        },
+        {
+          "command": "wish",
+          "available": true,
+          "verdict": "dispatch"
+        },
+        {
+          "command": "wish",
+          "available": false,
+          "verdict": "gate"
+        },
+        {
+          "command": "journal",
+          "available": true,
+          "verdict": "dispatch"
+        },
+        {
+          "command": "journal",
+          "available": false,
+          "verdict": "gate"
+        },
+        {
+          "command": "schedule",
+          "available": true,
+          "verdict": "dispatch"
+        },
+        {
+          "command": "schedule",
+          "available": false,
+          "verdict": "gate"
+        },
+        {
+          "command": "loop",
+          "available": true,
+          "verdict": "dispatch"
+        },
+        {
+          "command": "loop",
+          "available": false,
+          "verdict": "gate"
+        }
+      ]
+    }
+  }
+}

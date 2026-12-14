@@ -1,6 +1,6 @@
 import type { AssistantMessage, ModelClient, ModelInput, ModelStreamEvent, TerminalRepairKind } from "@wudao-org/core";
 import { DEFAULT_MAX_REQUEST_IMAGE_BYTES, probeModelClient } from "@wudao-org/core";
-import type { ProviderConfig } from "./config.js";
+import type { ProviderConfig, ReasoningEffort } from "./config.js";
 import { acceptsReasoningOnlyFinish, omitsReasoningOnToolTurns, parseReasoningEffort } from "./config.js";
 import type { PersonaRuntime } from "./persona/runtime.js";
 // 夜移 023: the session-scoped missing-reasoning circuit (Reasonix warn-state).
@@ -21,8 +21,11 @@ import { resolveStreamIdleBudget, type StreamIdleRuntime, type StreamIdleWarning
 import { isCappedReasoning } from "./openai-messages.js";
 import type { ImageRequestContext } from "./openai-images.js";
 import { createMandatoryReasoningCall, effectiveReasoningEffort } from "./openai-wire.js";
-import type { MandatoryReasoningCall, MandatoryReasoningFlag } from "./openai-wire.js";
+import type { EffortNegotiationFlag, MandatoryReasoningCall, MandatoryReasoningFlag } from "./openai-wire.js";
 import { generateOnceWithSelfRepair, streamOnce } from "./openai-engine.js";
+// 调研 139 A3：跨源重定向拒绝——doFetch 解析处统一钉首请求 origin
+// （引擎/SSE 流式路径经参数穿透自动覆盖；异源 redirect 即终态拒绝）。
+import { originPinnedFetch } from "./redirect-guard.js";
 import { isMaxTokensOverflow400, parseMaxTokensOverflow, selfRepairMaxTokensValue, withRetry, withRetryStream } from "./retry-ladder.js";
 import type { AttachmentResolver } from "./openai-images.js";
 import type { RetryLadderOptions, RetryObserver } from "./retry-ladder.js";
@@ -44,6 +47,13 @@ export {
   ReasoningMandatoryError,
   isMandatoryReasoningRejection,
   MANDATORY_REASONING_BODY_SIGNATURES,
+  // 调研 139 E16: the typed reasoning-effort rejection + the accepted-set
+  // parsers (hermes dc5648d2d4 / 9f2d219a85 / fb54707aad).
+  ReasoningEffortRejectedError,
+  isReasoningEffortRejection,
+  EFFORT_REJECTION_BODY_SIGNATURES,
+  parseAcceptedEfforts,
+  clampEffortToAccepted,
 } from "./model-failure.js";
 // 拆分运动 C 门面：外提域件的公共面 1:1 re-export（类型走 export type——
 // isolatedModules）。
@@ -152,10 +162,31 @@ export interface ProviderOptions {
    *  per-client pre-arm flag (status/diagnostics surfaces wire this; the
    *  ladder's onRetry line covers the retry itself). */
   readonly onMandatoryRepairApplied?: () => void;
+  /** 调研 139 E16: fires ONCE per model leg when an effort-negotiation clamp
+   *  is first VERIFIED (the clamped retry came back 2xx) — the downgrade
+   *  receipt, onMandatoryRepairApplied's twin shape (模型切换族的回执先例：
+   *  一次、验证后、带结构化归因). */
+  readonly onEffortClamped?: (receipt: {
+    readonly provider: string;
+    readonly model: string;
+    readonly from: ReasoningEffort;
+    readonly to: ReasoningEffort;
+    readonly accepted: readonly ReasoningEffort[];
+  }) => void;
+  /** 调研 139 E16: fires ONCE per model leg when the effort DROP is first
+   *  VERIFIED (the fieldless retry came back 2xx) — 「本会话 effort 已弃」
+   *  回执（同上先例形状）. */
+  readonly onEffortDropped?: (receipt: {
+    readonly provider: string;
+    readonly model: string;
+    readonly effort: ReasoningEffort | undefined;
+  }) => void;
 }
 
 export function createOpenAICompatibleProvider(config: ProviderConfig, options: ProviderOptions = {}): ModelClient {
-  const doFetch = options.fetch ?? fetch;
+  // 139 A3：钉 origin 的 fetch（含注入的测试 fetch——纪律在包装层，
+  // 不在传输层；同源 redirect 照常跟随）。
+  const doFetch = originPinnedFetch(options.fetch ?? fetch);
   const retry: RetryLadderOptions = {
     ...options.retry,
     ...(options.onRetry !== undefined ? { onRetry: options.onRetry } : {}),
@@ -216,6 +247,20 @@ export function createOpenAICompatibleProvider(config: ProviderConfig, options: 
     // session-scoped) — a missing-reasoning regression on the primary model
     // does not suppress the fallback leg's retries.
     const circuit = createMissingReasoningCircuit();
+    // 调研 139 E16: one effort-negotiation verdict per LEG (the chat template
+    // is a MODEL property — hermes' route-verdict scope, not the factory's
+    // endpoint scope). In-process only; a rebuilt leg re-probes.
+    const effortFlag: EffortNegotiationFlag = {
+      ...(options.onEffortClamped !== undefined
+        ? {
+            onClamped: (from, to, accepted) =>
+              options.onEffortClamped!({ provider: cfg.provider ?? cfg.baseURL, model: cfg.model, from, to, accepted }),
+          }
+        : {}),
+      ...(options.onEffortDropped !== undefined
+        ? { onDropped: (effort) => options.onEffortDropped!({ provider: cfg.provider ?? cfg.baseURL, model: cfg.model, effort }) }
+        : {}),
+    };
     return {
     // M70 §2: the leg's model identity (the decorator keeps the chain's
     // PRIMARY identity on the returned client).
@@ -234,14 +279,15 @@ export function createOpenAICompatibleProvider(config: ProviderConfig, options: 
       await ratePause.wait(input.signal);
       // ω99-42: one repair runtime per public call — it survives every ladder
       // attempt of THIS call (the repair retry re-enters with the body armed).
-      const mr = createMandatoryReasoningCall(mandatoryFlag, cfg);
+      // 139 E16: the leg's effort verdicts ride the same per-call runtime.
+      const mr = createMandatoryReasoningCall(mandatoryFlag, cfg, effortFlag);
       return withRetry(() => generateWithRepair(cfg, input, doFetch, keyPool, ratePause, imageCtx, options.personaRuntime, circuit, mr), { ...retry, querySource: input.querySource });
     },
     async *stream(input: ModelInput): AsyncGenerator<ModelStreamEvent> {
       // 波次 7 #37: same entry gate as generate (before the first delta).
       await ratePause.wait(input.signal);
       // ω99-42: same per-call repair runtime as generate (see there).
-      const mr = createMandatoryReasoningCall(mandatoryFlag, cfg);
+      const mr = createMandatoryReasoningCall(mandatoryFlag, cfg, effortFlag);
       // SSE streaming: posts the same request with stream:true and parses
       // Server-Sent Events. reasoning_content and text deltas are yielded
       // live; tool_call fragments are accumulated across deltas and emitted

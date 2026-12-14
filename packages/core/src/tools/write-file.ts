@@ -2,11 +2,12 @@ import { writeFile, stat, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { mkdir } from "node:fs/promises";
 import { buildTool } from "./tool.js";
-import { resolveWorkspacePath } from "./workspace.js";
+import { resolveWorkspacePathProbing } from "./workspace.js";
 import { freshnessError, readStateEntry, type ReadStateTable } from "./read-state.js";
 import type { FileHistory } from "./file-history.js";
 import type { TurnDiffTracker } from "./turn-diff.js";
 import { verifyWrittenFile, shapeVerifiedResult, appendDiagnosticsLines, type WriteVerifyConfig, type DiagnosticsLayer } from "./write-verify.js";
+import { nonRegularWriteTarget, nonRegularWriteRefusal } from "./write-target.js";
 import type { PendingWriteGate } from "../compaction/pending-actions.js";
 
 export function createWriteFileTool(options: {
@@ -51,25 +52,38 @@ export function createWriteFileTool(options: {
       additionalProperties: false,
     },
     async execute({ path, content }) {
-      const resolved = await resolveWorkspacePath(options.workspaceRoot, path as string);
+      // 139 B6：候选拼写探测缝——唯一变体命中 → 写到既存变体（不另造近
+      // 似名文件）+ 回显；多义 → 原样新建 + 附提示；零命中 → 合法新建，
+      // 结果逐字节不变（无 note）。
+      const resolved = await resolveWorkspacePathProbing(options.workspaceRoot, path as string);
       if (!resolved.ok) return { content: resolved.error, isError: true };
+      const spellingNote = resolved.path.note !== undefined ? ` [path note: ${resolved.path.note}]` : "";
       try {
-        const current = await stat(resolved.absPath).catch(() => undefined);
+        const current = await stat(resolved.path.absPath).catch(() => undefined);
+        // 调研 139 B4（codex e8bc202b80）：已存在的 FIFO/socket/设备目标必须
+        // 在任何 open 之前拒绝——裸 writeFile 会永远等读者（进程挂死），替换
+        // 写还会先截断。stat 默认 follow：链接指向 FIFO 同样拒，指向普通文
+        // 件照常；新建路径（current === undefined）是普通 create；目录不在
+        // 此列（保持既有 EISDIR 自然错误）。
+        const badKind = current !== undefined ? nonRegularWriteTarget(current) : undefined;
+        if (badKind !== undefined) {
+          return { content: `write_file failed: ${nonRegularWriteRefusal(badKind, path as string)}`, isError: true };
+        }
         // Freshness gate (fail-closed, mtime-based): overwriting a file the
         // session read, but which changed since, is a blind write against a
         // stale mental model. A vanished file (ENOENT) is a plain create —
         // no staleness to guard. The bytes just written refresh the entry so
         // our own writes never trip the next edit.
-        if (current !== undefined && options.readState?.get(resolved.absPath) !== undefined) {
-          const stale = freshnessError(options.readState, resolved.absPath, current.mtimeMs);
+        if (current !== undefined && options.readState?.get(resolved.path.absPath) !== undefined) {
+          const stale = freshnessError(options.readState, resolved.path.absPath, current.mtimeMs);
           if (stale !== undefined) return { content: `write_file failed: ${stale}`, isError: true };
         }
         // 借鉴弧 ζ1: 陈旧未决写拒绝——freshness 的姊妹门（freshness 管「读
         // 过但变了」，本门管「没等到结果的写悬着且你还没重新读过」；崩溃后
         // readState 清空、freshness 失效的窗口由本门接管）。
-        const pendingBlock = options.pendingWrites?.staleFor("write_file", path as string, { path, content }, resolved.absPath);
+        const pendingBlock = options.pendingWrites?.staleFor("write_file", path as string, { path, content }, resolved.path.absPath);
         if (pendingBlock !== undefined) return { content: `write_file failed: ${pendingBlock}`, isError: true };
-        await mkdir(dirname(resolved.absPath), { recursive: true });
+        await mkdir(dirname(resolved.path.absPath), { recursive: true });
         // M37 §2: snapshot the PRE-write state before the write lands (an
         // overwrite keeps its old bytes; a create records existed=false).
         // Fail-open: a snapshoting error never blocks the write itself.
@@ -80,11 +94,11 @@ export function createWriteFileTool(options: {
         if (options.history !== undefined || options.turnDiff !== undefined) {
           try {
             if (current === undefined) {
-              await options.history?.record(resolved.absPath, false, undefined, 0, "write_file");
+              await options.history?.record(resolved.path.absPath, false, undefined, 0, "write_file");
             } else {
-              preWrite = await readFile(resolved.absPath, "utf8").catch(() => undefined);
+              preWrite = await readFile(resolved.path.absPath, "utf8").catch(() => undefined);
               if (preWrite !== undefined) {
-                await options.history?.record(resolved.absPath, true, preWrite, current.mtimeMs, "write_file");
+                await options.history?.record(resolved.path.absPath, true, preWrite, current.mtimeMs, "write_file");
               }
             }
           } catch {
@@ -95,33 +109,33 @@ export function createWriteFileTool(options: {
         // M51 §2: capture the diagnostic baseline BEFORE the bytes land (the
         // layer's checkers read the on-disk pre-write state). Never blocks
         // the write — a layer error must not break the write path it audits.
-        await options.diagnostics?.beforeWrite(resolved.absPath).catch(() => {});
-        await writeFile(resolved.absPath, text, "utf8");
+        await options.diagnostics?.beforeWrite(resolved.path.absPath).catch(() => {});
+        await writeFile(resolved.path.absPath, text, "utf8");
         // 夜移 032: only a committed write is ledger evidence. An existing
         // file whose pre-read failed is skipped rather than falsely
         // classified as a create.
         if (options.turnDiff !== undefined && (current === undefined || preWrite !== undefined)) {
-          options.turnDiff.record(resolved.absPath, current === undefined ? undefined : preWrite, text);
+          options.turnDiff.record(resolved.path.absPath, current === undefined ? undefined : preWrite, text);
         }
-        if (options.readState?.get(resolved.absPath) !== undefined) {
-          const after = await stat(resolved.absPath);
-          options.readState.record(resolved.absPath, readStateEntry(text, after.mtimeMs));
+        if (options.readState?.get(resolved.path.absPath) !== undefined) {
+          const after = await stat(resolved.path.absPath);
+          options.readState.record(resolved.path.absPath, readStateEntry(text, after.mtimeMs));
         }
         // M46 §1: the write succeeded — now verify it. Feedback folds into the
         // result (never isError, never a rollback); verifyWrittenFile itself
         // never throws, so this cannot break the write path it decorates.
-        if (options.writeVerify === undefined) return { content: `wrote ${path}` };
+        if (options.writeVerify === undefined) return { content: `wrote ${path}${spellingNote}` };
         const outcome = await verifyWrittenFile({
-          absPath: resolved.absPath,
+          absPath: resolved.path.absPath,
           content: text,
           workspaceRoot: options.workspaceRoot,
           config: options.writeVerify,
         });
         // M51 §2: fold the NEW-only diagnostic lines in after the verify output.
         const newOnly = options.diagnostics !== undefined
-          ? await options.diagnostics.afterWrite({ absPath: resolved.absPath, outcome }).catch(() => [] as const)
+          ? await options.diagnostics.afterWrite({ absPath: resolved.path.absPath, outcome }).catch(() => [] as const)
           : [];
-        return { content: appendDiagnosticsLines(shapeVerifiedResult(`wrote ${path}`, outcome), newOnly) };
+        return { content: appendDiagnosticsLines(shapeVerifiedResult(`wrote ${path}${spellingNote}`, outcome), newOnly) };
       } catch (err) {
         return { content: `write_file failed: ${err instanceof Error ? err.message : String(err)}`, isError: true };
       }

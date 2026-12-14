@@ -1,6 +1,6 @@
 {
   "name": "@wudao-org/core",
-  "version": "0.5.84",
+  "version": "0.5.85",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -12,7 +12,8 @@
     "./trace": {
       "types": "./dist/trace/index.d.ts",
       "import": "./dist/trace/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist"

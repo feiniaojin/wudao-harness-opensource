@@ -311,6 +311,125 @@ describe("edit", () => {
     });
   });
 
+  // -------------------------------------------------------------------------
+  // 调研 139 D12（opencode 478f4c071a 同形）— NFC/NFD 规范等价档
+  // 阶梯末段：exact→quote→blank-line→whitespace→indent 全失配后才付规范化
+  // 成本；命中锚定文件原始字节区间，未命中部分的规范形逐字节不动。
+  // （测试字面量非 ASCII 全部用 \uXXXX 转义书写——测试源文件自身对规范化免疫。）
+  // -------------------------------------------------------------------------
+  describe("match ladder — Unicode NFC/NFD canonical equivalence (139 D12)", () => {
+    it("file NFC + old_string NFD → matches via the normalization rung", async () => {
+      await writeFile(join(root, "u1.txt"), "const city = \"caf\u00e9\";\n", "utf8");
+      const edit = createEditTool({ workspaceRoot: root });
+      const res = await edit.execute({ path: "u1.txt", old_string: "caf\u0065\u0301", new_string: "bistro" });
+      expect(res.isError).toBeFalsy();
+      expect(res.content).toContain("match: unicode-normalized");
+      expect(await readFile(join(root, "u1.txt"), "utf8")).toBe("const city = \"bistro\";\n");
+    });
+    it("file NFD + old_string NFC → same law; the file's own NFD bytes elsewhere survive", async () => {
+      await writeFile(join(root, "u2.txt"), "a = caf\u0065\u0301\nb = na\u0069\u0308ve\n", "utf8");
+      const edit = createEditTool({ workspaceRoot: root });
+      const res = await edit.execute({ path: "u2.txt", old_string: "a = caf\u00e9", new_string: "a = CHANGED" });
+      expect(res.isError).toBeFalsy();
+      expect(res.content).toContain("match: unicode-normalized");
+      // Line b keeps its decomposed \u0308 — the file's form is never rewritten.
+      expect(await readFile(join(root, "u2.txt"), "utf8")).toBe("a = CHANGED\nb = na\u0069\u0308ve\n");
+    });
+    it("reordered combining marks (reverse-order NFD) still hit", async () => {
+      // NFC("e\u0301\u0323") === NFC("\u00e9\u0323") === "\u1eb9\u0301".
+      await writeFile(join(root, "u3.txt"), "v = \u00e9\u0323;\n", "utf8");
+      const edit = createEditTool({ workspaceRoot: root });
+      const res = await edit.execute({ path: "u3.txt", old_string: "v = e\u0301\u0323;", new_string: "v = OK;" });
+      expect(res.isError).toBeFalsy();
+      expect(res.content).toContain("match: unicode-normalized");
+      expect(await readFile(join(root, "u3.txt"), "utf8")).toBe("v = OK;\n");
+    });
+    it("uniqueness: only ONE canonically-equivalent hit applies; non-equivalent lookalikes don't count", async () => {
+      // \u0300 (grave) vs \u0301 (acute): canonically equivalent to neither form of the other.
+      await writeFile(join(root, "u4.txt"), "alpha = caf\u0065\u0300\nbeta = caf\u0065\u0301\n", "utf8");
+      const edit = createEditTool({ workspaceRoot: root });
+      const res = await edit.execute({ path: "u4.txt", old_string: "beta = caf\u00e9", new_string: "beta = HIT" });
+      expect(res.isError).toBeFalsy();
+      expect(res.content).toContain("match: unicode-normalized");
+      expect(await readFile(join(root, "u4.txt"), "utf8")).toBe("alpha = caf\u0065\u0300\nbeta = HIT\n");
+    });
+    it("2 canonically-equivalent hits → ambiguity error naming the normalization rung, disk untouched", async () => {
+      await writeFile(join(root, "u5.txt"), "one = \u00e9\u0323\ntwo = e\u0323\u0301\n", "utf8");
+      const edit = createEditTool({ workspaceRoot: root });
+      const res = await edit.execute({ path: "u5.txt", old_string: "e\u0301\u0323", new_string: "X" });
+      expect(res.isError).toBe(true);
+      expect(res.content).toContain("not unique");
+      expect(res.content).toContain("NFC");
+      expect(res.content).toContain("2");
+      expect(await readFile(join(root, "u5.txt"), "utf8")).toBe("one = \u00e9\u0323\ntwo = e\u0323\u0301\n");
+    });
+    it("replace_all replaces canonically-equivalent occurrences with DIFFERENT raw forms", async () => {
+      await writeFile(join(root, "u6.txt"), "first = \u00e9\u0323\nsecond = e\u0323\u0301\n", "utf8");
+      const edit = createEditTool({ workspaceRoot: root });
+      const res = await edit.execute({ path: "u6.txt", old_string: "e\u0301\u0323", new_string: "MARK", replace_all: true });
+      expect(res.isError).toBeFalsy();
+      expect(res.content).toContain("match: unicode-normalized");
+      expect(res.content).toContain("2 replacements");
+      expect(await readFile(join(root, "u6.txt"), "utf8")).toBe("first = MARK\nsecond = MARK\n");
+    });
+    it("combines with the quote rung: smart quotes + decomposition fixed in one shot", async () => {
+      await writeFile(join(root, "u7.txt"), "said \u201ccaf\u00e9\u201d today\n", "utf8");
+      const edit = createEditTool({ workspaceRoot: root });
+      const res = await edit.execute({ path: "u7.txt", old_string: "said \"caf\u0065\u0301\" today", new_string: "greeted" });
+      expect(res.isError).toBeFalsy();
+      expect(res.content).toContain("match: unicode-normalized");
+      expect(await readFile(join(root, "u7.txt"), "utf8")).toBe("greeted\n");
+    });
+    it("pinyin annotation (CJK \u6ce8\u97f3): NFC file vs NFD old_string", async () => {
+      await writeFile(join(root, "u8.txt"), "\u8bcd\u6761\uff1a\u4e2d\u6587 (zh\u014dngw\u00e9n) \u7b2c\u4e00\u6761\n", "utf8");
+      const edit = createEditTool({ workspaceRoot: root });
+      const res = await edit.execute({ path: "u8.txt", old_string: "\u4e2d\u6587 (zh\u006f\u0304ngw\u0065\u0301n)", new_string: "\u4e2d\u6587 (hanyu)" });
+      expect(res.isError).toBeFalsy();
+      expect(res.content).toContain("match: unicode-normalized");
+      expect(await readFile(join(root, "u8.txt"), "utf8")).toBe("\u8bcd\u6761\uff1a\u4e2d\u6587 (hanyu) \u7b2c\u4e00\u6761\n");
+    });
+    it("katakana voiced marks: NFC old_string anchors the NFD raw span; other NFD bytes survive", async () => {
+      // \u30ac = \u30ab + \u3099 (combining katakana voiced sound mark).
+      await writeFile(join(root, "u9.txt"), "x = \u30ab\u3099\u30bf\u30ab\u30ca; y = \u30b7\u3099\n", "utf8");
+      const edit = createEditTool({ workspaceRoot: root });
+      const res = await edit.execute({ path: "u9.txt", old_string: "x = \u30ac\u30bf\u30ab\u30ca;", new_string: "x = Z;" });
+      expect(res.isError).toBeFalsy();
+      expect(res.content).toContain("match: unicode-normalized");
+      expect(await readFile(join(root, "u9.txt"), "utf8")).toBe("x = Z; y = \u30b7\u3099\n");
+    });
+    it("existing rungs stay byte-for-byte — the fast path never normalizes (regression matrix)", async () => {
+      // exact rung
+      await writeFile(join(root, "r1.txt"), "const a = 1;\nconst na\u0069\u0308ve = 2;\n", "utf8");
+      const e1 = createEditTool({ workspaceRoot: root });
+      const r1 = await e1.execute({ path: "r1.txt", old_string: "const a = 1;", new_string: "const a = 3;" });
+      expect(r1.isError).toBeFalsy();
+      expect(r1.content).toContain("match: exact");
+      expect(await readFile(join(root, "r1.txt"), "utf8")).toBe("const a = 3;\nconst na\u0069\u0308ve = 2;\n");
+      // quote rung
+      await writeFile(join(root, "r2.txt"), "said \u201chello\u201d + na\u0069\u0308ve\n", "utf8");
+      const e2 = createEditTool({ workspaceRoot: root });
+      const r2 = await e2.execute({ path: "r2.txt", old_string: "said \"hello\"", new_string: "greeted" });
+      expect(r2.isError).toBeFalsy();
+      expect(r2.content).toContain("match: quote-normalized");
+      expect(await readFile(join(root, "r2.txt"), "utf8")).toBe("greeted + na\u0069\u0308ve\n");
+      // whitespace rung
+      await writeFile(join(root, "r3.txt"), "  alpha beta  na\u0069\u0308ve\n", "utf8");
+      const e3 = createEditTool({ workspaceRoot: root });
+      const r3 = await e3.execute({ path: "r3.txt", old_string: "alpha beta\n", new_string: "ALPHA" });
+      expect(r3.isError).toBeFalsy();
+      expect(r3.content).toContain("match: whitespace-tolerant");
+      expect(await readFile(join(root, "r3.txt"), "utf8")).toBe("  ALPHA  na\u0069\u0308ve\n");
+    });
+    it("all-fail error lists the normalization rung as tried", async () => {
+      await writeFile(join(root, "u10.txt"), "one\ntwo\n", "utf8");
+      const edit = createEditTool({ workspaceRoot: root });
+      const res = await edit.execute({ path: "u10.txt", old_string: "three\u0301", new_string: "x" });
+      expect(res.isError).toBe(true);
+      expect(res.content).toContain("not found");
+      expect(res.content).toContain("NFC-normalized");
+    });
+  });
+
   it("success snippets carry the ±4-line numbered window", async () => {
     const lines = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`);
     await writeFile(join(root, "s.txt"), lines.join("\n") + "\n", "utf8");

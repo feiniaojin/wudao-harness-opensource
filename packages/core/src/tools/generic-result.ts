@@ -24,8 +24,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { needsLongOutputShaping, shapeLongOutput, LONG_OUTPUT_GUIDANCE, type LongOutputConfig } from "./long-output.js";
+import { needsLongOutputShaping, shapeLongOutput, textLineCount, LONG_OUTPUT_GUIDANCE, type LongOutputConfig } from "./long-output.js";
 import { shortenJsonResult, compactJsonText } from "./json-shorten.js";
+import { truncateSafe, truncateTailSafe } from "../text-truncate.js";
 
 /** Tools whose results are never generically shaped. M24's read_file clause
  *  is the entire list today; self-shaping tools (shell M46, the
@@ -150,3 +151,55 @@ function jsonShortenedLine(report: ReturnType<typeof shortenJsonResult>["report"
 const JSON_SHORTENED_LINE_RESERVE = 200;
 /** 极小 byteThreshold 下骨架预算的地板（阶梯试渲染的最小有意义空间）。 */
 const MIN_SKELETON_BUDGET = 64;
+
+// ---------------------------------------------------------------------------
+// D13（调研 139 §D13，opencode a735823acab4 同形）—— 失败输出的同限额车道。
+// 问题：isError 产出口（工具异常文本 / hook 拒绝 reason / 权限拒绝 reason）
+// 此前要么绕过本 seam（gate 拒绝在构造位点直接作答），要么只吃到成功车道
+// 的 spill 形态（多行才切、单行巨串 fail-open 透传、失败文本还会被落盘）。
+// 失败文本的价值多在头尾——头部错误类型、尾部最近帧——中段截断即可。故终
+// 端形态与成功路径刻意不同形：**截断 + 头尾保留 + 注明原长，不落盘**（失败
+// 输出多为瞬态文本，spill 价值低）。阈值与成功车道共用（needsLongOutputShaping
+// 同门同限）；行粒度切不动时（单行巨串 / 头尾行本身超预算）降级到字节粒度
+// 头尾切（113-A4 原语，代理对安全），注记计入帽内——输出长度恒 ≤ byteThreshold。
+// ---------------------------------------------------------------------------
+
+/** 截断注记（成功车道的「省略+落盘」方言的失败车道对应物）。 */
+function failureTruncationNote(originalUnits: number): string {
+  return `... [失败输出截断(原 ${originalUnits} 字节)] ...`;
+}
+
+/** Bound one FAILURE text (isError content / hook reason / denial reason)
+ *  by the SAME thresholds the success lane uses. undefined = under both
+ *  thresholds (the caller passes the raw through verbatim — normal-length
+ *  failure output is never touched). Over threshold: head + note + tail,
+ *  truncated in place, never spilled; total length ≤ byteThreshold. */
+export function boundFailureText(
+  raw: string,
+  config?: LongOutputConfig,
+): string | undefined {
+  const c = config ?? DEFAULT_GENERIC_RESULT_CONFIG;
+  if (!needsLongOutputShaping(raw, c)) return undefined;
+  const note = failureTruncationNote(raw.length);
+  // Line mode: the middle is omittable at line granularity AND the kept
+  // head/tail lines fit the byte budget (mirrors shapeLongOutput's window,
+  // minus the spill — the note replaces the omission marker).
+  const lines = raw.split("\n");
+  const total = textLineCount(lines);
+  const omitted = total - c.headLines - c.tailLines;
+  if (omitted > 0) {
+    const head = lines.slice(0, c.headLines).join("\n");
+    const tail = lines.slice(total - c.tailLines, total).join("\n");
+    if (head.length + tail.length + note.length + 2 <= c.byteThreshold) {
+      return `${head}\n${note}\n${tail}`;
+    }
+  }
+  // Byte mode: single giant line (line granularity has nothing to cut — the
+  // success lane fail-opens here; failures must not), or head/tail lines
+  // alone over budget. Surrogate-safe cuts; the note + two separators are
+  // budgeted INSIDE the cap so the result is hard-bounded.
+  const room = Math.max(0, c.byteThreshold - note.length - 2);
+  const headBudget = Math.floor(room / 2);
+  const tailBudget = room - headBudget;
+  return `${truncateSafe(raw, headBudget)}\n${note}\n${truncateTailSafe(raw, tailBudget)}`;
+}

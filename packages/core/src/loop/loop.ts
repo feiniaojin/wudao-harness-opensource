@@ -46,6 +46,9 @@ export {
 } from "./loop-synthetics.js";
 export type { TurnRetryClass } from "./loop-synthetics.js";
 import { detectLoop, advanceNoProgress, NO_PROGRESS_CLEAN, resultFingerprint, toolRunWrite } from "./loop-safety.js";
+// 调研 139 D15（deepseek ad9c7144d2）——todo stale 清单和解提醒的纯函数面
+// （间隔门 + 有界摘录 + 历史派生节拍；本文件只接线，判定零逻辑）。
+import { deriveTodoStaleFacts, todoStaleReminder } from "./todo-stale-reminder.js";
 import { newTurnBudgetState, nextTurnBudgetMilestone, formatTurnBudgetNote, formatPlanCheckpointNote } from "../context/turn-budget.js";
 import type { LoopSafetyCall, LoopSafetyTurn, NoProgressState } from "./loop-safety.js";
 // 弧 C（research-import-2026-10，nanobot turn_continuation）— 预算切片续跑：
@@ -62,7 +65,7 @@ import type { ContinuationMarkerEntry } from "./turn-slicing.js";
 import { createRepetitionInspector, repetitionBreakerMessage } from "../tools/repetition.js";
 import { createReplayGuard, replayGuardRefusalMessage } from "./replay-guard.js";
 import { reorderInjectedContext } from "./prompt-context-order.js";
-import { shapeGenericToolResult, UNSHAPED_TOOLS, type GenericResultShaping } from "../tools/generic-result.js";
+import { shapeGenericToolResult, boundFailureText, UNSHAPED_TOOLS, type GenericResultShaping } from "../tools/generic-result.js";
 // 125 项 1 — the model-side context-rotation port (new_context 工具的运行期接线).
 import { AGENT_ROTATION_CAP } from "../tools/new-context.js";
 import type { AgentRotationRequest, AgentRotationOutcome, NewContextPortBox } from "../tools/new-context.js";
@@ -720,6 +723,16 @@ export interface LoopOptions {
   // never persisted); the timestamp string is hand-formatted so it is
   // deterministic (no locale dependency). Absent = zero behavior change.
   readonly timeReminder?: { intervalMs: number };
+  // 调研 139 D15（deepseek ad9c7144d2 "remind agents to reconcile stale
+  // task lists"）——todo 板 stale 清单和解提醒。板上有 open 项且距上次**板
+  // 变更** ≥ intervalTurns 个 assistant 轮、距上次**提醒** ≥ cooldownTurns
+  // 个 assistant 轮时，注入一条有界摘录（open 项 ≤10 行 + 省略脚注）+
+  // 和解指令（更新状态或清板）。deepseek 同形：间隔门（不每轮打扰）、
+  // 有界摘录（不整板搬运）、历史派生节拍（板变更锚从消息链推，resume 自动
+  // 重建）。走同一轮水位线 note 发射面（投影-only：尾部追加、前缀缓存零
+  // 接触、不落盘）；净板/无板/todo_write 不在活动工具集 → 零提醒零开销。
+  // 缺席 = 零行为变化。
+  readonly todoStale?: { readonly intervalTurns: number; readonly cooldownTurns: number };
   // ω-long-1 (114 §4.2-3, P5e 截止盲视) — turn-budget watermark: tell the
   // model how many turns of the CURRENT slice remain, at two milestones
   // (50% and 20% left), so it can change pace while a change is still
@@ -1058,9 +1071,14 @@ async function* runAgentLoopBody(
   //       result IS the result). read_file is exempt (M24 clause, see
   //       UNSHAPED_TOOLS); a failed spill write leaves the raw untouched
   //       (fail-open); structured (non-string) content never shapes.
+  //       D13 (139 §D13, opencode a735823ac): FAILURE strings (isError)
+  //       take the failure lane here instead — same thresholds, truncate
+  //       head/tail + note, never spill.
   // Denied calls bypass this seam entirely (gateCall answered them), so a
   // permission denial — not the breaker — is what the model reads when a
-  // call is refused before execution.
+  // call is refused before execution. D13: their texts are bounded at the
+  // CONSTRUCTION sites instead (boundGateErrorText below) — hook reasons
+  // and denial reasons share the same failure budget.
   const repetition = options.repetitionBreaker === false
     ? undefined
     : createRepetitionInspector({ threshold: options.repetitionThreshold });
@@ -1075,6 +1093,14 @@ async function* runAgentLoopBody(
     ? undefined
     : createReplayGuard(state.messages);
   const genericShaping = options.genericResultShaping;
+  // D13：gate 拒绝文案（hook reason / 权限拒绝 / task hook block）不走
+  // executeGuardedToolCall 之下的执行缝（denied 调用整条绕开 seam），在构
+  // 造位点直接过同一失败预算：短 reason 字节零变化，超长 reason 截断+头尾
+  // 保留+注明（boundFailureText，同阈值、不落盘）。
+  const boundGateErrorText = (text: string): string => {
+    if (genericShaping === undefined) return text;
+    return boundFailureText(text, genericShaping.config) ?? text;
+  };
   const executeGuardedToolCall = async (call: ToolCall, signal?: AbortSignal): Promise<{ message: ToolResultMessage; provenance?: string }> => {
     // 回放检测先于重复熔断：回放是更强的信号（「已应答」），命中即以缓存/
     // 拒绝作答，不进入 streak 记账。默认只认 id 道（同 id 重发——零误伤）；
@@ -1139,9 +1165,20 @@ async function* runAgentLoopBody(
       && !UNSHAPED_TOOLS.includes(call.name)
       && typeof outcome.message.content === "string"
     ) {
-      const shaped = shapeGenericToolResult(outcome.message.content, genericShaping);
-      if (shaped !== undefined) {
-        return { ...outcome, message: { ...outcome.message, content: shaped.shaped } };
+      // D13（调研 139 §D13，opencode a735823ac）：失败输出与成功输出同限额
+      // ——isError 文本过同一阈值（needsLongOutputShaping 同门同限），但终端
+      // 形态刻意不同形：截断+头尾保留+注明原长，不落盘（失败文本多为瞬态，
+      // spill 价值低）。成功路径字节零变化（else 臂与 ω-1b 逐字节相同）。
+      if (outcome.message.isError === true) {
+        const bounded = boundFailureText(outcome.message.content, genericShaping.config);
+        if (bounded !== undefined) {
+          return { ...outcome, message: { ...outcome.message, content: bounded } };
+        }
+      } else {
+        const shaped = shapeGenericToolResult(outcome.message.content, genericShaping);
+        if (shaped !== undefined) {
+          return { ...outcome, message: { ...outcome.message, content: shaped.shaped } };
+        }
       }
     }
     return outcome;
@@ -1896,6 +1933,10 @@ async function* runAgentLoopBody(
   // 夜移 003: wall-clock anchor of the last time-reminder injection (null =
   // never injected this run → the next boundary always injects).
   let lastTimeNoteAt: number | null = null;
+  // 调研 139 D15: 上次 todo stale 提醒发射时的链上 assistant 总数（null =
+  // 本 run 未提醒过）。提醒走 MetaNote 投影永不落盘 → 冷却锚只能 run 内
+  // 记账（板变更锚则是链派生的，resume 自动重建）；与 lastTimeNoteAt 同性质。
+  let todoStaleAssistantAtReminder: number | null = null;
   // ω-long-1: the turn-budget watermark state (milestone bookkeeping only —
   // no timers, no allocation when the option is absent).
   const turnBudgetState = options.turnBudget === true ? newTurnBudgetState() : null;
@@ -2440,6 +2481,26 @@ async function* runAgentLoopBody(
       if (!deliveryNudged && !wroteThisRun && twb.elapsedMs() / twb.budgetMs >= 0.5) {
         deliveryNudged = true;
         notes.push("[system note: half the task budget is gone and NOTHING has been written to the deliverable yet. Reading alone leaves nothing behind when time runs out. Put what you already understand on disk NOW as a draft/skeleton/partial implementation of the required artifact, then keep refining it — a written draft you can still improve beats a perfect plan that never lands]");
+      }
+    }
+    // 调研 139 D15（deepseek ad9c7144d2）——todo stale 清单和解提醒。判定全在
+    // todo-stale-reminder.ts（纯函数）；这里只做三件事：todo_write 不在活动
+    // 工具集就不打扰（模型无法和解一个它改写不了的板——恢复出的历史板而
+    // 工具集已换形的场景）、把 run 内冷却锚折算成「距上次提醒的 assistant
+    // 数」、发射后记账。板变更锚由 deriveTodoStaleFacts 从链上现推（resume/
+    // 压缩后自动重建）。骑同一 notes 投影（尾部追加、永不落盘）。
+    if (options.todoStale !== undefined && state.tools.some((t) => t.name === "todo_write")) {
+      const staleFacts = deriveTodoStaleFacts(state.messages);
+      const staleDecision = todoStaleReminder(staleFacts, {
+        intervalTurns: options.todoStale.intervalTurns,
+        cooldownTurns: options.todoStale.cooldownTurns,
+        assistantSinceReminder: todoStaleAssistantAtReminder === null
+          ? null
+          : staleFacts.assistantTotal - todoStaleAssistantAtReminder,
+      });
+      if (staleDecision.remind && staleDecision.note !== undefined) {
+        todoStaleAssistantAtReminder = staleFacts.assistantTotal;
+        notes.push(staleDecision.note);
       }
     }
     // ω-long-1: the turn-budget watermark (see the option's comment). The
@@ -3258,11 +3319,11 @@ async function* runAgentLoopBody(
       const board = { total: newItems.length, done: newItems.filter((it) => it.status === "done").length };
       const createdBlock = await consultTaskHook(options.hooks?.onTaskCreated, created, board);
       if (createdBlock !== undefined) {
-        return { role: "tool", toolCallId: call.id, name: call.name, content: `todo_write blocked by hook: ${createdBlock}`, isError: true };
+        return { role: "tool", toolCallId: call.id, name: call.name, content: boundGateErrorText(`todo_write blocked by hook: ${createdBlock}`), isError: true };
       }
       const completedBlock = await consultTaskHook(options.hooks?.onTaskCompleted, completed, board);
       if (completedBlock !== undefined) {
-        return { role: "tool", toolCallId: call.id, name: call.name, content: `todo_write blocked by hook: ${completedBlock}`, isError: true };
+        return { role: "tool", toolCallId: call.id, name: call.name, content: boundGateErrorText(`todo_write blocked by hook: ${completedBlock}`), isError: true };
       }
       return undefined;
     };
@@ -3274,7 +3335,7 @@ async function* runAgentLoopBody(
         const pre = await options.hooks?.onPreToolUse?.(call.name, call.arguments);
         if (pre && typeof pre === "object") {
           if ("block" in pre && pre.block) {
-            hookBlocked = { role: "tool", toolCallId: call.id, name: call.name, content: `blocked by hook: ${pre.reason}`, isError: true };
+            hookBlocked = { role: "tool", toolCallId: call.id, name: call.name, content: boundGateErrorText(`blocked by hook: ${pre.reason}`), isError: true };
           } else if ("updatedInput" in pre && pre.updatedInput !== undefined && typeof pre.updatedInput === "object") {
             // M63-C §2: the explicit rewrite contract — validation and the
             // tool see the REWRITTEN arguments (the loop's normalized-line
@@ -3298,7 +3359,7 @@ async function* runAgentLoopBody(
         decision = { behavior: "deny" as const, reason: "permission check failed" };
       }
       return decision.behavior === "deny"
-        ? { call, denied: { role: "tool", toolCallId: call.id, name: call.name, content: `permission denied${decision.reason ? ": " + decision.reason : ""}`, isError: true } }
+        ? { call, denied: { role: "tool", toolCallId: call.id, name: call.name, content: boundGateErrorText(`permission denied${decision.reason ? ": " + decision.reason : ""}`), isError: true } }
         : { call };
     };
 

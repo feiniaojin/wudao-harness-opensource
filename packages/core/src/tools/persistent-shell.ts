@@ -298,6 +298,26 @@ export function pruneStaleShells(root: string, maxAgeMs: number = PERSISTENT_SHE
  *  （进程已消失，输出保留——.rc 缺席 + 未拥有 + lastSeenAt 超时）。 */
 export type PersistentShellState = "running" | "finished" | "vanished";
 
+/** 139 E17：wait 面的终态摘要（工具内联返回的载荷）。 */
+export interface PersistentShellWaitTerminal {
+  /** 短状态行："finished (exit 0)" / 已消失的诚实中文文案。 */
+  readonly status: string;
+  /** 内联体：封顶输出窗口（shell_read 的同款渲染）。 */
+  readonly body: string;
+  /** true = 真终态（close 收尾）；false = 立即诚实答（外进程持有/已消失
+   *  ——无终态可等，不泊）。 */
+  readonly terminal: boolean;
+}
+
+/** 139 E17：一个持久 shell 的可等待句柄。 */
+export interface PersistentShellWait {
+  /** 人读标签（回执里点名 id+命令行）。 */
+  readonly label: string;
+  /** 共享终态 promise：memoize 在 LiveShell 上——同 id 多 wait 拿到同一
+   *  个 promise 对象，不重复注册；绝不 reject。 */
+  readonly done: Promise<PersistentShellWaitTerminal>;
+}
+
 /** 单条 shell 的完整状态面（shell_read / outstanding 的喂数据）。 */
 export interface PersistentShellStatus {
   readonly record: PersistentShellRecord;
@@ -318,10 +338,14 @@ interface LiveShell {
   exited: boolean;
   /** close 一次性承诺（stop 的有界等待挂在这上面）。 */
   readonly closed: Promise<void>;
+  /** 139 E17：wait 面的共享终态 promise（懒建 memo——同 id 多 wait 共享
+   *  一个对象，不重复注册；close/error 收尾后解析，绝不 reject）。 */
+  waitDone?: Promise<PersistentShellWaitTerminal>;
 }
 
-/** runtime 面：start/status/list/outstanding/stop。stop 是唯一异步（有界
- *  等待 close）；其余同步、永不抛（typed 结果）。 */
+/** runtime 面：start/status/list/outstanding/stop/wait。stop 是唯一异步（有界
+ *  等待 close）；其余同步、永不抛（typed 结果）。wait（139 E17）泊在 close
+ *  承诺上——工具执行内的终态等待，不占模型轮。 */
 export interface PersistentShellRuntime {
   start(command: string, opts?: { readonly cwd?: string }): { readonly ok: true; readonly record: PersistentShellRecord; readonly pid: number } | { readonly ok: false; readonly error: string };
   status(id: string): PersistentShellStatus | undefined;
@@ -331,6 +355,9 @@ export interface PersistentShellRuntime {
   outstanding(): readonly { readonly id: string; readonly command: string }[];
   stop(id: string): Promise<StopOutcome>;
   aliveCount(): number;
+  /** 139 E17：泊等一个持久 shell 的终态。undefined = 未知 id；已收尾/
+   *  外进程持有/已消失 → 立即解析（后两者 terminal:false 的诚实答）。 */
+  wait(id: string): PersistentShellWait | undefined;
 };
 
 export type StopOutcome =
@@ -563,6 +590,57 @@ function createRuntime(root: string): PersistentShellRuntime {
     return { kind: "stopped", exitCode: shellExitCode(root, id) };
   };
 
+  // 139 E17 —— the wait face: park on the shell's terminal state inside one
+  // tool call. The close/error handlers have ALREADY flushed the pump and
+  // finalized .rc by the time `closed` resolves, so the terminal summary is
+  // read off the settled disk state. The promise is memoized ON the LiveShell
+  // (E17 discipline 4): concurrent waiters share one object, no double
+  // registration; foreign/vanished shells answer immediately (terminal:false —
+  // nothing observable to park on, an honest answer instead of a hang).
+  const waitTerminalFor = (id: string): PersistentShellWaitTerminal => {
+    const record = readShellRecord(root, id);
+    const output = readShellOutput(root, id);
+    const rc = shellExitCode(root, id);
+    if (rc !== undefined) {
+      return {
+        status: `finished (exit ${rc})`,
+        body: output === "" ? "(no output)" : output,
+        terminal: true,
+      };
+    }
+    if (record !== undefined) {
+      const seen = Date.parse(record.lastSeenAt);
+      const fresh = Number.isFinite(seen) && Date.now() - seen <= PERSISTENT_SHELL_ORPHAN_GRACE_MS;
+      return fresh
+        ? {
+          status: "running (owned by another harness process) — this harness cannot observe its completion; poll with shell_read",
+          body: output === "" ? "(no output yet)" : output,
+          terminal: false,
+        }
+        : {
+          status: "进程已消失，输出保留 — the owning harness process is gone; only this output window remains (shell_read still works)",
+          body: output === "" ? "(no output)" : output,
+          terminal: false,
+        };
+    }
+    return { status: "record lost", body: output, terminal: false };
+  };
+  const waitLabelFor = (record: PersistentShellRecord): string =>
+    `persistent shell ${record.id}: ${record.command.replace(/\s+/g, " ").trim().slice(0, 60)}`;
+  const wait = (id: string): PersistentShellWait | undefined => {
+    const live = registry.get(id);
+    if (live !== undefined && !live.exited) {
+      live.waitDone ??= (async () => {
+        await live.closed; // close handler: flush → finalize .rc → resolve
+        return waitTerminalFor(id);
+      })();
+      return { label: waitLabelFor(live.record), done: live.waitDone };
+    }
+    const record = readShellRecord(root, id);
+    if (record === undefined) return undefined;
+    return { label: waitLabelFor(record), done: Promise.resolve(waitTerminalFor(id)) };
+  };
+
   return {
     start,
     status,
@@ -573,5 +651,6 @@ function createRuntime(root: string): PersistentShellRuntime {
         .map((live) => ({ id: live.record.id, command: live.record.command })),
     stop,
     aliveCount: () => [...registry.values()].filter((live) => !live.exited).length,
+    wait,
   };
 }

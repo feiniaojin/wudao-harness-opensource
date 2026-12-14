@@ -83,6 +83,10 @@ const BASELINE_NAMES = [
   // 持久 bash（prime #3640 引进弧）：三件套挂在 defer 尾之后、MCP 段之前
   // （builtin 段内 append-only——expected-list evolution，位置不变量不动）。
   "shell_start", "shell_read", "shell_stop",
+  // 139 E17（opencode wait 同形）：wait 工具——后台作业泊等，紧跟持久
+  // shell 三件之后的 append-only 尾位（M24：新槽位=声明过的跨版本一次性
+  // 冷点）——baseline 再度 re-capture，比较语义不变。
+  "wait",
 ] as const;
 
 const browserRuntime = () =>

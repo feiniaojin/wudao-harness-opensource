@@ -61,6 +61,8 @@ import { createMemoryRuntime, surfacePendingReview } from "../memory/index.js";
 // M-Memory 弧第二半 — 长期记忆装配（工具换轨 + 首轮注入 + rescan 保尾 +
 // 会话终了沉淀）。
 import { createLongtermMemoryRuntime, setLongtermMemoryRuntime, withFirstRunMemoryInjection } from "../services/longterm-memory.js";
+// 调研 139 C10：MCP server instructions 汇集注入（mcp/instructions.ts）。
+import { createMcpInstructionsInjector, withMcpInstructionsInjection } from "../mcp/instructions.js";
 import { buildSystemPrompt } from "../services/prompt.js";
 import { skillsDeltaNote } from "../services/skills.js";
 import { summarizeToolCall, modelLabel } from "../services/log.js";
@@ -634,6 +636,12 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
   const memoryLane = props.memoryLane ?? "main";
   const ltsMemory = await createLongtermMemoryRuntime({ workspaceRoot, lane: memoryLane });
   if (memoryLane === "main") setLongtermMemoryRuntime(ltsMemory);
+  // 调研 139 C10（qwen 2f76fb57）：MCP server instructions 的尾段注入器
+  // （每会话一个持有者；onChanged = 前缀账本声明缝，与 /memory refresh 的
+  // prompt_tail_append 同形——已声明的缓存代价，轮界时机）。
+  const mcpInstructions = createMcpInstructionsInjector({
+    onChanged: () => prefixLedger.declare("prompt_tail_append"),
+  });
   const tools: Tool[] = [
     ...(props.tools ? props.tools : buildToolSet({
       workspaceRoot,
@@ -719,7 +727,14 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
       computerVision: { store: attachments, modelAcceptsImages: () => providerPort().modelAcceptsImages(liveConfig) },
       // ω-4a: the monitor trio (fixed position beside the cron trio; inert
       // runtimes keep the trio for the fail-closed refusal).
-      monitor: { registry: monitor.registry(), ...(monitor.refusal !== undefined ? { refusal: monitor.refusal } : {}) },
+      // 139 E17: the whole runtime rides along as the wait face (wait +
+      // cancelPending — structural pick) so the wait tool can park on watches
+      // and dedup their queued terminal copies.
+      monitor: {
+        registry: monitor.registry(),
+        ...(monitor.refusal !== undefined ? { refusal: monitor.refusal } : {}),
+        waitFace: monitor,
+      },
       loop: { getController: () => loopBox.current },
       // ω99-15: the mission quartet (fixed position after the loop tool;
       // late-bound over missionBox, filled at the engine tail below).
@@ -1012,7 +1027,9 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
     // M-Memory 弧第二半：driver 专属 hooks 注入包裹（首轮召回注入缝——
     // onRunStart 在首个模型调用之前触发，注入块照样进第一个请求）。agents
     // 选项（上方）保持原样 hooks：子 agent 的 loop 不触发主会话注入。
-    hooks: withFirstRunMemoryInjection(hooks, ltsMemory),
+    // 调研 139 C10：MCP 说明包裹居 memory 内层——记忆块先落、MCP 说明块居
+    // 最外尾（最晚到达的动态内容最后；副车道无 mcp__ 工具时 reconcile 自零）。
+    hooks: withFirstRunMemoryInjection(withMcpInstructionsInjection(hooks, mcpInstructions), ltsMemory),
     ...(props.sessionStartSource !== undefined ? { sessionStartSource: props.sessionStartSource } : {}),
     ...(props.rewakeSink !== undefined ? { rewakeSink: props.rewakeSink } : {}),
     ...(props.hookRuntime !== undefined ? { hookRuntime: props.hookRuntime } : {}),
@@ -1252,8 +1269,8 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
       ...(fresh.pluginAgents.length > 0 ? { pluginAgents: fresh.pluginAgents } : {}),
       // M-Memory 弧第二半：fresh.hooks 同款包裹——extension swap 换掉 driver
       // hooks 后首轮注入缝仍在（fresh.hooks 缺席时 replaceExtensions 不动
-      // hooks 槽，包裹版原样存活）。
-      ...(fresh.hooks !== undefined ? { hooks: withFirstRunMemoryInjection(fresh.hooks, ltsMemory) } : {}),
+      // hooks 槽，包裹版原样存活）。139 C10：MCP 说明包裹同缝随行。
+      ...(fresh.hooks !== undefined ? { hooks: withFirstRunMemoryInjection(withMcpInstructionsInjection(fresh.hooks, mcpInstructions), ltsMemory) } : {}),
       // 2026-11-06 KV 缓存红线：rescan 不再重建系统提示词。重建 = 前缀在第 0
       // 字节分叉 = 系统提示词连同它后面的整段会话历史全部重新计费。提示词冻结在
       // 会话启动那一刻（不传 systemPrompt = 保持原值），skills 变化走增量 note。

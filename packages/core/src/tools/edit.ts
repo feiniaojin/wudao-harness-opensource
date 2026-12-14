@@ -1,10 +1,11 @@
 import { readFile, writeFile, stat } from "node:fs/promises";
 import { buildTool } from "./tool.js";
-import { resolveWorkspacePath } from "./workspace.js";
+import { resolveWorkspacePathProbing } from "./workspace.js";
 import { freshnessError, readStateEntry, type ReadStateTable } from "./read-state.js";
 import type { FileHistory } from "./file-history.js";
 import type { TurnDiffTracker } from "./turn-diff.js";
 import { verifyWrittenFile, shapeVerifiedResult, appendDiagnosticsLines, type WriteVerifyConfig, type DiagnosticsLayer } from "./write-verify.js";
+import { nonRegularWriteTarget, nonRegularWriteRefusal } from "./write-target.js";
 import type { PendingWriteGate } from "../compaction/pending-actions.js";
 
 // M32 §1 — edit hardening:
@@ -41,12 +42,25 @@ import type { PendingWriteGate } from "../compaction/pending-actions.js";
 //   it is the TIGHTER normalization and must claim the match first — placed
 //   after the trim it could never fire in single-replacement mode, since
 //   every blank-line-stripped hit is also a trimmed hit.
+//
+// 调研 139 D12（opencode 478f4c071a 同形）— Unicode 规范等价档：
+//   * 阶梯末段加 NFC/NFD canonical-equivalence rung。文件是 NFC（组合好）、
+//     模型写 NFD（分解形，或 combining marks 反序）时全档失配——CJK 注音/
+//     欧文变音符场景真实存在（opencode 只在匹配比较函数里补一行
+//     .normalize("NFC")；我方按阶梯形状落成独立档）。
+//   * 全失配才付成本：exact/quote/whitespace 等既有档命中时逐字节不变，
+//     快路径零 normalize 调用。
+//   * 命中锚定文件原始字节区间：对 old_string 与文件内容各做
+//     normalize("NFC") 后重走既有阶梯，命中再经「组合簇」映射折回原文
+//     坐标——替换文本保留模型给的形，未命中部分保持文件自己的规范形
+//     （绝不静默改写）。
+//   * 多命中/零命中语义与既有档一致；报错文案注明试过规范化档。
 
 /** Context lines around the edit shown in result/error snippets. */
 const SNIPPET_CONTEXT = 4;
 
 type MatchLevel = "exact" | "quote-normalized" | "whitespace-tolerant"
-                | "blank-line-relaxed" | "indent-relative";
+                | "blank-line-relaxed" | "indent-relative" | "unicode-normalized";
 
 interface MatchOutcome {
   readonly level: MatchLevel;
@@ -58,6 +72,11 @@ interface MatchOutcome {
    *  same way (aider's triple-strip). Absent → new_string applies verbatim
    *  (the pre-ω99-4a behavior of every legacy rung). */
   readonly replacement?: string;
+  /** 调研 139 D12: per-hit END offsets in the original content. Canonically
+   *  equivalent hits can carry different raw forms (NFC "é" vs NFD "e+´"), so
+   *  one length cannot describe them all. Present → applyReplacements uses
+   *  ends[i] instead of starts[i] + length. */
+  readonly ends?: readonly number[];
 }
 
 // ω99-4a rung 4 — boundary BLANK LINES only (a whole line that is empty or
@@ -94,15 +113,17 @@ function occurrences(haystack: string, needle: string, overlap: boolean): number
   return out;
 }
 
-/** The match ladder. Single-replacement mode demands exactly one hit per rung
- *  (zero hits fall through, 2+ hits are an ambiguity error). replace_all
- *  accepts 1+ hits at the two normalization rungs (the whitespace rung is a
- *  single-target concept — trimming against many hits is ambiguous).
- *  ω99-4a: newStr rides along so the two new rungs can return a
- *  correspondingly-transformed replacement (see MatchOutcome.replacement). */
-function findMatch(content: string, oldStr: string, newStr: string, replaceAll: boolean): MatchOutcome | { error: string } {
-  if (oldStr === "") return { error: "old_string must not be empty" };
-
+/** The match ladder's pre-normalization rungs (139 D12: the NFC rung lives in
+ *  the findMatch wrapper, so the rerun cannot recurse into itself). Single-
+ *  replacement mode demands exactly one hit per rung (zero hits fall through,
+ *  2+ hits are an ambiguity error). replace_all accepts 1+ hits at the two
+ *  normalization rungs (the whitespace rung is a single-target concept —
+ *  trimming against many hits is ambiguous). ω99-4a: newStr rides along so the
+ *  two new rungs can return a correspondingly-transformed replacement (see
+ *  MatchOutcome.replacement). Returns undefined when every rung declined —
+ *  the caller decides what that means (normalization rung, then the teaching
+ *  error). */
+function findMatchInLadder(content: string, oldStr: string, newStr: string, replaceAll: boolean): MatchOutcome | { error: string } | undefined {
   const exact = occurrences(content, oldStr, !replaceAll);
   if (exact.length > 1 && !replaceAll) {
     return { error: `old_string is not unique in this file (${exact.length} occurrences) — add surrounding context lines until it is unique, or pass replace_all: true` };
@@ -159,9 +180,126 @@ function findMatch(content: string, oldStr: string, newStr: string, replaceAll: 
     // must never happen silently).
     const rel = findIndentRelative(content, oldStr, newStr);
     if (rel !== undefined) return rel;
-    return { error: notFoundError(content, oldStr) };
+    return undefined;
   }
+  return undefined;
+}
+
+/** The full ladder: pre-normalization rungs, then the 139 D12 canonical-
+ *  equivalence rung, then the teaching error. */
+function findMatch(content: string, oldStr: string, newStr: string, replaceAll: boolean): MatchOutcome | { error: string } {
+  if (oldStr === "") return { error: "old_string must not be empty" };
+  const base = findMatchInLadder(content, oldStr, newStr, replaceAll);
+  if (base !== undefined) return base;
+  const normalized = tryUnicodeNormalizedMatch(content, oldStr, newStr, replaceAll);
+  if (normalized !== undefined) return normalized;
   return { error: notFoundError(content, oldStr) };
+}
+
+// 139 D12 — NFC/NFD canonical-equivalence rung. Fires ONLY after every
+// pre-normalization rung declined (the fast path never calls normalize), so
+// an already-exact/quote/whitespace edit pays zero cost. Both sides are
+// normalized to NFC and the WHOLE existing ladder re-runs on the normalized
+// pair (so quote + decomposition combine in one shot); hits are then mapped
+// back through a composition-cluster alignment onto the file's raw byte
+// spans. new_string rides along verbatim — the replacement keeps the model's
+// form, the untouched remainder keeps the file's own form (byte-identical,
+// never silently rewritten).
+function tryUnicodeNormalizedMatch(content: string, oldStr: string, newStr: string, replaceAll: boolean): MatchOutcome | { error: string } | undefined {
+  const nfcContent = content.normalize("NFC");
+  const nfcOld = oldStr.normalize("NFC");
+  // Already canonical on both sides → the rerun would be byte-identical to
+  // the run that just declined. Skip the second ladder walk.
+  if (nfcContent === content && nfcOld === oldStr) return undefined;
+  const align = buildNfcAlignment(content, nfcContent);
+  if (align === undefined) return undefined; // unverifiable segmentation → decline (fail-safe)
+  const rerun = findMatchInLadder(nfcContent, nfcOld, newStr, replaceAll);
+  if (rerun === undefined) return undefined;
+  if ("error" in rerun) {
+    // Ambiguity under normalization — same iron law as every other rung,
+    // phrased so the model knows the comparison was canonically-equivalent.
+    const count = /\((\d+) /.exec(rerun.error)?.[1];
+    return {
+      error: `old_string is not unique in this file even after Unicode NFC normalization${count !== undefined ? ` (${count} canonically equivalent matches)` : ""} — add surrounding context lines until it is unique`,
+    };
+  }
+  // Map every hit's normalized span back to the file's raw coordinates. A
+  // start maps with the cluster's leading edge, an end with its trailing
+  // edge: a boundary that falls inside a composition cluster snaps to the
+  // whole cluster (it is the atomic unit of canonical equivalence).
+  const starts: number[] = [];
+  const ends: number[] = [];
+  for (const s of rerun.starts) {
+    starts.push(mapNfcOffset(align, s, "start"));
+    ends.push(mapNfcOffset(align, s + rerun.length, "end"));
+  }
+  // Whole-cluster snapping can make two needle hits land on the same cluster
+  // (a needle made only of combining marks) — overlapping raw spans would
+  // splice garbage. Decline: the not-found teaching error beats a guess.
+  for (let i = 1; i < starts.length; i += 1) {
+    if (starts[i]! < ends[i - 1]!) return undefined;
+  }
+  return { level: "unicode-normalized", starts, length: (ends[0] ?? 0) - (starts[0] ?? 0), ends, replacement: rerun.replacement };
+}
+
+// Composition-cluster machinery: canonical composition only joins a starter
+// with a following combining mark, or Hangul jamo with jamo — so a code point
+// that is NEITHER a mark (\p{M}) NOR a Hangul V/T jamo always begins a new
+// cluster and splitting there is normalization-stable. A cluster = one
+// starter code point plus its following tails; normalizing clusters
+// independently and concatenating reproduces NFC of the whole (verified on
+// every build — a miss declines the rung instead of guessing a span).
+const CLUSTER_TAIL = /[\p{M}\u1160-\u11C2\uD7B0-\uD7C6\uD7CB-\uD7FB]/u; // V/T jamo (U+1160-11C2) + extended V/T (U+D7B0-..)
+
+interface NfcAlignment {
+  /** normAt[k] / origAt[k] = the normalized/original start offsets of
+   *  cluster k; one extra final entry = the two string ends. */
+  readonly normAt: readonly number[];
+  readonly origAt: readonly number[];
+  readonly identity: boolean;
+}
+
+function buildNfcAlignment(orig: string, nfc: string): NfcAlignment | undefined {
+  if (orig === nfc) return { normAt: [0, nfc.length], origAt: [0, orig.length], identity: true };
+  const normAt: number[] = [0];
+  const origAt: number[] = [0];
+  let normPos = 0;
+  let origPos = 0;
+  let rebuilt = "";
+  const cps = [...orig]; // code points (not graphemes — clusters are enough)
+  let i = 0;
+  while (i < cps.length) {
+    let j = i + 1;
+    while (j < cps.length && CLUSTER_TAIL.test(cps[j]!)) j += 1;
+    const cluster = cps.slice(i, j).join("");
+    const cN = cluster.normalize("NFC");
+    rebuilt += cN;
+    origPos += cluster.length;
+    normPos += cN.length;
+    normAt.push(normPos);
+    origAt.push(origPos);
+    i = j;
+  }
+  // The segmentation must reassemble the real NFC byte-for-byte, else some
+  // interaction crossed a cluster boundary we did not model — decline.
+  if (rebuilt !== nfc) return undefined;
+  return { normAt, origAt, identity: false };
+}
+
+/** Map a normalized-content offset back to an original-content offset.
+ * Offsets at cluster boundaries map exactly; one falling INSIDE a cluster
+ * snaps to that cluster's leading ("start") or trailing ("end") edge. */
+function mapNfcOffset(align: NfcAlignment, normOffset: number, edge: "start" | "end"): number {
+  if (align.identity) return normOffset;
+  let lo = 0;
+  let hi = align.normAt.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (align.normAt[mid]! <= normOffset) lo = mid;
+    else hi = mid - 1;
+  }
+  if (align.normAt[lo] === normOffset) return align.origAt[lo]!;
+  return edge === "start" ? align.origAt[lo]! : align.origAt[lo + 1]!;
 }
 
 // ω99-4a rung 5 — indent-relative uniform shift. RelativeIndenter (aider
@@ -249,7 +387,7 @@ function findIndentRelative(content: string, oldStr: string, newStr: string): Ma
 
 function notFoundError(content: string, oldStr: string): string {
   const closest = findClosestLine(content, oldStr);
-  const tried = "tried exact, quote-normalized, blank-line-relaxed, whitespace-tolerant and indent-relative matching";
+  const tried = "tried exact, quote-normalized, blank-line-relaxed, whitespace-tolerant, indent-relative and Unicode NFC-normalized matching";
   if (closest === undefined) {
     return `old_string not found in this file (${tried}) — re-read the file and copy the text exactly`;
   }
@@ -260,12 +398,16 @@ function notFoundError(content: string, oldStr: string): string {
   ].join("\n");
 }
 
-function applyReplacements(content: string, starts: readonly number[], length: number, replacement: string): string {
+function applyReplacements(content: string, starts: readonly number[], length: number, replacement: string, ends?: readonly number[]): string {
   let out = "";
   let cursor = 0;
-  for (const s of starts) {
+  for (let i = 0; i < starts.length; i += 1) {
+    const s = starts[i]!;
+    // 139 D12: canonically-equivalent hits can differ in raw length — the
+    // per-hit ends win over the single shared length when present.
+    const e = ends !== undefined ? ends[i]! : s + length;
     out += content.slice(cursor, s) + replacement;
-    cursor = s + length;
+    cursor = e;
   }
   return out + content.slice(cursor);
 }
@@ -360,7 +502,7 @@ export function createEditTool(options: {
       "old_string must be unique; copy it from a read_file result, never from memory.",
     ],
     description:
-      "Replace text in a file. old_string must match the file exactly and be unique; smart quotes are normalized and leading/trailing whitespace tolerated when that yields exactly ONE match. Extra blank lines around old_string and whole-block indentation-level differences are tolerated (again only on a unique match). Fails with 'file changed since your last read' when the file changed externally after your last read_file — re-read it first. Pass replace_all: true to replace every exact occurrence instead of requiring uniqueness. " +
+      "Replace text in a file. old_string must match the file exactly and be unique; smart quotes are normalized and leading/trailing whitespace tolerated when that yields exactly ONE match. Extra blank lines around old_string and whole-block indentation-level differences are tolerated (again only on a unique match). Unicode normalization differences (NFC vs NFD composed/decomposed accents, e.g. pinyin tone marks) match the same way — again only on a unique hit. Fails with 'file changed since your last read' when the file changed externally after your last read_file — re-read it first. Pass replace_all: true to replace every exact occurrence instead of requiring uniqueness. " +
       "Example: {path: 'src/api.ts', old_string: 'const TIMEOUT = 30;', new_string: 'const TIMEOUT = 60;'}. " +
       "Do NOT use edit to create a file (write_file) or to move/rename one (edit content, never paths), and never type old_string from memory — copy it from a read_file result so the match is real.",
     // M51 §3: mutates disk (destructive: true), closed-world.
@@ -378,25 +520,38 @@ export function createEditTool(options: {
       additionalProperties: false,
     },
     async execute({ path, old_string, new_string, replace_all }) {
-      const resolved = await resolveWorkspacePath(options.workspaceRoot, path as string);
+      // 139 B6：候选拼写探测缝——唯一变体命中 → 编辑既存变体 + 回显；多义
+      // → 原样（ENOENT 由 catch 附歧义提示）；零命中 → 原错误 + 候选都试过。
+      const resolved = await resolveWorkspacePathProbing(options.workspaceRoot, path as string);
       if (!resolved.ok) return { content: resolved.error, isError: true };
+      const pathNote = resolved.path.note;
+      const probedVariants = resolved.path.probed;
       const oldStr = old_string as string;
       const newStr = new_string as string;
       const replaceAll = replace_all === true;
       try {
-        const content = await readFile(resolved.absPath, "utf8");
-        const before = await stat(resolved.absPath);
+        // 调研 139 B4（codex e8bc202b80）：已存在的 FIFO/socket/设备目标必须
+        // 在任何 open 之前拒绝——注意 edit 的读面同样会挂：O_RDONLY 打开
+        // FIFO 永远等写者。故 stat 提到 readFile 之前（before 本就是新鲜度
+        // 门要用的 mtime 来源，仅换序）。符号链接跟随 stat；目录不在此列
+        // （保持既有 EISDIR 自然错误）。
+        const before = await stat(resolved.path.absPath);
+        const badKind = nonRegularWriteTarget(before);
+        if (badKind !== undefined) {
+          return { content: `edit failed: ${nonRegularWriteRefusal(badKind, path as string)}`, isError: true };
+        }
+        const content = await readFile(resolved.path.absPath, "utf8");
 
         // Freshness gate (fail-closed): the edit applies only to the bytes the
         // session last saw. edit holds the current content anyway, so mtime
         // AND content hash are both checked.
-        const stale = freshnessError(options.readState, resolved.absPath, before.mtimeMs, content);
+        const stale = freshnessError(options.readState, resolved.path.absPath, before.mtimeMs, content);
         if (stale !== undefined) return { content: `edit failed: ${stale}`, isError: true };
 
         // 借鉴弧 ζ1: 陈旧未决写拒绝——freshness 的姊妹门（write_file 同款；
         // edit 的 old_string 正是「以为文件是什么样」的凭据，盲打在悬而未决
         // 的写之后正是本门要拦的形状）。
-        const pendingBlock = options.pendingWrites?.staleFor("edit", path as string, { path, old_string: oldStr, new_string: newStr, replace_all: replaceAll }, resolved.absPath);
+        const pendingBlock = options.pendingWrites?.staleFor("edit", path as string, { path, old_string: oldStr, new_string: newStr, replace_all: replaceAll }, resolved.path.absPath);
         if (pendingBlock !== undefined) return { content: `edit failed: ${pendingBlock}`, isError: true };
 
         const outcome = findMatch(content, oldStr, newStr, replaceAll);
@@ -406,7 +561,7 @@ export function createEditTool(options: {
         // the write lands. Fail-open — the edit itself is never blocked.
         if (options.history !== undefined) {
           try {
-            await options.history.record(resolved.absPath, true, content, before.mtimeMs, "edit");
+            await options.history.record(resolved.path.absPath, true, content, before.mtimeMs, "edit");
           } catch {
             // no rewind coverage for this step — the edit still proceeds
           }
@@ -415,42 +570,49 @@ export function createEditTool(options: {
         // ω99-4a: normalizing rungs carry their own transformed replacement
         // (blank-line triple-strip, indent re-shift); legacy rungs keep
         // applying new_string verbatim.
-        const updated = applyReplacements(content, outcome.starts, outcome.length, outcome.replacement ?? newStr);
+        const updated = applyReplacements(content, outcome.starts, outcome.length, outcome.replacement ?? newStr, outcome.ends);
         // M51 §2: capture the diagnostic baseline BEFORE the bytes land (the
         // layer's checkers read the on-disk pre-edit state). Never blocks.
-        await options.diagnostics?.beforeWrite(resolved.absPath).catch(() => {});
-        await writeFile(resolved.absPath, updated, "utf8");
+        await options.diagnostics?.beforeWrite(resolved.path.absPath).catch(() => {});
+        await writeFile(resolved.path.absPath, updated, "utf8");
         // 夜移 032: the ledger entry — pre-edit bytes are already in hand;
         // only the committed edit is evidence.
-        options.turnDiff?.record(resolved.absPath, content, updated);
+        options.turnDiff?.record(resolved.path.absPath, content, updated);
 
         // Our own write must not trip the next edit: refresh the entry with
         // the post-write state (only when the session had read the file).
-        if (options.readState?.get(resolved.absPath) !== undefined) {
-          const after = await stat(resolved.absPath);
-          options.readState.record(resolved.absPath, readStateEntry(updated, after.mtimeMs));
+        if (options.readState?.get(resolved.path.absPath) !== undefined) {
+          const after = await stat(resolved.path.absPath);
+          options.readState.record(resolved.path.absPath, readStateEntry(updated, after.mtimeMs));
         }
 
         const firstStart = outcome.starts[0] ?? 0;
         const line = lineOfOffset(updated, firstStart);
         const countNote = replaceAll ? `, ${outcome.starts.length} replacement${outcome.starts.length === 1 ? "" : "s"}` : "";
-        const base = `edited ${path} (match: ${outcome.level}${countNote})\n${numberedSnippet(updated, line)}`;
+        const noteLine = pathNote !== undefined ? `\n[path note: ${pathNote}]` : "";
+        const base = `edited ${path} (match: ${outcome.level}${countNote})\n${numberedSnippet(updated, line)}${noteLine}`;
         // M46 §1: verify the post-edit bytes (same seam/semantics as
         // write_file — feedback leads on failure, never isError).
         if (options.writeVerify === undefined) return { content: base };
         const verified = await verifyWrittenFile({
-          absPath: resolved.absPath,
+          absPath: resolved.path.absPath,
           content: updated,
           workspaceRoot: options.workspaceRoot,
           config: options.writeVerify,
         });
         // M51 §2: fold the NEW-only diagnostic lines in after the verify output.
         const newOnly = options.diagnostics !== undefined
-          ? await options.diagnostics.afterWrite({ absPath: resolved.absPath, outcome: verified }).catch(() => [] as const)
+          ? await options.diagnostics.afterWrite({ absPath: resolved.path.absPath, outcome: verified }).catch(() => [] as const)
           : [];
         return { content: appendDiagnosticsLines(shapeVerifiedResult(base, verified), newOnly) };
       } catch (err) {
-        return { content: `edit failed: ${editIoErrorMessage(err, path as string, resolved.absPath, options.workspaceRoot)}`, isError: true };
+        // 139 B6：原样 miss 的 ENOENT 维持原拼写报错，附 note（多义时即下
+        // 一步指引）或「候选都试过」。
+        const code = (err as { code?: string } | null)?.code;
+        let hint = "";
+        if (code === "ENOENT" && pathNote !== undefined) hint = ` [path note: ${pathNote}]`;
+        else if (code === "ENOENT" && probedVariants.length > 0) hint = ` (Unicode-space variants also tried: ${probedVariants.join(", ")})`;
+        return { content: `edit failed: ${editIoErrorMessage(err, path as string, resolved.path.absPath, options.workspaceRoot)}${hint}`, isError: true };
       }
     },
   });

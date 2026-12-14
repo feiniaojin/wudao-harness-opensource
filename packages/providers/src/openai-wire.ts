@@ -3,8 +3,8 @@
 // 请求体装配 toOpenAIRequest/assembleOpenAIBody/buildOpenAIRequestBody）。
 import type { ModelInput, ModelUsage } from "@wudao-org/core";
 import { offloadRequestFiles } from "@wudao-org/core";
-import type { ProviderConfig, ReasoningEffort, ReasoningReplay } from "./config.js";
-import { mandatoryRepairReasoningBody, reasoningFormatBody, resolveReasoningContext } from "./config.js";
+import { mandatoryRepairReasoningBody, reasoningFormatBody, resolveReasoningContext, type ProviderConfig, type ReasoningEffort, type ReasoningReplay } from "./config.js";
+import { clampEffortToAccepted } from "./model-failure.js";
 import { isCappedReasoning, toOpenAIMessage } from "./openai-messages.js";
 import { inputHasImages, imageWireMessages, type ImageRequestContext } from "./openai-images.js";
 
@@ -31,19 +31,79 @@ export interface MandatoryReasoningFlag {
   onApplied?: () => void;
 }
 
+/** 139 E16: the per-LEG effort-negotiation verdicts (hermes' route-verdict
+ *  shape — the chat template is a MODEL property, so the flag lives inside
+ *  the legClient closure next to the missing-reasoning circuit, not on the
+ *  factory like the mandatory flag). In-process only, never persisted; a
+ *  /model or /provider switch rebuilds the leg and re-probes the template. */
+export interface EffortNegotiationFlag {
+  /** VERIFIED accepted set (a clamped retry came back 2xx): later requests
+   *  of this leg clamp onto it — no 400 round-trip first (hermes
+   *  dc5648d2d4's route verdict). */
+  levels?: readonly ReasoningEffort[];
+  /** VERIFIED drop (a fieldless retry came back 2xx): later requests omit
+   *  the effort fields entirely — 「本会话 effort 已弃」. */
+  dropped?: boolean;
+  /** The clamp receipt (model-switch family shape: fires ONCE, at the
+   *  VERIFIED edge — onMandatoryRepairApplied's twin). */
+  onClamped?: (from: ReasoningEffort, to: ReasoningEffort, accepted: readonly ReasoningEffort[]) => void;
+  /** The abandonment receipt (same once-at-verified discipline). */
+  onDropped?: (effort: ReasoningEffort | undefined) => void;
+}
+
+/** 139 E16: the per-CALL negotiation state (created with the call, shared by
+ *  every ladder attempt of that one public call). At most ONE clamp retry
+ *  and ONE drop retry per call — the repair rides the existing ladder
+ *  (consuming its shared slots, no new retry machinery), and the build
+ *  swaps ONLY the request-level reasoning fields, so the messages bytes —
+ *  the prompt-prefix the provider cache keys on — are untouched. */
+export interface EffortNegotiation {
+  /** The clamp retry's level (armed once by the engine's classification). */
+  clamp?: ReasoningEffort;
+  /** The accepted set the rejection listed — carried to the VERIFIED
+   *  verdict and the clamp receipt. */
+  accepted?: readonly ReasoningEffort[];
+  /** The effort the rejected request carried (receipt attribution). */
+  originalEffort?: ReasoningEffort;
+  /** The drop retry: omit the effort fields entirely (the route default). */
+  drop?: boolean;
+  /** The effort the drop abandoned (receipt attribution). */
+  abandonedEffort?: ReasoningEffort;
+}
+
 export interface MandatoryReasoningCall {
   readonly flag: MandatoryReasoningFlag;
-  /** The repair body once armed (per call); undefined until a repairable
-   *  rejection classified or the client came pre-armed. */
+  /** 139 E16: the leg's negotiation verdicts (pre-arm + verification).
+   *  Mutably attached like `body` below — the per-call runtime's pattern. */
+  effortFlag?: EffortNegotiationFlag;
+  /** The mandatory-repair body once armed (per call); undefined until a
+   *  repairable rejection classified or the client came pre-armed. */
   body?: Record<string, unknown>;
+  /** 139 E16: the per-call effort-negotiation state; undefined until an
+   *  effort rejection classified or the leg came pre-dropped. Independent
+   *  one-shots from `body` above — the two repair faces never swallow
+   *  each other (mandatory opens reasoning; this un-bricks an effort). */
+  effortNegotiation?: EffortNegotiation;
 }
 
 /** Create the per-call runtime; a pre-armed client starts with the repair
- *  body already set (the leg's own config shapes it). */
-export function createMandatoryReasoningCall(flag: MandatoryReasoningFlag, config: ProviderConfig): MandatoryReasoningCall {
-  return flag.applied
+ *  body already set (the leg's own config shapes it). 139 E16: a leg whose
+ *  drop verdict was verified starts fieldless; the levels verdict is applied
+ *  lazily at build time (the per-INPUT effort beats the config's, so the
+ *  clamp target is request-scoped). */
+export function createMandatoryReasoningCall(
+  flag: MandatoryReasoningFlag,
+  config: ProviderConfig,
+  effortFlag?: EffortNegotiationFlag,
+): MandatoryReasoningCall {
+  const mr: MandatoryReasoningCall = flag.applied
     ? { flag, body: mandatoryRepairReasoningBody(resolveReasoningContext(config)) }
     : { flag };
+  if (effortFlag !== undefined) {
+    mr.effortFlag = effortFlag;
+    if (effortFlag.dropped) mr.effortNegotiation = { drop: true };
+  }
+  return mr;
 }
 
 /** Arm the client flag (idempotent) after a repaired request was served. */
@@ -51,6 +111,28 @@ export function armMandatoryReasoningFlag(flag: MandatoryReasoningFlag): void {
   if (flag.applied) return;
   flag.applied = true;
   flag.onApplied?.();
+}
+
+/** 139 E16: a 2xx on a negotiated request VERIFIES the clamp/drop — the
+ *  per-leg verdict arms (later requests stop paying the 400 round-trip) and
+ *  the receipt fires once. Unverified negotiations never arm (hermes'
+ *  root-cause discipline: a capability is recorded only after the endpoint
+ *  actually served the shape). */
+export function verifyEffortNegotiation(mr: MandatoryReasoningCall): void {
+  const neg = mr.effortNegotiation;
+  const flag = mr.effortFlag;
+  if (neg === undefined || flag === undefined) return;
+  if (neg.drop === true) {
+    if (!flag.dropped) {
+      flag.dropped = true;
+      flag.onDropped?.(neg.abandonedEffort);
+    }
+    return;
+  }
+  if (neg.clamp !== undefined && flag.levels === undefined) {
+    flag.levels = neg.accepted ?? [neg.clamp];
+    flag.onClamped?.(neg.originalEffort ?? neg.clamp, neg.clamp, flag.levels);
+  }
 }
 
 /** The request's EFFECTIVE reasoning effort — a per-input effort (already
@@ -200,12 +282,14 @@ export function toModelUsage(u: WireUsage): ModelUsage {
 /** M56 §2: the receipt's client-side extras — the wall duration measured
  *  around the attempt (always set; a reference harness's duration_ms-always rule) and
  *  the replayed-reasoning estimate (only when the replay contract sent bytes
- *  back out). */
-export function enrichUsage(usage: ModelUsage, durationMs: number, replayTokens: number): ModelUsage {
+ *  back out). 调研 139 C9: the optional gateway request id (response-header
+ *  capture; absent header → field OMITTED, never null). */
+export function enrichUsage(usage: ModelUsage, durationMs: number, replayTokens: number, requestId?: string): ModelUsage {
   return {
     ...usage,
     durationMs: Math.max(0, Math.round(durationMs)),
     ...(replayTokens > 0 ? { reasoningReplayTokens: replayTokens } : {}),
+    ...(requestId !== undefined ? { requestId } : {}),
   };
 }
 
@@ -234,7 +318,7 @@ function toOpenAIRequest(config: ProviderConfig, input: ModelInput, mr: Mandator
     { role: "system", content: input.systemPrompt },
     ...input.messages.map((m) => toOpenAIMessage(m, config.reasoningReplay ?? "never", config.reasoningWireConvention ?? "on-reasoning-only")),
   ];
-  return assembleOpenAIBody(config, input, messages, mr.body);
+  return assembleOpenAIBody(config, input, messages, mr);
 }
 
 /** The request tail shared by both build paths: tools, then the
@@ -243,8 +327,12 @@ function toOpenAIRequest(config: ProviderConfig, input: ModelInput, mr: Mandator
  *  ω99-42: `repairBody` (the mandatory-reasoning repair, when armed) merges
  *  AFTER the effort fields — same keys, new values, so the repaired body
  *  differs from the rejected one only in the request-level reasoning
- *  fields; the messages (the prefix-cache key material) are byte-identical. */
-function assembleOpenAIBody(config: ProviderConfig, input: ModelInput, messages: unknown[], repairBody?: Record<string, unknown>): Record<string, unknown> {
+ *  fields; the messages (the prefix-cache key material) are byte-identical.
+ *  139 E16: the per-call negotiation shapes the effort fields the same
+ *  prefix-safe way — a clamp swaps the level (same keys, new values), a
+ *  drop omits the fields entirely, and the leg's VERIFIED levels verdict
+ *  pre-clamps later requests (no 400 round-trip first). */
+function assembleOpenAIBody(config: ProviderConfig, input: ModelInput, messages: unknown[], mr: MandatoryReasoningCall): Record<string, unknown> {
   const tools = input.tools.map((t) => ({
     type: "function",
     function: { name: t.name, description: t.description, parameters: t.parameters },
@@ -257,11 +345,17 @@ function assembleOpenAIBody(config: ProviderConfig, input: ModelInput, messages:
   // boundary (validatedInputEffort); ω-2a routes both this and the repair
   // gates through effectiveReasoningEffort so they can never disagree.
   const effort = effectiveReasoningEffort(input, config);
-  if (effort !== undefined) {
-    Object.assign(body, reasoningFormatBody(resolveReasoningContext(config, input), effort));
+  const neg = mr.effortNegotiation;
+  if (effort !== undefined && neg?.drop !== true) {
+    let eff = neg?.clamp;
+    if (eff === undefined) {
+      const learned = mr.effortFlag?.levels;
+      eff = learned !== undefined && mr.effortFlag?.dropped !== true ? (clampEffortToAccepted(effort, learned) ?? effort) : effort;
+    }
+    Object.assign(body, reasoningFormatBody(resolveReasoningContext(config, input), eff));
   }
-  if (repairBody !== undefined) {
-    Object.assign(body, repairBody);
+  if (mr.body !== undefined) {
+    Object.assign(body, mr.body);
   }
   // M45: a configured completion cap rides last (budget-critical side calls
   // only; the main loop never sets it). ω-2b (I1-b): a per-INPUT cap overrides
@@ -291,5 +385,5 @@ export async function buildOpenAIRequestBody(
   const projected: ModelInput = projectedMessages === input.messages ? input : { ...input, messages: projectedMessages };
   if (!inputHasImages(projected)) return toOpenAIRequest(config, projected, mr);
   const messages = await imageWireMessages(config, projected, imageCtx);
-  return assembleOpenAIBody(config, projected, messages, mr.body);
+  return assembleOpenAIBody(config, projected, messages, mr);
 }

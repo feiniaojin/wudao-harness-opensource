@@ -68,6 +68,14 @@ export interface ModelUsage {
    *  one describes a tokenizer/window that no longer applies, and is
    *  dropped. Omitted when unknown (scripted models, odd gateways). */
   readonly model?: string;
+  /** 调研 139 C9 (kimi 9eda9fb): the gateway's request id for THIS call,
+   *  read from the response headers at the provider boundary (candidate
+   *  order x-request-id → request-id, case-insensitive; the streaming path
+   *  reads the FIRST 2xx response headers). The id ops asks for when
+   *  chasing a gateway 413 or a cache break — the row is the per-step
+   *  provider/model/requestId attribution triple. Omit-never-null: absent
+   *  when the endpoint sends no id header (never fabricated, never null). */
+  readonly requestId?: string;
 }
 
 // What core sends to a model for one generation call.

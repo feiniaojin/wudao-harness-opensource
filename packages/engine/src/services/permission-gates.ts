@@ -5,9 +5,9 @@
 import type { PermissionDecision } from "@wudao-org/core";
 import type { Sidecar, SidecarVerdict } from "./sidecar.js";
 import type { Mode } from "./permission-modes.js";
-import { READ_TOOLS } from "./permission-modes.js";
-import { ruleMatches, protectedSettingsFile, credentialMaterialPath } from "./permission-rules.js";
-import type { PermissionSettings } from "./permission-settings.js";
+import { READ_TOOLS, safeWorkspaceCommand } from "./permission-modes.js";
+import { ruleMatches, strictRuleMatches, unsplittableCommand, protectedSettingsFile, credentialMaterialPath } from "./permission-rules.js";
+import type { GatePermissionSettings } from "./permission-settings.js";
 
 // ---------------------------------------------------------------------------
 // M63-A — the PermissionRequest hook layer: the deterministic policy engine.
@@ -57,20 +57,40 @@ export interface PermissionRequestHookOpts {
 /** ω99-21 — compose the immune-ask ceiling predicate over the LIVE settings:
  *  true when the call (a) targets a protected runtime-policy/hook-source
  *  file (protectedSettingsFile, incl. the .wudao/extensions|plugin trees),
- *  (b) hits an operator settings.ask rule (same ruleMatches the gate's layer
- *  4 uses), or (c) touches credential material (credentialMaterialPath).
- *  These are exactly the three ask layers whose semantics are "only a human
- *  may clear this" — a hook allow may not. Every hook-layer construction
- *  site (createPermissionGate, the REPL gate, the session-engine driver
- *  gate, the TUI gates) composes THIS factory, so the ceiling is identical
- *  everywhere and rides the watcher's hot reload. */
+ *  (b) hits an operator settings.ask rule (same strictRuleMatches the gate's
+ *  layer 4 uses — 调研 139 A1: compound commands evaluate per segment here
+ *  too), (c) touches credential material (credentialMaterialPath), (d)
+ *  调研 139 A1 — is a shell command the segmenter cannot safely split
+ *  (decideRichPermission's layer 2.5 fail-closed ask: a hook allow must not
+ *  silently pass what the rule engine cannot read), or (e) 调研 139 A2 —
+ *  runs while a settings tier that MAY declare deny rules is unreadable
+ *  (degraded; the gate's layer 2.7 fail-closed ask — a hook allow may not
+ *  stand in for rules nobody can read; read-only lane exempt, same shape
+ *  as 2.7). These are exactly the
+ *  ask layers whose semantics are "only a human may clear this" — a hook
+ *  allow may not. Every hook-layer construction site (createPermissionGate,
+ *  the REPL gate, the session-engine driver gate, the TUI gates) composes
+ *  THIS factory, so the ceiling is identical everywhere and rides the
+ *  watcher's hot reload. */
 export function immuneAskCeiling(
-  getSettings: () => Promise<PermissionSettings>,
+  getSettings: () => Promise<GatePermissionSettings>,
 ): (toolName: string, input: Record<string, unknown>) => Promise<boolean> {
-  return async (toolName, input) =>
-    protectedSettingsFile(toolName, input) !== undefined
-    || credentialMaterialPath(toolName, input) !== undefined
-    || (await getSettings()).ask.some((rule) => ruleMatches(rule, toolName, input));
+  return async (toolName, input) => {
+    const settings = await getSettings();
+    // 调研 139 A2（hermes #166271 同形）——degraded 态同入天花板：hook
+    // allow 不能清掉「可能声明过 deny」层的 fail-closed（deny 优先于一切
+    // 放行）。只读车道与 decideRichPermission 层 2.7 同形豁免。
+    if (settings.degraded !== undefined && settings.degraded.length > 0) {
+      const cmd = input["command"];
+      const readOnlyLane = READ_TOOLS.has(toolName)
+        || (toolName === "shell" && typeof cmd === "string" && safeWorkspaceCommand(cmd));
+      if (!readOnlyLane) return true;
+    }
+    return protectedSettingsFile(toolName, input) !== undefined
+      || credentialMaterialPath(toolName, input) !== undefined
+      || unsplittableCommand(toolName, input)
+      || settings.ask.some((rule) => strictRuleMatches(rule, toolName, input));
+  };
 }
 
 /** Wrap the static decision with the PermissionRequest hook layer. `getMode`

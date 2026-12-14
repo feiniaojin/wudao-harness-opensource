@@ -345,6 +345,39 @@ export function deepMergeSettings(
 // The layered reader
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// 调研 139 A2（hermes #166271 同形修复）——读失败的结构化记录
+// ---------------------------------------------------------------------------
+
+/** 一层 settings 在场但读不出/解析坏的结构化记录。`mayDeclareDeny` =
+ *  这次失败能否排除「文件里声明过 deny 规则」：读不出（EACCES/EIO…）
+ *  排除不了；文本含 NUL（UTF-16/二进制写坏——loader 解不开且
+ *  d\0e\0n\0y 拼写躲过键扫描）排除不了；raw 文本里出现 deny 形状的键
+ *  排除不了。纯展示性的坏文件（截断的 display 节等）保持可用——
+ *  hermes 裁定：不能声明规则的文件不是威胁。权限面只对
+ *  mayDeclareDeny 的条目 fail-closed；本字段是纯增量，warnings 文案
+ *  与 effective 的既有降级语义逐字节不变。 */
+export interface SettingsTierReadFailure {
+  readonly tier: "global" | "project" | "local";
+  readonly path: string;
+  /** "unreadable" = 文件在场但读不出；"malformed-json" = 读出但解析坏；
+   *  "not-an-object" = 合法 JSON 但顶层非对象。 */
+  readonly kind: "unreadable" | "malformed-json" | "not-an-object";
+  readonly mayDeclareDeny: boolean;
+}
+
+// hermes `_DENY_KEY_RE` 同形：任何 deny 形状的键（JSON 的 "deny":、
+// YAML 各拼写、注释里的）都算「可能声明过 deny」。宽方向的误报只是
+// 多一次人工确认；窄方向的漏报是 deny 面失守。
+const DENY_KEY_RE = /(?<![\w-])["']?deny["']?\s*:/;
+
+/** NUL 字节 = loader 解不开的编码（Windows PowerShell 5.1 `>` / Out-File
+ *  写出的 UTF-16、或二进制垃圾），其文本里 d\0e\0n\0y 拼写躲过键扫描
+ *  ——hermes a86ae1db50 同形：一律按排除不了处理。 */
+function mayDeclareDenyInText(text: string): boolean {
+  return text.includes("\0") || DENY_KEY_RE.test(text);
+}
+
 /** Which tier supplied a top-level key (for /config source annotation). */
 export type SettingsKeySource =
   | "global"
@@ -377,30 +410,41 @@ export interface LayeredSettings {
    *  Structured, prose-free. Non-empty ⇒ the workspace's settings are
    *  untrusted content (cloneable file). */
   readonly projectEscalations: readonly string[];
+  /** 调研 139 A2：在场但读不出/解析坏的层（结构化；缺席层不算失败）。
+   *  纯增量字段——warnings/effective 的既有降级语义逐字节不变；权限面
+   *  据此（mayDeclareDeny 条目）fail-closed，显示面消费方不受影响。 */
+  readonly degradedTiers: readonly SettingsTierReadFailure[];
 }
 
 /** Parse one tier's settings.json. Missing/empty → {}; malformed → one
- *  warning + {} (the whole tier drops, never the process). */
-async function readTier(path: string, tier: "global" | "project" | "local", warn: (m: string) => void): Promise<Record<string, unknown>> {
+ *  warning + {} (the whole tier drops, never the process). 调研 139 A2:
+ *  读失败同时以结构化 SettingsTierReadFailure 上报（ENOENT 的缺席层
+ *  不算——缺席是合法默认，不是坏读）。 */
+async function readTier(path: string, tier: "global" | "project" | "local", warn: (m: string) => void): Promise<{ readonly record: Record<string, unknown>; readonly failure?: SettingsTierReadFailure }> {
   let text: string | undefined;
   try {
     text = await readFile(path, "utf8");
-  } catch {
-    return {}; // absent tier — silent (defaults)
+  } catch (err) {
+    // ENOENT = 缺席层（静默 defaults，旧语义）；其他错误（EACCES/EIO/
+    // EISDIR…）= 文件在场但读不出——排除不了 deny 声明。
+    if ((err as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") {
+      return { record: {}, failure: { tier, path, kind: "unreadable", mayDeclareDeny: true } };
+    }
+    return { record: {} }; // absent tier — silent (defaults)
   }
-  if (!text.trim()) return {};
+  if (!text.trim()) return { record: {} }; // 空文件声明不了规则（hermes：保持可用）
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch (err) {
     warn(`⚠️ ${path} 不是合法的 JSON（${err instanceof Error ? err.message : String(err)}）——${tier} settings 已忽略`);
-    return {};
+    return { record: {}, failure: { tier, path, kind: "malformed-json", mayDeclareDeny: mayDeclareDenyInText(text) } };
   }
   if (!isPlainObject(parsed)) {
     warn(`⚠️ ${path}：顶层应为对象——${tier} settings 已忽略`);
-    return {};
+    return { record: {}, failure: { tier, path, kind: "not-an-object", mayDeclareDeny: mayDeclareDenyInText(text) } };
   }
-  return stripProtoKeys(parsed, path, warn);
+  return { record: stripProtoKeys(parsed, path, warn) };
 }
 
 /** Read all three tiers, apply the trust gate to the cloneable two, merge.
@@ -417,15 +461,24 @@ export async function loadLayeredSettings(
 ): Promise<LayeredSettings> {
   const globalHome = resolveGlobalHome(env);
   const warnings: string[] = [];
-  const global = await readTier(globalSettingsPath(env), "global", (m) => { warnings.push(m); warn(m); });
-  const rawProject = await readTier(projectSettingsPath(workspaceRoot), "project", (m) => { warnings.push(m); warn(m); });
+  // 调研 139 A2：三层的读失败以结构化记录随结果上行（单次读取即定夺——
+  // hermes ad3a8ccc0b 的纪律：规则与「规则能否读到」的判定来自同一次读）。
+  const degradedTiers: SettingsTierReadFailure[] = [];
+  const globalRead = await readTier(globalSettingsPath(env), "global", (m) => { warnings.push(m); warn(m); });
+  if (globalRead.failure !== undefined) degradedTiers.push(globalRead.failure);
+  const global = globalRead.record;
+  const projectRead = await readTier(projectSettingsPath(workspaceRoot), "project", (m) => { warnings.push(m); warn(m); });
+  if (projectRead.failure !== undefined) degradedTiers.push(projectRead.failure);
+  const rawProject = projectRead.record;
   const sanitized = sanitizeProjectTier(rawProject);
   for (const w of sanitized.warnings) {
     warnings.push(w);
     warn(w);
   }
   // M62 §3: the local tier — same trust gate, own file label.
-  const rawLocal = await readTier(localSettingsPath(workspaceRoot), "local", (m) => { warnings.push(m); warn(m); });
+  const localRead = await readTier(localSettingsPath(workspaceRoot), "local", (m) => { warnings.push(m); warn(m); });
+  if (localRead.failure !== undefined) degradedTiers.push(localRead.failure);
+  const rawLocal = localRead.record;
   const sanitizedLocal = sanitizeUntrustedTier(rawLocal, ".wudao/settings.local.json");
   for (const w of sanitizedLocal.warnings) {
     warnings.push(w);
@@ -458,7 +511,7 @@ export async function loadLayeredSettings(
     if (lk.has(key)) parts.push("local");
     keySources[key] = parts.join("+") as SettingsKeySource;
   }
-  return { globalHome, global, project: projectRecord, local: localRecord, effective, keySources, warnings, projectEscalations };
+  return { globalHome, global, project: projectRecord, local: localRecord, effective, keySources, warnings, projectEscalations, degradedTiers };
 }
 
 // ---------------------------------------------------------------------------

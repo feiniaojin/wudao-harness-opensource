@@ -17,8 +17,11 @@ import { createTaskTool } from "../src/tools/task.js";
  *  must be legible to the model, and a hidden reachability rule it cannot
  *  read is a trap it cannot avoid). 137 B3: +180 for read_file's rev
  *  sentence + example (historical reads without checkout — the capability
- *  must be legible to the model or it shells out to git instead). */
-const TOTAL_DESCRIPTION_BUDGET_CHARS = 4_500;
+ *  must be legible to the model or it shells out to git instead). 139 D12:
+ *  +150 for edit's NFC/NFD sentence (a model that wrote decomposed accents
+ *  must know the match ladder forgives it — otherwise it assumes strict
+ *  bytes and burns a round-trip re-reading the file). */
+const TOTAL_DESCRIPTION_BUDGET_CHARS = 4_650;
 
 describe("tool description audit budget (M53 §5)", () => {
   const tools = [

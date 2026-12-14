@@ -6,11 +6,13 @@
 // （withModelFallback）成了环。判定需要 openai-compatible 里的类型化错误类
 // （instanceof 判据），所以连同这三个类（及其构造器依赖 sniffOverloadBody）
 // 一起下沉到本模块 —— 依赖图变为无环：
-//   model-failure（零包内依赖）← model-fallback ← openai-compatible（再 re-export）
+//   model-failure（叶依赖：@wudao-org/core + config.js 的 REASONING_EFFORTS
+//   词表——139 E16 接受档解析的单一事实源，config 是叶子模块无环）←
+//   model-fallback ← openai-compatible（再 re-export）
 // openai-compatible.ts 对这些名字逐名 re-export，既有导入方（anthropic/
 // responses/测试/index）零改动；类的定义全仓唯一，instanceof 语义逐字节不变。
 import { UnsupportedContentError, MAX_TOKENS_THINKING_BUDGET_CONFLICT_CODE, CONFIG_CAP_ALSO_CONFLICTS_FIELD } from "@wudao-org/core";
-import type { ReasoningEffort } from "./config.js";
+import { REASONING_EFFORTS, type ReasoningEffort } from "./config.js";
 
 // ---------------------------------------------------------------------------
 // M47 §7 (A6): 429 overload body-sniffing. Z.AI / Zhipu (bigmodel.cn) express
@@ -303,6 +305,169 @@ export class ReasoningMandatoryError extends Error {
   }
 }
 
+// ---------------------------------------------------------------------------
+// 调研 139 E16 — the typed reasoning-effort rejection + the accepted-set
+// parsers (hermes dc5648d2d4 + 9f2d219a85 + fb54707aad, wudao layering).
+// A chat-template-backed endpoint (llama-server, vLLM, GLM-5.3-on-vLLM) can
+// REFUSE the reasoning_effort the request carried — HTTP 400, either the
+// llama-server prose ('reasoning_effort "medium" is not supported by the
+// chat template, supported levels: low, high, xhigh') or vLLM's structured
+// body (code unsupported_value + a `supported` list). Before this family the
+// 400 surfaced as a generic ProviderHttpError — unidentifiable, unhealable —
+// and the ONLY protection was the send-time static catalog (effort-catalog /
+// MODEL_EFFORT_PINS / the engine preflight), which covers exactly the
+// cataloged providers and degrades to「未验证」for custom endpoints.
+// ---------------------------------------------------------------------------
+
+/** The effort-rejection body vocabulary, anchored on the field token (a body
+ *  that never names reasoning_effort — the mandatory family, the
+ *  context-length family, a complaint about some other parameter — never
+ *  classifies here). Two error-body shapes of record plus the
+ *  unknown-parameter family; conservative on purpose. */
+export const EFFORT_REJECTION_BODY_SIGNATURES: readonly RegExp[] = [
+  // llama-server prose (hermes dc5648d2d4 / #164122 live recording):
+  // 'reasoning_effort "medium" is not supported by the chat template, …'
+  // — and vLLM's message wording: "reasoning_effort: 'high' is not a level
+  // this model's chat template takes. …"
+  /reasoning_effort[^.\n]{0,160}?(?:not supported|unsupported|not a level|is invalid|invalid value)/i,
+  // Word-order twin — the unknown/unsupported-parameter family NAMING the
+  // field: "Unknown parameter: 'reasoning_effort'", "Unrecognized request
+  // argument supplied: reasoning_effort" (hermes #112781 family).
+  /(?:unknown|unsupported|unrecognized|invalid)[^.\n]{0,120}?reasoning_effort/i,
+  // Structured param naming the field — message-less relays (hermes #100536):
+  // {'error': {'param': 'reasoning_effort', 'code': 'invalid_reasoning_effort'}}
+  /["']param["']\s*:\s*["']reasoning_effort["']/,
+];
+
+/** True iff the status/body pair is a reasoning-effort rejection: HTTP 400
+ *  (same status discipline as the mandatory family — a 5xx/429 carrying the
+ *  same text keeps its existing transport path) plus a body signature. */
+export function isReasoningEffortRejection(
+  status: number,
+  body: string,
+  signatures: readonly RegExp[] = EFFORT_REJECTION_BODY_SIGNATURES,
+): boolean {
+  return status === 400 && signatures.some((re) => re.test(body));
+}
+
+/** The enabled-effort ladder, weakest first — REASONING_EFFORTS
+ *  (config.ts) minus "none": a clamp NEVER targets the disable (clamping a
+ *  "minimal"-style ask onto "none" would silently switch thinking off —
+ *  hermes' own pinned law). Local to preserve model-failure's zero-package
+ *  dependency floor; r139-e16's test pins the family against
+ *  REASONING_EFFORTS so a ladder drift goes loud, never silent. */
+const EFFORT_LADDER: readonly ReasoningEffort[] = ["low", "medium", "high", "max"];
+
+/** The accepted-set list in an effort-rejection body — vLLM's structured
+ *  `supported: [...]` JSON field OR llama-server's `supported levels: …`
+ *  prose (message order, deduped, filtered to this repo's effort
+ *  vocabulary). EMPTY when neither shape parses — the caller then drops the
+ *  effort fields instead of guessing. `\b` keeps "unsupported levels:" from
+ *  ever reading as an accepted list (no word boundary inside "unsupported"). */
+const REJECTION_SUPPORTED_LEVELS_RE = /\bsupported levels?\s*:\s*([\w ,-]+)/; // never "unsupported levels:"
+// vLLM's structured form: a QUOTED JSON key only (escaped when the body is
+// nested inside a message string) — prose such as "values not supported:
+// ['max']" names the REFUSED levels and must never parse as an accepted list.
+const REJECTION_SUPPORTED_FIELD_RE = /\\?["']supported\\?["']\s*:\s*\[([^\]]*)\]/;
+
+export function parseAcceptedEfforts(body: string): readonly ReasoningEffort[] {
+  const text = (body ?? "").toLowerCase();
+  const match = REJECTION_SUPPORTED_LEVELS_RE.exec(text) ?? REJECTION_SUPPORTED_FIELD_RE.exec(text);
+  if (match === null) return [];
+  // Whole tokens (hyphens kept): no "low" out of "low-latency".
+  const words = (match[1] ?? "").match(/[\w-]+/g) ?? [];
+  const vocab = new Set<string>(REASONING_EFFORTS);
+  return [...new Set(words.filter((w) => vocab.has(w)))] as readonly ReasoningEffort[];
+}
+
+/** Clamp a requested effort onto the levels a rejection said it accepts: the
+ *  NEAREST WEAKER accepted level; when nothing weaker exists, the weakest
+ *  accepted level (the floor — the closest honest match, never a brick);
+ *  never "none" (a disable is never a degradation target); the requested
+ *  level itself when already accepted; undefined when no enabled level is
+ *  available (an only-none list) or the request was itself a rejected
+ *  disable — the mandatory family owns enablement, the clamp never guesses.
+ *  Monotonic: a stronger request never resolves weaker than a weaker one. */
+export function clampEffortToAccepted(
+  requested: ReasoningEffort,
+  accepted: readonly ReasoningEffort[],
+): ReasoningEffort | undefined {
+  const levels: readonly ReasoningEffort[] = accepted.filter((l) => l !== "none");
+  if (levels.length === 0) return undefined;
+  if (levels.includes(requested)) return requested;
+  const idx = EFFORT_LADDER.indexOf(requested);
+  if (idx < 0) return undefined; // a rejected "none" — never a clamp target
+  const rank = (l: ReasoningEffort): number => EFFORT_LADDER.indexOf(l);
+  const below = levels.filter((l) => rank(l) < idx);
+  if (below.length > 0) return below.reduce((a, b) => (rank(a) >= rank(b) ? a : b));
+  return levels.reduce((a, b) => (rank(a) <= rank(b) ? a : b));
+}
+
+/** The typed reasoning-effort rejection (the negotiation ladder's error
+ *  face — ReasoningMandatoryError's sister). repairable flavors ride the
+ *  existing retry ladder ONCE each, consuming its shared per-turn budget:
+ *    clamp — the body listed accepted levels and the nearest one differs
+ *      from the request: the retry goes out AT that level (same keys, new
+ *      values — messages bytes untouched, prefix-cache safe by
+ *      construction).
+ *    drop — no parseable list, a refused clamp, or a rejected shape the
+ *      clamp cannot express: the retry omits the effort fields entirely
+ *      (the route default). Once VERIFIED (2xx) the per-leg verdict keeps
+ *      later requests fieldless — 「本会话 effort 已弃」.
+ *  terminal — both chances spent (the drop retry was refused too): the
+ *  typed error surfaces with actionable guidance; never a third retry,
+ *  never a fallback leg (route semantics, not model health), never
+ *  compression. */
+export class ReasoningEffortRejectedError extends Error {
+  readonly status: number;
+  readonly body: string;
+  /** Attribution: the config's provider id (fallback baseURL) + the effort
+   *  the rejected request actually carried. */
+  readonly provider: string;
+  declare readonly effortSent?: ReasoningEffort;
+  /** The accepted levels the body listed (message order); EMPTY when the
+   *  body named none (the drop branch's trigger). */
+  readonly accepted: readonly ReasoningEffort[];
+  /** Which retry the repair arms — "terminal" when both chances are spent. */
+  readonly repair: "clamp" | "drop" | "terminal";
+  /** The clamp target (repair === "clamp" only). */
+  declare readonly clampTo?: ReasoningEffort;
+
+  /** The ladder gate's view: a negotiation chance is still armed. */
+  get repairable(): boolean {
+    return this.repair !== "terminal";
+  }
+
+  constructor(
+    which: "request" | "stream",
+    status: number,
+    body: string,
+    provider: string,
+    info: {
+      readonly effortSent?: ReasoningEffort;
+      readonly accepted: readonly ReasoningEffort[];
+      readonly repair: "clamp" | "drop" | "terminal";
+      readonly clampTo?: ReasoningEffort;
+    },
+  ) {
+    super(
+      (info.repair === "clamp"
+        ? `provider ${which} failed: ${status} ${body} — the endpoint rejected reasoning effort ${info.effortSent}; retrying at ${info.clampTo} (the nearest level it accepts)`
+        : info.repair === "drop"
+          ? `provider ${which} failed: ${status} ${body} — the endpoint rejected the reasoning-effort fields; retrying without them (the route default) for this session`
+          : `provider ${which} failed: ${status} ${body} — the endpoint rejected the reasoning-effort fields and both negotiation retries failed; set a supported effort (e.g. /effort low) or switch to an endpoint that accepts reasoning effort`).trim(),
+    );
+    this.name = "ReasoningEffortRejectedError";
+    this.status = status;
+    this.body = body;
+    this.provider = provider;
+    if (info.effortSent !== undefined) this.effortSent = info.effortSent;
+    this.accepted = info.accepted;
+    this.repair = info.repair;
+    if (info.clampTo !== undefined) this.clampTo = info.clampTo;
+  }
+}
+
 /** True when an error may trigger a CROSS-provider fallback leg (2026-11-25，
  *  真机定谳后的新链）：别家的凭据、配额、路由、网关都是独立的——所以同供应商
  *  链里「永不 fallback」的几类（key 类 401/403、账户级配额窗、强制推理路由、
@@ -339,6 +504,11 @@ export function isModelFallbackEligible(err: unknown): boolean {
   // identical 400 (and the repairable flavor already rode the ladder once).
   // The recovery is the typed guidance (or the repair), never a fallback.
   if (err instanceof ReasoningMandatoryError) return false;
+  // 139 E16: an effort-rejection is ROUTE semantics, not model health — a
+  // sibling model on the same chat-template endpoint re-hits the identical
+  // 400 (and the negotiation already rode the ladder once per chance). The
+  // recovery is the clamp/drop (or the typed guidance), never a fallback.
+  if (err instanceof ReasoningEffortRejectedError) return false;
   // 113-B3: an account-level quota window is PROVIDER-scoped — a sibling
   // model on the same capped account burns the same quota. The park lane
   // (the CLI's parked run + reset wake) owns the recovery, never a fallback.

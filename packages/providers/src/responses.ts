@@ -3,6 +3,7 @@ import type { AgentMessage, AssistantMessage, ModelClient, ModelInput, ModelStre
 import { UnsupportedContentError, offloadRequestFiles } from "@wudao-org/core";
 import { createKeyPool, cooldownClassForStatus } from "./key-pool.js";
 import { normalizeReasoning } from "./reasoning-blank.js";
+import { requestIdFromHeaders } from "./request-id.js";
 import { MissingRuntimeKeyError } from "./model-failure.js";
 import { createRatePauseWindow, DEFAULT_RATE_PAUSE_MS, type RatePauseWindow } from "./rate-pause.js";
 import type { KeyPool } from "./key-pool.js";
@@ -12,6 +13,8 @@ import type { ProviderOptions } from "./openai-compatible.js";
 import { applyWirePersona, mergeBodyOverlay } from "./persona/apply.js";
 import { gatewayExtraHeaders } from "./header-validation.js";
 import type { PersonaRuntime } from "./persona/runtime.js";
+// 调研 139 A3：跨源重定向拒绝——doFetch 解析处钉首请求 origin。
+import { originPinnedFetch } from "./redirect-guard.js";
 import { ProviderHttpError, isContextLengthFailure, parseContextLimitBody, ContextLengthError } from "./openai-compatible.js";
 // OOM 上限（r1a task 2）：与 openai 引擎同一常量、同一截断方向（逐字照抄其用法，
 // 不自创第二语义）——只截断响应侧本地解析缓冲，永不触碰请求构造/序列化。
@@ -201,16 +204,23 @@ async function postResponses(config: ProviderConfig, input: ModelInput, doFetch:
 async function generateResponsesOnce(config: ProviderConfig, input: ModelInput, doFetch: typeof fetch, keyPool: KeyPool, ratePause: RatePauseWindow, persona: PersonaRuntime | undefined): Promise<AssistantMessage> {
   const startedAt = Date.now();
   const res = await postResponses(config, input, doFetch, keyPool, ratePause, persona, false);
+  // 调研 139 C9：2xx 响应头里的 request id 盖进 usage 行（缺头=缺字段）。
+  const requestId = requestIdFromHeaders(res.headers);
   // res.json() 在本 lib 下类型为 {}；payload?.output 需要显式 any（同 anthropic.ts 的宽松解析）。
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const payload: any = await res.json();
-  input.onUsage?.(responsesUsage(payload, Date.now() - startedAt));
+  input.onUsage?.({
+    ...responsesUsage(payload, Date.now() - startedAt),
+    ...(requestId !== undefined ? { requestId } : {}),
+  });
   return fromResponsesOutput(payload?.output);
 }
 
 async function* streamResponsesOnce(config: ProviderConfig, input: ModelInput, doFetch: typeof fetch, keyPool: KeyPool, ratePause: RatePauseWindow, persona: PersonaRuntime | undefined, streamIdle: StreamIdleRuntime): AsyncGenerator<ModelStreamEvent> {
   const startedAt = Date.now();
   const res = await postResponses(config, input, doFetch, keyPool, ratePause, persona, true);
+  // 调研 139 C9：首个 2xx 响应头（同 openai 引擎 streamOnce 的时机）。
+  const requestId = requestIdFromHeaders(res.headers);
   const items: unknown[] = [];
   let finalUsage: unknown;
   // ω99-44: terminal tracking + attribution chars — EOF with sawTerminal=false
@@ -239,7 +249,10 @@ async function* streamResponsesOnce(config: ProviderConfig, input: ModelInput, d
   // was cut. No synthetic done, no fabricated usage — the typed error walks the
   // ladder as retryable transport (same seam/streamOnce semantics).
   if (!sawTerminal) throw new TruncatedStreamError("responses", sawChars);
-  input.onUsage?.(responsesUsage({ usage: finalUsage }, Date.now() - startedAt));
+  input.onUsage?.({
+    ...responsesUsage({ usage: finalUsage }, Date.now() - startedAt),
+    ...(requestId !== undefined ? { requestId } : {}), // 调研 139 C9
+  });
   yield { type: "done", message: fromResponsesOutput(items) };
 }
 
@@ -254,7 +267,8 @@ function isResponsesStreamTerminal(ev: { type?: unknown }): boolean {
 }
 
 export function createResponsesProvider(config: ProviderConfig, options: ProviderOptions = {}): ModelClient {
-  const doFetch = options.fetch ?? fetch;
+  // 139 A3：钉 origin 的 fetch（hermes 终态方案——异源 redirect 即终态拒绝）。
+  const doFetch = originPinnedFetch(options.fetch ?? fetch);
   const keyPool = options.keyPool ?? createKeyPool(config.apiKeys ?? (config.apiKey !== undefined ? [config.apiKey] : []), { allowEmpty: config.apiKey === undefined });
   // 波次 7 #37 (a reference harness C1)：provider 级 429 暂停窗（同 openai-compatible 引擎）。
   const ratePause = options.ratePauseWindow ?? createRatePauseWindow();

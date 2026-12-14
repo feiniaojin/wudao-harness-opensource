@@ -15,6 +15,7 @@ import { ProviderHttpError, isContextLengthFailure, parseContextLimitBody } from
 // 不自创第二语义）——只截断响应侧本地解析缓冲，永不触碰请求构造/序列化。
 import { MAX_ACCUM_CHARS, TRUNCATED_MARK, capAccumulated } from "./openai-compatible.js";
 import { normalizeReasoning } from "./reasoning-blank.js";
+import { requestIdFromHeaders } from "./request-id.js";
 import { ContextLengthError } from "./openai-compatible.js";
 // 加固移植（r8 §4.1）：共享梯子 + M58 §B idle 看门狗 —— 与 openai 引擎同一套部件，
 // 零新分类逻辑（本适配器抛的 ProviderHttpError 消息本就匹配梯子的 regex）。
@@ -27,6 +28,8 @@ import {
   type RetryLadderOptions,
 } from "./openai-compatible.js";
 import { createStreamIdleGuard, resolveStreamIdleBudget, type StreamIdleRuntime } from "./stream-idle.js";
+// 调研 139 A3：跨源重定向拒绝——doFetch 解析处钉首请求 origin。
+import { originPinnedFetch } from "./redirect-guard.js";
 // r1a Task 3：共享的 M62 §7 有序模型 fallback 链装饰器（同一链、同一语义）。
 import { withModelFallback } from "./model-fallback.js";
 import type { StreamingModelClient } from "./model-fallback.js";
@@ -285,8 +288,14 @@ async function generateAnthropicOnce(config: ProviderConfig, input: ModelInput, 
   }
   // 波次 7 #37：2xx 证明暂停已过期（同 openai-compatible generateOnce）。
   ratePause.clear();
+  // 调研 139 C9：响应头里的 request id（Anthropic 官方拼写 request-id，
+  // x-request-id 网关拼写亦收）——盖进 usage 行，缺头=缺字段不捏造。
+  const requestId = requestIdFromHeaders(res.headers);
   const payload = await res.json();
-  input.onUsage?.(anthropicUsage(payload, Date.now() - startedAt));
+  input.onUsage?.({
+    ...anthropicUsage(payload, Date.now() - startedAt),
+    ...(requestId !== undefined ? { requestId } : {}),
+  });
   return fromAnthropicResponse(payload);
 }
 
@@ -447,6 +456,9 @@ async function* streamAnthropicOnce(config: ProviderConfig, input: ModelInput, d
   }
   // 波次 7 #37：2xx 证明暂停已过期。
   ratePause.clear();
+  // 调研 139 C9：首个 2xx 响应头里的 request id（同 generateAnthropicOnce；
+  // 流式的 usage 在 message_delta 才到，id 在建连时已在手）。
+  const requestId = requestIdFromHeaders(res.headers);
   let text = "";
   let reasoning = "";
   let usageIn = 0, usageCacheCreate = 0, usageCacheRead = 0, usageOut = 0;
@@ -523,6 +535,7 @@ async function* streamAnthropicOnce(config: ProviderConfig, input: ModelInput, d
     cacheHitTokens: usageCacheRead,
     cacheMissTokens: Math.max(0, usageIn + usageCacheCreate),
     completionTokens: usageOut, durationMs: Date.now() - startedAt,
+    ...(requestId !== undefined ? { requestId } : {}), // 调研 139 C9
   });
   const toolCalls = [...blocks.entries()].filter(([, b]) => b.tool).map(([idx, b]) => {
     const t = b.tool!;
@@ -567,7 +580,8 @@ async function* reclassifyAbortStream(gen: AsyncGenerator<ModelStreamEvent>, inp
 }
 
 export function createAnthropicProvider(config: ProviderConfig, options: ProviderOptions = {}): ModelClient {
-  const doFetch = options.fetch ?? fetch;
+  // 139 A3：钉 origin 的 fetch（hermes 终态方案——异源 redirect 即终态拒绝）。
+  const doFetch = originPinnedFetch(options.fetch ?? fetch);
   const keyPool = options.keyPool ?? createKeyPool(config.apiKeys ?? (config.apiKey !== undefined ? [config.apiKey] : []), { allowEmpty: config.apiKey === undefined });
   // 波次 7 #37 (a reference harness C1)：provider 级 429 暂停窗（同 openai-compatible 引擎）。
   const ratePause = options.ratePauseWindow ?? createRatePauseWindow();

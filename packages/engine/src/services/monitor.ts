@@ -116,6 +116,35 @@ export interface MonitorRuntime {
   stop(): void;
   /** Why monitoring is unavailable, when it is (kill-switch env). */
   readonly refusal?: string;
+  /** 139 E17（opencode wait 同形）：泊等一个 watch 的终态——单次工具调用
+   *  内等待，不占模型轮。undefined = 本会话从未有过该 id 的 watch。已
+   *  终结且终态还在队里 → 立即解析（终态体内联）；已终结且终态已被排
+   *  空（作为注入投递过）→ 立即诚实答（terminal:false）。同 id 多 wait
+   *  共享同一个 deferred——不重复注册。 */
+  wait(id: string): MonitorWaitInfo | undefined;
+  /** 139 E17：丢弃该 watch 已排队未投递的全部事件（去重键=作业 id）——
+   *  终态已被 wait 内联返回，排队副本是重复发射；更早的唤醒在终态内联
+   *  后是冗余噪声。幂等。 */
+  cancelPending(id: string): void;
+}
+
+/** 139 E17：monitor 侧 wait 的终态摘要（与 core 的 WaitJobTerminal 结构
+ *  同形——结构兼容即适配，不引反向依赖）。 */
+export interface MonitorWaitTerminal {
+  /** 短状态行："exit 0" / "error: killed by SIGTERM" / "stopped" / …。 */
+  readonly status: string;
+  /** 内联体：注入同款的塑形载荷（formatMonitorInjection 的产出）。 */
+  readonly body: string;
+  /** true = 真终态（内联后调用方应 cancelPending）；false = 诚实立即答。 */
+  readonly terminal: boolean;
+}
+
+/** 139 E17：一个 watch 的可等待句柄。 */
+export interface MonitorWaitInfo {
+  /** 人读标签（家族+目标）。 */
+  readonly label: string;
+  /** 共享终态 promise（每 watch 一个 deferred，绝不 reject）。 */
+  readonly done: Promise<MonitorWaitTerminal>;
 }
 
 export interface MonitorRuntimeOptions {
@@ -161,6 +190,10 @@ interface LiveWatch {
   watcher?: MonitorFileWatcherHandle;
   fileSize: number;
   debounceTimer?: NodeJS.Timeout;
+  /** 139 E17：wait 面的共享终态 deferred（懒建 memo——同 id 多 wait 拿到
+   *  同一个 promise 对象，不重复注册；terminate/stop/sweep 各自的收尾
+   *  路径恰好解析一次）。 */
+  waiters?: { readonly done: Promise<MonitorWaitTerminal>; resolve: (t: MonitorWaitTerminal) => void };
 }
 
 /** Build the session's monitor runtime. Never throws: the kill-switch env
@@ -180,6 +213,10 @@ export function createMonitorRuntime(opts: MonitorRuntimeOptions): MonitorRuntim
       takeInjection: () => undefined,
       tick: () => [],
       pending: () => [],
+      // 139 E17：kill-switch 下无 watch 诞生过——wait 恒 unknown（工具层报
+      // refusal 语义的 hint），cancelPending 恒 no-op。
+      wait: () => undefined,
+      cancelPending: () => {},
       stop: () => {},
       refusal: `disabled (${MONITOR_DISABLE_ENV}=1)`,
     };
@@ -240,6 +277,14 @@ export function createMonitorRuntime(opts: MonitorRuntimeOptions): MonitorRuntim
   const live = new Map<string, LiveWatch>();
   let queue = EMPTY_MONITOR_QUEUE;
   const timers = new Set<NodeJS.Timeout>();
+  // 139 E17：本会话出现过的全部 watch id（含已终结的）——wait 的 unknown
+  // （从未有过）与已终结各形的判定面。
+  const knownIds = new Set<string>();
+  // 139 E17：无终态事件的收尾（monitor_stop / 会话收编）按 id 记档——
+  // stop 之后来的 wait 拿到「stopped」的诚实答，而不是误报「终态已投递」
+  // （stop 本来就不发事件）。terminate() 的终态不入此表：它的载体是队
+  // 列（排队中→内联；已排空→已投递），二义性由队列表达。
+  const stoppedWatches = new Map<string, MonitorWaitTerminal>();
 
   const snapshot = (w: LiveWatch): MonitorWatch => ({
     id: w.id,
@@ -271,17 +316,22 @@ export function createMonitorRuntime(opts: MonitorRuntimeOptions): MonitorRuntim
     }
   };
 
+  /** The queue-facing enrichment: the event plus the ring as payload (spill
+   *  path when it exceeds the inline cap). Shared by the injection queue and
+   *  the E17 wait terminal — one shaping, two carriers. */
+  const enrichEvent = (w: LiveWatch, event: MonitorEvent): MonitorEvent => ({
+    ...event,
+    ...(w.buffer !== "" ? { output: w.buffer } : {}),
+    ...(w.buffer.length > MONITOR_INLINE_PAYLOAD_CHARS
+      ? (() => {
+          const p = spill(w.buffer);
+          return p !== undefined ? { spillPath: p } : {};
+        })()
+      : {}),
+  });
+
   const emit = (w: LiveWatch, event: MonitorEvent): void => {
-    const enriched: MonitorEvent = {
-      ...event,
-      ...(w.buffer !== "" ? { output: w.buffer } : {}),
-      ...(w.buffer.length > MONITOR_INLINE_PAYLOAD_CHARS
-        ? (() => {
-            const p = spill(w.buffer);
-            return p !== undefined ? { spillPath: p } : {};
-          })()
-        : {}),
-    };
+    const enriched = enrichEvent(w, event);
     queue = monitorQueuePush(
       queue,
       { event: enriched, injection: formatMonitorInjection(enriched, snapshot(w)) },
@@ -352,7 +402,89 @@ export function createMonitorRuntime(opts: MonitorRuntimeOptions): MonitorRuntim
     clearWatchMachinery(w, reason.kind === "ttl");
     const event = terminalEvent(snapshot(w), reason, now());
     emit(w, event);
+    // 139 E17：终态入队后立刻解析泊等者——工具的内联返回与队列里的副本
+    //  是同一终态的两份拷贝（同一 enrichEvent 塑形），调用方（wait 工具）
+    //  内联后 cancelPending 去重。
+    resolveWaiters(w, monitorTerminalOf(enrichEvent(w, event), w));
     return event;
+  };
+
+  /** 139 E17：watch 终态 → wait 的内联摘要。体=注入同款塑形（一个格式化
+   *  器、两种载具——注入是 user 消息，wait 是工具结果）。 */
+  const monitorTerminalOf = (event: MonitorEvent, w: LiveWatch): MonitorWaitTerminal => ({
+    status: terminalStatusLine(event),
+    body: formatMonitorInjection(event, snapshot(w)),
+    terminal: true,
+  });
+
+  const terminalStatusLine = (event: MonitorEvent): string => {
+    switch (event.kind) {
+      case "exit": return `command exited (${event.detail})`;
+      case "error": return `watch error: ${event.detail}`;
+      case "ttl": return `watch expired (${event.detail})`;
+      case "deleted": return `watch target deleted or unreadable (${event.detail})`;
+      default: return event.kind;
+    }
+  };
+
+  const resolveWaiters = (w: LiveWatch, t: MonitorWaitTerminal): void => {
+    if (w.waiters === undefined) return;
+    w.waiters.resolve(t);
+    // 单次语义：解析后置空引用——后到的（不可能的）二次解析无受体。
+    w.waiters = undefined;
+  };
+
+  /** 139 E17：wait 的解析序——活 watch 挂共享 deferred；无事件收尾
+   *  （stop/收编）→ 记档的 stopped 形；已终结且终态在队里 → 原样内联
+   *  （调用方去重）；已终结且终态已被排空 → 诚实「已投递」答。 */
+  const waitById = (id: string): MonitorWaitInfo | undefined => {
+    const w = live.get(id);
+    if (w !== undefined) {
+      if (w.waiters === undefined) {
+        let resolve!: (t: MonitorWaitTerminal) => void;
+        const done = new Promise<MonitorWaitTerminal>((res) => { resolve = res; });
+        w.waiters = { done, resolve };
+      }
+      return { label: watchLabel(w), done: w.waiters.done };
+    }
+    if (!knownIds.has(id)) return undefined;
+    // 无事件收尾（monitor_stop 在 wait 之前完成）：记档的 stopped 形。
+    const stopped = stoppedWatches.get(id);
+    if (stopped !== undefined) {
+      return { label: `watch ${id} (ended)`, done: Promise.resolve(stopped) };
+    }
+    // 已终结：队里还有它的终态事件 → 原样内联（调用方 cancelQueued 去重）。
+    const queued = queue.entries.find((e) => e.event.watchId === id && isTerminalEvent(e.event));
+    if (queued !== undefined) {
+      return {
+        label: `watch ${id} (ended)`,
+        done: Promise.resolve({
+          status: terminalStatusLine(queued.event),
+          body: queued.injection,
+          terminal: true,
+        }),
+      };
+    }
+    return {
+      label: `watch ${id} (ended)`,
+      done: Promise.resolve({
+        status: "already ended — its terminal event was already delivered as a [monitor] message",
+        body: "",
+        terminal: false,
+      }),
+    };
+  };
+
+  const isTerminalEvent = (event: MonitorEvent): boolean =>
+    event.kind === "exit" || event.kind === "error" || event.kind === "ttl" || event.kind === "deleted";
+
+  const watchLabel = (w: LiveWatch): string =>
+    `watch ${w.id} (${w.spec.kind} ${w.spec.target.replace(/\s+/g, " ").trim().slice(0, 60)})`;
+
+  /** 139 E17：丢弃该 id 的全部排队事件（幂等；其它 watch 的条目不动）。 */
+  const cancelPendingById = (id: string): void => {
+    if (!queue.entries.some((e) => e.event.watchId === id)) return;
+    queue = { entries: queue.entries.filter((e) => e.event.watchId !== id), dropped: queue.dropped };
   };
 
   const readDelta = async (w: LiveWatch): Promise<void> => {
@@ -428,6 +560,7 @@ export function createMonitorRuntime(opts: MonitorRuntimeOptions): MonitorRuntim
           throw new Error(`monitor watch cap reached: ${MONITOR_MAX_WATCHES_PER_SESSION} per session (monitor_stop one first)`);
         }
         const id = newMonitorId();
+        knownIds.add(id); // 139 E17: the unknown/already-delivered dichotomy face
         const w: LiveWatch = {
           spec: input,
           id,
@@ -511,6 +644,16 @@ export function createMonitorRuntime(opts: MonitorRuntimeOptions): MonitorRuntim
         live.delete(id);
         w.state = endWatch(w.state);
         clearWatchMachinery(w, true);
+        // 139 E17：泊等者不悬空——停掉也是终态（「stopped」，终态体里如实
+        //  说没有终态事件：询问者自己知道）；记档让 stop 之后来的 wait 拿
+        //  到同一诚实答。
+        const stoppedTerminal: MonitorWaitTerminal = {
+          status: "stopped (monitor_stop) — no terminal event fires for an explicit stop; the asker already knows",
+          body: "",
+          terminal: true,
+        };
+        resolveWaiters(w, stoppedTerminal);
+        stoppedWatches.set(id, stoppedTerminal);
         return true;
       },
       // 夜移 020 — the on-demand read (BashOutput paradigm). Live watches
@@ -537,12 +680,24 @@ export function createMonitorRuntime(opts: MonitorRuntimeOptions): MonitorRuntim
     },
     tick,
     pending: () => queue.entries.map((e) => e.event),
+    // 139 E17（opencode wait 同形）：泊等面 + 排队副本取消面。
+    wait: waitById,
+    cancelPending: cancelPendingById,
     stop: () => {
       if (timer !== undefined) clearInterval(timer);
       for (const w of [...live.values()]) {
         live.delete(w.id);
         w.state = endWatch(w.state);
         clearWatchMachinery(w, true);
+        // 会话收编也收泊等者——不悬空（同样记档，收编后来的 wait 拿到
+        // 「stopped」而非误报「已投递」）。
+        const swept: MonitorWaitTerminal = {
+          status: "stopped (session sweep) — the session is tearing down; the watch died with it",
+          body: "",
+          terminal: true,
+        };
+        resolveWaiters(w, swept);
+        stoppedWatches.set(w.id, swept);
       }
       // F2 (review 57): the SIGKILL escalations armed by the sweep above (and
       // any still pending from earlier kills) must RUN — a SIGTERM-ignoring

@@ -24,10 +24,11 @@ import { dedupeToolCallIds } from "./tool-call-ids.js";
 import { parseRetryAfterMs } from "./retry-after.js";
 import { readErrorBody } from "./error-body.js";
 import { tryQuotaParkError } from "./quota-park.js";
-import { ProviderHttpError, ReasoningMandatoryError, MissingRuntimeKeyError, isMandatoryReasoningRejection } from "./model-failure.js";
+import { ProviderHttpError, ReasoningMandatoryError, ReasoningEffortRejectedError, MissingRuntimeKeyError, isMandatoryReasoningRejection, isReasoningEffortRejection, parseAcceptedEfforts, clampEffortToAccepted } from "./model-failure.js";
 import { MAX_ACCUM_CHARS, TRUNCATED_MARK, canonicalJson, capAccumulated } from "./openai-messages.js";
 import { parseToolCallArguments } from "./json-arguments.js";
 import { normalizeReasoning } from "./reasoning-blank.js";
+import { requestIdFromHeaders } from "./request-id.js";
 import {
   armMandatoryReasoningFlag,
   buildOpenAIRequestBody,
@@ -36,6 +37,7 @@ import {
   normalizeOpenAiFinishReason,
   replayedReasoningTokens,
   toModelUsage,
+  verifyEffortNegotiation,
   type ChatCompletionResponse,
   type MandatoryReasoningCall,
   type WireUsage,
@@ -111,6 +113,14 @@ async function generateOnce(
     if (isMandatoryReasoningRejection(res.status, detail)) {
       throw classifyMandatoryRejection("request", res.status, detail, config, input, mr);
     }
+    // 139 E16: the reasoning-effort rejection classifies next (the
+    // vocabularies are disjoint — a mandatory body never names
+    // reasoning_effort, an effort body never says mandatory). Typed, carrying
+    // the accepted set the body listed, driving the per-call negotiation
+    // ladder: clamp → drop → terminal.
+    if (isReasoningEffortRejection(res.status, detail)) {
+      throw classifyEffortRejection("request", res.status, detail, config, input, mr);
+    }
     // r1a Task 4: the response's Retry-After rides the typed error (headers
     // only — the request bytes never see this). 波次 7 #37: the same deadline
     // also pauses the PROVIDER for later request entries — but only when the
@@ -133,6 +143,13 @@ async function generateOnce(
   // ω99-42: a SERVED request that ran under the repair arms the per-client
   // flag — every later request of this client is pre-armed (no 400 first).
   if (mr.body !== undefined) armMandatoryReasoningFlag(mr.flag);
+  // 139 E16: headers-OK on a negotiated request VERIFIES the clamp/drop —
+  // the per-leg verdict arms and the receipt fires once.
+  if (mr.effortNegotiation !== undefined) verifyEffortNegotiation(mr);
+  // 调研 139 C9: the gateway's request id rides the response headers — read
+  // once here (the 2xx answer's own headers), stamped onto the usage row
+  // below. Absent header → undefined → the row's field stays omitted.
+  const requestId = requestIdFromHeaders(res.headers);
 
   const json = (await res.json()) as ChatCompletionResponse;
   const choice = json.choices?.[0];
@@ -142,8 +159,9 @@ async function generateOnce(
   }
   if (json.usage) {
     // M70 §2: stamp the answering model's identity on the usage row (the
-    // loop's usage-anchor guard (a) keys on it).
-    input.onUsage?.(enrichUsage({ ...toModelUsage(json.usage), model: config.model }, Date.now() - startedAt, replayedReasoningTokens(input.messages, config.reasoningReplay ?? "never")));
+    // loop's usage-anchor guard (a) keys on it). 调研 139 C9: the gateway
+    // request id joins it — the per-step attribution triple.
+    input.onUsage?.(enrichUsage({ ...toModelUsage(json.usage), model: config.model }, Date.now() - startedAt, replayedReasoningTokens(input.messages, config.reasoningReplay ?? "never"), requestId));
   }
 
   // ω-1a: name-as-id endpoints echo the function name as the id — parallel
@@ -276,6 +294,11 @@ export async function* streamOnce(
     if (isMandatoryReasoningRejection(res.status, detail)) {
       throw classifyMandatoryRejection("stream", res.status, detail, config, input, mr);
     }
+    // 139 E16: same effort-rejection classification on the streaming path
+    // (see generateOnce) — the negotiated retry replays before the first delta.
+    if (isReasoningEffortRejection(res.status, detail)) {
+      throw classifyEffortRejection("stream", res.status, detail, config, input, mr);
+    }
     // r1a Task 4 + 波次 7 #37: same Retry-After + provider-pause wiring as
     // generateOnce (see there).
     const retryAfterMs = parseRetryAfterMs(res.headers);
@@ -293,6 +316,12 @@ export async function* streamOnce(
   // ω99-42: headers-OK on a repaired request = the route served the enabled
   // shape — arm the per-client pre-arm flag (see generateOnce).
   if (mr.body !== undefined) armMandatoryReasoningFlag(mr.flag);
+  // 139 E16: same verification seam on the streaming path (see generateOnce).
+  if (mr.effortNegotiation !== undefined) verifyEffortNegotiation(mr);
+  // 调研 139 C9: the FIRST 2xx response headers — the request id lives here,
+  // not in any later chunk; captured now (the usage row itself only arrives
+  // with the final chunk, the id is already in hand by then).
+  const requestId = requestIdFromHeaders(res.headers);
 
   const reader = (res.body as ReadableStream<Uint8Array>).getReader();
   const decoder = new TextDecoder();
@@ -573,8 +602,8 @@ export async function* streamOnce(
   );
   if (usage !== undefined) {
     // M70 §2: stamp the answering model's identity on the usage row (see
-    // generateOnce).
-    input.onUsage?.(enrichUsage({ ...usage, model: config.model }, Date.now() - startedAt, replayedReasoningTokens(input.messages, config.reasoningReplay ?? "never")));
+    // generateOnce). 调研 139 C9: the first-2xx request id rides along.
+    input.onUsage?.(enrichUsage({ ...usage, model: config.model }, Date.now() - startedAt, replayedReasoningTokens(input.messages, config.reasoningReplay ?? "never"), requestId));
   }
   yield {
     type: "done",
@@ -625,6 +654,58 @@ function classifyMandatoryRejection(
     && canonicalJson(repairBody) !== canonicalJson(sent);
   if (repairable) mr.body = repairBody;
   return new ReasoningMandatoryError(which, status, detail, config.provider ?? config.baseURL, effort, repairable);
+}
+
+/** 139 E16: classify one matched reasoning-effort rejection and arm the
+ *  per-call negotiation ladder (hermes dc5648d2d4 + 9f2d219a85 + fb54707aad,
+ *  wudao layering):
+ *    first hit  — the body's accepted set (vLLM's structured `supported`
+ *      list / llama-server's `supported levels:` prose) clamps the retry to
+ *      the NEAREST accepted level when one differs from the request;
+ *      everything else (no list, an only-none list, the requested level
+ *      already listed, a rejected disable) goes straight to the one-shot
+ *      DROP — omit the effort fields, the route default.
+ *    second hit — a refused clamp escalates to the drop (never a second
+ *      clamp: the route already contradicted its own list; hermes
+ *      fb54707aad's "drop only after a refused clamp" discipline).
+ *    third hit  — terminal: both chances spent, the typed error surfaces
+ *      with guidance (never a third retry, never a brick).
+ *  The mandatory repair (ω99-42) is a SISTER face, not a competitor: a drop
+ *  retry the route answers "reasoning is mandatory" classifies THERE (the
+ *  vocabularies are disjoint) and arms mr.body — each repair fires once per
+ *  call, neither swallows the other. */
+function classifyEffortRejection(
+  which: "request" | "stream",
+  status: number,
+  detail: string,
+  config: ProviderConfig,
+  input: ModelInput,
+  mr: MandatoryReasoningCall,
+): ReasoningEffortRejectedError {
+  const provider = config.provider ?? config.baseURL;
+  const effortSent = effectiveReasoningEffort(input, config);
+  const accepted = parseAcceptedEfforts(detail);
+  const neg = mr.effortNegotiation;
+  // A drop retry already went out and was refused again — both chances spent.
+  if (neg?.drop === true) {
+    return new ReasoningEffortRejectedError(which, status, detail, provider, { effortSent, accepted, repair: "terminal" });
+  }
+  // A clamp retry went out and was refused — escalate to the one-shot drop.
+  if (neg?.clamp !== undefined) {
+    mr.effortNegotiation = { drop: true, ...(effortSent !== undefined ? { abandonedEffort: effortSent } : {}) };
+    return new ReasoningEffortRejectedError(which, status, detail, provider, { effortSent, accepted, repair: "drop" });
+  }
+  // First hit: clamp onto the nearest accepted level when the body lists one
+  // the request can honestly move to (never a disable, never the identical
+  // request — a listed-but-refused level must not be re-sent).
+  const clamp = effortSent !== undefined && effortSent !== "none" ? clampEffortToAccepted(effortSent, accepted) : undefined;
+  if (clamp !== undefined && clamp !== effortSent) {
+    mr.effortNegotiation = { clamp, accepted, ...(effortSent !== undefined ? { originalEffort: effortSent } : {}) };
+    return new ReasoningEffortRejectedError(which, status, detail, provider, { effortSent, accepted, repair: "clamp", clampTo: clamp });
+  }
+  // No honest clamp: drop the effort fields once — the route default.
+  mr.effortNegotiation = { drop: true, ...(effortSent !== undefined ? { abandonedEffort: effortSent } : {}) };
+  return new ReasoningEffortRejectedError(which, status, detail, provider, { effortSent, accepted, repair: "drop" });
 }
 
 /** One attempt + at most one max_tokens self-repair retry (non-streaming).

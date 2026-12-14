@@ -110,15 +110,24 @@ export function resolveStreamIdleBudget(
  * The per-stream dual-tier watchdog state machine (shared by the openai
  * engine's inline SSE loop and the anthropic/responses sseDataLines).
  *
- *   arm()        (re)arm for a pending read. Idempotent WITHIN a gap: after a
- *                soft warning the hard timer keeps its original deadline.
- *   chunk(bytes) a read resolved with payload — the gap is over; both timers
- *                reset and the byte counter accrues.
+ *   arm()        arm for a pending read. Idempotent WITHIN a gap: after a
+ *                soft warning the hard timer keeps its original deadline,
+ *                and a re-arm only ever moves a deadline LATER.
+ *   chunk(bytes) a read resolved with payload — the gap is over; both tiers
+ *                are re-credited and the byte counter accrues.
  *   race(read)   race the pending read against the HARD tier only (the soft
  *                tier is a pure side-effect callback — it never wakes the
  *                consumer, never yields an event, and therefore can never
  *                trip the retry ladder's produced guard).
  *   dispose()    tear the timers down (finally seam).
+ *
+ * 调研 139 C8（qwen 1f0463a8）—— 单定时器自重武装：每档（soft/hard）每流
+ * 只 setTimeout 一次，deadline 只后移不重建。chunk 不再 clearTimeout +
+ * setTimeout + 新建 Promise（token 级流的热循环里是纯开销），只把两档
+ * deadline 推远；已武装的定时器按原排程触发后复查：deadline 被推远就按
+ * 差值自重武装，消费者持有 chunk 期间（读不挂起）触发则不动作也不重挂
+ * ——消费者时间永不计入，下一轮 arm() 重挂剩余量。语义逐字节不变（软档
+ * 仍每 gap 至多一次、硬档死线仍锚 gap 起点）。
  *
  * The hard timer rejects FIRST and cancels the body SECOND — Node resolves the
  * pending read synchronously inside reader.cancel() (done:true), and the race
@@ -145,50 +154,105 @@ export function createStreamIdleGuard(
   const startedAt = Date.now();
   let bytes = 0;
   const softWarns: number[] = [];
+  // 调研 139 C8：deadline（epoch ms）只后移；定时器每档至多一个，触发时
+  // 复查 deadline——被推远就自重武装差值，否则动作。armed = arm()→chunk()
+  // 之间（读挂起期间）；softFired = 本 gap 内软档已警示（chunk 复位）。
+  let softDeadline = 0;
+  let hardDeadline = 0;
   let softTimer: ReturnType<typeof setTimeout> | undefined;
   let hardTimer: ReturnType<typeof setTimeout> | undefined;
-  let hardRace: Promise<never> | undefined;
+  let softFired = false;
   let armed = false;
+  // 当前挂起 race 的拒绝口：硬档触发经此拒绝消费者正在 await 的读；读自行
+  // settle 时清空（防陈口）。旧形态的 Promise.race([read, hardRace]) 在这里
+  // 收敛为单次包装——race 不再每 arm 重建 hardRace Promise。
+  let hardReject: ((reason: StreamIdleError) => void) | undefined;
 
-  const clearTimers = (): void => {
-    if (softTimer !== undefined) clearTimeout(softTimer);
-    if (hardTimer !== undefined) clearTimeout(hardTimer);
+  const onSoftFire = (): void => {
     softTimer = undefined;
+    // 读不挂起（消费者持有 chunk）：本 gap 已被 chunk 复位，不警示、不重挂。
+    if (!armed) return;
+    const now = Date.now();
+    if (now < softDeadline) {
+      // deadline 被 chunk/arm 推远：按差值自重武装（定时器永不晚于死线）。
+      softTimer = setTimeout(onSoftFire, softDeadline - now);
+      return;
+    }
+    // 每 gap 至多一次：触发后本 gap 不再武装，直到下个 chunk 复位。
+    softFired = true;
+    softWarns.push(now - startedAt);
+    opts.onSoftWarning?.({ idleMs: budget.softMs, bytesSoFar: bytes, softWarns: [...softWarns] });
+  };
+
+  const onHardFire = (): void => {
     hardTimer = undefined;
-    hardRace = undefined;
-    armed = false;
+    // 读不挂起：消费者时间永不计入（下一轮 arm 重挂满额死线）。
+    if (!armed) return;
+    const now = Date.now();
+    if (now < hardDeadline) {
+      hardTimer = setTimeout(onHardFire, hardDeadline - now);
+      return;
+    }
+    // Reject FIRST, cancel second (see the interface comment)——拒绝走当前挂
+    // 起 race 的拒绝口；无挂起 race（读刚 settle 的瞬窗）时同样保持先拒绝
+    // 口后 cancel 的次序，与旧 race 形态吞掉已 settle 的拒绝等价。
+    hardReject?.(new StreamIdleError(budget.hardMs, { bytes, softWarns: [...softWarns] }));
+    opts.cancel?.();
   };
 
   return {
     arm(): void {
-      if (armed) return; // hard keeps its original deadline across a soft wake
       armed = true;
-      if (budget.softMs > 0) {
-        softTimer = setTimeout(() => {
-          softTimer = undefined;
-          softWarns.push(Date.now() - startedAt);
-          opts.onSoftWarning?.({ idleMs: budget.softMs, bytesSoFar: bytes, softWarns: [...softWarns] });
-        }, budget.softMs);
+      const now = Date.now();
+      if (budget.softMs > 0 && !softFired) {
+        // 本 gap 已警示过则不再武装（软档一次性语义）。
+        const d = now + budget.softMs;
+        if (d > softDeadline) softDeadline = d;
+        if (softTimer === undefined) softTimer = setTimeout(onSoftFire, softDeadline - now);
       }
       if (budget.hardMs > 0) {
-        hardRace = new Promise<never>((_, reject) => {
-          hardTimer = setTimeout(() => {
-            // Reject FIRST, cancel second (see the interface comment).
-            reject(new StreamIdleError(budget.hardMs, { bytes, softWarns: [...softWarns] }));
-            opts.cancel?.();
-          }, budget.hardMs);
-        });
+        const d = now + budget.hardMs;
+        if (d > hardDeadline) hardDeadline = d;
+        if (hardTimer === undefined) hardTimer = setTimeout(onHardFire, hardDeadline - now);
       }
     },
     chunk(b: number): void {
       bytes += b;
-      clearTimers();
+      armed = false;
+      softFired = false; // gap 结束：两档重新满额
+      const now = Date.now();
+      if (budget.softMs > 0) {
+        const d = now + budget.softMs;
+        if (d > softDeadline) softDeadline = d; // 活跃读期间持续续命
+      }
+      if (budget.hardMs > 0) {
+        const d = now + budget.hardMs;
+        if (d > hardDeadline) hardDeadline = d;
+      }
     },
     race<T>(read: Promise<T>): Promise<T> {
-      return hardRace !== undefined ? Promise.race([read, hardRace]) : read;
+      if (budget.hardMs <= 0) return read;
+      return new Promise<T>((resolve, reject) => {
+        hardReject = reject; // 硬档触发经此拒绝当前挂起的读
+        read.then(
+          (v) => {
+            if (hardReject === reject) hardReject = undefined;
+            resolve(v);
+          },
+          (e) => {
+            if (hardReject === reject) hardReject = undefined;
+            reject(e); // 孤儿读的后续拒绝在这里被吞（同旧 Promise.race）
+          },
+        );
+      });
     },
     dispose(): void {
-      clearTimers();
+      if (softTimer !== undefined) clearTimeout(softTimer);
+      if (hardTimer !== undefined) clearTimeout(hardTimer);
+      softTimer = undefined;
+      hardTimer = undefined;
+      hardReject = undefined;
+      armed = false;
     },
   };
 }

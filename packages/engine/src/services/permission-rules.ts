@@ -5,7 +5,7 @@
 // allowlist. Pure functions + const rosters; no IO.
 import type { PermissionDecision } from "@wudao-org/core";
 import { globToRegex } from "@wudao-org/core";
-import { commandArityRule, commandHeadTokens, headHasEscalationFlags, isEnvLauncherHead } from "./permission-arity.js";
+import { commandArityRule, commandHeadTokens, commandSegments, headHasEscalationFlags, isEnvLauncherHead } from "./permission-arity.js";
 import { credentialSegmentHit } from "./credential-segments.js";
 import { FILE_EDIT_TOOLS, FILENAME_KEY_TOOLS } from "./permission-modes.js";
 
@@ -289,6 +289,31 @@ function commandGlobMatches(pattern: string, command: string): boolean {
  *  dialect and the raw command string fnmatch-style. Calls with neither a
  *  usable path, url, nor command never match a scoped rule. */
 export function ruleMatches(rule: string, toolName: string, input: Record<string, unknown>): boolean {
+  return laneMatches(rule, toolName, input, false);
+}
+
+/** 调研 139 A1（DeepCode d5df6dcf）—— deny/ask 匹配面：同一套 lane，
+ *  但命令 lane 对复合命令逐段评估（任一段 head 命中即命中）。deny 与
+ *  ask 两层共用；allow 面（会话/settings 放行、回执）继续走 ruleMatches
+ *  ——复合命令不前缀放行的防扩权设计保持不变（不对称是刻意的：宽进
+ *  面窄、严进面宽）。单段命令两面逐字节一致。 */
+export function strictRuleMatches(rule: string, toolName: string, input: Record<string, unknown>): boolean {
+  return laneMatches(rule, toolName, input, true);
+}
+
+/** 调研 139 A1 —— fail-closed 探针：shell 命令无法安全切段（未闭合
+ *  引号/命令替换、超深嵌套替换）时为 true。decideRichPermission 据此
+ *  直接 ask（在 session/settings allow 之前），immuneAskCeiling 据此
+ *  拒绝 hook 放行——规则引擎对这种命令只剩整条精确 lane，绝不静默
+ *  放行到 mode 默认。 */
+export function unsplittableCommand(toolName: string, input: Record<string, unknown>): boolean {
+  if (toolName !== "shell") return false;
+  const cmd = input["command"];
+  if (typeof cmd !== "string" || cmd.trim() === "") return false;
+  return commandSegments(cmd) === null;
+}
+
+function laneMatches(rule: string, toolName: string, input: Record<string, unknown>, strict: boolean): boolean {
   const trimmed = rule.trim();
   const colon = trimmed.indexOf(":");
   const tool = colon === -1 ? trimmed : trimmed.slice(0, colon);
@@ -321,6 +346,16 @@ export function ruleMatches(rule: string, toolName: string, input: Record<string
       // and slashes (the path dialect's `[^/]*` would never match an
       // argument containing a `/`).
       if (commandGlobMatches(pattern, rawCmd)) return true;
+      // 调研 139 A1 —— strict 面：glob deny/ask 规则同样逐段（复合后续
+      // 段不再对 fnmatch 失明）；allow 面保持整条原文不动。
+      if (strict) {
+        const segments = commandSegments(rawCmd);
+        if (segments !== null) {
+          for (const seg of segments) {
+            if (commandGlobMatches(pattern, seg.raw)) return true;
+          }
+        }
+      }
     }
     return false;
   }
@@ -354,6 +389,21 @@ export function ruleMatches(rule: string, toolName: string, input: Record<string
   // lane 跳过，只有整条相等（或操作者显式 glob: 规则）可命中。
   const cmd = input["command"];
   if (typeof cmd === "string" && cmd.trim() !== "") {
+    return commandLaneMatches(suffix, cmd, strict);
+  }
+  return false;
+}
+
+/** 调研 139 A1 —— 两个命令 lane 的共享实现。strict=false（allow 面：
+ * 会话/settings 放行、回执）保持旧语义，复合命令绝不前缀放行；
+ * strict=true（deny/ask 面）对复合命令逐段评估：deny/ask 规则对每一段
+ * 独立匹配，任一段命中即命中——`cd infra && terraform apply` 不再绕过
+ * deny terraform apply。整条精确相等 lane 两面都保留（手写含操作符的
+ * 规则文本）。单段命令两面逐字节一致（strict 的段表就是单段）。
+ * 无法安全切分的命令（commandSegments null）在 strict 面只剩整条精确
+ * ——决策层 fail-closed（unsplittableCommand）兜住。 */
+function commandLaneMatches(suffix: string, cmd: string, strict: boolean): boolean {
+  if (!strict) {
     const cmdHead = commandHeadTokens(cmd);
     const ruleHead = commandHeadTokens(suffix.trim());
     const escalated = cmdHead !== null && (headHasEscalationFlags(cmdHead) || isEnvLauncherHead(cmdHead));
@@ -367,6 +417,17 @@ export function ruleMatches(rule: string, toolName: string, input: Record<string
       return true;
     }
     return false;
+  }
+  // strict 面：整条精确相等优先保留（与旧 degrade lane 同形），再逐段
+  // 跑前缀 lane（每段独立套 C6 扩权/env 启动器降级——单段语义逐段平移）。
+  if (cmd.trim().split(/\s+/).join(" ") === suffix.trim().split(/\s+/).join(" ")) return true;
+  const segments = commandSegments(cmd);
+  if (segments === null) return false; // 切不动：只认整条精确（决策层 fail-closed）
+  const ruleHead = commandHeadTokens(suffix.trim());
+  if (ruleHead === null) return false;
+  for (const seg of segments) {
+    if (headHasEscalationFlags(seg.head) || isEnvLauncherHead(seg.head)) continue;
+    if (ruleHead.length <= seg.head.length && ruleHead.every((t, i) => t === seg.head[i])) return true;
   }
   return false;
 }

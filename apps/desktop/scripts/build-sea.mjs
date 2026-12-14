@@ -481,6 +481,28 @@ async function materializeRuntimeResources({ clean = false } = {}) {
       await copyPackageBody(companionRoot2, join(nmAtWudao, "companion"));
       await copyPackageBody(wiringRoot, join(nmAtWudao, "companion-wiring"));
       await copyPackageBody(coreRoot, join(nmAtWudao, "core"));
+      // 2026-12-14: brain 的运行时依赖闭包随车——只拷 dist 不拷依赖，运行时
+      // 裸 import 'turndown'（core/dist/tools/web-fetch.js）在包内
+      // ERR_MODULE_NOT_FOUND，companion-bridge 整链降级 = 小精灵装死。dev
+      // 树靠仓根 node_modules 兜住，打包形态必须显式搬。递归搬 dependencies，
+      // 每层解析锚在**该包自身**（pnpm 严格树：依赖住 .pnpm 邻居链，从 cli/core
+      // 固定锚解析会断在隔代依赖——turndown 的 @mixmark-io/domino 实踩）；
+      // cp dereference 展开符号链接；入口清单来自对拷贝 dist 的裸 import 扫描。
+      const vendored = new Set();
+      const vendorRuntimeDeps = async (name, fromRequire) => {
+        if (vendored.has(name)) return;
+        vendored.add(name);
+        const pkgRoot = (() => { try { return dirname(fromRequire.resolve(`${name}/package.json`)); } catch { return null; } })();
+        if (pkgRoot === null) { log(`[sea] WARN: brain runtime dep ${name} unresolvable — packaged pet lane may degrade`); return; }
+        const pkgJson = JSON.parse(await readFile(join(pkgRoot, "package.json"), "utf8"));
+        const target = join(dir, "node_modules", name);
+        await mkdir(dirname(target), { recursive: true });
+        await cp(pkgRoot, target, { recursive: true, dereference: true, filter: (src) => basename(src) !== "node_modules" });
+        log(`[sea] brain runtime dep vendored: ${name}@${pkgJson.version ?? "?"}`);
+        const selfRequire = createRequire(join(pkgRoot, "package.json"));
+        for (const dep of Object.keys(pkgJson.dependencies ?? {})) await vendorRuntimeDeps(dep, selfRequire);
+      };
+      await vendorRuntimeDeps("turndown", createRequire(join(coreRoot, "package.json")));
       const dataCopied = (await readdir(join(companionRoot2, "data")).catch(() => [])).filter((f) => f.endsWith(".json"));
       log(`[sea] companion brain rides along (dist+data: ${dataCopied.length} json) — pet lane live in the packaged app`);
     } else {

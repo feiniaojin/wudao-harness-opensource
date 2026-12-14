@@ -144,6 +144,9 @@ export interface LoopReflectionData {
     readonly completionTokens?: number;
     readonly cacheHitTokens?: number;
     readonly reflectionTokens?: number;
+    /** 调研 139 C9：该次调用的网关 request id（响应头捕获，usage 行原样
+     *  过境至此）——缺头=缺席，additive lane。 */
+    readonly requestId?: string;
   };
 }
 
@@ -164,6 +167,7 @@ export function buildLoopReflectionEntry(info: LoopReflectionEntryInfo): Generic
               ...(info.usage.completionTokens !== undefined ? { completionTokens: info.usage.completionTokens } : {}),
               ...(info.usage.cacheHitTokens !== undefined ? { cacheHitTokens: info.usage.cacheHitTokens } : {}),
               ...(info.usage.reflectionTokens !== undefined ? { reflectionTokens: info.usage.reflectionTokens } : {}),
+              ...(info.usage.requestId !== undefined ? { requestId: info.usage.requestId } : {}),
             },
           }
         : {}),
@@ -328,6 +332,9 @@ export interface ContextWindowFirstCall {
   readonly cacheHitTokens: number;
   readonly coldTurnExpected?: true;
   readonly cacheBreakAttribution?: string;
+  /** 调研 139 C9：该次调用的网关 request id（响应头捕获，usage 行原样
+   *  过境至此）——追缓存断裂交给运维的正是这行；缺头=缺席，additive lane。 */
+  readonly requestId?: string;
 }
 
 export interface ContextWindowData {

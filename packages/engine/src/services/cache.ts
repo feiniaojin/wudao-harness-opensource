@@ -364,6 +364,9 @@ export interface ContextWindowFirstCall {
   readonly cacheHitTokens: number;
   readonly coldTurnExpected?: true;
   readonly cacheBreakAttribution?: string;
+  /** 调研 139 C9：该次调用的网关 request id（usage 行原样过境；缺头=缺席，
+   *  additive lane——追缓存断裂时交给运维的正是这行）。 */
+  readonly requestId?: string;
 }
 
 /** Fired when the window id ADVANCES — any structural prefix change beyond
@@ -394,6 +397,7 @@ function firstCallOf(u: ModelUsage): ContextWindowFirstCall {
     cacheHitTokens: u.cacheHitTokens,
     ...(u.coldTurnExpected === true ? { coldTurnExpected: true as const } : {}),
     ...(u.cacheBreakAttribution !== undefined ? { cacheBreakAttribution: u.cacheBreakAttribution } : {}),
+    ...(u.requestId !== undefined ? { requestId: u.requestId } : {}), // 调研 139 C9
   };
 }
 

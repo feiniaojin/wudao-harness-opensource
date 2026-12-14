@@ -11,6 +11,11 @@
 // 既有环上）——类型本地镜像；值面（quotaWakePrompt/quotaWakeOf/
 // truncate/companion 三件）经 core.laneIo 袋注入或安全直连。
 import { companionPort } from "../ports/companion-port.js";
+import {
+  LANE_COMMAND_FACES, STEERING_DRAIN_TABLE,
+  decideCommandFace, decideCronDrain, decideIdleSeamHold, decideMicrocompactGate, decideQuotaWake,
+  type MachineSteeringLane, type MicrocompactOpportunity,
+} from "./lane-verdicts.js";
 import type { AgentMessage, ModelClient } from "@wudao-org/core";
 import { createJsonlSessionStore, estimateTokens, toModelToolDefinition, microcompact, compactionRetentionFor, planCompaction, resolveCompactionThresholdTokens, classifyCacheClock, compactionOpportunity, shouldTrustUsage, usagePrefixFingerprint } from "@wudao-org/core";
 import type { SideQuestionRunResult, SideQuestionResult } from "../services/side-question.js";
@@ -221,7 +226,16 @@ export function buildLanes(core: LanesCore): LanesHandlers {
   // ω99-45 compaction hold exactly: a run, an interrupt, a compaction, an
   // inactive frontend, or dispose parks every seam. 拆分运动（弧 δ 顺带件）：
   // 五胞胎外提为一家，逐字节同行为（各缝的 notice 文案/drain 源原样参数化）。
-  const idleHeld = (): boolean => core.busy || core.interrupted || core.compactionAbort !== null || !core.active || core.disposed;
+  // 调研 139 E19：五旗 OR 判定改走 lane-verdicts.ts 的 32 行决策表（转录
+  // 等价由 tests/lane-verdicts.test.ts 全叉积钉死）；probe 序保持原短路序。
+  const idleHeld = (): boolean =>
+    decideIdleSeamHold({
+      busy: core.busy,
+      interrupted: core.interrupted,
+      compacting: core.compactionAbort !== null,
+      inactive: !core.active,
+      disposed: core.disposed,
+    }) === "hold";
   // M61 §1: the fire-on-idle seam. A scheduled task that armed while the
   // session was idle (no run to drain it) starts its run HERE — one fire,
   // never once per missed occurrence (the runtime dedupes by task). The
@@ -244,8 +258,17 @@ export function buildLanes(core: LanesCore): LanesHandlers {
   const handleQuotaWake = (id: string): void => {
     void (async () => {
       const outcome = await core.continueParkedSession?.(id).catch(() => undefined);
-      if (outcome?.started === true) {
+      // 调研 139 E19：三分支改走 lane-verdicts.ts 决策表（started 恒先于
+      // overCap 判——续跑成功绝不重排；重排计数含本回合，与原 ++ 后比对同序）。
+      const rearms = (quotaWakeRearms.get(id) ?? 0) + 1;
+      const verdict = decideQuotaWake({ started: outcome?.started === true, overCap: rearms > QUOTA_PARK_REARM_CAP });
+      if (verdict === "consumed") {
         quotaWakeRearms.delete(id);
+        return;
+      }
+      if (verdict === "halt") {
+        appendHistory({ kind: "notice", text: `⚠️ 配额唤醒多次无法续跑（已重试 ${QUOTA_PARK_REARM_CAP} 次）——已停止自动重试，请在配额恢复后手动继续该会话` });
+        emit();
         return;
       }
       // The wake was consumed (the one-shot self-deleted on take) but the
@@ -255,12 +278,6 @@ export function buildLanes(core: LanesCore): LanesHandlers {
       // BOUNDED (≤5 re-arms per id): a resume that keeps failing is telling
       // us something — stop the churn and say so (the tail-anchored decode
       // makes a marker hijack rare; this cap makes it harmless).
-      const rearms = (quotaWakeRearms.get(id) ?? 0) + 1;
-      if (rearms > QUOTA_PARK_REARM_CAP) {
-        appendHistory({ kind: "notice", text: `⚠️ 配额唤醒多次无法续跑（已重试 ${QUOTA_PARK_REARM_CAP} 次）——已停止自动重试，请在配额恢复后手动继续该会话` });
-        emit();
-        return;
-      }
       quotaWakeRearms.set(id, rearms);
       appendHistory({ kind: "notice", text: `⏰ 配额唤醒暂不可续（会话忙或不可读）——${Math.round(QUOTA_PARK_REARM_MS / 60_000)} 分钟后自动重试` });
       try {
@@ -277,10 +294,15 @@ export function buildLanes(core: LanesCore): LanesHandlers {
    *  core.startRun prompt (the marker must never reach the model). */
   const drainCronInjection = (): string | undefined => {
     const scheduled = core.o.cron?.takeInjection();
-    if (scheduled === undefined) return undefined;
-    const wake = quotaWakeOf(scheduled);
-    if (wake === undefined) return scheduled;
-    handleQuotaWake(wake);
+    // 调研 139 E19：三态判定改走 lane-verdicts.ts 决策表；quotaWakeOf 的
+    // 探测序保持原样（仅在取到注入时解码一次）。
+    const wake = scheduled === undefined ? undefined : quotaWakeOf(scheduled);
+    const verdict = decideCronDrain({ present: scheduled !== undefined, isWake: wake !== undefined });
+    if (verdict === "steer") return scheduled;
+    if (verdict === "wake-consumed") {
+      handleQuotaWake(wake as string);
+      return undefined;
+    }
     return undefined;
   };
   const cronSeam = createIdleSeam({
@@ -418,10 +440,14 @@ export function buildLanes(core: LanesCore): LanesHandlers {
   let idleCompactClear: (() => void) | undefined;
   {
     const timer = setInterval(() => {
-      if (idleHeld() || !core.sessionIdle()) return;
-      if (process.env.WUDAO_DISABLE_IDLE_MICROCOMPACT === "1") return;
-      if (core.state.messages.length === 0) return;
-      const idleMs = Date.now() - lastSettleAt;
+      // 调研 139 E19：入口门（原首段四个早退 return + 60 分钟线/时机臂）改走
+      // lane-verdicts.ts 的 48 行决策表。输入探针保持原短路序；时机解析只在
+      // 「原代码会到达该臂」时执行（occupied/kill/empty/过线任一为真时
+      // compactionOpportunity 等零调用——与原早退路径逐字节等价）。
+      const occupied = idleHeld() || !core.sessionIdle();
+      const killSwitch = process.env.WUDAO_DISABLE_IDLE_MICROCOMPACT === "1";
+      const emptyMessages = core.state.messages.length === 0;
+      const idleOverHour = Date.now() - lastSettleAt >= IDLE_MICROCOMPACT_AFTER_MS;
       // 调研引入弧 B2（2026-10 spec research-import，deepagents TTL 窗口 ×
       // nanobot 报告用量）：60 分钟门槛之前先问缓存感知时机——
       // compactionOpportunity 内部先走 thresholdDecision（B1 用量驱动触发
@@ -431,44 +457,49 @@ export function buildLanes(core: LanesCore): LanesHandlers {
       // 边际成本最低——回来反正要付全量重算）时，提前做同一趟 tier-0/1
       // 纯清理。保守性（「默认行为不变，仅当新判断更积极才提前压缩」）：
       // 旧 60 分钟臂原样保留；新臂的一切缺省面（无窗口知识 / 时钟 warm /
-      // 读不到钟 age_unknown / 未过软线）都 return——字节等于现状。
-      let opportunityReason: "usage_over" | "cache_dying" | undefined;
+      // 读不到钟 age_unknown / 未过软线）都 skip——字节等于现状。
       let threshold: number | undefined;
-      if (idleMs < IDLE_MICROCOMPACT_AFTER_MS) {
+      let opportunity: MicrocompactOpportunity = "none";
+      if (!occupied && !killSwitch && !emptyMessages && !idleOverHour) {
         const windowTokens = core.o.compaction?.contextWindowTokens;
-        if (windowTokens === undefined || !(windowTokens > 0)) return; // 无窗口知识 → 现状
-        threshold = resolveCompactionThresholdTokens({
-          windowTokens,
-          thresholdRatio: core.o.compaction?.thresholdRatio,
-          headroomTokens: core.o.compaction?.headroomTokens,
-          outputReserveTokens: core.o.compaction?.outputReserveTokens,
-        });
-        // 弧 B1 第二触点就位：报告值采信 = 指纹比对（报告时刻快照 vs 决策
-        // 时刻当前前缀）。指纹不等（会话在报告后又长了）或快照缺席时退回
-        // 估算值 —— thresholdDecision 的 fallback 语义，行为不回退。
-        const decision = compactionOpportunity(
-          // 会话内空闲时钟：无台账身份可比（无换模型证据 → idle 车道），
-          // lastSettleAt 即「上次缓存承载请求」时刻（123-5 锚）。
-          classifyCacheClock(Date.now(), lastSettleAt, undefined, undefined),
-          {
-            // 弧 B1：报告值采信（指纹相等）才 trusted —— 否则估算说了算。
-            trusted: core.lastPromptTokens !== undefined
-              && shouldTrustUsage(core.lastPromptTokens, core.lastUsageFingerprint, usagePrefixFingerprint(core.state.messages, core.state.messages.length)),
-            estimatedTokens: estimateTokens(core.state.systemPrompt, core.state.tools.map(toModelToolDefinition), core.state.messages),
-            ...(core.lastPromptTokens !== undefined ? { reportedTokens: core.lastPromptTokens } : {}),
-          },
-          threshold,
-          // 软线取 0.8×触发线：may_be_cold 不是 expired——国产模型无文档
-          // TTL，「可能已冷」仍可能在暖；软线贴近触发线，只在「马上就要
-          // 压」的水位赌将逝窗口。M24 缓存声明：此臂改写历史的代价上限
-          // = 下次请求一次冷读，换来 aged 结果提前让位 + 用户零等待。
-          { softThresholdTokens: Math.floor(threshold * 0.8) },
-        );
-        if (!decision.compactNow) return;
-        // 判定序保证 compactNow=true 时 reason ∈ {usage_over, cache_dying}；
-        // 显式排除 "no" 仅为类型收窄（防御直接构造的 classification）。
-        opportunityReason = decision.reason === "no" ? undefined : decision.reason;
+        if (windowTokens !== undefined && windowTokens > 0) { // 无窗口知识 → 时机=none（现状）
+          threshold = resolveCompactionThresholdTokens({
+            windowTokens,
+            thresholdRatio: core.o.compaction?.thresholdRatio,
+            headroomTokens: core.o.compaction?.headroomTokens,
+            outputReserveTokens: core.o.compaction?.outputReserveTokens,
+          });
+          // 弧 B1 第二触点就位：报告值采信 = 指纹比对（报告时刻快照 vs 决策
+          // 时刻当前前缀）。指纹不等（会话在报告后又长了）或快照缺席时退回
+          // 估算值 —— thresholdDecision 的 fallback 语义，行为不回退。
+          const decision = compactionOpportunity(
+            // 会话内空闲时钟：无台账身份可比（无换模型证据 → idle 车道），
+            // lastSettleAt 即「上次缓存承载请求」时刻（123-5 锚）。
+            classifyCacheClock(Date.now(), lastSettleAt, undefined, undefined),
+            {
+              // 弧 B1：报告值采信（指纹相等）才 trusted —— 否则估算说了算。
+              trusted: core.lastPromptTokens !== undefined
+                && shouldTrustUsage(core.lastPromptTokens, core.lastUsageFingerprint, usagePrefixFingerprint(core.state.messages, core.state.messages.length)),
+              estimatedTokens: estimateTokens(core.state.systemPrompt, core.state.tools.map(toModelToolDefinition), core.state.messages),
+              ...(core.lastPromptTokens !== undefined ? { reportedTokens: core.lastPromptTokens } : {}),
+            },
+            threshold,
+            // 软线取 0.8×触发线：may_be_cold 不是 expired——国产模型无文档
+            // TTL，「可能已冷」仍可能在暖；软线贴近触发线，只在「马上就要
+            // 压」的水位赌将逝窗口。M24 缓存声明：此臂改写历史的代价上限
+            // = 下次请求一次冷读，换来 aged 结果提前让位 + 用户零等待。
+            { softThresholdTokens: Math.floor(threshold * 0.8) },
+          );
+          // 判定序保证 compactNow=true 时 reason ∈ {usage_over, cache_dying}；
+          // 显式排除 "no" 仅为类型收窄（防御直接构造的 classification）。
+          if (decision.compactNow) {
+            opportunity = decision.reason === "no" ? "none" : decision.reason;
+          }
+        }
       }
+      const gate = decideMicrocompactGate({ occupied, killSwitch, emptyMessages, idleOverHour, opportunity });
+      if (!gate.proceed) return;
+      const opportunityReason = gate.reason;
       const toolDefs = core.state.tools.map(toModelToolDefinition);
       const before = estimateTokens(core.state.systemPrompt, toolDefs, core.state.messages);
       // KV 缓存弧（2026-11-07）：与 loop 的 tier-1 同一条纪律——桩化保前段，
@@ -522,44 +553,36 @@ export function buildLanes(core: LanesCore): LanesHandlers {
       core.emit();
       return next;
     }
-    // M61 §1: the steering channel's LOW-priority lane — due scheduled
-    // tasks ride the same between-turns drain, strictly after the human's
-    // items. A pure turn-tail append: the request prefix never moves.
-    // 113-B3: quota-wake markers are consumed by the wrapper (resume the
-    // parked session), never steered into the live run.
-    const scheduled = drainCronInjection();
-    if (scheduled !== undefined) return scheduled;
-    // M64-A §A: peer deliveries ride the SAME low-priority lane, after
-    // scheduled work — read between tool calls mid-turn (never interrupts
-    // a running tool; the loop calls take() before each model call).
-    const peer = core.o.peer?.takeInjection();
-    if (peer !== undefined) return peer;
-    // ω99-57: child→parent mail rides the same lane, after peer and
-    // before monitor (T0-2) — a message sent during an awaited task tool
-    // lands here and the parent's NEXT model call reads it, before it
-    // acts on the settlement (the loop drains the whole queue).
-    const childMailText = core.o.childMail?.take();
-    if (childMailText !== undefined) return childMailText;
-    // ω-4a: monitor events ride the same lane, after peer deliveries —
-    // they occurred during the previous batch and append after its tool
-    // results, before this model call (the turn-tail safe point).
-    const monitored = core.o.monitor?.takeInjection();
-    if (monitored !== undefined) return monitored;
-    // 弧 δ: a landed background result rides the same lane, after monitor
-    // (turn-tail append; M24 — the injection is a user message).
-    const landedDetach = detachLane.takeInjection();
-    if (landedDetach !== undefined) return landedDetach;
-    // Plan8 T3（park-and-defer，补 Plan 3 遗留）：companion 注入**不经本拍**
-    // ——run 中途轮界永不消费 directive（旧泄点：取了当 steering 文本给本
-    // 拍，[脉搏·显化] 前缀泄进用户轮请求字节 + companion 轮被误认成用户轮
-    // 的 steer——认轮只能认 idle seam 起的轮）。注入停泊在 runtime 自己的
-    // 单槽 pending（no-catch-up 语义原样保留：在途不清槽，tick 不追投），
-    // 由 companionSeam（空闲轮间面）drain → park → startRun 起自己的轮。
-    // 脉冲永不凌驾于人：用户轮在途时心跳等轮界，空闲后 ≤CRON_POLL_MS 落地。
-    // M63-B (R1 fix): the system lane (FileChanged notes) — mid-run only.
-    // Nothing else drains it: a leftover note waits for the next run's
-    // first model call instead of launching one.
-    return core.systemSteerQueue.shift() ?? undefined;
+    // 调研 139 E19：七级 if-return ladder 改走 lane-verdicts.ts 的
+    // STEERING_DRAIN_TABLE（表序即优先序）。机器车道按表序惰性 drain——
+    // drain 返回 undefined ≡ 无货，继续下一行（cron 车道取到唤醒标记时
+    // drainCronInjection 消费标记后返回 undefined，同样继续：与原 ladder
+    // 逐臂等价）。纯裁决 decideSteeringDrain（全叉积枚举测试面）与本循环
+    // 读同一张表——「无法无损探测机器车道是否有货」是运行时约束，不是
+    // 语义分叉；各行出处注记随表迁移（why 字段，含 Plan8 T3 companion
+    // 不经本拍/M63-B system 车道 mid-run-only 的原文）。
+    const drainMachineLane = (lane: MachineSteeringLane): string | undefined => {
+      switch (lane) {
+        case "cron":
+          return drainCronInjection();
+        case "peer":
+          return core.o.peer?.takeInjection();
+        case "childMail":
+          return core.o.childMail?.take();
+        case "monitor":
+          return core.o.monitor?.takeInjection();
+        case "detach":
+          return detachLane.takeInjection();
+        case "system":
+          return core.systemSteerQueue.shift() ?? undefined;
+      }
+    };
+    for (const row of STEERING_DRAIN_TABLE) {
+      if (row.lane === "user") continue; // 已在上方先行排空（带 queued 同步 + emit 两项副作用）
+      const drained = drainMachineLane(row.lane);
+      if (drained !== undefined) return drained;
+    }
+    return undefined;
   };
 
   // 调研引入弧 R3（MiniMax Code r3 §1.3 ① 出口边界规则）：非破坏性窥视
@@ -590,8 +613,9 @@ export function buildLanes(core: LanesCore): LanesHandlers {
   // wiring), never a core.state message, never persisted, never
   // model-visible.
   const btwCommand = (cmd: BtwCmd): SubmitOutcome => {
-    if (cmd.question === "") {
-      appendHistory({ kind: "notice", text: "用法：/btw <问题> — 不打断主任务，借用会话缓存前缀旁路提问" }); // ω99-166d-i: #38
+    // 调研 139 E19：可用门通知文案收口 lane-verdicts.ts LANE_COMMAND_FACES。
+    if (decideCommandFace("btw", cmd.question !== "") === "gate") {
+      appendHistory({ kind: "notice", text: LANE_COMMAND_FACES.btw.gateNotice }); // ω99-166d-i: #38
       return "notice";
     }
     void enqueueSideQuestion(cmd.question).then((result) => {
@@ -610,8 +634,12 @@ export function buildLanes(core: LanesCore): LanesHandlers {
   // M61 §3: /goal <condition> — set (replaces) + start; bare = status;
   // clear|stop|off|reset|none|cancel clears.
   const goalCommand = (cmd: GoalCmd): SubmitOutcome => {
-    if (goalController === undefined) {
-      appendHistory({ kind: "notice", text: "(此会话无 goal 界面——/goal 在当前运行时不可用)" });
+    // 调研 139 E19：门走表；前置真值臂保持 TS 窄化（goalController 是本文件
+    // 后段装配的类型化局部——decideCommandFace(available=false) 恒 gate，两臂
+    // 同真假，行为零变化）。
+    const goalVerdict = decideCommandFace("goal", goalController !== undefined);
+    if (goalController === undefined || goalVerdict === "gate") {
+      appendHistory({ kind: "notice", text: LANE_COMMAND_FACES.goal.gateNotice });
       return "notice";
     }
     void (async () => {
@@ -646,9 +674,9 @@ export function buildLanes(core: LanesCore): LanesHandlers {
   // first move is mission_plan's decomposition, not a turn).
   const missionCommand = (cmd: MissionCmd): SubmitOutcome => {
     const mission = core.o.missionBox?.current;
-    if (mission === undefined) {
+    if (decideCommandFace("mission", mission !== undefined) === "gate") { // 调研 139 E19：门走表
       // ω99-165: D 族空面通知去术语化（B2 授权同弧收口，与 :5587/:5675 对仗）。
-      appendHistory({ kind: "notice", text: "(此会话无任务战役界面——/mission 在当前运行时不可用)" });
+      appendHistory({ kind: "notice", text: LANE_COMMAND_FACES.mission.gateNotice });
       return "notice";
     }
     void (async () => {
@@ -676,8 +704,8 @@ export function buildLanes(core: LanesCore): LanesHandlers {
   // never starts a mission; no workspaceRoot → the empty-face notice.
   const wishCommand = (cmd: WishCmd): SubmitOutcome => {
     const wishRoot = core.o.workspaceRoot;
-    if (wishRoot === undefined) {
-      appendHistory({ kind: "notice", text: "（此会话无工作区根——/wish 需要 .wudao/companion 存储）" });
+    if (decideCommandFace("wish", wishRoot !== undefined) === "gate") { // 调研 139 E19：门走表
+      appendHistory({ kind: "notice", text: LANE_COMMAND_FACES.wish.gateNotice });
       return "notice";
     }
     void (async () => {
@@ -717,8 +745,8 @@ export function buildLanes(core: LanesCore): LanesHandlers {
   // → the empty-face notice.
   const journalCommand = (cmd: JournalCmd): SubmitOutcome => {
     const journalRoot = core.o.workspaceRoot;
-    if (journalRoot === undefined) {
-      appendHistory({ kind: "notice", text: "（此会话无工作区根——/journal 需要 .wudao/companion 存储）" });
+    if (decideCommandFace("journal", journalRoot !== undefined) === "gate") { // 调研 139 E19：门走表
+      appendHistory({ kind: "notice", text: LANE_COMMAND_FACES.journal.gateNotice });
       return "notice";
     }
     void (async () => {
@@ -741,8 +769,8 @@ export function buildLanes(core: LanesCore): LanesHandlers {
   // ω99-5a pause/unpause/run, the goose daemon verbs).
   const scheduleCommand = (cmd: ScheduleCmd): SubmitOutcome => {
     const daemon = core.o.schedule;
-    if (daemon === undefined) {
-      appendHistory({ kind: "notice", text: "（durable 调度由 `wudao ui` 宿主承载——启动它管理 durable 任务；会话级调度是 cron_create/cron_list/cron_delete）" }); // ω99-166d-ii: #26（durable 宿主指引中文化）
+    if (decideCommandFace("schedule", daemon !== undefined) === "gate") { // 调研 139 E19：门走表
+      appendHistory({ kind: "notice", text: LANE_COMMAND_FACES.schedule.gateNotice }); // ω99-166d-ii: #26（durable 宿主指引中文化）
       return "notice";
     }
     const parsed = parseScheduleCommand(cmd.args);
@@ -779,8 +807,10 @@ export function buildLanes(core: LanesCore): LanesHandlers {
   // M61 §2: /loop [interval] [prompt] — fixed interval, dynamic
   // self-pacing (schedule_wakeup), stop, or status.
   const loopCommand = (cmd: LoopCmd): SubmitOutcome => {
-    if (loopController === undefined) {
-      appendHistory({ kind: "notice", text: "(无调度器可用——检查 WUDAO_DISABLE_CRON 与 .wudao/cron.json)" });
+    // 调研 139 E19：门走表；前置真值臂保持 TS 窄化（同 goalCommand 注）。
+    const loopVerdict = decideCommandFace("loop", loopController !== undefined);
+    if (loopController === undefined || loopVerdict === "gate") {
+      appendHistory({ kind: "notice", text: LANE_COMMAND_FACES.loop.gateNotice });
       return "notice";
     }
     void loopController.command(cmd.args)

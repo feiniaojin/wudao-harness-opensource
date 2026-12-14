@@ -52,6 +52,8 @@ import { gitRiskAskWarning } from "./git-safety.js";
 import { runExtensionCommand } from "./extensions/dispatch.js";
 import type { ExtensionCommand } from "./extensions/api.js";
 import { createMemoryRuntime, runMemoryCommand, surfacePendingReview, runRefineCommand, refineAutoRuntimeFor, observeAutoRefineOnHooks } from "./memory/index.js";
+// 调研 139 C10（qwen 2f76fb57）：MCP server instructions 尾段注入器。
+import { createMcpInstructionsInjector } from "./mcp/instructions.js";
 // M-Memory 弧第二半 — 长期记忆：首轮注入缝 + rescan 保尾 + /memory 新动词 +
 // 会话终了沉淀（runtime 单例由 index.ts 的 REPL 装配写入）。
 // M-Within Plan4 T5 — 教训沉淀走同一底层 save 面（saveLongtermMemoryGuarded：
@@ -883,6 +885,9 @@ export async function runRepl(opts: {
     status: "idle",
   };
   stateHandle.state = state;
+  // 调研 139 C10：MCP server 说明的尾段注入器（REPL 直接驱动 loop 无 driver
+  // onRunStart，此处持有；runTurn 首轮缝 reconcile——幂等，内容未变零字节）。
+  const mcpInstructions = createMcpInstructionsInjector();
 
   // ω99-29 T1 — the REPL's main-conversation persistence seam. ω99-26's
   // campaign proved the gap: the REPL drove 117 model calls with zero
@@ -1462,6 +1467,8 @@ export async function runRepl(opts: {
       // loop 无 driver onRunStart，此处即「首轮前」唯一合法时机；追加语义 =
       // 前缀字节不动，注入块进本 run 第一个请求）。
       longtermMemoryRuntimeFor()?.injectAtFirstRun(state);
+      // 调研 139 C10：MCP server 说明尾段 reconcile（同缝同律——前缀字节不动）。
+      mcpInstructions.reconcile(state);
       // M49 §1: bounded auto-recall rides this turn's FIRST model call via
       // the MetaNote queue (projection-only — state.messages stays clean).
       const recallNote = memoryRuntime.recall(turnText);

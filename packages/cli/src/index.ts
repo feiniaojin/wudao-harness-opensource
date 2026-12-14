@@ -150,6 +150,8 @@ import { setSessionMemorySettings } from "./memory/index.js";
 // 首轮召回注入 + 会话终了沉淀）。
 import { createLongtermMemoryRuntime, setLongtermMemoryRuntime } from "./longterm-memory.js";
 import { parseMcpTimeouts } from "./mcp/tools.js";
+// 调研 139 C10（qwen 2f76fb57）：MCP server instructions 尾段注入器。
+import { createMcpInstructionsInjector } from "./mcp/instructions.js";
 import {
   runLifecycleSweep,
   resolveLifecycleSettings,
@@ -1845,6 +1847,9 @@ async function runReal(prompt: string, config: ProviderConfig, argv: string[], s
     // （首条真实用户消息即种子），构造后、首个模型调用前注入一次（幂等；
     // replaceSystemPrompt 的追加语义 = 前缀字节不动）。
     oneShotLtsMemory.injectAtFirstRun(state);
+    // 调研 139 C10：MCP server 说明尾段注入（one-shot 的 MCP 握手已在构造前
+    // await 完毕；单发一次性注入器，前缀字节不动）。
+    createMcpInstructionsInjector().reconcile(state);
     // M63-A: the one-shot's single session boundary fires before the run
     // (source: fork > resume > startup — the same derivation the driver uses,
     // applied here because the one-shot drives the loop directly).

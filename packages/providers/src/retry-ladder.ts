@@ -5,8 +5,7 @@
 import { findProxyEgressCause, probeModelRetry, truncateSafe } from "@wudao-org/core";
 import type { ModelInput } from "@wudao-org/core";
 import type { ProviderConfig } from "./config.js";
-import { BackgroundOverloadError, ContextLengthError, ProviderHttpError } from "./model-failure.js";
-import type { ReasoningMandatoryError } from "./model-failure.js";
+import { BackgroundOverloadError, ContextLengthError, ProviderHttpError, type ReasoningEffortRejectedError, type ReasoningMandatoryError } from "./model-failure.js";
 import { RETRY_AFTER_FAIL_CAP_MS } from "./retry-after.js";
 
 // ---------------------------------------------------------------------------
@@ -167,8 +166,15 @@ export function isNetworkClassFailure(err: unknown): boolean {
   // Deterministic typed failures refuse to wait.
   if (err.name === "AbortError") return false;
   if (err.name === "ContextLengthError") return false;
+  // 139 A3: a refused cross-origin redirect is deterministic — the grace
+  // window never widens for it (the ladder cannot heal an off-origin
+  // redirect; same family as the retry refusal below).
+  if (err.name === "CrossOriginRedirectError") return false;
   if (err.name === "QuotaParkError") return false;
   if (err.name === "ReasoningMandatoryError" && !(err as ReasoningMandatoryError).repairable) return false;
+  // 139 E16: the effort-rejection negotiation is deterministic request
+  // shaping — never network-class, whatever the message vocabulary.
+  if (err.name === "ReasoningEffortRejectedError" && !(err as ReasoningEffortRejectedError).repairable) return false;
   if (err.name === "UnsupportedContentError") return false;
   if (err.name === "HeaderValidationError") return false;
   if (err.name === "ProxyEgressError" || findProxyEgressCause(err) !== undefined) return false;
@@ -214,7 +220,28 @@ export const CONTEXT_LENGTH_BODY_SIGNATURES: readonly RegExp[] = [
   /prompt\s+too\s+long/i,
   // zhipu/bigmodel 1214 (400) — the Chinese body: "messages 参数非法。 Prompt 超长"
   /prompt\s*超长/i,
+  // 139 D14 (pi e2e8a4fb2 / #12625) — the request-BYTE-cap family, one half:
+  // OpenCode Go reports its 48 MiB request body cap as an HTTP 400
+  // "decoded body exceeds 50331648 bytes" wrapped in an "Upstream request
+  // failed:" envelope. The wording is UNAMBIGUOUS overflow semantics (a byte
+  // cap below the declared context window), so it joins the ordinary
+  // 400/500 vocabulary gate below — a gateway folding the same complaint
+  // into a 500 must classify too, or the retryable-status ladder re-sends
+  // the identical oversized body once per rung until the budget dies.
+  /decoded body exceeds \d+ bytes/i,
 ];
+
+// 137 B5 (omp 002ea62d / #22302) — the request-BYTE-cap family's other half,
+// merged with the decoded-body entry above into one family: some
+// OpenAI-compatible gateways reject an oversized request body with a generic
+// 400 "read body failed" that names no token count and no byte figure. omp's
+// bisect evidence: the same key succeeds at ~2 MB and fails past it with
+// well-formed bodies — the phrasing is an effective request-size limit, not
+// a malformed body. Unlike the decoded-body wording this phrase is AMBIGUOUS
+// (at other statuses it can be a transient server-side read problem), so it
+// classifies on 400 ONLY — omp pinned 408/429/500 with the same text NOT
+// overflow (retry is the correct answer there).
+const GATEWAY_READ_FAILURE_400_SIGNATURES: readonly RegExp[] = [/\bread body failed\b/i];
 
 // 120-b B2 (Reasonix #10770) — the GLM/vLLM/SiliconFlow prose family. Live
 // bodies say "Input length 1048826 exceeds the maximum length 1048566" (400):
@@ -262,9 +289,13 @@ export function sniffContextLengthBody(body: string): boolean {
 }
 
 /** True iff the status/body pair means "the prompt does not fit the window":
- * HTTP 413 outright, or a 400/500 whose body carries the vocabulary above. */
+ * HTTP 413 outright, or a 400/500 whose body carries the vocabulary above
+ * (the 137 B5 read-failure wording on 400 only — see its block comment). */
 export function isContextLengthFailure(status: number, body: string): boolean {
-  return status === 413 || ((status === 400 || status === 500) && sniffContextLengthBody(body));
+  if (status === 413) return true;
+  if (status !== 400 && status !== 500) return false;
+  if (status === 400 && GATEWAY_READ_FAILURE_400_SIGNATURES.some((re) => re.test(body))) return true;
+  return sniffContextLengthBody(body);
 }
 
 // ---------------------------------------------------------------------------
@@ -498,6 +529,8 @@ function retryReason(err: unknown): string {
   if (isOverloadError(err)) return "overload";
   // ω99-42: the repair retry renders as its own reason, not a bare "400".
   if (err instanceof Error && err.name === "ReasoningMandatoryError") return "reasoning-mandatory";
+  // 139 E16: same discipline for the effort-negotiation retries (clamp/drop).
+  if (err instanceof Error && err.name === "ReasoningEffortRejectedError") return "effort-rejected";
   if (err instanceof Error) {
     const status = /^provider (?:request|stream) failed: (\d{3})/.exec(err.message)?.[1];
     if (status !== undefined) return status;
@@ -563,12 +596,24 @@ export function isRetryableProviderError(err: unknown): boolean {
   // as ContextLengthError) so a later tightening of the fall-through can never
   // silently re-classify it as retryable.
   if (err.name === "MissingRuntimeKeyError") return false;
+  // 139 A3: a refused cross-origin redirect is terminal for this endpoint —
+  // every retry re-sends the identical request to the identical redirect
+  // (hermes 5d8014ca: one turn used to re-send the conversation 60+ times
+  // behind "temporarily unavailable"). The model-fallback chain (a DIFFERENT
+  // endpoint) still runs — name-armed like ContextLengthError above.
+  if (err.name === "CrossOriginRedirectError") return false;
   // ω99-42: the typed mandatory-reasoning rejection rides the ladder ONLY in
   // its repairable flavor — the retry is the repair (re-send with reasoning
   // enabled, messages bytes untouched) and consumes one ladder slot. The
   // terminal flavor (explicit user "none" / repair already tried / a format
   // that cannot express enablement) fails fast like every deterministic 400.
   if (err.name === "ReasoningMandatoryError") return (err as ReasoningMandatoryError).repairable;
+  // 139 E16: the effort-rejection rides the ladder ONLY in its repairable
+  // flavors — the negotiated retry (clamp at the nearest accepted level, or
+  // the fieldless drop) consumes one shared ladder slot per chance. The
+  // terminal flavor (both chances spent) fails fast like every
+  // deterministic 400, with the typed guidance on the message.
+  if (err.name === "ReasoningEffortRejectedError") return (err as ReasoningEffortRejectedError).repairable;
   // ω99-44: an EOF-without-terminal cut is transport-class — the replayed
   // request is byte-identical (prefix-cache safe). Named explicitly so a
   // future tightening of the fall-through below can never silently

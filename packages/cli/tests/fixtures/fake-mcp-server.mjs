@@ -20,6 +20,15 @@
 //   (close() must still terminate via SIGKILL — bounded-shutdown tests).
 // - FAKE_HUGE_LINE=1 → write a 4KB line with no terminating newline (client
 //   line-cap overflow tests).
+// - FAKE_HANG_INIT=1 → initialize never replies (handshake-timeout tests).
+// - FAKE_STDERR_NOISE=1 → two stderr noise lines at startup, serving normal
+//   (139 B7: healthy stderr chatter must not disturb the connection).
+// - FAKE_STDERR_FLOOD=1 → head marker + 24KiB filler + tail marker on stderr
+//   (139 B7: ring-bound eviction tests — the tail must survive, head must go).
+// - FAKE_STDERR_CRASH=1 → typical node crash stack on stderr, then exit 1
+//   (139 B7: crash reason enrichment tests).
+// - FAKE_STDERR_HUGE=1 → one labeled stderr line, then a >cap single line
+//   with no newline (139 B7: stderr line-cap kill must merge the buffer).
 // - Any other method with an id → JSON-RPC error -32601.
 import readline from "node:readline";
 
@@ -37,7 +46,46 @@ if (process.env.FAKE_HUGE_LINE === "1") {
   process.stdout.write("x".repeat(4096)); // no newline — must trip the line cap
 }
 
+// ---- 调研 139 B7（qwen 9758e015）：stderr 诊断面（有界环 / 失败原因富化）----
+if (process.env.FAKE_STDERR_NOISE === "1") {
+  process.stderr.write("[fake-mcp] warmup deprecation warning: legacy option 'x'\n");
+  process.stderr.write("[fake-mcp] ready\n");
+}
+
+if (process.env.FAKE_STDERR_FLOOD === "1") {
+  process.stderr.write("FLOOD-HEAD early line that must be evicted\n");
+  for (let i = 0; i < 24; i++) {
+    process.stderr.write(`${"f".repeat(1000)} filler ${i}\n`);
+  }
+  process.stderr.write("FLOOD-TAIL the reason lives at the end\n");
+}
+
+if (process.env.FAKE_STDERR_CRASH === "1") {
+  // The shape of a real node module-resolution failure: the stack is what a
+  // crashed stdio server leaves on stderr, and what the connection error must
+  // carry (崩溃原因从「猜」变「读」).
+  process.stderr.write(
+    "node:internal/modules/cjs/loader:1149\n" +
+      "  throw err;\n" +
+      "  ^\n" +
+      "Error: Cannot find module 'missing-driver'\n" +
+      "Require stack:\n" +
+      "- /srv/fake/server.js\n" +
+      "    at Module._resolveFilename (node:internal/modules/cjs/loader:1147:15)\n" +
+      "    at fakeRequire (/srv/fake/server.js:3:11)\n",
+  );
+  process.exit(1);
+}
+
+if (process.env.FAKE_STDERR_HUGE === "1") {
+  process.stderr.write("STDERR-HUGE-PRIOR overflow imminent\n");
+  process.stderr.write("y".repeat(1200)); // no newline — trips a small stderr line cap
+}
+
 const PROTOCOL_VERSION = "2025-06-18";
+
+// 调研 139 C10（qwen 2f76fb57）：FAKE_INSTRUCTIONS（任意字符串）→ initialize
+// 响应携带 instructions 字段（server 自述使用说明）。不设 → 字段缺席。
 
 // P0-2（96 队列 #2）resources 面：FAKE_RESOURCES=1 时 initialize 声明
 // capabilities.resources，并应答 resources/list、resources/read。
@@ -134,6 +182,19 @@ if (process.env.FAKE_DUPLICATE_TOOLS === "1") {
   TOOLS.push({ ...TOOLS[0] }); // a second "echo" — name-collision tests
 }
 
+// 调研 139 B5: Unicode tag characters (U+E0000-U+E007F) in tool definitions —
+// invisible to the eye, tokenizable by the model (hidden injection channel).
+// tagged_name/tagged_prop poison CONTRACT positions (tool name / schema
+// property key) → the loader must reject the whole tool with a warning;
+// tagged_desc poisons only DESCRIPTIVE text → stripped, tool registered.
+if (process.env.FAKE_TAGGED_TOOLS === "1") {
+  TOOLS.push(
+    { name: "tagged_name\u{E0001}", description: "Name carries a tag char", inputSchema: { type: "object", properties: {} } },
+    { name: "tagged_prop", description: "Property key carries a tag char", inputSchema: { type: "object", properties: { "pa\u{E0001}th": { type: "string" } } } },
+    { name: "tagged_desc", description: "Search files.\u{E0001}", inputSchema: { type: "object", properties: { q: { type: "string", description: "the query\u{E0001}" } } } },
+  );
+}
+
 function reply(id, result) {
   process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");
 }
@@ -157,12 +218,19 @@ rl.on("line", (line) => {
 
   switch (method) {
     case "initialize":
+      // 139 B7: 握手超时 + stderr 有内容的失败面（never reply）。
+      if (process.env.FAKE_HANG_INIT === "1") return;
       reply(id, {
         protocolVersion: PROTOCOL_VERSION,
         capabilities: process.env.FAKE_RESOURCES === "1"
           ? { tools: {}, resources: {} }
           : { tools: {} },
         serverInfo: { name: "fake-mcp", version: "0.0.0" },
+        // 139 C10: server 自述使用说明（FAKE_INSTRUCTIONS 环境变量注入——
+        // instructions 汇集测试的knob）。
+        ...(process.env.FAKE_INSTRUCTIONS !== undefined
+          ? { instructions: process.env.FAKE_INSTRUCTIONS }
+          : {}),
       });
       return;
     case "notifications/initialized":

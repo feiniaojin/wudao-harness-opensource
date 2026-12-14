@@ -60,6 +60,13 @@ export {
   ReasoningMandatoryError,
   isMandatoryReasoningRejection,
   MANDATORY_REASONING_BODY_SIGNATURES,
+  // 调研 139 E16: the typed reasoning-effort rejection + the accepted-set
+  // parsers/clamp (hermes dc5648d2d4 / 9f2d219a85 / fb54707aad).
+  ReasoningEffortRejectedError,
+  isReasoningEffortRejection,
+  EFFORT_REJECTION_BODY_SIGNATURES,
+  parseAcceptedEfforts,
+  clampEffortToAccepted,
   // M79 §2: the pre-I/O image capability/role gate + the tool-image note.
   assertImagesSupported,
   TOOL_IMAGE_NOTE,
@@ -75,6 +82,9 @@ export {
 // Persona adapters (Task 4 / Task 9)
 export { createAnthropicProvider } from "./anthropic.js";
 export { createResponsesProvider } from "./responses.js";
+// 调研 139 A3：跨源重定向拒绝——类型化终态错误 + 钉 origin 的 fetch 包装
+//（四家 doFetch 解析处统一接入；梯子按 name 拒收，模型 fallback 保持 eligible）。
+export { CrossOriginRedirectError, originPinnedFetch } from "./redirect-guard.js";
 // r1a Task 3 (M62 §7): the ordered model-fallback chain, extracted from the
 // openai factory and shared by all three protocol factories.
 export { withModelFallback, withFallbackChain, formatFallbackTrail, FALLBACK_PIN_STREAK, FALLBACK_PIN_RECOVERY_MS, type FallbackLeg, type FallbackTrailEntry, type FallbackChainOptions } from "./model-fallback.js";

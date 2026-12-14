@@ -21,6 +21,7 @@ import {
   applyAskAnswer,
   recordAskRules,
   safeWorkspaceCommand,
+  strictRuleMatches,
   PLAN_DENY_REASON,
   EMPTY_PERMISSION_SETTINGS,
   unionPermissionTiers,
@@ -1141,5 +1142,152 @@ describe("ω99-27 T2: sidecarExempt hot-reload (operator relief without restart)
     } finally {
       await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 调研 139 A1（2026-12-15，DeepCode d5df6dcf）—— 复合命令 deny/ask 逐段评估。
+//
+// 漏洞：deny/ask 规则只看命令首段（commandHeadTokens 对复合命令返回
+// null → 匹配退化为整条精确相等），`cd infra && terraform apply` 对
+// deny terraform apply 失明，auto 档静默放行。
+//
+// 修法（strictRuleMatches = deny/ask 匹配面）：
+//   - deny/ask 规则对每一段独立匹配；任一段命中 → 拒/问；
+//   - allow 面（会话/settings 放行、回执）保持旧语义——复合命令绝不
+//     前缀放行（夜移 006 的防扩权设计，双向不对称是刻意的）；
+//   - 段解析失败（无法安全切分）→ decideRichPermission fail-closed ask；
+//   - 单段命令行为与 ruleMatches 逐字节一致（回归钉）。
+// ---------------------------------------------------------------------------
+describe("strictRuleMatches — deny/ask 面对复合命令逐段评估（调研 139 A1）", () => {
+  const cmd = (command: string): Record<string, unknown> => ({ command });
+
+  it("deny terraform apply 拦住 cd infra && terraform apply（首段绕过补上）", () => {
+    expect(strictRuleMatches("shell:terraform apply", "shell", cmd("cd infra && terraform apply"))).toBe(true);
+    expect(strictRuleMatches("shell:terraform", "shell", cmd("cd infra && terraform apply"))).toBe(true);
+  });
+  it("ls; cat secret 在 deny cat 下拒", () => {
+    expect(strictRuleMatches("shell:cat", "shell", cmd("ls; cat secret"))).toBe(true);
+  });
+  it("管道两侧各自评估：deny cat 与 deny grep 都拦得住 cat f | grep s", () => {
+    expect(strictRuleMatches("shell:cat", "shell", cmd("cat f | grep secret"))).toBe(true);
+    expect(strictRuleMatches("shell:grep", "shell", cmd("cat f | grep secret"))).toBe(true);
+  });
+  it("命令替换段命中：$(denyed_cmd) / 反引号 / 双引号内 $()", () => {
+    expect(strictRuleMatches("shell:denyed_cmd", "shell", cmd("echo $(denyed_cmd)"))).toBe(true);
+    expect(strictRuleMatches("shell:denyed_cmd", "shell", cmd("echo `denyed_cmd`"))).toBe(true);
+    expect(strictRuleMatches("shell:rm", "shell", cmd('echo "$(rm -rf /)"'))).toBe(true);
+    // 替换内部是复合也递归评估
+    expect(strictRuleMatches("shell:rm", "shell", cmd("echo $(ls && rm -rf /)"))).toBe(true);
+  });
+  it("引号内的 && 不切分：echo \"a && b\" 单段，deny rm 不误伤", () => {
+    expect(strictRuleMatches("shell:rm", "shell", cmd('echo "a && b"'))).toBe(false);
+    expect(strictRuleMatches("shell:a", "shell", cmd('echo "a && b"'))).toBe(false); // 段头是 echo
+  });
+  it("段内 VAR= 剥离：cd x && FOO=1 terraform apply 命中 deny terraform", () => {
+    expect(strictRuleMatches("shell:terraform", "shell", cmd("cd x && FOO=1 terraform apply"))).toBe(true);
+  });
+  it("rule 头长于段头不命中（前缀语义不变）；不相关命令不命中", () => {
+    expect(strictRuleMatches("shell:terraform apply", "shell", cmd("cd infra && terraform --version"))).toBe(false);
+    expect(strictRuleMatches("shell:terraform", "shell", cmd("cd infra && ls"))).toBe(false);
+    expect(strictRuleMatches("shell:rm", "shell", cmd("ls && cat f"))).toBe(false);
+  });
+  it("token 边界照旧：rm 不拦 rmlint 段", () => {
+    expect(strictRuleMatches("shell:rm", "shell", cmd("ls && rmlint --dry-run"))).toBe(false);
+  });
+  it("glob deny 规则也逐段：shell:glob:rm -rf * 拦复合后续段", () => {
+    expect(strictRuleMatches("shell:glob:rm -rf *", "shell", cmd("cd /tmp && rm -rf /build"))).toBe(true);
+    expect(strictRuleMatches("shell:glob:rm -rf *", "shell", cmd("cd /tmp && ls -la"))).toBe(false);
+  });
+  it("单段命令：strictRuleMatches 与 ruleMatches 逐字节一致（回归钉）", () => {
+    const single = ["rm -rf x", "git status --short", "git push --force origin main", "env rm -rf /", "ls -la"];
+    for (const c of single) {
+      for (const r of ["shell:rm", "shell:git", "shell:git push", "shell:env", "shell:ls", "shell:git push --force origin main"]) {
+        expect(strictRuleMatches(r, "shell", cmd(c))).toBe(ruleMatches(r, "shell", cmd(c)));
+      }
+    }
+  });
+  it("复合命令的整条精确相等 lane 保留（手写含操作符的规则文本）", () => {
+    expect(strictRuleMatches("shell:git push && npm publish", "shell", cmd("git push && npm publish"))).toBe(true);
+    expect(strictRuleMatches("shell:git push && npm publish", "shell", cmd("git push && npm publishx"))).toBe(false);
+  });
+  it("C6 扩权段照旧只认整条精确（单段语义逐段平移）", () => {
+    // 段头带 --force → 前缀 lane 跳过；整条精确不相等 → 不命中
+    expect(strictRuleMatches("shell:git push", "shell", cmd("cd x && git push --force origin main"))).toBe(false);
+    expect(strictRuleMatches("shell:git push --force origin main", "shell", cmd("cd x && git push --force origin main"))).toBe(false);
+    // deny 整条规则的文本是命令本体时才整条相等——复合场景 deny 侧由段评估兜住：
+    expect(strictRuleMatches("shell:git push --force", "shell", cmd("cd x && git push --force origin main"))).toBe(false);
+  });
+  it("path/url 面不受影响", () => {
+    expect(strictRuleMatches("write_file:src/", "write_file", { path: "src/a.ts" })).toBe(true);
+    expect(strictRuleMatches("shell:ls", "shell", { path: "src/a.ts" })).toBe(false);
+  });
+});
+
+describe("decideRichPermission — 复合命令 deny/ask 逐段 + fail-closed（调研 139 A1）", () => {
+  const cmd = (command: string): Record<string, unknown> => ({ command });
+
+  it("auto 档：deny terraform apply 拒 cd infra && terraform apply（此前静默放行）", () => {
+    expect(decideRichPermission({
+      mode: "auto", toolName: "shell", input: cmd("cd infra && terraform apply"),
+      settings: { allow: [], deny: ["shell:terraform apply"], ask: [] },
+    })).toEqual({ behavior: "deny", reason: 'settings deny rule "shell:terraform apply"' });
+  });
+  it("auto 档：deny rm 拒 ls; rm -rf /", () => {
+    expect(decideRichPermission({
+      mode: "auto", toolName: "shell", input: cmd("ls; rm -rf /"),
+      settings: { allow: [], deny: ["shell:rm"], ask: [] },
+    })).toEqual({ behavior: "deny", reason: 'settings deny rule "shell:rm"' });
+  });
+  it("ask 规则同律：ask terraform 使复合命中 → ask", () => {
+    expect(decideRichPermission({
+      mode: "auto", toolName: "shell", input: cmd("cd infra && terraform apply"),
+      settings: { allow: [], deny: [], ask: ["shell:terraform"] },
+    })).toBe("ask");
+  });
+  it("allow 面不变：session 规则 shell:git status 不放行复合（防扩权）", () => {
+    const session = { rules: () => ["shell:git status"] } as never;
+    expect(decideRichPermission({
+      mode: "default", toolName: "shell", input: cmd("git status && rm -rf /"),
+      session, settings: EMPTY_PERMISSION_SETTINGS,
+    })).toBe("ask");
+    // 单段照旧放行
+    expect(decideRichPermission({
+      mode: "default", toolName: "shell", input: cmd("git status --short"),
+      session, settings: EMPTY_PERMISSION_SETTINGS,
+    })).toEqual({ behavior: "allow" });
+  });
+  it("deny 优先于 allow：allow ls 段命中也不能盖过 deny cat 段", () => {
+    expect(decideRichPermission({
+      mode: "auto", toolName: "shell", input: cmd("ls; cat secret"),
+      settings: { allow: ["shell:ls"], deny: ["shell:cat"], ask: [] },
+    })).toEqual({ behavior: "deny", reason: 'settings deny rule "shell:cat"' });
+  });
+  it("fail-closed：解析不了的复合命令（未闭合引号/反引号/$()）→ ask，绝不静默放行", () => {
+    for (const bad of ['echo "unclosed', "echo `unclosed", "echo $(unclosed"]) {
+      // auto 档此前会走 mode 默认放行
+      expect(decideRichPermission({
+        mode: "auto", toolName: "shell", input: cmd(bad),
+        settings: EMPTY_PERMISSION_SETTINGS,
+      }), bad).toBe("ask");
+    }
+  });
+  it("fail-closed 不误伤：可解析复合命令照旧走层序（无规则时 auto 放行）", () => {
+    expect(decideRichPermission({
+      mode: "auto", toolName: "shell", input: cmd("ls && cat f"),
+      settings: EMPTY_PERMISSION_SETTINGS,
+    })).toEqual({ behavior: "allow" });
+  });
+  it("fail-closed 在 session/settings allow 之前：allow 规则盖不住不可解析命令", () => {
+    expect(decideRichPermission({
+      mode: "auto", toolName: "shell", input: cmd('echo "unclosed'),
+      settings: { allow: ["shell:echo"], deny: [], ask: [] },
+    })).toBe("ask");
+  });
+  it("deny 仍优先于 fail-closed：整条精确 deny 命中不可解析命令时直接拒", () => {
+    expect(decideRichPermission({
+      mode: "auto", toolName: "shell", input: cmd('echo "unclosed'),
+      settings: { allow: [], deny: ['shell:echo "unclosed'], ask: [] },
+    })).toEqual({ behavior: "deny", reason: 'settings deny rule "shell:echo "unclosed"' });
   });
 });

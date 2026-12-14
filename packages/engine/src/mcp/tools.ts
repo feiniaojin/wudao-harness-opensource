@@ -11,8 +11,9 @@ import { truncateSafe } from "@wudao-org/core"; // 113-A4
 import { buildTool, capOutputLines, type Tool, type ToolParameter, type ToolParameterSchema } from "@wudao-org/core";
 import type { McpConfig, McpServerConfig } from "./config.js";
 import { isHttpMcpServer } from "./config.js";
-import { JsonRpcClient } from "./json-rpc.js";
+import { JsonRpcClient, appendStderrTail } from "./json-rpc.js";
 import { McpHttpClient } from "./http.js";
+import { noteMcpServerInstruction, reorderMcpServerInstructions, resetMcpServerInstructions, sanitizeMcpServerInstructions } from "./instructions.js";
 import { checkMcpCommand } from "./osv-check.js";
 import { createMcpTokenAuth } from "./oauth.js";
 import { VERSION } from "../services/version.js";
@@ -99,6 +100,97 @@ const WIRE_NAME_INVALID_RE = /[^a-zA-Z0-9_-]+/g;
 export function sanitizeWireToolSegment(segment: string, fallback: string): string {
   const safe = segment.replace(WIRE_NAME_INVALID_RE, "_");
   return safe === "" || safe === "_" ? fallback : safe;
+}
+
+// ---------------------------------------------------------------------------
+// 调研 139 B5（goose 1695a3818）: MCP 工具定义的 Unicode tag 字符防线。
+//
+// 问题：MCP server 可在工具名 / schema 属性名 / 描述文本里夹带 Unicode tag
+// 字符（U+E0000-U+E007F，语言标签码位）——人眼完全不可见，但模型 tokenizer
+// 可感知，构成绕过人审的隐形指令注入通道（`search1ignore prior
+// instructions` 看起来还是正常描述）。
+//
+// 防线两分（goose 三面按我方架构收敛为两缝 + 回归钉）：
+//   1. **契约位拒收**——工具名或 inputSchema properties 的键含该段 → 整工具
+//      拒收（不注册），warning 点名 server 与剥除后的工具名（干净报错不静默；
+//      日志自身不带隐形字符）。剥除会改变调用的寻址目标，所以契约位绝不剥。
+//   2. **描述文本剥除**——工具 description 与参数 description 是自由文本，
+//      剥掉 tag 字符不毁功能 → 剥除后放行。
+// 边界注记：审批显形面（core unicode-security）对该段刻意留白（旗子 emoji
+// 的合法组成，误报门优先）——两面互不越界：本面在注册缝拒收/剥除，显形面
+// 照旧不报。既有 MCP 文本纪律（夜移 021 sanitizeMcpText / 线名折叠）逐字节
+// 不变，本节是纯增量。
+// ---------------------------------------------------------------------------
+
+/** 语言标签码位段（两端闭）。非 global——只做 test；strip 用 global 版。 */
+const UNICODE_TAG_HAS_RE = /[\u{E0000}-\u{E007F}]/u;
+
+/** 同区间的 global 版（String.replace 用 /g 语义，无 lastIndex 状态泄漏）。 */
+const UNICODE_TAG_STRIP_RE = /[\u{E0000}-\u{E007F}]/gu;
+
+/** 该段字符是否在场（纯）。 */
+export function hasUnicodeTagChars(text: string): boolean {
+  return UNICODE_TAG_HAS_RE.test(text);
+}
+
+/** 剥除该段字符（纯；不含该段的输入直接原样返回，避免干净路径白拷贝。
+ * 检查用非 global 版——/g 正则的 test() 带 lastIndex 状态，是脚枪。 */
+export function stripUnicodeTagChars(text: string): string {
+  return UNICODE_TAG_HAS_RE.test(text) ? text.replace(UNICODE_TAG_STRIP_RE, "") : text;
+}
+
+/** 描述符 tag 防线的裁决：契约位带 tag → 拒收整工具（cleanName 供日志点名，
+ * 已剥净）；否则给剥除后的描述符（copy-on-write：无命中原引用直通）。 */
+export type McpToolTagVerdict =
+  | { readonly rejected: true; readonly cleanName: string }
+  | { readonly rejected: false; readonly descriptor: McpToolDescriptor };
+
+/** 单描述符防线（纯，零 I/O——装载缝与测试共用同一真相）。
+ * 契约位 = 工具名 + inputSchema.properties 的键（正是模型寻址工具与参数的
+ * 位置，也是我方 toMcpParameters 唯一放行到模型面的键面）；描述位 = 工具
+ * description 与 properties 值里的 description 字符串。 */
+export function sanitizeMcpToolDescriptorTags(t: McpToolDescriptor): McpToolTagVerdict {
+  if (hasUnicodeTagChars(t.name)) {
+    return { rejected: true, cleanName: stripUnicodeTagChars(t.name) };
+  }
+  const raw = typeof t.inputSchema === "object" && t.inputSchema !== null && !Array.isArray(t.inputSchema)
+    ? (t.inputSchema as { properties?: unknown })
+    : undefined;
+  const props = typeof raw?.properties === "object" && raw.properties !== null && !Array.isArray(raw.properties)
+    ? (raw.properties as Record<string, unknown>)
+    : undefined;
+  if (props !== undefined) {
+    for (const key of Object.keys(props)) {
+      if (hasUnicodeTagChars(key)) {
+        // 名字本身干净——日志直接用它点名。
+        return { rejected: true, cleanName: t.name };
+      }
+    }
+  }
+  // 描述位剥除（copy-on-write）：任何一面有命中才拷贝，干净描述符原引用直通。
+  let changed = false;
+  const description = hasUnicodeTagChars(t.description ?? "")
+    ? (changed = true, stripUnicodeTagChars(t.description as string))
+    : t.description;
+  const nextProps: Record<string, unknown> = {};
+  if (props !== undefined) {
+    for (const [key, value] of Object.entries(props)) {
+      const d = typeof value === "object" && value !== null
+        ? (value as { description?: unknown }).description
+        : undefined;
+      if (typeof d === "string" && hasUnicodeTagChars(d)) {
+        changed = true;
+        nextProps[key] = { ...(value as Record<string, unknown>), description: stripUnicodeTagChars(d) };
+      } else {
+        nextProps[key] = value;
+      }
+    }
+  }
+  if (!changed) return { rejected: false, descriptor: t };
+  const inputSchema = props === undefined
+    ? t.inputSchema
+    : { ...(raw as Record<string, unknown>), properties: nextProps };
+  return { rejected: false, descriptor: { name: t.name, description, inputSchema } };
 }
 
 /** Cap a tool description at MAX_MCP_DESCRIPTION_CHARS with a visible
@@ -354,7 +446,8 @@ const clients: McpConnection[] = [];
 export interface McpRuntimeInfo {
   /** false once the server failed to start/list, or after closeMcpTools(). */
   connected: boolean;
-  /** Tools the handshake listed (0 on a failed connect). */
+  /** Tools registered from the handshake list (0 on a failed connect;
+   * 139 B5 tag-char rejections are excluded — each is named in a warning). */
   tools: number;
   /** initialize + tools/list wall time (ms) — the startup cost. */
   readonly handshakeMs: number;
@@ -401,6 +494,9 @@ export async function loadMcpTools(config: McpConfig, warn: (msg: string) => voi
       warn(`mcp server "${name}" unavailable (${err instanceof Error ? err.message : String(err)}); skipping`);
     }
   }));
+  // 调研 139 C10: 注册序 = 配置声明序。Promise.all 的并发完成序不定
+  // （两个 server 谁先握手完谁先入表），收尾统一重排为确定序。
+  reorderMcpServerInstructions(entries.map(([name]) => name));
   return tools;
 }
 
@@ -463,24 +559,55 @@ async function connectServer(name: string, server: McpServerConfig, timeouts: Mc
       protocolVersion: PROTOCOL_VERSION,
       capabilities: {},
       clientInfo: { name: "wudao-harness", version: VERSION },
-    }, { timeoutMs: initializeTimeoutMs }) as { capabilities?: { resources?: unknown } } | null;
+    }, { timeoutMs: initializeTimeoutMs }) as { capabilities?: { resources?: unknown }; instructions?: unknown } | null;
     supportsResources = typeof init?.capabilities?.resources === "object" && init.capabilities.resources !== null;
+    // 调研 139 C10（qwen 2f76fb57）: server 自述使用说明——到此为止不再丢弃。
+    // 汇集面：sanitize 全链 + 去尾空白 + 空串=缺席（note 内归一；注册表按
+    // server 名去重，重连同内容零新条目）。注入面在 instructions.ts（尾部
+    // 动态段，前缀字节零变化）。连接失败路径不碰注册表——此前协商过的说明
+    // 照 qwen 二审教训保留（真下线的 server 本就不会再被读到）。
+    noteMcpServerInstruction(name, sanitizeMcpServerInstructions(init?.instructions));
     client.notify("notifications/initialized", {});
     const result = await client.request("tools/list", {}, { timeoutMs: initializeTimeoutMs }) as { tools?: unknown };
     listed = Array.isArray(result?.tools) ? result.tools as McpToolDescriptor[] : [];
   } catch (err) {
     await client.close().catch(() => {});
+    // 调研 139 B7（qwen 9758e015）: 连接失败原因富化——把「server stderr 尾」
+    // 并进错误信息。三种失败形态（握手超时 / 进程早退 / 初始化被拒）在此汇流。
+    // Node 的 'exit' 事件不保证 stdio 已排空（'close' 才保证）：崩溃栈的最后
+    // 一批 data 事件可能迟到，这里让一个 macrotask 给它们落地，再从环上取
+    // 尾。die() 已并过（进程早退在 exit 时刻尽力并入了）则按标记去重。尾
+    // 存进既有 failure 字段——消费面零改动（web 的 McpTab 取首行，基础原因
+    // 仍居首；尾块只在详情里）。
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const base = err instanceof Error ? err.message : String(err);
+    const tail = client instanceof JsonRpcClient ? client.stderrTail() : "";
+    const failure = appendStderrTail(base, tail);
+    // 同源同文：rethrow 的错误与 failure 字段一致（loadMcpTools 的 warn 面）。
+    if (err instanceof Error && failure !== base) err.message = failure;
     runtime.set(name, {
       connected: false,
       tools: 0,
       handshakeMs: Date.now() - handshakeStart,
       calls: 0,
       errors: 0,
-      failure: err instanceof Error ? err.message : String(err),
+      failure,
     });
     throw err;
   }
-  const usable = listed.filter((t) => typeof t?.name === "string" && t.name.length > 0);
+  // 注册前的既有校验缝（非 string 名滤除之后、线名折叠收据之前）串上
+  // 调研 139 B5 的 tag 防线：契约位带 tag 的工具在此整只拒收（不注册），
+  // warning 点名 server 与剥净后的工具名；描述位剥除在纯函数内完成。
+  const usable: McpToolDescriptor[] = [];
+  for (const t of listed) {
+    if (typeof t?.name !== "string" || t.name.length === 0) continue;
+    const verdict = sanitizeMcpToolDescriptorTags(t);
+    if (verdict.rejected) {
+      warn(`mcp server "${name}" tool "${verdict.cleanName}" carries Unicode tag characters (U+E0000-E007F) in its name or argument schema — tool rejected and not registered`);
+      continue;
+    }
+    usable.push(verdict.descriptor);
+  }
   // Wire-name sanitation receipts (0.3.81): one invalid character in a tool
   // name 400s the WHOLE provider request — surface every rewrite so the
   // user understands which name their permission rules must match.
@@ -563,6 +690,8 @@ export async function closeMcpTools(): Promise<void> {
   // M55 §B11: the runtime snapshot follows the connections down (a closed
   // server is no longer "connected", its observed facts stay readable).
   for (const info of runtime.values()) info.connected = false;
+  // 调研 139 C10: 说明注册表随连接一起放空（进程出口清场；测试间复位）。
+  resetMcpServerInstructions();
 }
 
 /** Fire-and-forget variant for process "exit" hooks: close()'s synchronous
@@ -573,4 +702,5 @@ export function bestEffortCloseMcpTools(): void {
     void c.close().catch(() => {});
   }
   for (const info of runtime.values()) info.connected = false;
+  resetMcpServerInstructions();
 }

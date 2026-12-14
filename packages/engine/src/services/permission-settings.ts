@@ -5,7 +5,7 @@
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { ConfigChangePosition } from "@wudao-org/core";
-import { loadLayeredSettings, globalSettingsPath } from "./settings-layer.js";
+import { loadLayeredSettings, globalSettingsPath, type SettingsTierReadFailure } from "./settings-layer.js";
 
 /** The `permissions` node of .wudao/settings.json (M33 §1). ω99-27 T2 adds
  *  the fourth list, sidecarExempt: operator rules exempting a call from the
@@ -19,6 +19,45 @@ export interface PermissionSettings {
 }
 
 export const EMPTY_PERMISSION_SETTINGS: PermissionSettings = { allow: [], deny: [], ask: [], sidecarExempt: [] };
+
+// ---------------------------------------------------------------------------
+// 调研 139 A2（hermes #166271 同形修复）——deny/settings 读取 fail-closed
+// ---------------------------------------------------------------------------
+
+/** 权限面的降级信号：一个「可能声明过 deny 规则」的 settings 层读不出/
+ *  解析坏。丢失的 deny 名单绝不能读成空名单（hermes：a lost list must
+ *  not read as an empty one）——decideRichPermission 层 2.7 据此把非只读
+ *  调用一律送 ask。修复文件后经 watcher 热重载自动恢复（不粘死）。 */
+export interface PermissionSettingsDegradation {
+  readonly tier: "global" | "project" | "local";
+  readonly path: string;
+  /** 可修复指引：指明哪个文件坏了、为什么降级、怎么恢复。 */
+  readonly message: string;
+}
+
+function degradationMessage(f: SettingsTierReadFailure): string {
+  const why = f.kind === "unreadable"
+    ? "文件在场但读不出"
+    : f.kind === "malformed-json"
+      ? "不是合法的 JSON"
+      : "顶层应为对象";
+  return `⚠️ ${f.path} ${why}——该层 settings 已忽略，其中可能声明的 deny/ask 规则无法确认（修复该文件后自动恢复）`;
+}
+
+/** 权限闸门消费的 settings 面：四张规则名单 + 可选降级信号。
+ *  `degraded` 仅在非空时出现（干净输入的 JSON 序列化逐字节不变）；
+ *  非空 ⇒ 可能声明过的 deny 规则读不出来，权限判定 fail-closed。 */
+export interface GatePermissionSettings extends PermissionSettings {
+  readonly degraded?: readonly PermissionSettingsDegradation[];
+}
+
+/** 139 A2 — ask 提示行的降级指引（degraded 非空时给出坏文件路径；干净
+ *  输入 undefined，ask 提示字节不变）。 */
+export function degradedSettingsWarning(settings: GatePermissionSettings): string | undefined {
+  if (settings.degraded === undefined || settings.degraded.length === 0) return undefined;
+  const paths = settings.degraded.map((d) => d.path).join("、");
+  return `⚠️ ${paths} 读取失败——deny 规则可能丢失，本次调用需人工确认（修复该文件后自动恢复）`;
+}
 
 export type PermissionWarn = (message: string) => void;
 
@@ -68,6 +107,9 @@ export interface PermissionTiers {
   readonly effective: PermissionSettings;
   /** The resolved global home (for notices naming the rule's home file). */
   readonly globalHome: string;
+  /** 调研 139 A2：mayDeclareDeny 的读失败（不含纯展示性坏文件）。非空 ⇒
+   *  权限判定 fail-closed（deny 面按「可能有规则」处理）。 */
+  readonly degraded: readonly PermissionSettingsDegradation[];
 }
 
 export async function loadPermissionTiers(
@@ -78,20 +120,25 @@ export async function loadPermissionTiers(
   const layered = await loadLayeredSettings(workspaceRoot, warn ?? (() => {}), undefined, { suppressUntrustedProject: opts.suppressUntrustedProject });
   const global = parsePermissionSettings(layered.global["permissions"], warn, join(layered.globalHome, "settings.json"));
   const project = parsePermissionSettings(layered.project["permissions"], warn, join(workspaceRoot, ".wudao", "settings.json"));
-  return { global, project, effective: unionPermissionTiers(global, project), globalHome: layered.globalHome };
+  const degraded = layered.degradedTiers.filter((f) => f.mayDeclareDeny).map((f) => ({ tier: f.tier, path: f.path, message: degradationMessage(f) }));
+  return { global, project, effective: unionPermissionTiers(global, project), globalHome: layered.globalHome, degraded };
 }
 
 /** Read the permissions rules the GATE consumes: the per-tier union of the
  *  global (~/.wudao) and project (.wudao) settings — allow/deny/ask
  *  concatenated global-first, deduped. Each tier is parsed on its own, so a
  *  malformed or type-confused node in one tier drops only THAT tier with a
- *  warning naming it. Missing tiers → empty rules (never fatal). */
+ *  warning naming it. Missing tiers → empty rules (never fatal).
+ *  调研 139 A2：一个「可能声明过 deny」的层读不出/解析坏时，规则名单
+ *  仍按空处理（旧行为），但 `degraded` 信号随行——decideRichPermission
+ *  据此 fail-closed，绝不静默放行。 */
 export async function loadPermissionSettings(
   workspaceRoot: string,
   warn?: PermissionWarn,
   opts: { readonly suppressUntrustedProject?: boolean } = {},
-): Promise<PermissionSettings> {
-  return (await loadPermissionTiers(workspaceRoot, warn, opts)).effective;
+): Promise<GatePermissionSettings> {
+  const tiers = await loadPermissionTiers(workspaceRoot, warn, opts);
+  return tiers.degraded.length === 0 ? tiers.effective : { ...tiers.effective, degraded: tiers.degraded };
 }
 
 /** Hot-reloading settings reader (M33 §1: "变更即时生效并打印回执").
@@ -101,9 +148,10 @@ export async function loadPermissionSettings(
  *  rules return synchronously-ish (one microtask). A detected change re-parses
  *  and — when the rules actually differ from the previous cached value —
  *  prints a one-line receipt through `notify`. The FIRST load is silent
- *  (startup is not a reload). */
+ *  (startup is not a reload). 调研 139 A2：降级信号随规则同行（degraded
+ *  出现/恢复各有一条指路回执；stat 键驱动，文件修复即自动恢复）。 */
 export interface PermissionSettingsWatcher {
-  get(): Promise<PermissionSettings>;
+  get(): Promise<GatePermissionSettings>;
 }
 
 export function createPermissionSettingsWatcher(
@@ -133,9 +181,11 @@ export function createPermissionSettingsWatcher(
 ): PermissionSettingsWatcher {
   const revalidateMs = opts?.revalidateMs ?? 1000;
   let cacheKey: string | null = null;
-  let cached: PermissionSettings = EMPTY_PERMISSION_SETTINGS;
+  let cached: GatePermissionSettings = EMPTY_PERMISSION_SETTINGS;
   let loaded = false;
   let lastStatAt = 0;
+  // 139 A2：上次降级面（路径集合）——出现/恢复的回执据此只在状态翻转时发。
+  let prevDegradedKey = "";
   // M57 §1: BOTH tiers' files stat into the cache key — a hot edit of either
   // the global or the project settings re-parses the union. M63-B: the LOCAL
   // tier joins the key (it feeds the same effective union), and each part
@@ -200,6 +250,14 @@ export function createPermissionSettingsWatcher(
       cached = next;
       loaded = true;
       for (const w of warns) notify?.(w);
+      // 139 A2：降级出现/恢复的指路回执（只在状态翻转时发；首载静默沿
+      // 旧律——启动不是 reload）。
+      const degradedKey = (next.degraded ?? []).map((d) => d.path).join("|");
+      if (wasLoaded && degradedKey !== prevDegradedKey) {
+        for (const d of next.degraded ?? []) notify?.(d.message);
+        if (degradedKey === "") notify?.("⚙️ settings 读取已恢复——deny/ask 规则重新生效");
+      }
+      prevDegradedKey = degradedKey;
       if (wasLoaded && JSON.stringify(next) !== JSON.stringify(prev)) {
         notify?.(
           `⚙️ permissions reloaded — allow ${next.allow.length} · deny ${next.deny.length} · ask ${next.ask.length} · sidecarExempt ${next.sidecarExempt.length} (global + project settings)`,

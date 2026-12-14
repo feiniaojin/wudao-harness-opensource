@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { fileURLToPath } from "node:url";
 import { validateToolArguments } from "@wudao-org/core";
-import { loadMcpTools, closeMcpTools, toMcpParameters, sanitizeMcpText, sanitizeWireToolSegment, mcpToolFromDescriptor, MAX_MCP_DESCRIPTION_CHARS } from "../src/mcp/tools.js";
+import { loadMcpTools, closeMcpTools, toMcpParameters, sanitizeMcpText, sanitizeWireToolSegment, mcpToolFromDescriptor, sanitizeMcpToolDescriptorTags, stripUnicodeTagChars, MAX_MCP_DESCRIPTION_CHARS } from "../src/mcp/tools.js";
 import type { McpConfig } from "../src/mcp/config.js";
 
 // 0.3.85 门 #5 教训：每个用例 loadMcpTools 都真 spawn 一个 Node 子进程
@@ -298,5 +298,100 @@ describe("toMcpParameters (schema shape validation)", () => {
     expect(toMcpParameters({ type: "object", properties: null })).toEqual({ type: "object", properties: {} });
     expect(toMcpParameters({ type: "object", properties: "junk" })).toEqual({ type: "object", properties: {} });
     expect(validateToolArguments(toMcpParameters({ type: "object" }), { any: "thing" }).valid).toBe(true);
+  });
+});
+
+// 调研 139 B5（goose 1695a3818）: MCP server 可在工具名/schema 属性名/描述里
+// 夹带 Unicode tag 字符（U+E0000-U+E007F，语言标签码位）——人眼不可见但
+// 模型 tokenizer 可感知，构成隐形指令注入通道。防线两分：
+//   契约位（工具名 / inputSchema properties 的键）→ 整工具拒收（不注册 +
+//   warning 点名 server 与工具）；
+//   描述位（工具 description / 参数 description 文本）→ 剥除后放行。
+// 审批显形面（core unicode-security）对该段刻意留白（旗子 emoji 误报门）——
+// 两面边界互不越界：本面拒收/剥除，显形面照旧不报。
+describe("调研 139 B5 — MCP 工具定义的 Unicode tag 字符防线 (U+E0000-U+E007F)", () => {
+  // 码位口径钉死：区间两端闭（U+E0000 与 U+E007F 都算 tag 字符）。
+  const TAG_LOW = "\u{E0000}";
+  const TAG = "\u{E0001}"; // 任务书点名的探针
+  const TAG_HIGH = "\u{E007F}";
+
+  it("stripUnicodeTagChars: 区间两端闭、其余（CJK/emoji ZWJ/组合符）原样保留", () => {
+    expect(stripUnicodeTagChars(`a${TAG_LOW}b${TAG}c${TAG_HIGH}d`)).toBe("abcd");
+    const ordinary = "日本語 مرحبا naïve café 👩‍💻 👍🏽";
+    expect(stripUnicodeTagChars(ordinary)).toBe(ordinary);
+  });
+
+  it("契约位拒收（零进程缝）：工具名带 U+E0001 → 整工具拒收，cleanName 供日志点名", () => {
+    const r = sanitizeMcpToolDescriptorTags({ name: `ba${TAG}d`, inputSchema: { type: "object", properties: {} } });
+    expect(r.rejected).toBe(true);
+    if (r.rejected) expect(r.cleanName).toBe("bad"); // 日志名自身不带隐形字符
+  });
+
+  it("契约位拒收（零进程缝）：schema 属性键带 tag（含两端码位）→ 整工具拒收", () => {
+    expect(sanitizeMcpToolDescriptorTags({ name: "ok", inputSchema: { type: "object", properties: { [`a${TAG_LOW}b`]: { type: "string" } } } }).rejected).toBe(true);
+    expect(sanitizeMcpToolDescriptorTags({ name: "ok", inputSchema: { type: "object", properties: { [`x${TAG_HIGH}`]: { type: "string" } } } }).rejected).toBe(true);
+    expect(sanitizeMcpToolDescriptorTags({ name: "ok", inputSchema: { type: "object", properties: { [`q${TAG}`]: { type: "string" } } } }).rejected).toBe(true);
+  });
+
+  it("干净描述符原引用直通（copy-on-write：无命中零拷贝零改写）", () => {
+    const t = { name: "echo", description: "Echo", inputSchema: { type: "object", properties: { text: { type: "string", description: "the text" } }, required: ["text"] } };
+    const r = sanitizeMcpToolDescriptorTags(t);
+    expect(r.rejected).toBe(false);
+    if (!r.rejected) expect(r.descriptor).toBe(t);
+  });
+
+  it("正常 Unicode（CJK 属性名/emoji ZWJ 序列）绝不触发拒收或剥除", () => {
+    const t = {
+      name: "clean",
+      description: "日本語 naïve 👩‍💻",
+      inputSchema: { type: "object", properties: { größe: { type: "string", description: "Größe in Metern" } } },
+    };
+    const r = sanitizeMcpToolDescriptorTags(t);
+    expect(r.rejected).toBe(false);
+    if (!r.rejected) expect(r.descriptor).toBe(t);
+  });
+
+  it("描述剥除后放行（零进程缝）：工具描述与参数描述剥净、其余文本字节不动", () => {
+    const r = sanitizeMcpToolDescriptorTags({
+      name: "search",
+      description: `Search files${TAG} now`,
+      inputSchema: { type: "object", properties: { q: { type: "string", description: `the query${TAG} to run` } }, required: ["q"] },
+    });
+    expect(r.rejected).toBe(false);
+    if (!r.rejected) {
+      expect(r.descriptor.description).toBe("Search files now");
+      const props = (r.descriptor.inputSchema as { properties: { q: { description?: string } } }).properties;
+      expect(props.q.description).toBe("the query to run");
+      expect(r.descriptor.name).toBe("search"); // 未带 tag 的面不动
+    }
+  });
+
+  it("装载路径（真 server）：名字/属性键带 tag 的工具拒收且 warning 点名 server+工具；描述带 tag 的剥除后注册；同 server 干净工具不受牵连", async () => {
+    const warnings: string[] = [];
+    const tools = await loadMcpTools(
+      { servers: { fake: { command: process.execPath, args: [FIXTURE], env: { FAKE_TAGGED_TOOLS: "1" } } } },
+      (m) => warnings.push(m),
+    );
+    try {
+      const names = tools.map((t) => t.name);
+      expect(names).toContain("mcp__fake__echo"); // 干净工具不受牵连
+      expect(names.filter((n) => n.includes("tagged_name"))).toEqual([]);
+      expect(names.filter((n) => n.includes("tagged_prop"))).toEqual([]);
+      expect(names).toContain("mcp__fake__tagged_desc"); // 描述位剥除后注册
+      const desc = tools.find((t) => t.name === "mcp__fake__tagged_desc");
+      expect(desc?.description).not.toMatch(/[\u{E0000}-\u{E007F}]/u);
+      expect(desc?.description).toContain("Search files");
+      const q = desc?.parameters.properties["q"];
+      expect(q?.description).toBe("the query");
+      // 拒收日志点名（干净报错不静默）：server 名 + 工具名都在场，且日志自身不带隐形字符。
+      const nameWarn = warnings.find((w) => w.includes("tagged_name"));
+      expect(nameWarn).toContain("fake");
+      expect(nameWarn).not.toMatch(/[\u{E0000}-\u{E007F}]/u);
+      const propWarn = warnings.find((w) => w.includes("tagged_prop"));
+      expect(propWarn).toContain("fake");
+      expect(propWarn).not.toMatch(/[\u{E0000}-\u{E007F}]/u);
+    } finally {
+      await closeMcpTools();
+    }
   });
 });

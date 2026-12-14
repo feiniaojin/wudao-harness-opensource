@@ -41,8 +41,10 @@ export function shapedReceipt(config: LongOutputConfig, omittedLines: number): s
   return `[shaped h${config.headLines}/t${config.tailLines}, +${omittedLines} lines spilled]`;
 }
 
-/** Text lines in raw (a trailing newline does not open a phantom line). */
-function textLineCount(lines: readonly string[]): number {
+/** Text lines in raw (a trailing newline does not open a phantom line).
+ *  D13: exported for the failure-lane budget (generic-result.ts) — the head/
+ *  tail line window must count lines exactly like the success shaper does. */
+export function textLineCount(lines: readonly string[]): number {
   return lines.length > 0 && lines[lines.length - 1] === "" ? lines.length - 1 : lines.length;
 }
 

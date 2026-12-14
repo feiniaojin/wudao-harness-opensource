@@ -13,6 +13,8 @@ import type { Sidecar } from "./sidecar.js";
 import { Mode, READ_TOOLS, PLAN_DENY_REASON, decidePermission, safeWorkspaceCommand, modeFromArgv } from "./permission-modes.js";
 import {
   ruleMatches,
+  strictRuleMatches,
+  unsplittableCommand,
   protectedSettingsFile,
   credentialMaterialPath,
   credentialAskWarning,
@@ -25,7 +27,9 @@ import {
 import type { AskAnswer, SessionAllowlist } from "./permission-rules.js";
 import { EMPTY_PERMISSION_SETTINGS } from "./permission-settings.js";
 import type { PermissionSettings } from "./permission-settings.js";
-import { createPermissionSettingsWatcher } from "./permission-settings.js";
+import { createPermissionSettingsWatcher, degradedSettingsWarning, type GatePermissionSettings } from "./permission-settings.js";
+import { promptExpansionCommand, promptExpansionDeny } from "./prompt-expansion.js";
+import type { PromptExpansionHit } from "./prompt-expansion.js";
 import {
   immuneAskCeiling,
   withPermissionRequestHook,
@@ -61,12 +65,15 @@ export {
   PROTECTED_SETTINGS_FILES, PROTECTED_HOOK_SOURCE_DIRS, protectedSettingsFile,
   credentialMaterialPath, credentialAskWarning,
   applyAskAnswer, sessionRuleReceipt, recordAskRules,
-  normalizePath, ruleMatches, DEFAULT_ASK_TOOLS, isDefaultAskCall, createSessionAllowlist,
+  normalizePath, ruleMatches, strictRuleMatches, unsplittableCommand, DEFAULT_ASK_TOOLS, isDefaultAskCall, createSessionAllowlist,
 } from "./permission-rules.js";
-export type { PermissionSettings, PermissionTiers, PermissionSettingsWatcher, PermissionWarn } from "./permission-settings.js";
+// 调研 139 E18 — prompt-expansion 内容地板（纯函数 + 家族同形探针）。
+export type { PromptExpansionHit, PromptExpansionKind } from "./prompt-expansion.js";
+export { promptExpansionHit, promptExpansionCommand, promptExpansionDeny } from "./prompt-expansion.js";
+export type { PermissionSettings, PermissionTiers, PermissionSettingsWatcher, PermissionWarn, GatePermissionSettings, PermissionSettingsDegradation } from "./permission-settings.js";
 export {
   EMPTY_PERMISSION_SETTINGS, parsePermissionSettings, unionPermissionTiers,
-  loadPermissionTiers, loadPermissionSettings, createPermissionSettingsWatcher,
+  loadPermissionTiers, loadPermissionSettings, createPermissionSettingsWatcher, degradedSettingsWarning,
 } from "./permission-settings.js";
 export type {
   PermissionRequestHookFn, PermissionRequestHookOpts,
@@ -84,9 +91,20 @@ export {
 // modes. Layer order (first match wins; security fix — deny-first):
 //   1. settings deny      (an operator's hot-added deny outranks everything,
 //                          including an `a` answered earlier this session)
+//   1.4 prompt-expansion content floor (调研 139 E18, hermes 同形: 命令文本
+//                          含 ${…@P}/PS4 prompt-expansion 构造 → deny——审批
+//                          读字面、执行读展开,语义分叉面在 allow/mode 之前
+//                          封死; 先于 plan 栅栏——其 echo 只读类否则放行
+//                          `echo ${a@P}`; 见 services/prompt-expansion.ts)
 //   1.5 plan read-only fence (0.3.14: 非 READ_TOOLS 一律 deny 带 reason——
 //                          早前的 a/p 规则不得在 plan 下放大权限)
 //   2. protected settings writes (bypass-immune — see protectedSettingsFile)
+//   2.5 unsplittable shell commands (调研 139 A1 fail-closed: 复合命令切
+//                          不动 → ask，先于一切 allow——见 unsplittableCommand)
+//   2.7 degraded settings (调研 139 A2 fail-closed: 一个「可能声明过
+//                          deny」的 settings 层读不出/解析坏 → 非只读
+//                          调用一律 ask——丢失的 deny 名单绝不能读成空
+//                          名单；只读工具不受影响，修复即热恢复)
 //   3. session allowlist  (the human pressed `a` for this tool[:path] earlier
 //                          in this session)
 //   4. settings ask       (project policy — the strict side of 4.5/4.6)
@@ -94,6 +112,9 @@ export {
 //   4.6 settings allow
 //   4.7 workspace-safe commands (0.3.14: accept 档只读命令类免问 — shell)
 //   5. builtin modes      (workspace/ask/auto/plan, unchanged)  // ω99-195: #11（191 两类词表：注释层 raw 真值）
+// 调研 139 A1（DeepCode d5df6dcf）：1/4 两层（deny/ask）走 strictRuleMatches
+// ——复合命令逐段评估，`cd infra && terraform apply` 不再绕过 deny/ask；
+// 3/4.6（allow 面）保持 ruleMatches 旧语义（复合不前缀放行）。
 // ---------------------------------------------------------------------------
 
 /** The layered decision (pure). See the layer order at the top of this block:
@@ -109,8 +130,9 @@ export function decideRichPermission(args: {
   readonly input: Record<string, unknown>;
   /** The session allowlist (instance or rule list); absent = no session layer. */
   readonly session?: SessionAllowlist | readonly string[];
-  /** Settings rules; absent = no settings layer. */
-  readonly settings?: PermissionSettings;
+  /** Settings rules; absent = no settings layer. 调研 139 A2：GatePermissionSettings
+   *  可携带 degraded 信号（读不出的「可能声明过 deny」层）——见层 2.7。 */
+  readonly settings?: GatePermissionSettings;
   /** M59 §2: web.allowDomains (exact or *.suffix) — operator pre-approval for
    *  web_fetch BY DOMAIN. Sits after settings ask (an explicit ask rule still
    *  forces the human) and before settings allow; deny rules outrank it above.
@@ -118,12 +140,27 @@ export function decideRichPermission(args: {
   readonly webAllowDomains?: readonly string[];
 }): PermissionDecision | "ask" {
   const { mode, toolName, input } = args;
-  const settings = args.settings ?? EMPTY_PERMISSION_SETTINGS;
+  const settings: GatePermissionSettings = args.settings ?? EMPTY_PERMISSION_SETTINGS;
   // 1. settings deny — an operator's deny outranks everything, including an
   //    `a` answered earlier this session (hot-reload can add it mid-run).
+  //    调研 139 A1：deny 面走 strictRuleMatches——复合命令逐段评估，
+  //    `cd infra && terraform apply` 不再绕过 deny terraform apply。
   for (const r of settings.deny) {
-    if (ruleMatches(r, toolName, input)) return { behavior: "deny", reason: `settings deny rule "${r}"` };
+    if (strictRuleMatches(r, toolName, input)) return { behavior: "deny", reason: `settings deny rule "${r}"` };
   }
+  // 1.4 调研 139 E18（hermes #167117 同形窄取）——prompt-expansion 内容
+  //     地板：命令文本含 ${…@P}/PS4 构造即拒（干净错误说明构造与原因）。
+  //     bash 把这些形状按 prompt 串展开：转义解码 + 命令替换执行——审批/
+  //     规则引擎读到的字面文本与执行语义分叉。bypass 免疫硬步骤层：压过
+  //     session/settings allow、web 预放行与 mode 默认（auto = CC
+  //     bypassPermissions 的本地等价，同样拒），PermissionRequest hook 的
+  //     allow 也盖不住（本层返回静态 deny，mandated order 下 hook 不再被
+  //     咨询）。排在 plan 栅栏（1.5）之前：栅栏的 safeWorkspaceCommand
+  //     echo 只读类否则会放行 `echo ${a@P}`（展开即执行）。与层 2/2.5/2.7
+  //     同族（A1/A2 的 fail-closed 面），但姿态是拒不是问：构造无正当
+  //     模型用例，拒绝回执指路改写即可。
+  const expansionHit = promptExpansionCommand(toolName, input);
+  if (expansionHit !== undefined) return promptExpansionDeny(expansionHit);
   // 1.5 plan-mode read-only fence (0.3.14 #3): denies every non-read tool
   //     OUTRIGHT — above session/settings allow so an earlier `a`/`p` can
   //     never widen plan. shell keeps the accept tier's safe read-only
@@ -143,6 +180,27 @@ export function decideRichPermission(args: {
   if (protectedFile !== undefined) {
     return "ask";
   }
+  // 2.5 调研 139 A1 — fail-closed：无法安全切分的复合 shell 命令（未闭合
+  //     引号/命令替换、超深嵌套替换）→ ask，且排在 session/settings allow
+  //     与 mode 默认之前（一个 allow 规则或 auto 档绝不能静默盖住规则
+  //     引擎看不懂的命令；deny 层已在上方用整条精确 lane 给过机会）。
+  //     同 protected writes 的姿态：把决定交给人类。
+  if (unsplittableCommand(toolName, input)) return "ask";
+  // 2.7 调研 139 A2（hermes #166271 同形）——degraded fail-closed：一个
+  //     「可能声明过 deny」的 settings 层读不出/解析坏（坏 JSON、NUL 字节、
+  //     EACCES）。丢失的 deny 名单不能读成空名单：非只读调用一律 ask——
+  //     压过 session `a`（把文件改坏的编辑同时可能改了规则，此前的 `a`
+  //     不能为读不出的规则作保）、settings allow、web 预放行与 mode 默认
+  //     （auto 档也不例外——「可能声明过 deny 即封锁」）。只读工具与
+  //     safeWorkspaceCommand 只读 shell 不受影响：agent 仍能读/修坏文件，
+  //     修复后 watcher 热重载自动恢复（不粘死）。bypass 免疫硬步骤
+  //     （层 1 deny/1.5 plan/2 protected/2.5 unsplittable）在上方，语义不变。
+  if (settings.degraded !== undefined && settings.degraded.length > 0) {
+    const cmd = input["command"];
+    const readOnlyLane = READ_TOOLS.has(toolName)
+      || (toolName === "shell" && typeof cmd === "string" && safeWorkspaceCommand(cmd));
+    if (!readOnlyLane) return "ask";
+  }
   const sessionRules: readonly string[] =
     args.session === undefined ? [] : isRuleList(args.session) ? args.session : args.session.rules();
   // 3. session allowlist
@@ -150,8 +208,9 @@ export function decideRichPermission(args: {
     if (ruleMatches(r, toolName, input)) return { behavior: "allow" };
   }
   // 4. settings ask
+  //    调研 139 A1：ask 面同 deny 走 strictRuleMatches——任一段命中即问。
   for (const r of settings.ask) {
-    if (ruleMatches(r, toolName, input)) return "ask";
+    if (strictRuleMatches(r, toolName, input)) return "ask";
   }
   // 4.5 web.allowDomains (M59) — web_fetch on an allowlisted host pre-approved.
   //     web_search stays ask (its "domain" is the provider backend, not the
@@ -366,7 +425,11 @@ export function createPermissionGate(argv: string[], sidecar?: Sidecar, taintPro
     // M37 §3: a high-risk git command upgrades the ask text (never blocks).
     // 夜移 010: credential material outranks it — a key read is the ask the
     // human most needs context for.
-    const warning = credentialAskWarning(toolName, input) ?? gitRiskAskWarning(toolName, input, process.cwd());
+    // 调研 139 A2: degraded settings 最高优先——它解释这次 ask 的成因并
+    // 指路坏文件（干净输入 undefined，提示字节不变）。
+    const warning = degradedSettingsWarning(await watcher.get())
+      ?? credentialAskWarning(toolName, input)
+      ?? gitRiskAskWarning(toolName, input, process.cwd());
     const note = esc.circuitOpen
       ? `🛡 sidecar 连续拒绝 ${sidecar?.consecutiveHighs() ?? 0} 次,已切换人工确认`
       : esc.reason !== undefined

@@ -2957,7 +2957,10 @@ const deferredToolsEval: EvalDefinition<{ workspaceRoot: string }, DeferToolsEvi
     // 2026-11-07（第十期同族欠账）：defer 集收窄为 docs-only——docs 家族（17 个）
     // 退出常驻面成为延后候选，task/agents/computer/screen/shell-bg 等产品主线
     // 能力回到常驻。第一次请求名单 = 旧表减 docs 家族加 task/agent_*。
-    const wantFirst = ["read_file", "glob", "grep", "write_file", "edit", "shell", "todo_write", "sleep", "notebook", "message_parent", "message_child", "run_script", "python_kernel", "web_fetch", "constitution_suggest", "screen_capture", "computer_type", "computer_key", "computer_click", "app_activate", "app_list", "computer_scroll", "computer_drag", "screen_observe", "computer_wait", "task", "agent_await", "agent_status", "agent_cancel", "shell_start", "shell_read", "shell_stop", "load_tools"];
+    // 139 E17（第十一期同族欠账）：wait 工具（后台作业泊等，opencode 同形）
+    // 挂持久 shell 三件之后的 append-only 尾位——top-level ZERO-CONFIG，非
+    // defer 候选。本弧未跑本电池，随本弧一并更新钉（与前十期同型）。
+    const wantFirst = ["read_file", "glob", "grep", "write_file", "edit", "shell", "todo_write", "sleep", "notebook", "message_parent", "message_child", "run_script", "python_kernel", "web_fetch", "constitution_suggest", "screen_capture", "computer_type", "computer_key", "computer_click", "app_activate", "app_list", "computer_scroll", "computer_drag", "screen_observe", "computer_wait", "task", "agent_await", "agent_status", "agent_cancel", "shell_start", "shell_read", "shell_stop", "wait", "load_tools"];
     if (JSON.stringify(evidence.firstNames) !== JSON.stringify(wantFirst)) {
       errors.push(`defer-on first request tools wrong: ${evidence.firstNames.join(", ")}`);
     }

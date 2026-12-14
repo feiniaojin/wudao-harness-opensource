@@ -49,6 +49,17 @@ export {
   REFLECTION_DEFAULT_TIMEOUT_MS,
 } from "./loop/loop-reflection.js";
 
+// 调研 139 D15（deepseek ad9c7144d2）——todo stale 清单和解提醒的纯函数面
+// （间隔门 + 有界摘录 + 历史派生节拍；loop 接线在 LoopOptions.todoStale）。
+export {
+  deriveTodoStaleFacts, todoStaleReminder,
+  DEFAULT_TODO_STALE_INTERVAL_TURNS, DEFAULT_TODO_STALE_COOLDOWN_TURNS,
+  TODO_STALE_EXCERPT_MAX_LINES,
+} from "./loop/todo-stale-reminder.js";
+export type {
+  TodoStaleChainFacts, TodoStaleReminderCall, TodoStaleReminderDecision,
+} from "./loop/todo-stale-reminder.js";
+
 // 夜移 035 — turn phase timing (codex turn_timing.rs): opt-in six-bucket
 // latency forensics for a run (see turn-profile.ts).
 export { createTurnProfileRecorder } from "./loop/turn-profile.js";
@@ -170,7 +181,8 @@ export type {
 } from "./tools/tool.js";
 
 export { createReadFileTool, readTextWindow } from "./tools/read-file.js";
-export { resolveWorkspacePath } from "./tools/workspace.js";
+export { resolveWorkspacePath, pathSpellingCandidates, resolveWorkspacePathProbing } from "./tools/workspace.js";
+export type { ProbedWorkspacePath, ProbedResolution } from "./tools/workspace.js";
 
 // M34 §1 — ask_user: the model asking the human one question mid-run. The
 // tool is interaction-free; frontends inject the askUser seam (TUI inline
@@ -271,6 +283,8 @@ export {
   type PersistentShellStatus,
   type PersistentShellState,
   type StopOutcome,
+  type PersistentShellWait,
+  type PersistentShellWaitTerminal,
 } from "./tools/persistent-shell.js";
 
 // M46 §1 — write-verify feedback loop: post-write/edit syntax receipts
@@ -667,6 +681,12 @@ export { createCriticReviewTool, CRITIC_QUERY_SOURCE, parseCriticVerdict } from 
 export type { CriticBoardSnapshot, CriticGap, CriticReviewOptions } from "./tools/critic-review.js";
 // 夜移 026: bounded, abort-aware temporal wait (Strands vended_tools/sleep).
 export { createSleepTool, SLEEP_DEFAULT_MAX_SECONDS } from "./tools/sleep.js";
+// 139 E17（opencode wait 同形）：单次工具调用内泊等后台作业——结果内联、
+// 帽 270s 锚 prompt-cache TTL（cache-clock idleFloor 300s−30s）、仅
+// steer/stop 唤醒（execute 的 signal 面）、内联后取消排队副本（去重键=
+// 作业 id）、同作业多 wait 共享终态。
+export { createWaitTool, WAIT_CAP_MS, formatWaitElapsed } from "./tools/wait.js";
+export type { WaitJobs, WaitJob, WaitJobTerminal } from "./tools/wait.js";
 // 夜移 027: compaction-safe session scratchpad (Strands strands-ts notebook,
 // disk-backed under .wudao/notebooks/).
 export { createNotebookTool, NOTEBOOK_MAX_CHARS } from "./tools/notebook.js";

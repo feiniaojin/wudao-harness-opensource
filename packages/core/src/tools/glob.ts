@@ -1,5 +1,5 @@
 import { buildTool } from "./tool.js";
-import { listWorkspaceFiles } from "./workspace.js";
+import { listWorkspaceFiles, pathSpellingCandidates } from "./workspace.js";
 import { capOutputLines } from "./output-caps.js";
 
 /** ω99-30 (F): the literal dot segments a pattern NAMES — path segments that
@@ -39,6 +39,28 @@ export function createGlobTool(options: { workspaceRoot: string }) {
         const files = await listWorkspaceFiles(options.workspaceRoot, literalDotSegments(pattern as string));
         const re = globToRegex(pattern as string);
         const matches = files.filter((p) => re.test(p)).sort().slice(0, 200);
+        // 139 B6（pi ERNDL-1783）：模式缝的候选拼写探测——原样命中零开销；
+        // 零命中且模式含可映射空格时，对变体模式逐一匹配（复用同一次列
+        // 表走查：变体只会改空格字节，点目录字面段不因空格变体而增减）。
+        // 唯一变体模式命中 → 返回其匹配 + 提示；多义 → 原样 (no matches)
+        // + 提示（绝不静默选边）；零变体命中 → (no matches) 逐字节不变。
+        if (matches.length === 0) {
+          const variants = pathSpellingCandidates(pattern as string).filter((c) => c !== pattern);
+          const variantHits: { spelling: string; matches: string[] }[] = [];
+          for (const v of variants) {
+            const vr = globToRegex(v);
+            const vm = files.filter((p) => vr.test(p)).sort().slice(0, 200);
+            if (vm.length > 0) variantHits.push({ spelling: v, matches: vm });
+          }
+          if (variantHits.length === 1) {
+            const h = variantHits[0]!;
+            return { content: capOutputLines(`${h.matches.join("\n")}\n[pattern note: pattern '${pattern as string}' matched nothing; its unique Unicode-space variant '${h.spelling}' did — showing that variant's matches]`) };
+          }
+          if (variantHits.length > 1) {
+            const list = variantHits.map((h) => `'${h.spelling}'`).join(", ");
+            return { content: capOutputLines(`(no matches)\n[pattern note: pattern '${pattern as string}' matched nothing, but multiple Unicode-space variants match (${list}) — pass one explicitly to disambiguate]`) };
+          }
+        }
         if (matches.length === 0) return { content: "(no matches)" };
         return { content: capOutputLines(matches.join("\n")) };
       } catch (err) {
