@@ -123,7 +123,7 @@ describe("ω99-207 — B 反向：英文族归零 + dist 反查 + 计数 + 术�
     // L81（2026-11-25）随源演进：546 → 548（index.ts 两条 fallbackModel 配置
     // 警告——裸名不在本供应商模型表、provider/model 条目解析失败各一条；
     // 同族同形 CJK 警语，② 的英文族归零不受影响）。
-    expect(n).toBe(554); // 554=2026-12-15 调研 139 A2 +2：deny/settings 读取 fail-closed 的降级指路两行（permission-settings 的 degradationMessage 回执与 degradedSettingsWarning ask 前缀——同族同形 CJK 警语）。552=内核架构 P5 T5.2 +3：web 协议类型件（protocol/core ×2、protocol/wire ×1）下沉 engine/src/protocol 进入两树并计面——同族警语随迁非新增。549=2026-12-03 +1：/provider <id> [model] 的模型不在矩阵拒绝行（agent-driver——报障修复弧）
+    expect(n).toBe(555); // 555=2026-12-15 调研 139 E19 +1：lanes 门禁决策表化——配额唤醒停止警语随表迁移净 +1（同族同形随迁）。554=2026-12-15 调研 139 A2 +2：deny/settings 读取 fail-closed 的降级指路两行（permission-settings 的 degradationMessage 回执与 degradedSettingsWarning ask 前缀——同族同形 CJK 警语）。552=内核架构 P5 T5.2 +3：web 协议类型件（protocol/core ×2、protocol/wire ×1）下沉 engine/src/protocol 进入两树并计面——同族警语随迁非新增。549=2026-12-03 +1：/provider <id> [model] 的模型不在矩阵拒绝行（agent-driver——报障修复弧）
   });
 
   it("⑤ 术语保留钉：mcp_tool/sessionEnd/RegExp//trust 译后仍在场（防过度翻译）", () => {

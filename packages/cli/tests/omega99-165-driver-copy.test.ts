@@ -28,6 +28,7 @@ describe("ω99-165 — agent-driver 回执中文化源接线钉", () => {
   it("wiring pin: /loop 无调度器通知为中文（#24 — 去术语化）", () => {
     // ω99-165: #24 空面通知（agent-driver.ts :5675；内核架构弧 P3 T3.4 后在
     // driver/lanes.ts）中文化。
-    expect(readFileSync(fileURLToPath(new URL("../../engine/src/driver/lanes.ts", import.meta.url)), "utf8")).toContain("无调度器可用——检查 WUDAO_DISABLE_CRON");
+    // 调研 139 E19：门禁决策表化后通知文案单点收口到 lane-verdicts.ts（gateNotice）。
+    expect(readFileSync(fileURLToPath(new URL("../../engine/src/driver/lane-verdicts.ts", import.meta.url)), "utf8")).toContain("无调度器可用——检查 WUDAO_DISABLE_CRON");
   });
 });
