@@ -9,7 +9,6 @@
 // byte of the output maps 1:1 onto the section constants below, so tests can
 // assert section content and order directly against them.
 import { platform } from "node:os";
-import { skillsPromptSection } from "./skills.js";
 import type { LoadedSkill } from "./skills.js";
 import { getProjectContextSection } from "./project-context.js";
 import { getSelectedOutputStyle, outputStylePromptSection } from "./output-styles.js";
@@ -289,9 +288,8 @@ export function assembleSystemPrompt(workspaceRoot: string, hasMcpTools = false,
     hasMcpTools ? MCP_PROMPT_SECTION : "",
     hasPeerTools ? PEER_MESSAGING_SECTION : "",
     hasComputerTools ? COMPUTER_STRATEGY_SECTION : "",
-    // The skills manifest goes last of all: skills appearing or disappearing
-    // must not disturb any byte above them.
-    skillsPromptSection(skills),
+    // 141 #2: skills catalog is delivered as a persisted user-turn entry/delta,
+    // never as a system-tail section — system bytes remain skill-set invariant.
   ].filter((part) => part.length > 0);
 
   // 边界语义对齐 Claude Code 的 SYSTEM_PROMPT_DYNAMIC_BOUNDARY：

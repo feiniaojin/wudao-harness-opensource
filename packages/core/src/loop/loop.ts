@@ -30,7 +30,7 @@ import {
   classifyTurnRetryError, DEFAULT_MAX_TURNS, STOP_BLOCK_CAP,
   TRUNCATED_TOOL_CALL_RESULT, ABORTED_UNKNOWN_TOOL_RESULT, ABORTED_NOT_STARTED_TOOL_RESULT,
   PERSIST_FAILED_TOOL_RESULT, OUTPUT_LIMIT_NUDGE, DEFAULT_OUTPUT_LIMIT_NUDGES,
-  isZeroOutputOverflow, EMPTY_FINAL_NUDGE, DEFAULT_EMPTY_FINAL_NUDGES,
+  isZeroOutputOverflow, isReasoningConsumedOutputLimit, EMPTY_FINAL_NUDGE, DEFAULT_EMPTY_FINAL_NUDGES,
   TURN_RECOVERY_NOTE, MAX_TURN_RECOVERY_ATTEMPTS,
   isBackgroundOverloadError, createAbortRace, formatTimeReminderNote,
   ToolTimeoutError, raceToolTimeout, ContextOverflowHardError,
@@ -41,7 +41,7 @@ export {
   classifyTurnRetryError, DEFAULT_MAX_TURNS, STOP_BLOCK_CAP,
   TRUNCATED_TOOL_CALL_RESULT, ABORTED_UNKNOWN_TOOL_RESULT, ABORTED_NOT_STARTED_TOOL_RESULT,
   PERSIST_FAILED_TOOL_RESULT, OUTPUT_LIMIT_NUDGE, DEFAULT_OUTPUT_LIMIT_NUDGES,
-  isZeroOutputOverflow, EMPTY_FINAL_NUDGE, DEFAULT_EMPTY_FINAL_NUDGES,
+  isZeroOutputOverflow, isReasoningConsumedOutputLimit, REASONING_CONSUMED_SHARE, EMPTY_FINAL_NUDGE, DEFAULT_EMPTY_FINAL_NUDGES,
   TURN_RECOVERY_NOTE, MAX_TURN_RECOVERY_ATTEMPTS, ContextOverflowHardError,
 } from "./loop-synthetics.js";
 export type { TurnRetryClass } from "./loop-synthetics.js";
@@ -946,7 +946,11 @@ export type LoopEvent =
   // as a disguised context overflow (pi Case 3) and diverted to the reactive
   // compaction instead of the nudge — the compacted events (if any) precede
   // it in the stream.
-  | { type: "output_limit_recovery"; turn: number; kind: "nudge" | "exhausted" | "overflow-detour"; maxTokens?: number }
+  // 调研 141 #4（goose 3f455b0fc）：exhausted 专属 additive 标注——截断轮 usage
+  // 的 reasoning tokens 占输出侧大头（isReasoningConsumedOutputLimit，>60%），
+  // 通知面据此给「推理思考烧尽输出预算」的分类文案与指引。Additive-only：
+  // 未知消费者忽略该字段。
+  | { type: "output_limit_recovery"; turn: number; kind: "nudge" | "exhausted" | "overflow-detour"; maxTokens?: number; reasoningConsumed?: true }
   | { type: "content_filter_guided"; turn: number }
   // 夜移 024: the empty-final guard's moves. "nudge" = a blank final answer
   // (no tool calls, content trims to empty — not a length cut, which 013
@@ -4199,7 +4203,18 @@ async function* runAgentLoopBody(
           continue;
         }
         if (outputLimitNudges > 0) {
-          yield { type: "output_limit_recovery", turn, kind: "exhausted" };
+          // 调研 141 #4（goose 3f455b0fc）：耗尽回执的 reasoning-consumed 子分类
+          // ——pendingUsage 此刻是最后一次（截断）调用的 usage，reasoning 占输出
+          // 侧大头（isReasoningConsumedOutputLimit，>60%）则携带标注，通知面据此
+          // 换分类文案与指引；未上报或占比不超阈则字段缺省（原文案）。
+          yield {
+            type: "output_limit_recovery",
+            turn,
+            kind: "exhausted",
+            ...(isReasoningConsumedOutputLimit(pendingUsage?.reasoningTokens, pendingUsage?.completionTokens)
+              ? { reasoningConsumed: true as const }
+              : {}),
+          };
         }
         return { reason: "output_limit", finalMessage: finalAssistant };
       }

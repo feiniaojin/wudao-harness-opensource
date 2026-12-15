@@ -249,13 +249,13 @@ export function createMissionTools(getController: () => MissionController | unde
     }),
     // ω99-18 — the tool-bundle face (the fourth long-horizon element): a
     // campaign-scoped domain skill pack. The mount itself adds ZERO tool
-    // entries (skills ride the PROMPT face, the <available_skills> manifest);
+    // entries (skills ride the live catalog face, announced via persisted frames);
     // this is the eighth mission tool — a tail append, so the tool-list
     // prefix bytes stay stable (mission_start appends after it).
     buildTool({
       name: "mission_bundle",
       description:
-        "声明本战役需要的领域技能包：把 <workspaceRoot>/.wudao/mission-bundles/<name>/skills/ 下的技能挂入 <available_skills> 清单（缓存感知——忙时停泊，run 落地后生效，只动尾部 manifest 不破前缀）。技能包随 mission 终态自动卸载（会话边界生效）、随台账跨会话恢复。v1 仅支持 skills（bundle.json 声明 mcp 会被拒绝——MCP 是 session-static，无中途挂载缝）。",
+        "声明本战役需要的领域技能包：把 <workspaceRoot>/.wudao/mission-bundles/<name>/skills/ 下的技能挂入技能目录（缓存感知——忙时停泊，下一用户轮经持久提醒帧宣告，system prompt 不动）。技能包随 mission 终态自动卸载（会话边界生效）、随台账跨会话恢复。v1 仅支持 skills（bundle.json 声明 mcp 会被拒绝——MCP 是 session-static，无中途挂载缝）。",
       parameters: {
         type: "object",
         properties: {

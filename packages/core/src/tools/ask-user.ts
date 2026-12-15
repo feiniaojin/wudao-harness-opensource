@@ -46,9 +46,14 @@ export function createAskUserTool(options?: {
     promptGuidelines: [
       "For decisions that are genuinely theirs — not for anything you can determine yourself.",
       "State what you already found so the question is answerable in one line.",
+      // 调研 141 #1: credentials are request_secret's domain — an ask_user
+      // answer goes into the transcript verbatim, so a key typed here is a
+      // key leaked into the transcript.
+      "NEVER use ask_user to collect a secret/API key — call request_secret instead (it injects the value as a session env var without recording it).",
     ],
     description:
-      "Ask the user ONE question and wait for their answer. Use when a decision genuinely needs the user (ambiguity, preference between approaches, missing credentials context). " +
+      "Ask the user ONE question and wait for their answer. Use when a decision genuinely needs the user (ambiguity, preference between approaches). " +
+      "NOT for credentials: when a task needs an API key/token/password, call request_secret instead — the answer here is recorded verbatim, so a secret must never be collected this way. " +
       "requiresUserInteraction: yes — available ONLY in the interactive top-level session; subagents and non-interactive runs get an error result instead. " +
       "options: up to 4 single-select choices ({label, description?}); omit for a free-text question. The tool result is the user's choice/input verbatim; " +
       "on error (no user, dismissed, or timeout) decide yourself with your best judgment and continue.",

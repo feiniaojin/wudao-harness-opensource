@@ -15,6 +15,7 @@ import {
   formatSkillError,
   type LoadedSkill,
 } from "../src/skills.js";
+import { skillCatalogEntryText } from "@wudao-org/engine/services/skill-catalog";
 import { buildSystemPrompt } from "../src/prompt.js";
 
 function tmpWs(): { ws: string; cleanup: () => void } {
@@ -383,14 +384,13 @@ describe("buildSystemPrompt — skills trailing section (M27)", () => {
   it("skills section is appended at the ABSOLUTE end — after Environment and after MCP", () => {
     const base = buildSystemPrompt("/tmp/ws");
     const withSkills = buildSystemPrompt("/tmp/ws", false, [alpha]);
-    // Purely additive: the whole base prompt is an exact byte prefix.
-    expect(withSkills.startsWith(base)).toBe(true);
-    expect(withSkills.slice(base.length)).toBe(skillsPromptSection([alpha]));
-    // Absolute end: after the Environment section, and after the MCP section.
-    const withBoth = buildSystemPrompt("/tmp/ws", true, [alpha]);
-    expect(withBoth.indexOf("# Environment")).toBeLessThan(withBoth.indexOf("<available_skills>"));
-    expect(withBoth.indexOf("# MCP tools")).toBeLessThan(withBoth.indexOf("<available_skills>"));
-    expect(withBoth.endsWith("</available_skills>")).toBe(true);
+    // 141 #2（MiMo 128adcb7）语义迁移：目录已搬进持久 user-turn 提醒帧
+    // （skill-catalog.ts），system prompt 对技能集**字节不变**——有技能与
+    // 无技能全等（前缀缓存全保），帧内行形仍是 skillsPromptSection 的渲染。
+    expect(withSkills).toBe(base);
+    expect(skillCatalogEntryText([alpha])).toContain("- name: alpha — Alpha does things (path: .agents/skills/alpha/SKILL.md)");
+    expect(skillCatalogEntryText([alpha]).startsWith("[skill_catalog entry]\n")).toBe(true);
+    expect(skillCatalogEntryText([])).toBe(""); // 空目录零注入零字节
   });
 });
 

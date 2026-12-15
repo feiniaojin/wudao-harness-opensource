@@ -15,6 +15,7 @@ import {
   dualSummaryPartition,
   emergencyDrop,
   EMERGENCY_DROP_PREFIX,
+  estimateTokens,
   floorCutoff,
   manualCompact,
   microcompact,
@@ -364,9 +365,14 @@ describe("terminal tiers stay un-floored (ω-3b D2/D3)", () => {
     // keepRecent 6 < the 9-message tail → the batch is inside the droppable
     // region; the tiny budget forces phase 2 to extend through it. The whole
     // batch is ONE pair-chain, so pairing-safety drags the drop to its end.
+    // 调研 141 #3: the marker carries the salvage block now — its own bytes
+    // ride "over budget" too, so the probe-measured marker cost joins the
+    // tiny headroom (the un-floored semantics under test are unchanged).
+    const probe = emergencyDrop(m, { keepRecent: 6, fitsTokens: Number.POSITIVE_INFINITY, systemPrompt: "s", tools: [] })!;
+    const markerTokens = estimateTokens("s", [], probe.messages.filter((x) => x.content.startsWith(EMERGENCY_DROP_PREFIX)));
     const drop = emergencyDrop(m, {
       keepRecent: 6,
-      fitsTokens: 300,
+      fitsTokens: 300 + markerTokens,
       systemPrompt: "s",
       tools: [],
     });

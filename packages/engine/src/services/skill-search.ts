@@ -1,12 +1,13 @@
 // 夜移 029 — skill search (CCB DiscoverSkills TF-IDF 的阈值门控移植).
-// The model-visible skill manifest (skillsPromptSection) is the only
-// discovery channel today, and it is all-or-nothing resident prefix bytes.
-// At plugin/marketplace scale the manifest stops being scannable long
-// before it stops being affordable; this module is the on-demand search
-// that takes over there — a pure scorer over the already-loaded
-// LoadedSkill[], surfaced through the threshold-gated `discover_skills`
-// tool (tools.ts registers it only when >= SKILL_SEARCH_MIN_SKILLS are
-// visible; below that the toolset bytes are unchanged).
+// The skill catalog (141 #2: persisted user-turn entry/delta frames; pre-141
+// the skillsPromptSection manifest) is the always-resident discovery channel,
+// and it is all-or-nothing bytes. At plugin/marketplace scale the catalog
+// stops being scannable long before it stops being affordable; this module
+// is the on-demand search that takes over there — a pure scorer over the
+// already-loaded LoadedSkill[], surfaced through the threshold-gated
+// `discover_skills` tool (tools.ts registers it only when >=
+// SKILL_SEARCH_MIN_SKILLS are visible; below that the toolset bytes are
+// unchanged).
 //
 // Algorithm (CCB services/skillSearch/localSearch.ts, field-weighted
 // TF-IDF): per-field max-normalized TF × FIELD_WEIGHT, max across fields;

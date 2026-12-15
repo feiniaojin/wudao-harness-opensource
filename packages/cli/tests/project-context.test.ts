@@ -369,7 +369,7 @@ describe("buildSystemPrompt — Project context tail section (M54 §2)", () => {
     expect(buildSystemPrompt(root)).toBe(baselinePrompt(root));
   });
 
-  it("section order: Environment → Project context → MCP → skills", () => {
+  it("section order: Environment → Project context → MCP（141 #2：skills 不再进 system prompt）", () => {
     const root = workspace();
     writeFileSync(join(root, "WUDAO.md"), "conventions live here\n", "utf8");
     const skill = {
@@ -383,11 +383,13 @@ describe("buildSystemPrompt — Project context tail section (M54 §2)", () => {
     const iEnv = p.indexOf("# Environment");
     const iProject = p.indexOf(PROJECT_CONTEXT_HEADING);
     const iMcp = p.indexOf("# MCP tools");
-    const iSkills = p.indexOf("<available_skills>");
     expect(iEnv).toBeGreaterThan(-1);
     expect(iProject).toBeGreaterThan(iEnv);
     expect(iMcp).toBeGreaterThan(iProject);
-    expect(iSkills).toBeGreaterThan(iMcp);
+    // 141 #2 语义迁移：目录搬进持久 user-turn 提醒帧——system prompt 对
+    // 技能集字节不变，尾段锚到 MCP 为止。
+    expect(p).not.toContain("<available_skills>");
+    expect(p).toBe(buildSystemPrompt(root, true, []));
   });
 
   it("project context is purely additive — the no-file prompt is a strict prefix", () => {

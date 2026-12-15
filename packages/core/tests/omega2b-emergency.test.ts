@@ -129,10 +129,14 @@ describe("emergencyDrop — the pure tier", () => {
     const messages = bigHistory(10); // 21 messages
     // The MINIMAL safe result (pinned head + keep window) plus marker slack —
     // a budget that tight forces the extension phase past the 20% floor.
+    // 调研 141 #3: the marker now carries the salvage block, so its own bytes
+    // are part of "minimal" — measured from a probe drop, not hard-coded.
+    const probe = emergencyDrop(messages, { fitsTokens: Number.POSITIVE_INFINITY, systemPrompt: "s", tools: [] })!;
+    const markerTokens = estimateTokens("s", [], probe.messages.filter((m) => m.content.startsWith(EMERGENCY_DROP_PREFIX)));
     const minimal = estimateTokens("s", [], [messages[0]!, ...messages.slice(15)]);
-    const res = emergencyDrop(messages, { fitsTokens: minimal + 100, systemPrompt: "s", tools: [] });
+    const res = emergencyDrop(messages, { fitsTokens: minimal + 100 + markerTokens, systemPrompt: "s", tools: [] });
     expect(res).not.toBeNull();
-    expect(estimateTokens("s", [], res!.messages)).toBeLessThanOrEqual(minimal + 100);
+    expect(estimateTokens("s", [], res!.messages)).toBeLessThanOrEqual(minimal + 100 + markerTokens);
     expect(res!.dropped).toBeGreaterThan(Math.ceil(0.2 * messages.length));
   });
 

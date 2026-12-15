@@ -743,8 +743,9 @@ export async function createMissionController(opts: MissionControllerOptions): P
         // defers to the session boundary (boot's unconditional reassembly
         // reads the terminal ledger and mounts nothing — the declarations
         // stay, only the mount face dies, at the boundary). The visible cost
-        // (the <available_skills> manifest stays briefly stale) is
-        // compensated with ONE notice line on this tool result.
+        // (141 #2: the catalog frames stay briefly stale; pre-141 the
+        // <available_skills> manifest did) is compensated with ONE notice
+        // line on this tool result.
         const bundles = current.bundles ?? [];
         return {
           ok: true,
@@ -879,7 +880,7 @@ export async function createMissionController(opts: MissionControllerOptions): P
       const skillNames = found.map((s) => s.name);
       return {
         ok: true,
-        text: `已挂载工具包 ${name}（${skillNames.length} 技能：${skillNames.join("、") || "（无）"}）— 技能进入 <available_skills> 清单（缓存感知：忙时停泊，run 落地后生效）；随 mission 终态自动卸载（会话边界生效），台账持久跨会话恢复`,
+        text: `已挂载工具包 ${name}（${skillNames.length} 技能：${skillNames.join("、") || "（无）"}）— 技能进入目录提醒帧（缓存感知：忙时停泊，下一用户轮宣告）；随 mission 终态自动卸载（会话边界生效），台账持久跨会话恢复`,
       };
     },
     abandon: async () => {

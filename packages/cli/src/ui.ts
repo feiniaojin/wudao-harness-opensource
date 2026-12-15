@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createAskUserTool, createJsonlSessionStore, activeBranchLeafKey, applyLatestSummaryWindow, repairOrphanedToolCalls, resumeChain, mergeConsecutiveAssistantText, spokeNaturally } from "@wudao-org/core";
+import { createAskUserTool, createRequestSecretTool, createJsonlSessionStore, activeBranchLeafKey, applyLatestSummaryWindow, repairOrphanedToolCalls, resumeChain, mergeConsecutiveAssistantText, spokeNaturally } from "@wudao-org/core";
 import type { AgentMessage, LoopGates, ModelClient, SessionLeaseBox, Tool } from "@wudao-org/core";
 import type { ProviderConfig } from "@wudao-org/providers";
 import { createUiServer } from "@wudao-org/server";
@@ -439,7 +439,12 @@ export async function startUiSession(props: RunUiProps): Promise<UiSession> {
     readProviderPersonaBinding,
     readGlobalDefaultPersonaId,
     schedule: schedules,
-    topLevelTools: [createAskUserTool({ askUser: askLane.park.askUser })],
+    // 调研 141 #1 — request_secret mounts fail-closed on the web lane: the
+    // credential card UI (a password-type modal + its state-frame/answer-op
+    // protocol) is a later arc; until it lands the tool answers with the
+    // never-in-chat guidance instead of being an unknown tool the model is
+    // pointed at by ask_user's description.
+    topLevelTools: [createAskUserTool({ askUser: askLane.park.askUser }), createRequestSecretTool()],
   });
   const { driver, registry } = session;
   // 138 续：桌面端 boot 会话从上次工作区起步（main.rs 读 recents 首行经

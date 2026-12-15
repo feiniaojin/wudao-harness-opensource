@@ -65,6 +65,17 @@ export interface PendingAskUser {
   reject: (err: Error) => void;
 }
 
+// 调研 141 #1 — a pending request_secret credential card. Same ownership
+// pattern as PendingAskUser: SecretPrompt owns the keyboard until submit or
+// dismiss. The resolved VALUE flows only through `resolve` → the tool's
+// session store — never through state that renders, logs, or persists.
+export interface PendingSecretRequest {
+  name: string;
+  reason: string;
+  resolve: (value: string) => void;
+  reject: (err: Error) => void;
+}
+
 // M42 §4: the /clear single-key confirmation (y clears, n/Esc/Enter keeps).
 // Same ownership pattern as PermissionPrompt: while pending, this component
 // owns the keyboard and the app-level handler stands down.

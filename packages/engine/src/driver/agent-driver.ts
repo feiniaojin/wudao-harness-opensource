@@ -61,6 +61,7 @@ import { createCompanionTurnGate, filterCompanionTurnTools, isCompanionDirective
 // Plan8 T3 — 让位决策（一次闩）：repl-commands 的共享范式，判定面全注入。
 import { createCompanionYieldDecision } from "../services/repl-commands.js";
 import { buildExpandedSkillMessage, buildSubstitutedSkillMessage, createSkillReadClassifier, findSkill, formatSkillError, isSkillPruned, skillBodyNeedsInjection } from "../services/skills.js";
+import { reconcileSkillCatalog } from "../services/skill-catalog.js";
 import type { LoadedSkill } from "../services/skills.js";
 import type { PluginCommand } from "../services/plugins.js";
 import { collectSessionRows, defaultSessionListFilter, isErrorTail, isUnfinishedTail, sessionNameSource } from "../services/session-list.js";
@@ -182,7 +183,7 @@ import {
   type WorktreeEntryData,
 } from "../commands/worktree.js";
 // P1-7: the extension face's rescan at the switched operation root.
-import { rescanExtensionsAt } from "../services/extension-state.js";
+import { refreshLiveSkillsAt, rescanExtensionsAt } from "../services/extension-state.js";
 import { exportEntriesFromHistory, prepareExport, writeExportFile } from "../commands/export.js";
 import { collectUncommittedDiff, buildReviewPrompt, hasReviewableContent, formatNoDiffNotice, createGitFn } from "../commands/review.js";
 import { runMcpStatusCommand } from "../commands/mcp-status.js";
@@ -1624,6 +1625,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       // 串扰——每条足迹的归因窗口只在各自命令的 pre/post 配对里）。
       const cmdFootprints: CommandFootprint[] = [];
       // 137：会话身份下发探针（监督者按会话归并事件）。
+      let catalogBoundary = true;
       const run = runAgentLoop(state, o.model, {
         sessionId,
         maxTurns: o.maxTurns,
@@ -1841,7 +1843,21 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
         ...(o.contextRules !== undefined ? { contextRules: o.contextRules } : {}),
         // M32: external changes surface as <file_changed> MetaNotes riding the
         // last tool_result tail (projection-only — history stays clean).
-        ...(prober !== null ? { beforeModelCall: () => prober.probe() } : {}),
+        // 141 #2：复用 D15 同族轮界 note 缝，在压缩后、首个 assistant
+        // step 前追加持久帧；轮内磁盘变化留到下一用户轮，system 永不重建。
+        beforeModelCall: async () => {
+          await prober?.probe();
+          if (!catalogBoundary) return;
+          catalogBoundary = false;
+          if (o.workspaceRoot !== undefined) {
+            const fresh = await refreshLiveSkillsAt(agentWorkspaceRoot ?? o.workspaceRoot,
+              o.configChangeSkills === undefined ? undefined : () => o.configChangeSkills!.decide("skills", o.configChangeSkills!.path));
+            if (fresh !== undefined) o = { ...o, skills: fresh };
+          }
+          if (reconcileSkillCatalog(state, o.skills ?? [])) {
+            o.prefixLedger?.declare("prompt_tail_append");
+          }
+        },
         // 0.3.10：take() 记录被消费注记的来源——与 loop 合并后的 meta_note
         // 事件按批配对（事件到达时 splice 收割；单线程下 take 与 yield 间
         // 无交错）。返回类型仍是 string（loop 缝零改动）。
@@ -4756,12 +4772,9 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
         if (!allowed) {
           appendHistory({ kind: "notice", text: "⚙️ 技能目录变更被 configChange 钩子拦截——技能目录保持已加载状态" }); // ω99-166f-iii: #17
         } else {
-          // M63-C: the consult structure now matches the settings positions
-          // (block = veto). The APPLY side is deliberately restart-scoped: a
-          // live skills reload would rewrite the system-prompt manifest and
-          // break the prefix cache (the M62/M24 session-static doctrine) —
-          // the receipt says so instead of silently half-applying.
-          appendHistory({ kind: "notice", text: "⚙️ 技能已变更（configChange 钩子放行）——新增/移除的技能重启后生效（保前缀缓存稳定）" }); // ω99-166f-iii: #18
+          // 141 #2：live 目录不再改写 system；下一用户轮经 stat 门检测并
+          // 发持久 entry/delta。轮内仍不注入（保持当前 run 请求前缀稳定）。
+          appendHistory({ kind: "notice", text: "⚙️ 技能已变更（configChange 钩子放行）——下一用户轮刷新目录（持久提醒，不改 system 前缀）" }); // ω99-166f-iii: #18
         }
         skillsKey = part; // consumed either way; a re-write re-fires
       } else if (first) {

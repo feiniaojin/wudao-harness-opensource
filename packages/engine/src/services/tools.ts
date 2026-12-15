@@ -497,6 +497,13 @@ export function buildToolSet(opts: {
    *  non-CLI embedders — the documented boundary). run_script needs nothing:
    *  its inner call() re-enters these same tool instances. */
   readonly loginShellEnv?: () => Promise<Readonly<Record<string, string>> | undefined>;
+  /** 调研 141 #1 — request_secret 的会话凭据提供器（SessionSecrets 的
+   *  snapshot 读面）。Rides the TOP-LEVEL shell AND the worktree children's
+   *  — the same session, the same user-approved credentials（loginShellEnv
+   *  同款纪律）。Absent → 零 overlay 零遮蔽，与 pre-141 字节相同（evals/
+   *  嵌入方/测试夹具的文档化边界）。request_secret 工具本体不进本名册
+   *  ——它是 M34 §1 同款的顶层前端追加件（ask_user 邻位）。 */
+  readonly sessionSecrets?: () => Readonly<Record<string, string>>;
   /** M30-β: orchestration (roles, background registry). */
   readonly agents?: AgentsTooling;
   /** M32: the session's read-state table — read_file records, edit/write_file
@@ -785,6 +792,7 @@ export function buildToolSet(opts: {
       ...(opts.longOutput ? { longOutput: opts.longOutput } : {}),
       ...(opts.sandbox ? { sandbox: opts.sandbox } : {}),
       ...(opts.loginShellEnv !== undefined ? { loginShellEnv: opts.loginShellEnv } : {}),
+      ...(opts.sessionSecrets !== undefined ? { sessionSecrets: opts.sessionSecrets } : {}),
       ...(opts.logSlimming !== undefined ? { logSlimming: opts.logSlimming } : {}),
     }),
     createTodoTool({ workspaceRoot: opts.workspaceRoot }),
@@ -903,7 +911,7 @@ export function buildToolSet(opts: {
     createGrepTool({ workspaceRoot: root }),
     createWriteFileTool({ workspaceRoot: root, ...(opts.writeVerify ? { writeVerify: opts.writeVerify } : {}), ...(diagnostics ? { diagnostics } : {}) }),
     createEditTool({ workspaceRoot: root, ...(opts.writeVerify ? { writeVerify: opts.writeVerify } : {}), ...(diagnostics ? { diagnostics } : {}) }),
-    createShellTool({ workspaceRoot: root, ...(opts.sandbox ? { sandbox: opts.sandbox } : {}), ...(opts.loginShellEnv !== undefined ? { loginShellEnv: opts.loginShellEnv } : {}) }),
+    createShellTool({ workspaceRoot: root, ...(opts.sandbox ? { sandbox: opts.sandbox } : {}), ...(opts.loginShellEnv !== undefined ? { loginShellEnv: opts.loginShellEnv } : {}), ...(opts.sessionSecrets !== undefined ? { sessionSecrets: opts.sessionSecrets } : {}) }),
     createTodoTool({ workspaceRoot: root }),
     createSleepTool(),
     createNotebookTool({ workspaceRoot: root }),

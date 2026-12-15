@@ -889,11 +889,15 @@ export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
     // indistinguishable from a finished one in every frontend. The
     // nudge line is dim (the continuation streams right after); the
     // exhausted line is the ⚠️ incompleteness marker.
+    // 调研 141 #4（goose 3f455b0fc）：exhausted 且 reasoningConsumed → 分类
+    // 文案（预算去向 + 指引），与 one-shot CLI 的 index.ts 通知孪生。
     core.appendHistory({
       kind: "notice",
       text: ev.kind === "nudge"
         ? `✂️ 输出被截断，已请求从中断处继续${ev.maxTokens !== undefined ? `（输出上限提升至 ${ev.maxTokens}）` : ""}…`
-        : "⚠️ 输出被截断：续写次数用尽，回答可能不完整",
+        : ev.reasoningConsumed === true
+          ? "⚠️ 输出被截断：续写次数用尽，回答可能不完整——本轮推理思考占用了大部分输出预算（>60%）；可重发该问题、调低推理力度（reasoning effort）档，或 /compact 压缩后重试"
+          : "⚠️ 输出被截断：续写次数用尽，回答可能不完整",
     });
   };
 

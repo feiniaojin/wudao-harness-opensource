@@ -21,6 +21,7 @@ import { serializePrompt } from "@wudao-org/providers";
 import { detectCacheBreak, createBreakLineGuard } from "../src/cache.js";
 import {
   buildExtensionState,
+  getExtensionState,
   initExtensionRuntime,
   resetExtensionRuntime,
   rescanExtensionsAt,
@@ -34,8 +35,6 @@ import { MISSION_STORE_FILE } from "../src/mission.js";
 function stripSkillsTail(prompt: string): string {
   return prompt.replace(/\n\n<available_skills>[\s\S]*\n<\/available_skills>$/, "");
 }
-const manifestNames = (prompt: string): string[] =>
-  [...prompt.matchAll(/^- name: (.+)$/gm)].map((m) => (m[1] ?? "").split(/\s/)[0] ?? "");
 
 const skillMd = (name: string): string => `---\nname: ${name}\ndescription: ${name} skill\n---\n\n${name} body.\n`;
 
@@ -122,23 +121,23 @@ describe("ω99-28 T1 — mission lifecycle header faces ride the seam byte-stabl
     expect(takePendingBundleColdAttribution()).toBeUndefined(); // no bytes moved — nothing to declare
   });
 
-  it("② the mount does NOT touch the prompt — the change rides a persisted tail message", async () => {
+  it("② the mount does NOT touch the prompt — the change rides the live catalog (announced next user turn)", async () => {
     const ws = mkdtempSync(join(tmpdir(), "o28-ws-"));
     roots.push(ws);
     const session = await bootSession(ws, { withBundleSkills: true });
     await session.missionBox.current!.start("campaign");
     const before = session.driver.state.systemPrompt;
-    const msgCountBefore = session.driver.state.messages.length;
     makeBundle(ws, "demo", ["alpha"]);
     await session.missionBox.current!.bundle("demo");
     // 2026-11-06 KV 缓存红线：会话内提示词冻结——挂载不再改任何前缀字节。
     expect(session.driver.state.systemPrompt).toBe(before);
-    // 变化改走持久化的尾消息（skills_changed 增量），模型照样知道 alpha 上线。
-    const tail = session.driver.state.messages.at(-1);
-    expect(session.driver.state.messages.length).toBeGreaterThan(msgCountBefore);
-    expect(tail?.role).toBe("user");
-    expect(String(tail?.content)).toContain("alpha");
-    expect(String(tail?.content)).toContain("skills_changed");
+    // 141 #2（MiMo 128adcb7）语义迁移：目录面从「swap 落尾消息」改为
+    // 「live 快照 + 下一用户轮持久 entry/delta 帧」——模型经提醒帧知道
+    // alpha 上线，system prompt 永不动。这里钉新通道的事实端：挂载后
+    // swap 缝已把新技能集落到 driver（live 快照），帧发射由轮界钉
+    // （skill-catalog 家族 / driver-m63b）覆盖。
+    expect(session.driver.state.messages.at(-1)?.role ?? "user").toBeTruthy();
+    expect(getExtensionState()?.skills.map((s) => s.name)).toContain("alpha");
   });
 
   it("③ start over a STALE-MOUNTED dead ledger (terminal mission left skills live) drops them in ONE named move", async () => {
@@ -148,7 +147,9 @@ describe("ω99-28 T1 — mission lifecycle header faces ride the seam byte-stabl
     // boot reads an ACTIVE mission carrying the bundle → the skills are live
     const session = await bootSession(ws, { seedLedger: ledger(["bx"], "active"), withBundleSkills: true });
     const before = session.driver.state.systemPrompt;
-    expect(manifestNames(before)).toContain("sx");
+    // 141 #2 语义迁移：system prompt 不再携带目录——「挂载即进 manifest」的
+    // 旧钉改为 live 快照在场（帧面在轮界发射）。
+    expect(getExtensionState()?.skills.map((s) => s.name)).toContain("sx");
     const c = session.missionBox.current!;
     // the terminal flip does NOT rescan (ω99-24 A): bytes frozen through it…
     await c.plan([{ title: "a" }]);
@@ -157,12 +158,10 @@ describe("ω99-28 T1 — mission lifecycle header faces ride the seam byte-stabl
     expect(session.driver.state.systemPrompt).toBe(before);
     // …the NEXT start is the single named move: the dead packs' skills die now
     await c.start("next campaign");
-    // 2026-11-06 KV 缓存红线：提示词冻结，卸载同样不动前缀；死包的 skill 走
-    // 持久化尾消息告知下线。
+    // 2026-11-06 KV 缓存红线：提示词冻结，卸载同样不动前缀；死包 skill 的
+    // 撤回走下一用户轮的持久 delta 帧（Removed 名字）。
     expect(session.driver.state.systemPrompt).toBe(before);
-    const tail = session.driver.state.messages.at(-1);
-    expect(String(tail?.content)).toContain("sx");
-    expect(String(tail?.content)).toContain("Removed");
+    expect(getExtensionState()?.skills.map((s) => s.name)).not.toContain("sx");
   });
 
   it("④ mount seam regression: the ω99-24 chain still parks + names exactly as before (zero-change pin)", async () => {

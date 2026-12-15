@@ -3,6 +3,7 @@
 // M58 §C#3 thrash 断路器、capToLineBoundary 共享文本帽）。包内依赖仅
 // 113-A4 引入的 text-truncate（叶子模块，零依赖，无环）。
 import type { Tool } from "../tools/tool.js";
+import type { AgentMessage } from "../types.js";
 import { truncateSafe } from "../text-truncate.js";
 import type { WarmPrefixCacheState } from "./warm-prefix-guard.js";
 
@@ -144,6 +145,25 @@ export const CLEAR_TIER_MIN_CHARS = 30_000;
 
 /** Marker prefix; the frozen drop-count user message leads with it. */
 export const EMERGENCY_DROP_PREFIX = "[emergency context drop:";
+
+// ---------------------------------------------------------------------------
+// 调研 141 #3 — messageEntryId moved here from compaction.ts (leaf module):
+// the emergency-anchor tier needs the SAME identity caliber without importing
+// compaction.ts (tiers → compaction would be a cycle). Definition is
+// byte-identical to the M52 §1 original.
+// ---------------------------------------------------------------------------
+
+/** FNV-1a fingerprint of one message — the entry id persisted at compact
+ *  boundaries (stable across resumes, zero deps). */
+export function messageEntryId(m: AgentMessage): string {
+  const key = m.role === "tool" ? `tool|${m.toolCallId}|${m.name}|${m.content}` : m.role === "assistant" ? `assistant|${(m.toolCalls ?? []).map((c) => c.id).join(",")}|${m.content}` : `${m.role}|${m.content}`;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i += 1) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `${m.role}-${m.content.length}-${h.toString(16)}`;
+}
 
 // ---------------------------------------------------------------------------
 // Omp 调研 r7（41-omp-kimi-code，shake compaction 的 reasoning-elision 段）—

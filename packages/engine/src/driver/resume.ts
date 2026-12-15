@@ -32,6 +32,8 @@ function isMarkerUserMessage(content: string): boolean {
     // 重建时按标记滤除——与 system note 同族。
     content.startsWith("[language:") ||
     content.startsWith("[reasoning-language:") ||
+    // 141 #2：技能目录 entry/delta 是持久 user-turn 提醒，必须在重开历史中
+    // 保留（announcedSkillCatalog 依靠这两种帧重建已宣告态）。
     // Plan8.6 —— 伴侣轮的注入指令是模型的工作指令，不是人对它说的话（用户令
     // 09-11「念头不应该输出给我」）。它必须留在 state.messages 里（下一拍
     // 的模型输入需要它），但历史面投影必须滤掉——否则重启后宠物窗会把念头

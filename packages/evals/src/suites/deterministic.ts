@@ -46,6 +46,10 @@ import {
 } from "@wudao-org/core";
 import { createOpenAICompatibleProvider, createKeyPool, resolveProviderConfigResult, serializePrompt } from "@wudao-org/providers";
 import { loadSkills, buildSkillInvocationMessage, skillsPromptSection, findSkill, type LoadedSkill } from "wudao-harness/skills";
+import { skillCatalogEntryText } from "wudao-harness/skill-catalog";
+import { createHash } from "node:crypto";
+const sha256OfSkill = (s: LoadedSkill): string =>
+  createHash("sha256").update(JSON.stringify([s.name, s.description, s.relPath, s.whenToUse ?? ""])).digest("hex");
 import { loadPlugins, appendPluginSkills, collectPluginCommands, collectPluginAgents, mergeMcpConfigs, buildPluginCommandMessage } from "wudao-harness/plugins";
 import {
   buildSystemPrompt,
@@ -1562,22 +1566,28 @@ const skillsEval: EvalDefinition<{ workspaceRoot: string }, SkillsEvidence> = {
       errors.push(`skill order wrong: ${evidence.skills.map((s) => s.name).join(",")}`);
     }
     if (evidence.warnings.length > 0) errors.push(`well-formed skills must not warn: ${evidence.warnings.join("; ")}`);
-    // The prompt is the baseline + a purely additive tail (byte-exact).
-    if (evidence.promptBaseline.includes("<available_skills>")) {
-      errors.push("baseline prompt unexpectedly contains a skills manifest");
+    // 141 #2（MiMo 128adcb7）语义迁移：目录离开 system prompt——有技能与
+    // 基线全等（字节稳定），全量清单改由持久 user-turn entry 帧承载（与
+    // legacy skillsPromptSection 同一行渲染）。
+    if (evidence.promptWithSkills !== evidence.promptBaseline) {
+      errors.push("prompt must be byte-identical with and without skills (the catalog rides user-turn frames)");
     }
-    if (!evidence.promptWithSkills.startsWith(evidence.promptBaseline)) {
-      errors.push("skills manifest is not purely additive (baseline not a byte prefix)");
+    if (evidence.promptWithSkills.includes("<available_skills>")) {
+      errors.push("prompt unexpectedly contains a skills manifest (141 #2 moved it to frames)");
     }
-    const tail = evidence.promptWithSkills.slice(evidence.promptBaseline.length);
-    const expectedTail =
-      "\n\n<available_skills>\n" +
-      "Use read_file to load a skill's full instructions when a task matches.\n" +
-      "- name: commit-msg — Conventional commit rules for this repo (path: .agents/skills/commit-msg/SKILL.md)\n" +
-      "- name: verify-first — Run the change before claiming success (path: .wudao/skills/verify-first/SKILL.md)\n" +
-      "</available_skills>";
-    if (tail !== expectedTail) {
-      errors.push(`skills manifest tail not byte-exact:\n${JSON.stringify(tail)}`);
+    const entryFrame = skillCatalogEntryText(evidence.skills);
+    const expectedFrame = [
+      "[skill_catalog entry]",
+      `skill-catalog-state: ${JSON.stringify({ added: evidence.skills.map((s) => [s.name, sha256OfSkill(s)]), removed: [] })}`,
+      "<available_skills>",
+      "Use read_file to load a skill's full instructions when a task matches.",
+      "- name: commit-msg — Conventional commit rules for this repo (path: .agents/skills/commit-msg/SKILL.md)",
+      "- name: verify-first — Run the change before claiming success (path: .wudao/skills/verify-first/SKILL.md)",
+      "</available_skills>",
+      "Later reminders may add, change, or remove skills; the most recent state wins. Entries are summaries; load SKILL.md before following its instructions.",
+    ].join("\n");
+    if (entryFrame !== expectedFrame) {
+      errors.push(`skill catalog entry frame not byte-exact:\n${JSON.stringify(entryFrame)}`);
     }
     // No skill dirs → the prompt is byte-identical to the baseline (pinned).
     if (evidence.promptNoSkillDirs !== evidence.promptNoSkillDirsBase) {
@@ -3008,6 +3018,8 @@ interface PluginCompatEvidence {
   readonly pluginNames: readonly string[];
   readonly warnings: readonly string[];
   readonly skillNames: readonly string[];
+  /** 141 #2：渲染钉改走帧渲染面（与 entry 帧同一行渲染器）。 */
+  readonly loadedSkills: readonly LoadedSkill[];
   readonly greetPluginTag: string | undefined;
   readonly promptWithPlugin: string;
   readonly promptBaseline: string;
@@ -3087,6 +3099,7 @@ const pluginCompatEval: EvalDefinition<{ workspaceRoot: string }, PluginCompatEv
       pluginNames: plugins.map((p) => `${p.name}@${p.version ?? "?"}`),
       warnings,
       skillNames: skills.map((s) => s.name),
+      loadedSkills: skills,
       greetPluginTag: skills.find((s) => s.name === "greet")?.plugin,
       promptWithPlugin,
       promptBaseline,
@@ -3118,8 +3131,14 @@ const pluginCompatEval: EvalDefinition<{ workspaceRoot: string }, PluginCompatEv
     if (!evidence.promptWithPlugin.startsWith(evidence.promptBaseline)) {
       errors.push("plugin skills manifest is not purely additive over the baseline");
     }
-    if (!evidence.promptWithPlugin.includes("(path: .wudao/plugins/fixture-plugin/skills/greet/SKILL.md)")) {
-      errors.push("skills manifest does not list the plugin skill at its plugin path");
+    // 141 #2（MiMo 128adcb7）语义迁移：目录离开 system prompt——插件技能的
+    // 渲染行改钉 skillsPromptSection（与 entry 帧共用的同一行渲染器），
+    // 且 prompt 对插件技能集字节不变。
+    if (!skillsPromptSection(evidence.loadedSkills).includes("(path: .wudao/plugins/fixture-plugin/skills/greet/SKILL.md)")) {
+      errors.push("skills catalog rendering does not list the plugin skill at its plugin path");
+    }
+    if (evidence.promptWithPlugin !== evidence.promptBaseline) {
+      errors.push("prompt must stay byte-identical with plugin skills (141 #2: catalog rides frames)");
     }
     // No plugins → zero change (prompt byte-identical).
     if (evidence.emptyPrompt !== evidence.emptyBaseline) {
@@ -6559,19 +6578,19 @@ const m57GlobalEval: EvalDefinition<{ wsRoot: string; globalHome: string }, M57G
   },
 };
 
-/** The manifest line for one loaded skill (helper for det-43's evidence). */
+/** The manifest line for one loaded skill (helper for det-43's evidence).
+ *  141 #2：system prompt 不再携带目录——manifest 行改从帧渲染面取
+ *  （skillsPromptSection 与帧共用同一行渲染器，漂移即红）。 */
 function skillsPromptSectionOf(skill: LoadedSkill, all: readonly LoadedSkill[]): string | undefined {
   const section = buildSkillManifest(all);
   return section?.split("\n").find((l) => l.includes(`name: ${skill.name}`));
 }
 
 function buildSkillManifest(skills: readonly LoadedSkill[]): string | undefined {
-  // Reuse the loader's own byte-pinned manifest builder via the public API:
-  // buildSystemPrompt appends the section when skills exist. Keep it minimal
-  // — one call, one grep.
-  const prompt = buildSystemPrompt("/ws", false, skills);
-  const start = prompt.indexOf("<available_skills>");
-  return start === -1 ? undefined : prompt.slice(start, prompt.indexOf("</available_skills>", start) + 1);
+  // Reuse the loader's own byte-pinned manifest builder (the same line
+  // renderer the entry frame uses). Keep it minimal — one call, one grep.
+  const section = skillsPromptSection(skills);
+  return section === "" ? undefined : section.replace(/^\n\n/, "").replace(/\n$/, "");
 }
 
 // ---------------------------------------------------------------------------

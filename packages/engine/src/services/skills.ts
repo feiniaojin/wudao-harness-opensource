@@ -15,13 +15,14 @@
 //   ~/.wudao/skills/*/SKILL.md                  (global, M57 — fills gaps)
 //   <plugin>/skills/*/SKILL.md                  (M36 — tagged, never shadows)
 //
-// Prompt: when skills exist AND the agent has a read tool, the system prompt
-// gains a trailing <available_skills> manifest (a couple of lines per skill).
-// The model loads a full SKILL.md on demand via read_file — zero resident
-// tokens. Without a read tool the manifest is suppressed (the model could not
-// act on it). Explicit invocation: `/skill:name [args]` expands the whole file
-// into a <skill> user message submitted through the normal prompt path.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+// Prompt face (141 #2, MiMo 128adcb7)：技能目录**不再**进 system prompt——
+// 每个上下文窗口首帧以持久化 user-turn 提醒承载全量清单
+// （skill-catalog.ts 的 entry/delta 帧，行渲染 renderSkillManifestLine 与
+// legacy skillsPromptSection 同形）。模型经 read_file 按需加载完整
+// SKILL.md——零常驻 token。无 read 工具的会话由调用方门（帧发射处
+// hasReadTool 过滤）。显式调用：`/skill:name [args]` 展开整个文件为
+// <skill> user 消息走正常提交通道。
+import * as nodeFs from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { parseSkillPrunedMarker } from "@wudao-org/core";
 import type { AgentMessage } from "@wudao-org/core";
@@ -345,6 +346,14 @@ function isOutsideWorkspace(relPath: string): boolean {
   return relPath.startsWith("/") || /^[A-Za-z]:\//.test(relPath);
 }
 
+/** 141 #2（MiMo 128adcb7）——stat 键缓存的最小 fs 面（node:fs 三方法子集，
+ *  可注入），让「指纹不变零重扫」可测（计数 readFileSync）。 */
+export interface SkillCatalogFs {
+  statSync(path: string): { mtimeMs: number; size: number; isDirectory?(): boolean };
+  readdirSync(path: string, opts?: { withFileTypes: true }): Iterable<{ name: string; isDirectory(): boolean; isSymbolicLink(): boolean }>;
+  readFileSync(path: string, encoding: "utf8"): string;
+}
+
 /** loadSkills' options (P1-5 trust gate): `trustSuppressed: true` drops the
  *  three PROJECT discovery roots from the walk (an untrusted workspace's
  *  repo-carried skills must not reach the manifest) — the personal and
@@ -352,12 +361,49 @@ function isOutsideWorkspace(relPath: string): boolean {
  *  for every existing caller). ω99-18: `bundleRoots` adds the mission-bundle
  *  tier (campaign-scoped packs) between the project roots and the global
  *  fallback — workspace content, so the trust gate drops it with the project
- *  roots; absent/empty = the byte-stable default (no bundle tier at all). */
+ *  roots; absent/empty = the byte-stable default (no bundle tier at all).
+ *  141 #2: `fs` threads an injectable fs seam (stat-keyed text cache 的
+ *  观测面)；absent = node:fs（字节稳定缺省）。 */
 export interface LoadSkillsOptions {
   readonly trustSuppressed?: boolean;
   /** ω99-18 — mission-bundle skills roots (from mission.activeBundleSkillRoots;
    *  project > bundle > global on duplicate names, first-wins). */
   readonly bundleRoots?: readonly string[];
+  /** 141 #2 — the injectable fs seam (tests count reads; the live scanner
+   *  shares one seam with the walker so cache accounting is honest). */
+  readonly fs?: SkillCatalogFs;
+}
+
+/** 141 #2 ——扫描根枚举（loadSkills 的走道与 skillCatalogStatKey 的指纹走道
+ *  共用同一份，杜绝两走道漂移）。序 = 发现优先序（cc-plugins D1 + M57）。
+ *  suppressed 根不在列表里（stat 键只指纹「会被装载的面」——trust 翻转经显式
+ *  rescan，其键随装载面一起变）。 */
+export interface SkillScanRoot {
+  readonly root: string;
+  readonly origin: SkillOrigin;
+  /** warn 语义分档（重复名消息的逐字节形按档保留——测试钉）：
+   *  "discovery" = 四个发现根；"bundle" = ω99-18 战役档；"global" = 全局殿后档。 */
+  readonly tier: "discovery" | "bundle" | "global";
+}
+export function skillScanRoots(
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env,
+  opts: LoadSkillsOptions = {},
+): readonly SkillScanRoot[] {
+  const suppressed = opts.trustSuppressed === true;
+  const roots: SkillScanRoot[] = [];
+  for (const segs of SKILL_ROOT_SEGMENTS) {
+    const personal = segs[0] === "~";
+    if (suppressed && !personal) continue;
+    roots.push({
+      root: personal ? personalSkillRoot(env) : join(workspaceRoot, ...segs),
+      origin: personal ? "personal" : "project",
+      tier: "discovery",
+    });
+  }
+  if (!suppressed) for (const root of opts.bundleRoots ?? []) roots.push({ root, origin: "project", tier: "bundle" });
+  roots.push({ root: join(resolveGlobalHome(env), "skills"), origin: "personal", tier: "global" });
+  return roots;
 }
 
 /** Load every skill under the personal tier, the global tier, and the three
@@ -381,75 +427,51 @@ export interface LoadSkillsOptions {
  *  project roots are skipped with ONE warning naming how many were present. */
 export function loadSkills(workspaceRoot: string, warn: (msg: string) => void = () => {}, env: NodeJS.ProcessEnv = process.env, opts: LoadSkillsOptions = {}): readonly LoadedSkill[] {
   const byName = new Map<string, LoadedSkill>();
+  const fs = opts.fs ?? nodeFs;
+  // ω99-18：bundle 档与项目根同 trust 门（present 计数只服务单条 warn）。
   const suppressed = opts.trustSuppressed === true;
-  let suppressedProjectRoots = 0;
-  for (const segs of SKILL_ROOT_SEGMENTS) {
-    const personal = segs[0] === "~";
-    if (suppressed && !personal) {
-      // count PRESENT roots so the single notice names a real surface, not
-      // absent directories
+  if (suppressed) {
+    let suppressedProjectRoots = 0;
+    for (const segs of SKILL_ROOT_SEGMENTS) {
+      if (segs[0] === "~") continue;
       try {
-        readdirSync(join(workspaceRoot, ...segs));
+        fs.readdirSync(join(workspaceRoot, ...segs));
         suppressedProjectRoots += 1;
       } catch {
         /* absent — nothing suppressed there */
       }
-      continue;
     }
-    const root = personal ? personalSkillRoot(env) : join(workspaceRoot, ...segs);
-    for (const s of loadSkillsUnderDir(root, workspaceRoot, warn, undefined, personal ? "personal" : "project")) {
+    let presentBundleRoots = 0;
+    for (const root of opts.bundleRoots ?? []) {
+      try {
+        fs.readdirSync(root);
+        presentBundleRoots += 1;
+      } catch {
+        /* absent — nothing suppressed there */
+      }
+    }
+    if (suppressedProjectRoots > 0) {
+      warn(`⚠️ ${suppressedProjectRoots} project skill root(s) skipped — workspace not trusted (/trust to review)`);
+    }
+    if (presentBundleRoots > 0) {
+      warn(`⚠️ ${presentBundleRoots} mission-bundle skill root(s) skipped — workspace not trusted (/trust to review)`);
+    }
+  }
+  // 141 #2：根枚举外提（skillScanRoots）——suppressed 时它已剔除项目/bundle
+  // 根，全局档殿后；走道语义与旧内联序逐字节一致（各档重复名 warn 逐字保留）。
+  for (const { root, origin, tier } of skillScanRoots(workspaceRoot, env, opts)) {
+    for (const s of loadSkillsUnderDir(root, workspaceRoot, warn, undefined, origin, { fs })) {
       const existing = byName.get(s.name);
       if (existing) {
-        warn(`skill name "${s.name}" already loaded from ${existing.filePath}; skipping ${s.filePath}`);
+        warn(
+          tier === "global"
+            ? `skill "${s.name}": project ${existing.filePath} shadows global ${s.filePath} (project wins)`
+            : `skill name "${s.name}" already loaded from ${existing.filePath}; skipping ${s.filePath}`,
+        );
         continue;
       }
       byName.set(s.name, s);
     }
-  }
-  if (suppressed && suppressedProjectRoots > 0) {
-    warn(`⚠️ ${suppressedProjectRoots} project skill root(s) skipped — workspace not trusted (/trust to review)`);
-  }
-  // ω99-18 — the mission-bundle tier: campaign-scoped packs mounted between
-  // the project roots and the global fallback (project > bundle > global;
-  // same first-wins byName dedup, the warn names the winner). Workspace
-  // content, so trustSuppressed drops it with the project roots (one warn
-  // naming how many were present). Missing roots stay silent (the standard
-  // posture — a bundle dir deleted after declare degrades to "not mounted").
-  const bundleRoots = opts.bundleRoots ?? [];
-  if (bundleRoots.length > 0) {
-    if (suppressed) {
-      let presentBundleRoots = 0;
-      for (const root of bundleRoots) {
-        try {
-          readdirSync(root);
-          presentBundleRoots += 1;
-        } catch {
-          /* absent — nothing suppressed there */
-        }
-      }
-      if (presentBundleRoots > 0) {
-        warn(`⚠️ ${presentBundleRoots} mission-bundle skill root(s) skipped — workspace not trusted (/trust to review)`);
-      }
-    } else {
-      for (const root of bundleRoots) {
-        for (const s of loadSkillsUnderDir(root, workspaceRoot, warn, undefined, "project")) {
-          const existing = byName.get(s.name);
-          if (existing) {
-            warn(`skill name "${s.name}" already loaded from ${existing.filePath}; skipping ${s.filePath}`);
-            continue;
-          }
-          byName.set(s.name, s);
-        }
-      }
-    }
-  }
-  for (const s of loadSkillsUnderDir(join(resolveGlobalHome(env), "skills"), workspaceRoot, warn, undefined, "personal")) {
-    const existing = byName.get(s.name);
-    if (existing) {
-      warn(`skill "${s.name}": project ${existing.filePath} shadows global ${s.filePath} (project wins)`);
-      continue;
-    }
-    byName.set(s.name, s);
   }
   return [...byName.values()];
 }
@@ -494,6 +516,22 @@ function warnStaticSkillDefectOnce(warn: (msg: string) => void, filePath: string
 export interface LoadSkillsUnderDirOptions {
   readonly skipWarningBudget?: boolean;
   readonly frontmatterRewrite?: (text: string) => string;
+  /** 141 #2 — the injectable fs seam (stat-keyed text cache 的观测面)；
+   *  absent = node:fs（字节稳定缺省——既有调用面零变化）。 */
+  readonly fs?: SkillCatalogFs;
+}
+
+// ---------------------------------------------------------------------------
+// 141 #2（MiMo 128adcb7）——stat 键文本缓存：SKILL.md 的 (path, mtimeMs,
+// size) 指纹不变 → 复用缓存文本（零 readFileSync 重读 IO；frontmatter 解析
+// 每次照跑——纯字符串切分，微秒级，也天然规避 plugin-compat 改写函数的缓存
+// 键歧义）。进程级单例（MiMo parse cache 同形）。测试经 resetSkillTextCache 复位。
+// ---------------------------------------------------------------------------
+const skillTextCache = new Map<string, { readonly mtimeMs: number; readonly size: number; readonly text: string }>();
+
+/** 141 #2 — 清空 stat 键文本缓存（测试隔离面）。 */
+export function resetSkillTextCache(): void {
+  skillTextCache.clear();
 }
 
 /** Load the skills under ONE root dir (each child directory = one skill).
@@ -503,7 +541,9 @@ export interface LoadSkillsUnderDirOptions {
  *  plugin tag always wins over the origin param. Name-dedup across sources
  *  belongs to the caller (loadSkills / appendPluginSkills). ω99-37: static
  *  frontmatter defects warn once per (skill path, process); receipt walks
- *  opt out via opts.skipWarningBudget. */
+ *  opt out via opts.skipWarningBudget. 141 #2: the SKILL.md text read goes
+ *  through the stat-keyed cache — an unchanged (mtime,size) fingerprint
+ *  reuses the cached bytes (zero re-read on trigger-point rescans). */
 export function loadSkillsUnderDir(
   root: string,
   workspaceRoot: string,
@@ -513,19 +553,28 @@ export function loadSkillsUnderDir(
   opts: LoadSkillsUnderDirOptions = {},
 ): readonly LoadedSkill[] {
   const spendWarningBudget = opts.skipWarningBudget !== true;
+  const fs = opts.fs ?? nodeFs;
   let entries;
   try {
-    entries = readdirSync(root, { withFileTypes: true });
+    entries = [...fs.readdirSync(root, { withFileTypes: true })];
   } catch {
     return []; // no such root → skills simply absent there
   }
   const out: LoadedSkill[] = [];
-  for (const entry of [...entries].sort((a, b) => (a.name < b.name ? -1 : 1))) {
-    if (!isDirectoryEntry(entry, join(root, entry.name))) continue;
+  for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    if (!isDirectoryEntry(entry, join(root, entry.name), fs)) continue;
     const filePath = join(root, entry.name, "SKILL.md");
+    // 141 #2：先 stat 后读——指纹命中走缓存文本（零 readFileSync）。
     let text: string;
     try {
-      text = readFileSync(filePath, "utf8");
+      const st = fs.statSync(filePath);
+      const hit = skillTextCache.get(filePath);
+      if (hit !== undefined && hit.mtimeMs === st.mtimeMs && hit.size === st.size) {
+        text = hit.text;
+      } else {
+        text = fs.readFileSync(filePath, "utf8");
+        skillTextCache.set(filePath, { mtimeMs: st.mtimeMs, size: st.size, text });
+      }
     } catch {
       continue; // a skill dir without SKILL.md is not a skill (silent)
     }
@@ -569,11 +618,11 @@ export function loadSkillsUnderDir(
   return out;
 }
 
-function isDirectoryEntry(entry: { isDirectory(): boolean; isSymbolicLink(): boolean }, fullPath: string): boolean {
+function isDirectoryEntry(entry: { isDirectory(): boolean; isSymbolicLink(): boolean }, fullPath: string, fs: SkillCatalogFs = nodeFs): boolean {
   if (entry.isDirectory()) return true;
   if (!entry.isSymbolicLink()) return false;
   try {
-    return statSync(fullPath).isDirectory(); // follow symlinked skill dirs (README install method)
+    return fs.statSync(fullPath).isDirectory?.() === true; // follow symlinked skill dirs (README install method)
   } catch {
     return false; // dangling symlink
   }
@@ -661,21 +710,6 @@ export function applySkillVisibility(
   );
 }
 
-/** The system-prompt tail manifest. "" when there are no skills — callers
- *  append unconditionally and the prompt stays byte-identical to the
- *  no-skills baseline. M58 §C#4: skills carrying `disableModelInvocation`
- *  (frontmatter or the settings overlay) are dropped here — zero resident
- *  bytes; they stay `/skill:`-invocable (findSkill works on the UNGATED
- *  list). cc-plugins D1: `whenToUse` rides the description line (`use when:
- *  …`) — a skills-carrying skill without a current-path match is the CALLER's
- *  gate (see gateSkillsForPath), not this function's. Format (byte-pinned by
- *  tests + det-15):
- *
- *   <available_skills>
- *   Use read_file to load a skill's full instructions when a task matches.
- *   - name: <name> — <description> — use when: <whenToUse> (path: <relpath>)
- *   </available_skills>
- */
 /** 会话中途 skills 变化时的**增量通知**——KV 缓存安全的那条路。
  *
  *  为什么不能重建 system prompt：供应商的前缀缓存按「最长公共字节前缀」命中。
@@ -686,10 +720,12 @@ export function applySkillVisibility(
  *  行业做法同款：Claude Code 把 MCP 指令改成 `mcp_instructions_delta` 附件，
  *  源码注释写得很直白——"instead of this per-turn recompute, which busts the
  *  prompt cache on late MCP connect"。这里对 skills 做同一件事：提示词冻结在
- *  会话启动的那一刻，之后的变化以一条 projection-only 的 note 进入下一次模型
- *  调用（不进持久历史，不再动前缀）。
+ *  会话启动的那一刻，之后的变化以一条 note 进入下一次模型调用。
  *
  *  返回 null 表示没有变化——调用方据此完全跳过通知，零字节成本。
+ *  141 #2：本函数是增量通知的 v1 形（一次性投影 note）；技能目录 live 化后
+ *  主通道是 skill-catalog.ts 的**持久化** user-turn 提醒帧（重放可重建已宣告
+ *  态）。保留给既有调用面（测试字节钉），新代码走 skill-catalog.ts。
  */
 export function skillsDeltaNote(
   before: readonly LoadedSkill[],
@@ -713,19 +749,44 @@ export function skillsDeltaNote(
   return parts.join("\n");
 }
 
+/** One line of the model-visible catalog (skills.ts 的唯一行渲染器——
+ *  system 尾段时代的 skillsPromptSection 与 141 #2 的 user-turn 提醒帧
+ *  共用同一渲染，一处字节钉两处用)。Format:
+ *  `- name: <name> — <description> — use when: <whenToUse> (path: <relpath>)`
+ *  外部技能（全局档）以 `(invoke: /skill:<name>)` 收尾（read_file 越界，
+ *  只能经显式调用）。 */
+export function renderSkillManifestLine(skill: LoadedSkill): string {
+  const where = isOutsideWorkspace(skill.relPath) ? `invoke: /skill:${skill.name}` : `path: ${skill.relPath}`;
+  const about = [skill.description, skill.whenToUse ? `use when: ${skill.whenToUse}` : ""].filter((p) => p !== "").join(" — ");
+  return `- name: ${skill.name}${about ? ` — ${about}` : ""} (${where})`;
+}
+
+/** The system-prompt tail manifest. "" when there are no skills — callers
+ *  append unconditionally and the prompt stays byte-identical to the
+ *  no-skills baseline. M58 §C#4: skills carrying `disableModelInvocation`
+ *  (frontmatter or the settings overlay) are dropped here — zero resident
+ *  bytes; they stay `/skill:`-invocable (findSkill works on the UNGATED
+ *  list). cc-plugins D1: `whenToUse` rides the description line (`use when:
+ *  …`) — a skills-carrying skill without a current-path match is the CALLER's
+ *  gate (see gateSkillsForPath), not this function's. Format (byte-pinned by
+ *  tests + det-15):
+ *
+ *   <available_skills>
+ *   Use read_file to load a skill's full instructions when a task matches.
+ *   - name: <name> — <description> — use when: <whenToUse> (path: <relpath>)
+ *   </available_skills>
+ *
+ *  141 #2（MiMo 128adcb7）: 本函数自 M27 起住在 system prompt 尾段；141 #2
+ *  把目录搬进持久化 user-turn 提醒帧（skill-catalog.ts）后，prompt.ts 不再
+ *  调用它——渲染面保留（提醒帧复用 renderSkillManifestLine，此函数成为
+ *  帧内 <available_skills> 块的等价渲染参考，测试与 eval 仍钉它的字节）。 */
 export function skillsPromptSection(skills: readonly LoadedSkill[]): string {
   const visible = skills.filter((s) => s.disableModelInvocation !== true);
   if (visible.length === 0) return "";
   const lines = [
     "<available_skills>",
     "Use read_file to load a skill's full instructions when a task matches.",
-    ...visible.map((s) => {
-      // M57: global-tier skills live outside the workspace — read_file is
-      // workspace-bounded, so the manifest points at the invocation instead.
-      const where = isOutsideWorkspace(s.relPath) ? `invoke: /skill:${s.name}` : `path: ${s.relPath}`;
-      const about = [s.description, s.whenToUse ? `use when: ${s.whenToUse}` : ""].filter((p) => p !== "").join(" — ");
-      return `- name: ${s.name}${about ? ` — ${about}` : ""} (${where})`;
-    }),
+    ...visible.map(renderSkillManifestLine),
     "</available_skills>",
   ];
   return `\n\n${lines.join("\n")}`;

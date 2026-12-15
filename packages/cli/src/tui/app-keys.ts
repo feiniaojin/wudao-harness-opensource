@@ -5,7 +5,7 @@ import type { InkKeyLike, ResolvedKeybindings } from "./keybindings.js";
 import { cycleMode, modeLabel } from "../permission.js";
 import type { AgentRegistry } from "../agents/index.js";
 import type { UseAgentResult } from "./use-agent.js";
-import type { PendingAsk, PendingAskUser } from "./app-panels.js";
+import type { PendingAsk, PendingAskUser, PendingSecretRequest } from "./app-panels.js";
 
 /** The key handler's explicit dependency slice. */
 export interface KeyDeps {
@@ -13,6 +13,9 @@ export interface KeyDeps {
   readonly apiRef: { readonly current: UseAgentResult | null };
   readonly ask: PendingAsk | null;
   readonly askUserPending: PendingAskUser | null;
+  /** 调研 141 #1 — the pending request_secret credential card (same
+   *  keyboard-ownership class as askUserPending). */
+  readonly secretPending: PendingSecretRequest | null;
   readonly clearPending: boolean;
   readonly findQuery: string | null;
   readonly keybindings: ResolvedKeybindings;
@@ -24,7 +27,7 @@ export interface KeyDeps {
 }
 
 export function handleAppKey(K: KeyDeps, input: string, key: InkKeyLike): void {
-  if (K.ask || K.askUserPending || K.clearPending || K.findQuery !== null) return;
+  if (K.ask || K.askUserPending || K.secretPending || K.clearPending || K.findQuery !== null) return;
   if (bindingMatches(K.keybindings["app.cycle-mode"], input, key)) {
     const next = cycleMode(K.api.getMode());
     K.api.setMode(next);

@@ -6,7 +6,7 @@
 import "./react-prod.js";
 import { stdin, stdout } from "node:process";
 import { join, dirname, relative } from "node:path";
-import { runAgentLoop, createJsonlSessionStore, createTaskWallBudget, formatTaskContextMessage, createReadStateTable, createFileHistory, createAskUserTool, applySummaryMarkers, repairOrphanedToolCalls, activeBranchLeafKey, resumeChain, compactionRetentionFor, newSessionId, cumulativeModifiedFiles, activeToolsOf, type AgentHooks, type AgentState, type AgentMessage, type AskUserOption, type PermissionDecision, type LoopEvent, type ModelClient, type Tool, sessionLeaseBoxFor } from "@wudao-org/core";
+import { runAgentLoop, createJsonlSessionStore, createTaskWallBudget, formatTaskContextMessage, createReadStateTable, createFileHistory, createAskUserTool, createRequestSecretTool, createSessionSecrets, applySummaryMarkers, repairOrphanedToolCalls, activeBranchLeafKey, resumeChain, compactionRetentionFor, newSessionId, cumulativeModifiedFiles, activeToolsOf, type AgentHooks, type AgentState, type AgentMessage, type AskUserOption, type PermissionDecision, type LoopEvent, type ModelClient, type Tool, sessionLeaseBoxFor } from "@wudao-org/core";
 import { createProvider, modelAcceptsImages, type ProviderConfig } from "@wudao-org/providers";
 import { readCredentialsFileSync } from "./credentials.js";
 import { createFallbackChainDecorator } from "./fallback-chain.js";
@@ -104,6 +104,7 @@ import { lspToolsFor, closeLspTools, bestEffortCloseLspTools, setLspRuntimeEnabl
 import { terminalToolsFor, closeTerminalTools, bestEffortCloseTerminalTools, setTerminalRuntimeEnabled, setTerminalHistorySink } from "./terminal/tools.js";
 import { warmTerminalPty } from "./terminal/pty.js";
 import { createSkillReadClassifier } from "./skills.js";
+import { reconcileSkillCatalog } from "@wudao-org/engine/services/skill-catalog";
 import type { LoadedSkill } from "./skills.js";
 import { collectPluginAgents, mergeMcpConfigs } from "./plugins.js";
 import { pluginMain } from "./commands/plugins-command.js";
@@ -168,6 +169,8 @@ import { installSigtermExit } from "./signal-exit.js";
 // （REPL/ui/one-shot/slack 子命令等全部分发路径都在其后；缺席=降级面，宠物
 // 功能优雅降级，主循环零扰动）。
 import { companionBridgeReady } from "./companion-bridge.js";
+// 调研 141 #1 — request_secret 的行式凭据卡（不回显读入）。
+import { readSecretLine } from "./secret-line.js";
 
 // Auto-load a .env file (from cwd, walking up to 5 parents) so the API key /
 // baseURL / model don't need to be exported manually. Existing process.env wins.
@@ -1126,6 +1129,9 @@ async function main(): Promise<void> {
     // cached — see shell-snapshot.ts). undefined (kill switch / no $SHELL /
     // unsupported shell) contributes nothing below.
     const replLoginShellEnv = maybeLoginShellEnv(process.cwd());
+    // 调研 141 #1 — the REPL session's secrets (SAME instance below: the
+    // buildTools closure's shell env overlay + runRepl's request_secret).
+    const replSessionSecrets = createSessionSecrets();
     // M30: one background registry for the whole REPL session; leaving the
     // REPL cancels whatever is still in flight. Model overrides resolve
     // cache-tracked like the REPL's own model.
@@ -1232,6 +1238,9 @@ async function main(): Promise<void> {
         },
         sidecar: replSidecar,
         turnDiff: replTurnDiff,
+        // 调研 141 #1: the SAME secrets instance the buildTools closure
+        // threads into buildToolSet (request_secret's store).
+        sessionSecrets: replSessionSecrets,
         // ω99-92: the arming side — runRepl arms replEffortLiveBox.get over
         // its liveConfig (the same instance buildTools threads below).
         effortLiveBox: replEffortLiveBox,
@@ -1263,6 +1272,8 @@ async function main(): Promise<void> {
           extraTools: replExtraTools,
           spillDir: replSpillDir,
           ...(replLoginShellEnv !== undefined ? { loginShellEnv: replLoginShellEnv } : {}),
+          // 调研 141 #1: request_secret 的 shell env 注入面（同一会话密钥库）。
+          sessionSecrets: () => replSessionSecrets.snapshot(),
           // ω-2b (I3): the paged tool-result recovery tool over the REPL
           // session's JSONL (newest-first; sidechains not searched).
           sessionResult: {
@@ -1689,6 +1700,11 @@ async function runReal(prompt: string, config: ProviderConfig, argv: string[], s
     // ω-4d: the run's login-shell snapshot provider (one capture, lazily on
     // the first host-path shell; kill switch / no $SHELL → nothing).
     const loginShellEnv = maybeLoginShellEnv(workspaceRoot);
+    // 调研 141 #1 — the run's session secrets (request_secret's store). The
+    // SAME instance feeds the tool (writer) and the shell env overlay
+    // (reader via snapshot()); in-memory only — the process exit at the end
+    // of the one-shot pass is the session-end death.
+    const sessionSecrets = createSessionSecrets();
     // 夜移 032 stage-2: the run's net-change tracker — the same instance the
     // tool set records into and runPass renders at settle (the session-engine
     // sharing shape; the REPL branch below threads its own the same way).
@@ -1730,6 +1746,8 @@ async function runReal(prompt: string, config: ProviderConfig, argv: string[], s
       ...(skills !== undefined && skills.length > 0 ? { skills } : {}),
       spillDir: join(workspaceRoot, ".wudao", "spill", sessionId),
       ...(loginShellEnv !== undefined ? { loginShellEnv } : {}),
+      // 调研 141 #1: request_secret 的 shell env 注入面（同一会话密钥库）。
+      sessionSecrets: () => sessionSecrets.snapshot(),
       // ω-2b (I3): the paged tool-result recovery tool over THIS session's
       // JSONL (newest-first candidate scan; sidechains are not searched).
       sessionResult: {
@@ -1789,6 +1807,18 @@ async function runReal(prompt: string, config: ProviderConfig, argv: string[], s
       stdin.isTTY === true
         ? createAskUserTool({ askUser: (question, options) => askUserLine(question, options) })
         : createAskUserTool({}),
+    );
+    // 调研 141 #1 — request_secret rides the SAME top-level tail (M34 §1
+    // placement discipline: outside the child pool, top-level only). TTY runs
+    // get the no-echo credential card; piped stdin leaves the seam unwired —
+    // fail-closed, and the refusal teaches the never-in-chat discipline.
+    tools.push(
+      stdin.isTTY === true
+        ? createRequestSecretTool({
+            requestSecret: (name, reason) => readSecretLine(stdin, process.stdout, name, reason),
+            secrets: sessionSecrets,
+          })
+        : createRequestSecretTool({ secrets: sessionSecrets }),
     );
     // M51 §3: hand the sidecar's annotation resolver the final tool array.
     toolsBox.current = tools;
@@ -1968,6 +1998,7 @@ async function runReal(prompt: string, config: ProviderConfig, argv: string[], s
       // 用户没给过纠正；失败静默不改写原始异常）。
       await oneShotLtsMemory.captureAtSessionEnd({ sessionId, messages: state.messages }).catch(() => {});
     };
+    let catalogBoundary = true;
     const gen = runAgentLoop(state, model, {
       maxTurns: longTask?.maxTurns,
       ...(taskWallBudget !== undefined ? { taskWallBudget } : {}),
@@ -2048,6 +2079,10 @@ async function runReal(prompt: string, config: ProviderConfig, argv: string[], s
       beforeModelCall: async () => {
         await prober.probe();
         await gitProber.probe();
+        if (catalogBoundary) {
+          catalogBoundary = false;
+          reconcileSkillCatalog(state, skills ?? []);
+        }
       },
       // M64-A §A: accepted peer messages drain between tool calls (the one
       // shot has no user steering queue — the peer lane is the whole seam).
@@ -2207,10 +2242,14 @@ async function runReal(prompt: string, config: ProviderConfig, argv: string[], s
       } else if (event.type === "output_limit_recovery") {
         // 夜移 013 surfacing: the exhausted line is the incompleteness
         // marker (always shown, not info-gated); the nudge line is dim.
+        // 调研 141 #4（goose 3f455b0fc）：exhausted 且 reasoningConsumed → 分类
+        // 文案（预算去向 + 指引），与 driver 侧 persistence.ts 通知孪生。
         process.stdout.write(
           event.kind === "nudge"
             ? `\x1b[2m✂️ 输出被截断，已请求从中断处继续${event.maxTokens !== undefined ? `（输出上限提升至 ${event.maxTokens}）` : ""}…\x1b[0m\n`
-            : "⚠️ 输出被截断：续写次数用尽，回答可能不完整\n",
+            : event.reasoningConsumed === true
+              ? "⚠️ 输出被截断：续写次数用尽，回答可能不完整——本轮推理思考占用了大部分输出预算（>60%）；可重发该问题、调低推理力度（reasoning effort）档，或 /compact 压缩后重试\n"
+              : "⚠️ 输出被截断：续写次数用尽，回答可能不完整\n",
         );
       } else if (event.type === "empty_final_recovery") {
         // 夜移 024 surfacing (the 013 idiom): the exhausted line is the

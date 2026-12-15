@@ -268,6 +268,19 @@ export function createShellTool(options: {
    *  M24 声明：回执替换头尾预览属入历史点处的一次性前缀影响，与 M46
    *  同类；首读模型的前缀与主路径完全分离。 */
   readonly logSlimming?: LogSlimmingPorts;
+  /** 调研 141 #1 — request_secret 的会话凭据面（两个作用，同一数据源）：
+   *  (a) env overlay：快照（scrub 后的 process env ⊕ scrub 后的 login-shell
+   *  快照）之上再叠一层用户显式批准的会话凭据（request_secret 凭据卡
+   *  注入的值）。故意叠在 scrub **之后**——scrub 挡的是「模型偷读宿主既有
+   *  密钥」；这里的是「用户亲手批准给本会话用」的值，语义相反。
+   *  (b) 输出遮蔽：finish() 入口把输出里出现的**整值**替换为 `$NAME`——
+   *  `echo $KEY`/`printenv` 的意外回显进不了历史（≥8 字符的值才参与，
+   *  防短常见串把输出打烂；split/join 替换，无正则元字符坑）。
+   *  只在 HOST 路径生效；sandbox（docker）分支故意不注入——容器的
+   *  「宿主 env 零进容器」是既定隔离姿态，越界是另一个决策。
+   *  提供器按调用读取（后注入的凭据对后续调用立即可见）。缺省 →
+   *  零 overlay 零遮蔽，行为与 pre-141 字节相同。 */
+  readonly sessionSecrets?: () => Readonly<Record<string, string>>;
 }) {
   const timeoutMs = options.timeoutMs ?? 30_000;
   const maxOutputBytes = options.maxOutputBytes ?? 65_536;
@@ -276,6 +289,45 @@ export function createShellTool(options: {
   const spillDir = options.spillDir;
   const longOutput = options.longOutput;
   const logSlimming = options.logSlimming;
+  const sessionSecrets = options.sessionSecrets;
+
+  // 调研 141 #1: the two faces of the session-credential policy, both fed by
+  // the SAME provider so they can never drift apart (the ω99-46
+  // one-overlay-function discipline).
+  /** (a) env overlay — applied on TOP of the scrubbed product (post-scrub by
+   *  design: these are user-approved session credentials, the scrub's
+   *  opposite semantics). Never throws; an unreachable provider = no overlay. */
+  const withSessionSecrets = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
+    if (sessionSecrets === undefined) return env;
+    let secrets: Readonly<Record<string, string>>;
+    try {
+      secrets = sessionSecrets();
+    } catch {
+      return env;
+    }
+    return { ...env, ...secrets };
+  };
+  /** (b) output redaction — replace each secret's EXACT value with `$NAME` so
+   *  an accidental `echo $KEY` cannot write it into history. Only values of
+   *  ≥8 chars participate (a short common value would mangle output);
+   *  split/join, so regex metacharacters in the value are inert. */
+  const REDACT_MIN_LEN = 8;
+  const redactSessionSecrets = (text: string): string => {
+    if (sessionSecrets === undefined || text.length < REDACT_MIN_LEN) return text;
+    let secrets: Readonly<Record<string, string>>;
+    try {
+      secrets = sessionSecrets();
+    } catch {
+      return text;
+    }
+    let out = text;
+    for (const [name, value] of Object.entries(secrets)) {
+      if (value.length < REDACT_MIN_LEN) continue;
+      if (!out.includes(value)) continue;
+      out = out.split(value).join(`$${name}`);
+    }
+    return out;
+  };
 
   // Availability probe, cached per tool instance (success AND failure — a
   // down daemon keeps denying rather than re-probing on every call).
@@ -335,8 +387,13 @@ export function createShellTool(options: {
   // other path through finish stays synchronous in practice (the promise
   // resolves immediately after the pure shaping work).
   const finish = async (command: string, err: unknown, stdout: string | Buffer, stderr: string | Buffer) => {
-    const stdoutText = String(stdout);
-    const stderrText = String(stderr);
+    // 调研 141 #1: redact FIRST, at the single shaping entry — everything
+    // downstream (result content, M24 spill, C1 archive, M46 shaping) then
+    // carries only the `$NAME` markers, never the value. The live streaming
+    // face (onUpdate chunks) is deliberately not redacted: chunk boundaries
+    // can split a value, and that face never enters history anyway.
+    const stdoutText = redactSessionSecrets(String(stdout));
+    const stderrText = redactSessionSecrets(String(stderr));
     const raw = `${stdoutText}${stderrText ? (stdoutText ? "\n" : "") + stderrText : ""}`;
     // 借鉴弧 C1（a reference project C3）：阈值门控混合——合格诊断日志先由廉价档模型
     // 首读。原文先照常落盘归档（同一 M24 spill 缝），回执替换头尾预览；
@@ -530,9 +587,9 @@ export function createShellTool(options: {
       const snapshot = options.sandbox === undefined && options.loginShellEnv !== undefined
         ? await options.loginShellEnv().catch(() => undefined)
         : undefined;
-      const env = snapshot !== undefined
+      const env = withSessionSecrets(snapshot !== undefined
         ? mergeLoginShellEnv(scrubbedEnv(), scrubSnapshotEnv(snapshot))
-        : scrubbedEnv();
+        : scrubbedEnv());
       return new Promise((resolveP) => {
         // 波次 8 #43: group-kill executor (POSIX); win32/explicit-shell
         // callers fall back to exec() inside.

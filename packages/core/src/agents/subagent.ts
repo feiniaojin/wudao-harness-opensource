@@ -48,12 +48,17 @@ export interface ForkContext {
 // PARENT's background agents (M30-β review: fail-closed, refuse them all).
 // M34 §1: ask_user joins them — only the TOP-LEVEL session can ask the user
 // (a forked child's question would race the parent's terminal).
-const FORK_REFUSED_TOOLS = new Set(["task", "agent_await", "agent_status", "agent_cancel", "ask_user"]);
+const FORK_REFUSED_TOOLS = new Set(["task", "agent_await", "agent_status", "agent_cancel", "ask_user", "request_secret"]);
 
 function refusingTaskClone(tool: Tool): Tool {
   const reason = tool.name === "ask_user"
     ? "ask_user is unavailable inside a forked subagent — only the top-level session can ask the user; decide yourself with your best judgment"
-    : `${tool.name} is unavailable inside a forked subagent — do the work yourself in this shared context`;
+    : tool.name === "request_secret"
+      // 调研 141 #1: credential requests are a top-level-only interaction —
+      // a fork shares the parent's byte-stable array, so the tool stays
+      // listed but answers with this typed refusal.
+      ? "request_secret is unavailable inside a forked subagent — only the top-level session can request credentials from the user; proceed without the credential and say so in your report"
+      : `${tool.name} is unavailable inside a forked subagent — do the work yourself in this shared context`;
   return {
     ...tool,
     async execute() {

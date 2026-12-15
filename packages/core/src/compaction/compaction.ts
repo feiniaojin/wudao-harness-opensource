@@ -12,6 +12,7 @@ import {
   SKILL_PRUNED_PREFIX,
   SUMMARY_MARKER,
   capToLineBoundary,
+  messageEntryId,
 } from "./compaction-markers.js";
 import {
   type CharCount,
@@ -60,6 +61,8 @@ export {
   SKILL_REINJECT_CAP_CHARS, formatSkillReinjectedBody, parseSkillPrunedMarker,
   CompactionThrashError, CLEARED_MARKER, CLEAR_TIER_MIN_CHARS, EMERGENCY_DROP_PREFIX,
   SUMMARY_MARKER, SUMMARY_END_MARKER, capToLineBoundary,
+  // 调研 141 #3：entry id 移入 leaf markers（tier 模块锚定同口径身份，免环）。
+  messageEntryId,
 } from "./compaction-markers.js";
 export type { RetentionTarget, MicrocompactOptions, SkillReadMap } from "./compaction-markers.js";
 export {
@@ -73,6 +76,12 @@ export {
   clearTier, microcompact, alignedCutoff, stubFloor, floorCutoff, emergencyDrop,
 } from "./compaction-tiers.js";
 export type { ClearTierOptions, ClearTierResult, EmergencyDropOptions } from "./compaction-tiers.js";
+// 调研 141 #3 —— 压缩终档可执行寻回锚：emergencyDrop 标记携带的确定性兜底块。
+export {
+  emergencyAnchorBlock, EMERGENCY_ANCHOR_HEAD_KEEP, EMERGENCY_ANCHOR_ENTRY_CAP,
+  EMERGENCY_ANCHOR_FILE_CAP, EMERGENCY_ANCHOR_BLOCK_CAP,
+} from "./emergency-anchor.js";
+export type { EmergencyAnchorOptions } from "./emergency-anchor.js";
 // Omp 调研 r7 Item 2 —— tier-reasoning（request-only thinking 整体省略）。
 export {
   elideReasoning, reasoningTokensOf, REASONING_ELISION_MIN_CHARS,
@@ -393,17 +402,8 @@ export interface ManualCompactResult {
   readonly firstKeptEntryId?: string;
 }
 
-/** FNV-1a fingerprint of one message — the entry id persisted at compact
- *  boundaries (stable across resumes, zero deps). */
-export function messageEntryId(m: AgentMessage): string {
-  const key = m.role === "tool" ? `tool|${m.toolCallId}|${m.name}|${m.content}` : m.role === "assistant" ? `assistant|${(m.toolCalls ?? []).map((c) => c.id).join(",")}|${m.content}` : `${m.role}|${m.content}`;
-  let h = 0x811c9dc5;
-  for (let i = 0; i < key.length; i += 1) {
-    h ^= key.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return `${m.role}-${m.content.length}-${h.toString(16)}`;
-}
+// messageEntryId now lives in compaction-markers.ts (leaf) — see the markers
+// re-export block for the API-stability re-export.
 
 export async function manualCompact(
   input: {

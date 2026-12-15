@@ -186,10 +186,18 @@ describe("tier-1 microcompact — 确定性再推导", () => {
 
 describe("ω-2b emergencyDrop — 确定性再推导", () => {
   // omega2b 家族惯例：预算 = 最小安全结果 + 余量，逼出 20% 地板之外的扩展相。
+  // 调研 141 #3：marker 现携确定性兜底块（首尾投影+entryId+文件清单），其
+  // 字节本身计入「最小安全结果」——从探针 drop 实测，不硬编码。
   const drop = (ms: readonly AgentMessage[]) =>
     emergencyDrop(ms, (() => {
       const minimal = estimateTokens("s", [], [ms[0]!, ...ms.slice(9)]);
-      return { fitsTokens: minimal + 120, systemPrompt: "s", tools: [] as const, keepRecent: 3 };
+      const probe = emergencyDrop(ms, {
+        fitsTokens: Number.POSITIVE_INFINITY, systemPrompt: "s", tools: [] as const, keepRecent: 3,
+      });
+      const markerTokens = probe === null
+        ? 0
+        : estimateTokens("s", [], probe.messages.filter((m) => m.content.startsWith(EMERGENCY_DROP_PREFIX)));
+      return { fitsTokens: minimal + 120 + markerTokens, systemPrompt: "s", tools: [] as const, keepRecent: 3 };
     })());
   const project = (ms: readonly AgentMessage[]): readonly AgentMessage[] | null => {
     const r = drop(ms);

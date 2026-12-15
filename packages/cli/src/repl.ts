@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 // ω99-35: the headless (non-TTY) input batcher — the non-TTY rl wiring's
 // bracketed-paste equivalent (blank-line terminator + idle window).
 import { createHeadlessLineBatcher } from "./headless-batch.js";
-import { runAgentLoop, createJsonlSessionStore, createTaskTool, createAskUserTool, createCronTools, createMonitorTools, repairOrphanedToolCalls, manualCompact, compactionRetentionFor, resolveWorkspacePath, toModelToolDefinition, nodeKey, renderBranchTree, replaceSystemPrompt, newSessionId, spokeNaturally, type AgentHooks, type AgentMessage, type AgentState, type LoopEvent, type LoopGates, type ModelClient, type ReadStateTable } from "@wudao-org/core";
+import { runAgentLoop, createJsonlSessionStore, createTaskTool, createAskUserTool, createRequestSecretTool, createSessionSecrets, createCronTools, createMonitorTools, repairOrphanedToolCalls, manualCompact, compactionRetentionFor, resolveWorkspacePath, toModelToolDefinition, nodeKey, renderBranchTree, replaceSystemPrompt, newSessionId, spokeNaturally, type AgentHooks, type AgentMessage, type AgentState, type LoopEvent, type LoopGates, type ModelClient, type ReadStateTable, type SessionSecrets } from "@wudao-org/core";
 import { buildContextReport, formatContextReport } from "./context-report.js";
 import { formatProbeReport, parseProbeArgs, getDefaultProbeBus } from "./probe.js";
 import type { ProviderConfig, ProtocolId, ResolvedPersona } from "@wudao-org/providers";
@@ -25,6 +25,7 @@ import type { Sidecar } from "./sidecar.js";
 import type { Mode } from "./permission.js";
 import { listSlashCommands, slashCompleter, formatSlashHelp } from "./slash-commands.js";
 import { formatAskUserPrompt, mapAskUserLine } from "./ask-user-line.js";
+import { formatSecretPrompt } from "./secret-format.js";
 import { expandMentions } from "./mentions.js";
 import { formatLanguageStatus, resolveLanguageArgument, resolveLanguagePreference } from "./language.js";
 // ω99-65 — the file-edits approval gate (deslop) on the REPL lane: the SAME
@@ -34,13 +35,13 @@ import { formatLanguageStatus, resolveLanguageArgument, resolveLanguagePreferenc
 // shared module, never a second gate logic.
 import { approvalGatedCall, approvalReceiptMatches, createApprovalGateState, markHumanSettled, humanSettledThisCall, recordApprovalReceipt } from "./approval-gate.js";
 import { buildSystemPrompt } from "./prompt.js";
-import { skillsDeltaNote } from "./skills.js";
+import { reconcileSkillCatalog } from "@wudao-org/engine/services/skill-catalog";
 import { buildExpandedSkillMessage, createSkillReadClassifier, findNonPluginSkill, findPluginSkill, findSkill, formatSkillError, isSkillPruned } from "./skills.js";
 import type { LoadedSkill } from "./skills.js";
 import { getContextRules, createContextRuleMatcher } from "./rules.js";
 import { buildPluginCommandMessage, formatPluginCommandError, isBuiltinCommandName } from "./plugins.js";
 import type { PluginCommand } from "./plugins.js";
-import { registerExtensionSwapSink, rescanExtensionsAt, takePendingBundleColdAttribution } from "./extension-state.js";
+import { registerExtensionSwapSink, rescanExtensionsAt, takePendingBundleColdAttribution, refreshLiveSkillsAt } from "./extension-state.js";
 import { createBreakLineGuard, createCacheTrackingModel, formatUsageLine } from "./cache.js";
 import { createExternalChangeProber } from "./file-changes.js";
 import { buildPlanPrompt, buildPlanRevisionPrompt, buildPlanExecutionPrompt, parsePlanReviewInput, planModeDenied, createTodoBoardSource, PLAN_REVIEW_HINT, appendPlanApprovalTrace } from "./plan.js";
@@ -403,6 +404,11 @@ export async function runRepl(opts: {
    *  options.fetch). */
   readonly stdin?: NodeJS.ReadableStream & { readonly isTTY?: boolean };
   readonly stdout?: NodeJS.WritableStream & { readonly isTTY?: boolean };
+  /** 调研 141 #1 — the REPL session's secrets store. The caller (index.ts)
+   *  passes the SAME instance its buildTools closure threads into
+   *  buildToolSet (the shell env overlay provider); absent → a private
+   *  store (direct callers/tests — the tool still works, isolated). */
+  readonly sessionSecrets?: SessionSecrets;
   /** ω99-35: the headless (non-TTY) batch window in ms — a TEST seam only
    *  (the stdin/stdout precedent): production keeps the hard 150ms constant;
    *  there is deliberately no env/settings surface for it. */
@@ -531,6 +537,11 @@ export async function runRepl(opts: {
   // reads these locals, so an injected pair owns the whole session.
   const stdin = opts.stdin ?? defaultStdin;
   const stdout = opts.stdout ?? defaultStdout;
+  // 调研 141 #1 — the REPL session's secrets store (request_secret writer,
+  // shell env overlay reader). The caller passes the SAME instance its
+  // buildTools closure threads into buildToolSet; a direct caller without
+  // the opt gets a private store (the tool works, nothing else consumes it).
+  const replSecrets = opts.sessionSecrets ?? createSessionSecrets();
   const argv = process.argv;
   const level = parseLogLevel(argv, process.env);
   const ge = (l: LogLevel) => LEVEL_ORDER[level] >= LEVEL_ORDER[l];
@@ -807,6 +818,29 @@ export async function runRepl(opts: {
       : createAskUserTool({}),
   );
 
+  // 调研 141 #1 — request_secret rides the same top-level tail. The REPL's
+  // credential card rides readline's own isPassword mode (native no-echo;
+  // Node ≥21.7, our engines floor is ≥22.6 — the @types/node 22.20 typings
+  // lag the runtime, hence the one-line cast). Raced against the SIGINT
+  // natural-exit wake exactly like the ask_user wrapper above; an empty
+  // answer = declined (the tool's own empty-value rule). Non-TTY leaves the
+  // seam unwired — fail-closed with the never-in-chat discipline.
+  const rawSecretQuestion = (query: string, cb: (answer: string) => void): void => {
+    (rawQuestion as unknown as (q: string, options: { isPassword: boolean }, callback: (answer: string) => void) => void)(query, { isPassword: true }, cb);
+  };
+  tools.push(
+    stdin.isTTY === true
+      ? createRequestSecretTool({
+          requestSecret: (name, reason) =>
+            Promise.race([
+              new Promise<string>((resolve) => rawSecretQuestion(formatSecretPrompt(name, reason), resolve)),
+              sigintExit.then(() => ""),
+            ]),
+          secrets: replSecrets,
+        })
+      : createRequestSecretTool({ secrets: replSecrets }),
+  );
+
   // M61 §1: the scheduler trio rides the top-level set (session-scoped,
   // registered at startup — the tool-list prefix stays byte-stable). The
   // runtime refuses to nothing here: disabled/symlink yields an inert runtime
@@ -951,13 +985,12 @@ export async function runRepl(opts: {
     }
   };
 
-  // cc-plugins A3: rescanExtensions() reaches this REPL through the swap
-  // sink. The REPL is sequential (one line = one turn), so a rescan can only
-  // ever land BETWEEN turns — never mid-run. The prompt rebuild keeps the
-  // cache invariant: only the trailing <available_skills> manifest moves
-  // (hasMcpTools/hasReadTool are session-static tool-set facts).
+  // cc-plugins A3 + 141 #2: rescanExtensions() hot-swaps this session's
+  // extension surface. The REPL is sequential (one line = one turn), so a
+  // rescan can only ever land BETWEEN turns — never mid-run. Only the live
+  // snapshot moves here; the catalog announcement is a persisted user-turn
+  // frame at the next run boundary (system prompt bytes never move).
   const unregisterExtensionSwap = registerExtensionSwapSink((fresh) => {
-    const previousSkills = live.skills; // 冻结提示词前先留住旧值，用于算增量
     live.skills = hasReadTool ? fresh.skills : [];
     live.pluginCommands = fresh.pluginCommands;
     live.hooks = fresh.hooks;
@@ -966,13 +999,8 @@ export async function runRepl(opts: {
       pluginCommands: live.pluginCommands,
       extensionCommands: opts.extensionCommands ?? [],
     });
-    // 2026-11-06 KV 缓存红线：rescan 不重建系统提示词（重建 = 整段历史重算）。
-    const skillsDelta = skillsDeltaNote(previousSkills, live.skills);
-    if (skillsDelta !== null) {
-      // 持久化的轮尾追加（与 driver 同一条纪律：早先字节不动，前缀缓存继续命中）
-      const tail = state.messages.at(-1);
-      state.messages.push({ role: "user", content: skillsDelta, uuid: randomUUID(), ...(tail?.uuid !== undefined ? { parentUuid: tail.uuid } : {}) });
-    }
+    // 141 #2：这里只换 live 快照；entry/delta 等下一用户轮再发，
+    // 不在 install/rescan 的异步完成点追加模型消息。
   });
 
   // M63-A: the REPL drives the loop directly (no AgentDriver), so it fires
@@ -1497,6 +1525,7 @@ export async function runRepl(opts: {
       const autoRefine = await refineAutoRuntimeFor(opts.workspaceRoot, {
         onNotice: (text) => { stdout.write(`${text}\n`); },
       });
+      let catalogBoundary = true;
       const gen = runAgentLoop(state, modelRef.current, {
         maxTurns: opts.maxTurns ?? maxTurns(),
         // ω-long-2：撞轮次上限只重置预算窗续跑，不结束 run（用户令
@@ -1573,6 +1602,12 @@ export async function runRepl(opts: {
         beforeModelCall: async () => {
           if (prober !== undefined) await prober.probe();
           await gitProber.probe();
+          if (catalogBoundary) {
+            catalogBoundary = false;
+            const fresh = await refreshLiveSkillsAt(opts.workspaceRoot);
+            if (fresh !== undefined) live.skills = hasReadTool ? fresh : [];
+            reconcileSkillCatalog(state, live.skills);
+          }
         },
         // M61 §1: scheduled fires ride the steering channel — drained between
         // turns, before the model input is built (turn-tail append).

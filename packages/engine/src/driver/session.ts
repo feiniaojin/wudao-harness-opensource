@@ -64,7 +64,6 @@ import { createLongtermMemoryRuntime, setLongtermMemoryRuntime, withFirstRunMemo
 // 调研 139 C10：MCP server instructions 汇集注入（mcp/instructions.ts）。
 import { createMcpInstructionsInjector, withMcpInstructionsInjection } from "../mcp/instructions.js";
 import { buildSystemPrompt } from "../services/prompt.js";
-import { skillsDeltaNote } from "../services/skills.js";
 import { summarizeToolCall, modelLabel } from "../services/log.js";
 import { createCacheTrackingModel } from "../services/cache.js";
 // ω-5a I23: the cold-cache pre-send monitor (one per session).
@@ -1251,19 +1250,12 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
     },
   });
 
-  // cc-plugins A3: rescanExtensions() hot-swaps this session's extension
-  // surface. replaceExtensions lands the option slots AND state.systemPrompt
-  // (setOptions can never land a prompt); the prompt rebuild keeps the cache
-  // invariant — only the trailing <available_skills> manifest moves
-  // (hasMcpTools/hasReadTool are session-static tool-set facts). Busy runs
-  // park the swap; it lands at run settle inside the driver.
+  // 141 #2: extension refresh swaps the live skill snapshot only. The catalog
+  // itself is emitted as a persisted user-turn frame at the next run boundary
+  // (no system-prompt rebuild, no restart-only stale catalog). Busy runs park
+  // the new set through replaceExtensions and the next submit reconciles it.
   const unregisterExtensionSwap = registerExtensionSwapSink((fresh) => {
-    const delta = skillsDeltaNote(hasReadTool ? skills : [], hasReadTool ? fresh.skills : []);
-    // 前缀账本声明戳：技能面变更走增量 note——note 发射即声明（下一调用
-    // 若因此 diverged，属已声明的缓存代价，安静）。
-    if (delta !== null) prefixLedger.declare("skills_delta");
     driverBox.current?.replaceExtensions({
-      ...(delta !== null ? { systemMessage: delta } : {}),
       skills: fresh.skills,
       pluginCommands: fresh.pluginCommands,
       ...(fresh.pluginAgents.length > 0 ? { pluginAgents: fresh.pluginAgents } : {}),

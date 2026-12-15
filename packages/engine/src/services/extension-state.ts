@@ -13,28 +13,24 @@
 //   • every registered frontend sink (REPL/TUI/ui register at startup) gets
 //     the fresh state, isolated observer-style — one sink throwing never
 //     blocks the others or the rescan;
-//   • the CACHE INVARIANT, precisely stated (ω99-24): a rescan changes ONLY
-//     the trailing <available_skills> manifest of the system prompt — skills
-//     ride the ABSOLUTE tail of buildSystemPrompt, everything before it
-//     (sections, project context, MCP section) is session-static, and the
-//     JSONL history is never touched (append-only). But "only the tail
-//     moves" is a BYTE statement, not a COST statement: providers key their
-//     prefix cache on the FULL system header, so even a trailing-manifest
-//     change makes them recompute from byte 0 and the whole message history
-//     re-misses (dogfood: 123.2k on the mission-complete unmount). The swap
-//     seam therefore DECLARES that cost — a rescan carrying a typed bundle
-//     reason parks its M24 attribution (takePendingBundleColdAttribution) so
-//     the next usage row reports cold-and-expected instead of an unexplained
-//     ⚠️, and the mission TERMINAL unmounts skip the mid-run rescan entirely
-//     (they land at the session boundary). Frontends rebuild the prompt via
-//     buildSystemPrompt(root, <static hasMcpTools>, fresh.skills) — never
-//     from anything else.
+//   • the CACHE INVARIANT, tightened by 141 #2 (MiMo 128adcb7): a rescan
+//     moves ZERO system-prompt bytes — the skills catalog left the prompt
+//     tail entirely (persisted user-turn entry/delta frames announce it;
+//     see skill-catalog.ts). Frontends that still rebuild a prompt for
+//     unrelated reasons pass fresh.skills to buildSystemPrompt, which no
+//     longer renders them. The swap seam keeps its M24 attribution face
+//     (takePendingBundleColdAttribution) for the typed bundle reasons; the
+//     reason-less manifest-comparison arm now always sees equal bytes and
+//     parks nothing, which is the honest reading of a zero-byte move.
 //
 // Extensions (.wudao/extensions/*.mjs) are CODE and are NOT rescanned: their
 // boot-time hooks object rides every rebuild (extensionsHooks below), because
 // re-importing a module would double-register its state for zero benefit.
 import type { AgentHooks } from "@wudao-org/core";
 import { loadSkills, applySkillVisibility, loadSkillOverrides, skillsPromptSection } from "./skills.js";
+import { createSkillCatalogScanner, type SkillCatalogScanner } from "./skill-catalog.js";
+import { join } from "node:path";
+import { resolveGlobalHome } from "./settings-layer.js";
 import type { LoadedSkill } from "./skills.js";
 // ω99-18 — the campaign-scoped bundle tier. extension-state imports
 // mission.ts for EXACTLY this one pure-read function (mission.ts never
@@ -206,6 +202,39 @@ interface ExtensionRuntimeBox {
 let runtime: ExtensionRuntimeBox | undefined;
 const swapSinks = new Set<ExtensionSwapSink>();
 
+// 141 #2：轮界 live 检测只读目录/stat。未变不重跑扩展装配；变了才复用
+// 同一 loader（信任门、插件覆盖、bundle 优先级、visibility 均不另造）。
+const liveSkillScanners = new Map<string, { signature: string; scanner: SkillCatalogScanner }>();
+export async function refreshLiveSkillsAt(
+  at: string,
+  allow?: () => boolean | Promise<boolean>,
+): Promise<readonly LoadedSkill[] | undefined> {
+  const box = runtime;
+  if (box === undefined) return undefined; // 手装 driver/测试自带 skills 保持原面
+  const env = box.rebuild.env ?? process.env;
+  const trustSuppressed = box.rebuild.trustSuppressed?.() ?? false;
+  const bundleRoots = activeBundleSkillRoots(at);
+  const signature = JSON.stringify([trustSuppressed, bundleRoots, box.state.plugins.map((p) => p.dir)]);
+  let cached = liveSkillScanners.get(at);
+  if (cached === undefined || cached.signature !== signature) {
+    cached = { signature, scanner: createSkillCatalogScanner({
+      workspaceRoot: at, env, trustSuppressed, bundleRoots,
+      extraRoots: box.state.plugins.map((p) => join(p.dir, "skills")),
+      extraFiles: [join(resolveGlobalHome(env), "settings.json"), join(at, ".wudao", "settings.json"),
+        ...box.state.plugins.flatMap((p) => p.skills.map((s) => s.filePath))],
+      load: async () => {
+        if (allow !== undefined && !(await allow())) return box.state.skills;
+        const fresh = await buildExtensionState(at, box.argv, box.rebuild);
+        box.state = fresh;
+        return fresh.skills;
+      },
+    }) };
+    liveSkillScanners.set(at, cached);
+  }
+  return cached.scanner.refresh();
+}
+
+
 // ω99-24 B — the M24 declaration park: when a rescan carries a TYPED
 // bundle-lifecycle reason, the seam records the LAST one's attribution so
 // the next main-call usage row can stamp itself cold-and-expected (cache.ts
@@ -254,6 +283,7 @@ const parkColdAttribution = (attribution: string | undefined): void => {
  *  via resetExtensionRuntime. */
 export function initExtensionRuntime(cwd: string, argv: readonly string[], state: ExtensionState, rebuild: BuildExtensionOpts = {}): void {
   runtime = { cwd, argv, rebuild, state };
+  liveSkillScanners.clear();
 }
 
 /** The current state — the boot assembly's until the first rescan swaps it. */
@@ -274,6 +304,7 @@ export function registerExtensionSwapSink(sink: ExtensionSwapSink): () => void {
  *  attribution — a fresh runtime owes no declarations. */
 export function resetExtensionRuntime(): void {
   runtime = undefined;
+  liveSkillScanners.clear();
   swapSinks.clear();
   pendingBundleColdAttribution = undefined;
 }
@@ -300,6 +331,7 @@ export async function rescanExtensions(): Promise<{ skills: number; plugins: num
   const fresh = await buildExtensionState(runtime.cwd, runtime.argv, runtime.rebuild);
   parkColdAttribution(manifestColdAttributionOf(runtime.state, fresh, undefined));
   runtime.state = fresh;
+  liveSkillScanners.clear();
   for (const sink of [...swapSinks]) {
     try {
       sink(fresh);
@@ -342,6 +374,7 @@ export async function rescanExtensionsAt(at: string, reason?: BundlesChangeReaso
     return fresh.counts;
   }
   runtime.state = fresh;
+  liveSkillScanners.clear();
   for (const sink of [...swapSinks]) {
     try {
       sink(fresh);

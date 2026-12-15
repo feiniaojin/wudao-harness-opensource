@@ -41,15 +41,20 @@ const staticPrefix = (p: string): string => p.slice(0, p.indexOf("# Environment"
 // gateSkillsForPath 纯函数与 det-52 都在，但**生产接线不存在**：全仓无「当前
 // 文件」信号，系统提示词实际不过滤 paths。这条钉把现状固定为「已知缺口」，
 // 防止有人误以为它已生效（接线方案待产品拍板：需要引入文件焦点信号）。
+// 141 #2（2026-12-15）语义迁移：目录已整体搬出 system prompt（持久 user-turn
+// 提醒帧承载）——「仍进系统提示」的旧钉改为「系统提示字节不含技能」+「帧
+// 渲染仍走 paths 门外的既有渲染面」；paths 接线缺口本身不变。
 describe("paths: 门——已知缺口（生产未接线，文档承诺未兑现）", () => {
-  it("携带 paths 的技能仍进系统提示（接线缺失的现状钉；接线后此钉应改为按当前文件过滤）", () => {
+  it("技能集变化 → system prompt 字节全等（141 #2 目录搬家）；paths 过滤缺口不变", () => {
     const gated: LoadedSkill = {
       ...SKILL,
       name: "path-gated",
       paths: ["docs/**"],
     };
     const p = assembleSystemPrompt("/tmp/tiers", false, [gated]);
-    expect(p.text).toContain("name: path-gated");
+    const none = assembleSystemPrompt("/tmp/tiers", false, []);
+    expect(p.text).toBe(none.text); // 目录不在 system prompt——字节稳定
+    expect(p.text).not.toContain("name: path-gated");
   });
 });
 

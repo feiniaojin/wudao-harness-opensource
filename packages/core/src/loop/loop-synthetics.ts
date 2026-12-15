@@ -88,6 +88,28 @@ export const isZeroOutputOverflow = (
   && windowTokens > 0
   && promptTokens >= Math.floor(0.99 * windowTokens);
 
+/** 调研 141 #4（goose 3f455b0fc）— output-limit 的 reasoning-consumed 子分类
+ *  判定：截断轮 usage 的 reasoning tokens 占输出侧大头（>
+ *  REASONING_CONSUMED_SHARE，自定阈值 60%——goose 补丁无数字阈，其分类是
+ *  内容形：saw_thinking 且无可见输出即 Reasoning 档）。013 耗尽事件据此携带
+ *  additive 标注 reasoningConsumed，通知面把「回答可能不完整」细化为「推理
+ *  思考烧尽输出预算」的分类文案与指引。输出侧分母取 max(completionTokens,
+ *  reasoningTokens)：国产系（DeepSeek/GLM）reasoning 计入 completion_tokens；
+ *  个别网关形态（goose 同 PR G9：Databricks-MLflow-Gemini）reasoning 记在
+ *  completion 之外——max 使两种口径的占比都封顶在 1，不产生假放大。
+ *  fail-open 边界（isZeroOutputOverflow 同纪律）：provider 不上报
+ *  reasoningTokens = 无法分类 = 维持原文案。纯函数，evals 可钉算术。 */
+export const REASONING_CONSUMED_SHARE = 0.6;
+
+export const isReasoningConsumedOutputLimit = (
+  reasoningTokens: number | undefined,
+  completionTokens: number | undefined,
+): boolean => {
+  if (reasoningTokens === undefined || reasoningTokens <= 0) return false;
+  const outputSide = Math.max(completionTokens ?? 0, reasoningTokens);
+  return reasoningTokens > REASONING_CONSUMED_SHARE * outputSide;
+};
+
 /** 夜移 024 — the empty-final guard's synthetic user note (Reasonix
  *  emptyFinalRetryMessage 的中文化身, same imperatives: continue the task,
  *  concise VISIBLE answer, reasoning alone is not an answer). Appended as a

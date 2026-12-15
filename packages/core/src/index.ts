@@ -2,7 +2,7 @@
 // Public API surface for M1. Subsystems (hooks, events bus, context compiler,
 // session, providers) are added in later milestones and re-exported here.
 
-export { runAgentLoop, STOP_BLOCK_CAP, PERSIST_FAILED_TOOL_RESULT, isZeroOutputOverflow, TURN_RECOVERY_NOTE, MAX_TURN_RECOVERY_ATTEMPTS, classifyTurnRetryError } from "./loop/loop.js";
+export { runAgentLoop, STOP_BLOCK_CAP, PERSIST_FAILED_TOOL_RESULT, isZeroOutputOverflow, TURN_RECOVERY_NOTE, MAX_TURN_RECOVERY_ATTEMPTS, classifyTurnRetryError, isReasoningConsumedOutputLimit, REASONING_CONSUMED_SHARE } from "./loop/loop.js";
 // 停止协调器（openwork opencode-interruption 的 wudao 移植，纯逻辑零 IO）。
 export { StopCoordinator, MAX_STOP_TREE_DEPTH } from "./stop-tree.js";
 export type { StopTreeEvent, StopTreePlan, StopTreeDispatchPort, PendingRequestKind } from "./stop-tree.js";
@@ -189,6 +189,12 @@ export type { ProbedWorkspacePath, ProbedResolution } from "./tools/workspace.js
 // numbered options, REPL/one-shot line prompt; absent → fail-closed error).
 export { createAskUserTool, ASK_USER_TIMEOUT_MS } from "./tools/ask-user.js";
 export type { AskUserOption } from "./tools/ask-user.js";
+// 调研 141 #1 — request_secret: the in-session credential request tool
+// (OpenHands da4c7564d discipline). The VALUE never enters the conversation;
+// it lives in SessionSecrets (session memory) and reaches shell children
+// through the env overlay seam (createShellTool's sessionSecrets provider).
+export { createRequestSecretTool, createSessionSecrets, REQUEST_SECRET_TIMEOUT_MS } from "./tools/request-secret.js";
+export type { RequestSecretFn, SessionSecrets } from "./tools/request-secret.js";
 export { createWriteFileTool } from "./tools/write-file.js";
 export { createEditTool } from "./tools/edit.js";
 export { createShellTool, scrubChildEnv, commandLooksDestructive } from "./tools/shell.js";
@@ -539,6 +545,11 @@ export {
   warmPrefixGuard, warmSuffixBoundary,
   // ω-2b (I2-b) — the emergency truncate tier (reactive-corner only).
   emergencyDrop, EMERGENCY_DROP_PREFIX,
+  // 调研 141 #3（MiMo a2ad358a）——压缩终档可执行寻回锚：emergencyDrop 标记
+  // 追加的确定性兜底块（首尾投影 + messageEntryId + 030 文件清单，8KB 帽）。
+  emergencyAnchorBlock,
+  EMERGENCY_ANCHOR_HEAD_KEEP, EMERGENCY_ANCHOR_ENTRY_CAP,
+  EMERGENCY_ANCHOR_FILE_CAP, EMERGENCY_ANCHOR_BLOCK_CAP,
   // M52 §1 — compaction correctness: shared aligned cutoff, dual merged
   // summary, chained spans, manual compact, occupancy breakdown.
   alignedCutoff, dualSummaryPartition, manualCompact,

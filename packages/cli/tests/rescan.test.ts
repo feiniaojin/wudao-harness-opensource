@@ -240,7 +240,11 @@ describe("A3: rescanExtensions — counts + live swap", () => {
     expect(counts.skills).toBe(1);
     const promptAfter = driver.state.systemPrompt;
     expect(stripSkillsTail(promptBefore)).toBe(stripSkillsTail(promptAfter));
-    expect(manifestLines(promptAfter)).toBe(manifestLines(promptBefore) - 1);
+    // 141 #2（MiMo 128adcb7）语义迁移：system prompt 不再携带目录——
+    // 删除技能后 prompt 字节对 no-skills 基线全等（manifest 行数恒 0），
+    // 撤回经下一用户轮的持久 delta 帧送达（帧面由 skill-catalog 家族钉）。
+    expect(manifestLines(promptAfter)).toBe(0);
+    expect(promptAfter).toBe(buildSystemPrompt(f.ws, false, []));
     expect(promptAfter).not.toContain("- name: two");
     driver.dispose();
   });

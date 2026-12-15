@@ -69,6 +69,7 @@ import {
   skillsPromptSection,
   type LoadedSkill,
 } from "wudao-harness/skills";
+import { skillCatalogEntryText } from "wudao-harness/skill-catalog";
 import { buildSystemPrompt } from "wudao-harness/prompt";
 import { parseReplCommand } from "wudao-harness/repl";
 import { listSlashCommands } from "wudao-harness/slash-commands";
@@ -450,10 +451,13 @@ export const det52Eval: EvalDefinition<string, Det52Evidence> = {
         countsAfter,
         prefixBefore: stripSkillsTail(promptBefore),
         prefixAfter: stripSkillsTail(promptAfter),
-        tailOnlyAppend: promptAfter.startsWith(stripSkillsTail(promptBefore)),
+        // 141 #2（MiMo 128adcb7）语义迁移：rescan 后 system prompt 字节
+        // 全等（目录不再进 prompt）；两个新技能改由「下一用户轮的 entry/
+        // delta 帧」宣告——这里钉帧渲染面含两新行 + prompt 全等。
+        tailOnlyAppend: promptAfter === promptBefore,
         linesBefore: manifestLines(promptBefore),
         linesAfter: manifestLines(promptAfter),
-        newSkillListed: promptAfter.includes("- name: cc-matrix") && promptAfter.includes("- name: path-gated"),
+        newSkillListed: skillCatalogEntryText(freshSkills).includes("- name: cc-matrix") && skillCatalogEntryText(freshSkills).includes("- name: path-gated"),
         sinkSawFresh: sinkPlugins.length === 1 && sinkPlugins[0] === 1,
       };
       const installDetail = JSON.stringify(installSuperset.detail);
@@ -497,7 +501,11 @@ export const det52Eval: EvalDefinition<string, Det52Evidence> = {
           origin: ccMatrix?.origin,
         },
         manifestLine: realManifest.split("\n").find((l) => l.startsWith("- name: cc-matrix")) ?? "(missing)",
-        promptCarriesManifest: buildSystemPrompt(ws, false, skills).endsWith(realManifest),
+        // 141 #2（MiMo 128adcb7）语义迁移：目录离开 system prompt——「prompt
+        // 尾部携带 manifest」改为「prompt 对技能集字节不变」+「entry 帧内含
+        // 同一渲染字节」。renderer↔帧缝保持同钉（漂移即红）。
+        promptCarriesManifest: buildSystemPrompt(ws, false, skills) === buildSystemPrompt(ws, false, []) &&
+          skillCatalogEntryText(skills).includes(realManifest.replace(/^\n\n<available_skills>\n/, "").replace(/\n<\/available_skills>$/, "")),
         gatedExcludedForMd: gateSkillsForPath(skills, "docs/readme.md").every((s) => s.name !== "path-gated"),
         gatedIncludedForTs: gateSkillsForPath(skills, "src/main.ts").some((s) => s.name === "path-gated"),
         gatedStillInvocable: findSkill(skills, "path-gated") !== undefined,
@@ -907,13 +915,13 @@ export const det52Eval: EvalDefinition<string, Det52Evidence> = {
       JSON.stringify(e.cache.countsAfter) === JSON.stringify({ skills: 3, plugins: 1, hooks: 6 }),
       `§6 the rescan must count the installed plugin's assets, got ${JSON.stringify(e.cache.countsAfter)}`,
     );
-    need(e.cache.prefixBefore === e.cache.prefixAfter, "§6 the prompt BEFORE the <available_skills> tail must be byte-identical across the rescan");
-    need(e.cache.tailOnlyAppend, "§6 the post-rescan prompt must be the old prompt plus ONLY tail bytes");
+    need(e.cache.prefixBefore === e.cache.prefixAfter, "§6 the prompt must stay byte-identical across the rescan (141 #2: the catalog left the prompt)");
+    need(e.cache.tailOnlyAppend, "§6 the post-rescan prompt must be byte-equal to the pre-rescan prompt (zero prompt bytes moved; frames announce the change)");
     need(
-      e.cache.linesAfter === e.cache.linesBefore + 2,
-      `§6 the manifest must grow by exactly the two new skills, got ${e.cache.linesBefore} → ${e.cache.linesAfter}`,
+      e.cache.linesAfter === e.cache.linesBefore,
+      `§6 the prompt manifest line count must stay at zero across the rescan (141 #2), got ${e.cache.linesBefore} → ${e.cache.linesAfter}`,
     );
-    need(e.cache.newSkillListed, "§6 the new plugin skills must appear in the tail manifest");
+    need(e.cache.newSkillListed, "§6 the new plugin skills must appear in the catalog entry frame (the announcement face)");
     need(e.cache.sinkSawFresh, "§6 the swap sink must receive the fresh state with the plugin counted");
 
     // ---- §7 object-form sources (E1b)

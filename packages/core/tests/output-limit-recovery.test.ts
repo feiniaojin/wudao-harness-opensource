@@ -261,3 +261,84 @@ describe("output-limit recovery ladder (夜移 013, nudge-only)", () => {
     expect(events.some((e) => e.type === "output_limit_recovery" && e.kind === "exhausted")).toBe(true);
   });
 });
+
+// 调研 141 #4（goose 3f455b0fc）— output-limit 的 reasoning-consumed 子分类：
+// 输出预算被推理思考烧尽而未产答案时（finish_reason=length 且本轮 reasoning
+// tokens 占输出侧大头），机械面 013/033 阶梯已覆盖（升档/回落/伪装溢出改道），
+// 但对用户的分类告知此前缺失——用户看到空/截断回答不知道是「reasoning 吃光了
+// 预算」还是别的故障。判定：截断轮 usage 的 reasoning 占比 > 60%（自定阈值，
+// goose 补丁无数字阈——其分类是内容形）；耗尽事件携带 additive 标注
+// reasoningConsumed，通知面据此换分类文案与指引；非该形态文案不变。
+import { isReasoningConsumedOutputLimit, REASONING_CONSUMED_SHARE } from "../src/loop/loop.js";
+
+/** Scripted model that fires the loop's onUsage with a synthetic row before
+ *  returning the scripted response (the provider-simulation pattern — the
+ *  loop overwrites input.onUsage, so the row must be DELIVERED through it). */
+function usageModel(responses: readonly AssistantMessage[], usages: readonly object[]): ModelClient {
+  let calls = 0;
+  return {
+    async generate(input: ModelInput): Promise<AssistantMessage> {
+      const u = usages[calls];
+      if (u !== undefined) input.onUsage?.(u as never);
+      calls += 1;
+      const r = responses[calls - 1];
+      if (!r) throw new Error("scripted responses exhausted");
+      return r;
+    },
+  };
+}
+
+const row = (completionTokens: number, reasoningTokens?: number) => ({
+  promptTokens: 1_000, cacheHitTokens: 0, cacheMissTokens: 1_000,
+  completionTokens, ...(reasoningTokens !== undefined ? { reasoningTokens } : {}),
+});
+
+describe("reasoning-consumed classification (调研 141 #4, goose 3f455b0fc)", () => {
+  it("pure predicate: >60% of the output side classifies; ≤60%, absent or zero reasoning does not", () => {
+    expect(REASONING_CONSUMED_SHARE).toBe(0.6);
+    expect(isReasoningConsumedOutputLimit(7_000, 8_000)).toBe(true); // 87.5%
+    expect(isReasoningConsumedOutputLimit(9_000, 3_000)).toBe(true); // gateway exclusive form: reasoning outside completion → ratio capped at 1
+    expect(isReasoningConsumedOutputLimit(4_000, 8_000)).toBe(false); // 50%
+    expect(isReasoningConsumedOutputLimit(6_000, 10_000)).toBe(false); // exactly 60% — strict majority only
+    expect(isReasoningConsumedOutputLimit(undefined, 8_000)).toBe(false); // provider reports no reasoning
+    expect(isReasoningConsumedOutputLimit(0, 8_000)).toBe(false);
+  });
+
+  it("exhausted + reasoning-heavy truncated turn → the exhausted event carries reasoningConsumed", async () => {
+    const model = usageModel([truncated("a"), truncated("b")], [row(8_000, 7_000), row(8_000, 7_000)]);
+    const { events, terminal } = await drain(runAgentLoop(state(), model, { maxTurns: 2 }));
+    expect(terminal.reason).toBe("output_limit");
+    const exhausted = events.find((e) => e.type === "output_limit_recovery" && e.kind === "exhausted");
+    expect(exhausted).toMatchObject({ kind: "exhausted", reasoningConsumed: true });
+  });
+
+  it("exhausted + reasoning share NOT over the threshold → no field (original copy shape)", async () => {
+    const model = usageModel([truncated("a"), truncated("b")], [row(8_000, 4_000), row(8_000, 4_000)]);
+    const { events } = await drain(runAgentLoop(state(), model, { maxTurns: 2 }));
+    const exhausted = events.find((e) => e.type === "output_limit_recovery" && e.kind === "exhausted");
+    expect(exhausted && "reasoningConsumed" in exhausted).toBe(false);
+  });
+
+  it("exhausted + usage WITHOUT reasoning tokens (provider does not report) → no field", async () => {
+    const model = usageModel([truncated("a"), truncated("b")], [row(8_000), row(8_000)]);
+    const { events } = await drain(runAgentLoop(state(), model, { maxTurns: 2 }));
+    const exhausted = events.find((e) => e.type === "output_limit_recovery" && e.kind === "exhausted");
+    expect(exhausted && "reasoningConsumed" in exhausted).toBe(false);
+  });
+
+  it("the classification rides EXHAUSTED only — nudge events stay field-free even when the truncated call was reasoning-heavy", async () => {
+    const model = usageModel([truncated("a"), truncated("b")], [row(8_000, 7_000), row(8_000, 7_000)]);
+    const { events } = await drain(runAgentLoop(state(), model, { maxTurns: 2 }));
+    const nudge = events.find((e) => e.type === "output_limit_recovery" && e.kind === "nudge");
+    expect(nudge && "reasoningConsumed" in nudge).toBe(false);
+  });
+
+  it("the exhausted seam reads the LAST (truncated continuation) call's usage, not the episode's first", async () => {
+    // First truncation reasoning-heavy, final continuation reasoning-light →
+    // the classification must follow the truncated turn that settled the run.
+    const model = usageModel([truncated("a"), truncated("b")], [row(8_000, 7_000), row(8_000, 1_000)]);
+    const { events } = await drain(runAgentLoop(state(), model, { maxTurns: 2 }));
+    const exhausted = events.find((e) => e.type === "output_limit_recovery" && e.kind === "exhausted");
+    expect(exhausted && "reasoningConsumed" in exhausted).toBe(false);
+  });
+});

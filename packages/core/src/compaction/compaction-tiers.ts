@@ -20,6 +20,7 @@ import {
   type SkillReadMap,
 } from "./compaction-markers.js";
 import { estimateTokens } from "./compaction-estimation.js";
+import { emergencyAnchorBlock } from "./emergency-anchor.js";
 import { warmSuffixBoundary, type WarmPrefixCacheState } from "./warm-prefix-guard.js";
 
 // ---------------------------------------------------------------------------
@@ -243,7 +244,11 @@ export function floorCutoff(messages: readonly AgentMessage[], keepRecent: numbe
 //     (a dropped assistant tool_call swallows its results; the kept region
 //     never starts with an orphaned result);
 //   · splices ONE frozen count-marker user message at the drop point
-//     (Strands' _makeRemovalMarker insert);
+//     (Strands' _makeRemovalMarker insert); 调研 141 #3 (MiMo a2ad358a) — the
+//     marker now ALSO carries the deterministic salvage block (head/tail
+//     projection + messageEntryId anchors + the 030 file list) so the
+//     deliberate-loss terminal tier leaves an executable recovery trail
+//     instead of a bare count;
 //   · idempotent (an existing emergency marker ⇒ null) and deterministic —
 //     never persisted, re-derived on resume exactly like tier-0/1 stubs;
 //   · null when there is nothing to drop, the list is trivially small
@@ -263,11 +268,16 @@ export interface EmergencyDropOptions {
   readonly tools: readonly ModelToolDefinition[];
 }
 
-/** The frozen count-marker spliced at the drop point. Pure. */
-function emergencyDropMarker(dropped: number): AgentMessage {
+/** The frozen count-marker spliced at the drop point, now carrying the
+ * 调研 141 #3 salvage block: the count line keeps its verbatim shape (the
+ * prefix drives idempotence + persist-exclusion + occupancy counting), the
+ * deterministic anchor block (head/tail projection + entry ids + file list,
+ * pure function of the ORIGINAL messages — computed once, independent of the
+ * drop boundary) rides from the second line on. Pure. */
+function emergencyDropMarker(dropped: number, salvage: string): AgentMessage {
   return {
     role: "user",
-    content: `${EMERGENCY_DROP_PREFIX} ${dropped} oldest messages were removed to fit the context window — the full history remains in the session file]`,
+    content: `${EMERGENCY_DROP_PREFIX} ${dropped} oldest messages were removed to fit the context window — the full history remains in the session file]\n${salvage}`,
   };
 }
 
@@ -290,6 +300,11 @@ export function emergencyDrop(
   // Index 0 is pinned (the task head) — the droppable region is [1, cutoff).
   if (cutoff <= 1) return null;
   const desired = Math.max(1, Math.ceil(dropRatio * messages.length));
+  // 调研 141 #3: the salvage block — computed ONCE from the ORIGINAL messages
+  // (constant across drop-boundary iterations: no per-iteration growth, no
+  // feedback into the budget loop) and bounded by its own 8KB cap, so it can
+  // never re-trigger the overflow it exists to survive.
+  const salvage = emergencyAnchorBlock(messages, { tailKeep: keepRecent });
 
   // Build the result for a drop boundary at `end` (exclusive): head + the
   // pinned summary markers inside the dropped region + the count-marker +
@@ -303,7 +318,7 @@ export function emergencyDrop(
       if (emergencyPinned(m)) pinned.push(m);
       else dropped += 1;
     }
-    return { out: [messages[0]!, ...pinned, emergencyDropMarker(dropped), ...messages.slice(end)], dropped };
+    return { out: [messages[0]!, ...pinned, emergencyDropMarker(dropped, salvage), ...messages.slice(end)], dropped };
   };
   // Pairing safety, dualSummaryPartition's technique applied to a head drop:
   // (B) a dropped region may not END on an assistant tool_call whose results

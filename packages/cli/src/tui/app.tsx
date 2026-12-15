@@ -9,6 +9,8 @@ import { Box, Static, Text, render, useApp, useInput } from "ink";
 import {
   applySummaryMarkers,
   createAskUserTool,
+  createRequestSecretTool,
+  createSessionSecrets,
   createFileAttachmentStore,
   createFileHistory,
   createJsonlSessionStore,
@@ -16,6 +18,7 @@ import {
   repairOrphanedToolCalls,
   inspectToolInput,
   ASK_USER_TIMEOUT_MS,
+  REQUEST_SECRET_TIMEOUT_MS,
   TODO_LINE_MARKS,
   type AgentHooks,
   type AgentMessage,
@@ -79,6 +82,7 @@ import { bindingMatches, DEFAULT_RESOLVED_KEYBINDINGS, DOUBLE_ESC_WINDOW_MS, loa
 import type { ResolvedKeybindings } from "./keybindings.js";
 import { PermissionPrompt } from "./permission.js";
 import { AskUserPrompt } from "./ask-user.js";
+import { SecretPrompt } from "./secret-prompt.js";
 import { Markdown } from "./markdown.js";
 import { DiffView } from "./diff.js";
 import { parseReplCommand } from "../repl.js";
@@ -127,7 +131,7 @@ import { usePermissionStack } from "./app-permissions.js";
 import { usePersistCallbacks } from "./app-persist.js";
 import { buildAgentOptions } from "./app-agent-opts.js";
 import { handleAppKey } from "./app-keys.js";
-import type { PendingAsk, PendingAskUser } from "./app-panels.js";
+import type { PendingAsk, PendingAskUser, PendingSecretRequest } from "./app-panels.js";
 import type { WudaoAppProps } from "./app-props.js";
 export { HistoryItem, LiveArea } from "./app-panels.js";
 export type { WudaoAppProps } from "./app-props.js";
@@ -163,6 +167,9 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
   const loadedRef = useRef<AgentMessage[]>(resumeHistory ? [...resumeHistory] : []);
   const [ask, setAsk] = useState<PendingAsk | null>(null);
   const [askUserPending, setAskUserPending] = useState<PendingAskUser | null>(null);
+  // 调研 141 #1 — the pending request_secret credential card (AskUserPrompt
+  // 同款停泊形状；值只在 resolve 闭包里流动，绝不进可渲染/可持久化状态)。
+  const [secretPending, setSecretPending] = useState<PendingSecretRequest | null>(null);
   // ω99-59: the /find overlay's query (null = closed/idle). While open the
   // FindPanel owns the keyboard exactly like an ask overlay — and Esc from
   // the panel restores this null, which remounts the input below.
@@ -398,6 +405,29 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
     [],
   );
 
+  // 调研 141 #1 — request_secret 的两件套：
+  //   (a) the session secrets store, in a REF so a tool-array rebuild (model
+  //       switch etc.) never loses an injected credential (same instance the
+  //       buildToolSet provider below reads);
+  //   (b) the seam — park the credential card; SecretPrompt resolves with
+  //       the VALUE (straight into the store, never into renderable state)
+  //       or rejects (dismiss). The cleanup timer mirrors the tool's own
+  //       300s race (a credential fetch outlasts a question).
+  const sessionSecretsRef = useRef(createSessionSecrets());
+  const onSecretRequest = useCallback(
+    (name: string, reason: string) =>
+      new Promise<string>((resolve, reject) => {
+        const pending: PendingSecretRequest = { name, reason, resolve, reject };
+        setSecretPending(pending);
+        const timer = setTimeout(() => {
+          setSecretPending((cur) => (cur === pending ? null : cur));
+          reject(new Error("user did not provide the secret in time"));
+        }, REQUEST_SECRET_TIMEOUT_MS);
+        timer.unref?.();
+      }),
+    [],
+  );
+
   // M27: the skills manifest rides the prompt tail only when the model has a
   // read tool to act on it (props.tools stubs the full set, which always has
   // read_file unless a test says otherwise). A3: these flow through the live
@@ -597,6 +627,9 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
       onSubagentEvent,
       spillDir,
       ...(loginShellEnv !== undefined ? { loginShellEnv } : {}),
+      // 调研 141 #1: request_secret 的 shell env 注入面（同一会话密钥库，
+      // ref 读面——rebuild 不丢已注入凭据）。
+      sessionSecrets: () => sessionSecretsRef.current.snapshot(),
       turnDiff,
       // ω99-82: the subagent-delta box (the task tool forwards child deltas
       // onto it; the driver arms the SAME instance's sink at run start — the
@@ -652,13 +685,15 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
     // M34 §1: ask_user rides the TOP-LEVEL set only (appended OUTSIDE the
     // pool the task tool draws child sets from). The TUI is interactive by
     // construction, so the seam is always wired.
-    createAskUserTool({ askUser: onAskUser })],
+    // 调研 141 #1: request_secret rides the same tail (top-level only).
+    createAskUserTool({ askUser: onAskUser }),
+    createRequestSecretTool({ requestSecret: onSecretRequest, secrets: sessionSecretsRef.current })],
     // m64c-fix-2: getTeam is in deps for completeness — with the runtime's
     // identity in a ref, getTeam's own deps no longer include the team state,
     // so its identity is stable across spawns and this dep rarely fires; when
     // it does (model/gate swap), the rebuilt set still resolves the ONE live
     // runtime through the ref.
-    [props.tools, props.extraTools, pluginAgents, workspaceRoot, model, subagentGate, liveWindowTokens, onSubagentEvent, props.sandbox, spillDir, loginShellEnv, fileHistory, turnDiff, agentsRegistry, sessionId, resolveModel, config.reasoningEffort, props.readState, onAskUser, memoryStore, getTeam, skills],
+    [props.tools, props.extraTools, pluginAgents, workspaceRoot, model, subagentGate, liveWindowTokens, onSubagentEvent, props.sandbox, spillDir, loginShellEnv, fileHistory, turnDiff, agentsRegistry, sessionId, resolveModel, config.reasoningEffort, props.readState, onAskUser, onSecretRequest, memoryStore, getTeam, skills],
   );
   toolsRef.current = tools;
   const systemPrompt = useMemo(
@@ -823,7 +858,7 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
     };
   }, []);
   useInput((input, key) => {
-    handleAppKey({ api, apiRef, ask, askUserPending, clearPending, findQuery, keybindings, agentsRegistry, exit, menuOpenRef, escPressedAtRef, escResetTimerRef }, input, key);
+    handleAppKey({ api, apiRef, ask, askUserPending, secretPending, clearPending, findQuery, keybindings, agentsRegistry, exit, menuOpenRef, escPressedAtRef, escResetTimerRef }, input, key);
   });
 
   // M30: leaving the TUI cancels any background agents still in flight —
@@ -931,7 +966,7 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
       <TeamsPanel
         team={team}
         now={teamPanelTick}
-        focused={!api.busy && ask === null && askUserPending === null && api.planBoard === null && findQuery === null}
+        focused={!api.busy && ask === null && askUserPending === null && secretPending === null && api.planBoard === null && findQuery === null}
         onSend={(name, text) => {
           void getTeam().send("lead", name, text);
           notifyRef.current(`↳ sent to teammate ${name}`);
@@ -985,18 +1020,34 @@ export function WudaoApp(props: WudaoAppProps): React.JSX.Element {
           }}
         />
       ) : null}
+      {/* 调研 141 #1 — request_secret 的凭据卡（AskUserPrompt 同槽同所有权：
+          挂载即独占键盘；值走 resolve 闭包进会话密钥库，绝不进渲染态）。 */}
+      {secretPending ? (
+        <SecretPrompt
+          name={secretPending.name}
+          reason={secretPending.reason}
+          onSubmit={(value) => {
+            secretPending.resolve(value);
+            setSecretPending(null);
+          }}
+          onDismiss={() => {
+            secretPending.reject(new Error("user declined to provide the secret"));
+            setSecretPending(null);
+          }}
+        />
+      ) : null}
       {/* ω99-59: the /find result overlay — same slot and ownership as the
           ask overlays. A permission ask / ask_user question takes precedence
           (they unmount the panel; the query survives and the panel returns
           once they resolve). Esc from the panel restores the input row. */}
-      {findQuery !== null && ask === null && askUserPending === null ? (
+      {findQuery !== null && ask === null && askUserPending === null && secretPending === null ? (
         <FindPanel query={findQuery} history={api.history} onClose={() => setFindQuery(null)} />
       ) : null}
       {/* Input stays live while busy so a submit mid-run steers the in-flight
           run (⏳ steering lines above, injected at the next model call); only
-          a permission ask, an ask_user question, the /clear confirmation, or
-          the /find overlay takes over. */}
-      {!ask && !askUserPending && !clearPending && findQuery === null ? (
+          a permission ask, an ask_user question, a credential card, the
+          /clear confirmation, or the /find overlay takes over. */}
+      {!ask && !askUserPending && !secretPending && !clearPending && findQuery === null ? (
         <Box flexDirection="column">
           <TextInput
             onSubmit={onSubmit}

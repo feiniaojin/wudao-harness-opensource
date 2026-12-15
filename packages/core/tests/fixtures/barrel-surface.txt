@@ -1,7 +1,7 @@
 # wudao core barrel surface snapshot (omega99-96 pin fixture)
 # caliber: comment-stripped export-name parse — see omega99-94 report §4.1;
 # audit-596/coarse-599 historical deltas are comment-position parse artifacts.
-# names: 742 (sorted; one identifier per line)
+# names: 754 (sorted; one identifier per line)
 # regenerate from the repo root:
 #   node scripts/count-barrel-exports.mjs --snapshot packages/core/src/index.ts > packages/core/tests/fixtures/barrel-surface.txt
 ABORTED_NOT_STARTED_TOOL_RESULT
@@ -114,6 +114,10 @@ DeclaredPrefixCause
 DetachedCall
 DiagnosticsLayer
 DnsLookup
+EMERGENCY_ANCHOR_BLOCK_CAP
+EMERGENCY_ANCHOR_ENTRY_CAP
+EMERGENCY_ANCHOR_FILE_CAP
+EMERGENCY_ANCHOR_HEAD_KEEP
 EMERGENCY_DROP_PREFIX
 EMPTY_MONITOR_QUEUE
 EconomicsDecideInput
@@ -269,10 +273,12 @@ ProbedWorkspacePath
 ProviderChangeEntry
 ProxyEgressError
 QuotaParkErrorShape
+REASONING_CONSUMED_SHARE
 REASONING_ELIDED_PREFIX
 REASONING_ELISION_MIN_CHARS
 RECENCY_ANCHOR_CAP_CHARS
 REFLECTION_DEFAULT_TIMEOUT_MS
+REQUEST_SECRET_TIMEOUT_MS
 ReadStateTable
 ReceiptProvenance
 RecoveryLeg
@@ -282,6 +288,7 @@ ReplayGuardEntry
 ReplayGuardResultSnapshot
 ReplayVerdict
 ReportValidator
+RequestSecretFn
 RetainedPrefixPair
 RewarmEstimate
 RosterPluginAgent
@@ -306,6 +313,7 @@ SessionEndSource
 SessionEntry
 SessionLeaseBox
 SessionResultLoader
+SessionSecrets
 SessionStartSource
 SessionStore
 ShadowedProfile
@@ -477,11 +485,13 @@ createPythonKernelTool
 createReadFileTool
 createReadStateTable
 createReplayGuard
+createRequestSecretTool
 createRunScriptTool
 createScriptedModel
 createSearchHistoryTool
 createSessionBudget
 createSessionResultTool
+createSessionSecrets
 createShellRecord
 createShellTool
 createSleepTool
@@ -510,6 +520,7 @@ digestibleSpan
 domainMatchesAllowlist
 dualSummaryPartition
 elideReasoning
+emergencyAnchorBlock
 emergencyDrop
 endWatch
 endpointGuardReason
@@ -579,6 +590,7 @@ isLiveGoalStatus
 isOneShotTask
 isQuotaParkError
 isRealUserMessage
+isReasoningConsumedOutputLimit
 isValidAgentMessage
 isValidFileBlock
 isValidImageBlock
