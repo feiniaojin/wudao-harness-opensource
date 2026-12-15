@@ -114,7 +114,9 @@ describe("144 P1 ④ — 文案规整（slash 术语 / ⚠️ 前缀 / 标点）
   });
 
   it("关键改后文案在场（抽钉）：busy 拒绝族走用户语言 + 显式 warn", () => {
-    const app = srcOf("components/App.tsx");
+    //（145 下弧③：onSubmit 的 busy 拒绝族随动作族外提 use-app-actions.ts
+    //  ——钉随源迁移，词面/插值形原样。）
+    const app = srcOf("use-app-actions.ts");
     expect(app).toContain('notify("运行中无法清空对话（任务进行中）", "warn", { transient: true })'); // 144 P4 §4：拒绝族降 toast-only（第三参随迁）
     expect(app).toContain('notify("运行中无法恢复会话（任务进行中）", "warn", { transient: true })');
     expect(app).toContain('notify("运行中无法编辑上一条（任务进行中）", "warn", { transient: true })');
@@ -152,6 +154,7 @@ describe("144 P1 ④ — 文案规整（slash 术语 / ⚠️ 前缀 / 标点）
     expect(srcOf("components/app-consts.tsx")).toContain("export type StampedNotice");
     expect(srcOf("components/HistoryList.tsx")).toContain("const notice = noticeOf(entry);");
     // notify 双参形态在场（App 边界）。
-    expect(srcOf("components/App.tsx")).toContain("(text: string, variant?: NoticeVariant, opts?: NotifyOptions): void"); // 144 P4 §4：签名加 transient 缝
+    //（145 下弧③：notify 缝随三壳拆分外提 use-app-notify.ts——钉随源迁移。）
+    expect(srcOf("use-app-notify.ts")).toContain("(text: string, variant?: NoticeVariant, opts?: NotifyOptions): void"); // 144 P4 §4：签名加 transient 缝
   });
 });

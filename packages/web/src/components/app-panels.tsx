@@ -683,6 +683,15 @@ export const providerCardLabel = (gate: SettingsStatus | null, provider: string 
 };
 
 // —— 借鉴弧 α2 顺带拆分（文件行数棓轮「把压力推向拆分」）：App 的新对话确认卡外提至此（ClearConfirm 的家族位）。行为逐字节一致（纯搬家）。
+/** M75-ux3 §10 — the new-chat confirm: the ClearConfirm idiom (single-shot,
+ *  Esc cancels) with the round's 确认/取消 wording — the caller owns what a
+ *  确认 actually does (ui-review-r2 C1: both the + button and the typed
+ *  /clear now ride App's performClear — one path).
+ *  ui-review-r1 I7: Enter takes the SAFE path, like ClearConfirm — the old
+ *  确认-autofocus made a bare Enter immediately destroy the conversation
+ *  (and no autoFocus at all now: the modal's own focus effect wins anyway,
+ *  so the dialog keeps focus and the modal-level keys own the semantics).
+ *  （145 下弧③注：本 doc 注释原住 App.tsx 尾部，随三壳拆分归位到组件本体。） */
 export function NewChatConfirm({ onChoose }: { onChoose: (yes: boolean) => void }): React.JSX.Element {
   const resolved = useRef(false);
   const ref = useRef<HTMLDivElement>(null);

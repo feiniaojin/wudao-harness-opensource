@@ -199,8 +199,11 @@ describe("144 P3 ② — 全局 toast 层（.app-toast 共享面：出现/消失
   });
 
   it("App 接线钉：notify 带 variant 双写（持久 note 语义零变 + toast 加法层）；破坏性回执走 ok", () => {
+    //（145 下弧③：notify 缝随三壳拆分外提 use-app-notify.ts——钉随源迁移，
+    //  语义不变；ToastStack 挂载/useToastStack 消费仍钉 App 装配层。）
+    const notifySrc = srcOf("use-app-notify.ts");
+    expect(notifySrc).toContain("if (variant !== undefined) pushToast(text, variant);");
     const app = srcOf("components/App.tsx");
-    expect(app).toContain("if (variant !== undefined) pushToast(text, variant);");
     expect(app).toMatch(/<ToastStack toasts=\{appToasts\} dismiss=\{dismissToast\} hintFor=\{nextStepFor\} \/>/);
     expect(app).toContain("useToastStack()");
     // 破坏性操作的完成确认（144 P3 §2）：清空/新对话与删除会话的回执显式 ok。

@@ -35,8 +35,8 @@ import type { PetSkinId } from "./skins/index.js";
 
 /** 回 idle 后气泡的停留时长（brief §5，fake timers 可测）。 */
 export const PET_BUBBLE_LINGER_MS = 2500;
-/** 淡出窗口（linger 到点后挂 data-bubble-fading 的时长，pet.css 过渡）。 */
-export const PET_BUBBLE_FADE_MS = 250;
+/** 淡出窗口（linger 到点挂 data-bubble-fading 的时长，pet.css 过渡；145 协调 250→200 对表 --dur-med，跨文件同值钉在 arc145）。 */
+export const PET_BUBBLE_FADE_MS = 200;
 /** ω99-105 送达形态的停留时长——远长于 ask 的 2500ms：送达面向「不在屏幕
  *  前」的用户量级（30s 内随时可点开主窗看全文）。 */
 export const PET_DELIVERY_MS = 30_000;

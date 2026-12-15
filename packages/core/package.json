@@ -1,6 +1,6 @@
 {
   "name": "@wudao-org/core",
-  "version": "0.5.88",
+  "version": "0.5.89",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

@@ -33,6 +33,14 @@ button:focus:not(:focus-visible),
 [role="button"]:focus:not(:focus-visible) {
   outline: none;
 }
+/* 145 宠物面协调 — P1 交互基线的本窗自持面（00-base 基线随 styles.css 进
+   不了本窗——ω99-97 隔离）：颜色/透明度过渡一律 fast 档；按压 brightness
+   微降、即时生效不过渡（缓动只留给进入/退出）。 */
+button, input, textarea {
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease);
+}
+button:not(:disabled):active { filter: brightness(.96); }
 /* ω99-146 — 陪伴感第二层：idle 时 .pet-figure（原零动画的父层）挂 pet-sway
    常摆——与子层 .pet-sprite-img 的呼吸/动作跨元素叠乘（两个 transform 动画
    同元素会互斥，跨元素则叠乘），root 仍永不动画（§3 契约不动）。 */
@@ -69,8 +77,6 @@ button:focus:not(:focus-visible),
    柔和接触影——纸片贴纸=无影悬浮，是「塑料」在角色上的同一症。几何零变化。 */
 .pet-sprite-img {
   filter: drop-shadow(0 6px 5px rgb(var(--pet-shadow-rgb) / .38));
-}
-.pet-sprite-img {
   position: absolute;
   bottom: 0;
   left: 0;
@@ -249,7 +255,7 @@ button:focus:not(:focus-visible),
   animation: pet-done 0.7s ease-out 1, pet-blink 9.6s steps(1, end) infinite; /* ω99-146: 密眨同步 9.6s */
 }
 [data-pet-state="drag"] .pet-sprite-img {
-  animation: pet-drag 0.16s ease-out 1 forwards, pet-blink 9.6s steps(1, end) infinite; /* ω99-146: 密眨同步 9.6s */
+  animation: pet-drag var(--dur-fast) var(--ease) 1 forwards, pet-blink 9.6s steps(1, end) infinite; /* 145 协调：拖起=交互反馈走 fast 档（旧 0.16s）；blink 恒伴 */
 }
 /* ω99-278（续，标记 #5 见上）— release 事件态（机器永不 emit，pet-state.ts
    边界注）：真·拖拽释放后 450ms 的回弹窗；简写两动画同构——回弹一次性，
@@ -328,8 +334,9 @@ button:focus:not(:focus-visible),
     animation: none;
   }
   /* M-Fly L12: 脑光点的呼吸是纯装饰（唤醒信息在呼吸快慢——reduce 下
-     直切为静态光点，信息仍在光点在场性里）。 */
-  .pet-brain-glow {
+     直切为静态光点）。toast 入场同律直切（145：本窗自持的灭灯面）。 */
+  .pet-brain-glow,
+  .pet-toast {
     animation: none;
   }
   /* ω99-278（续，标记 #5 见上）— 豁免注：戳一戳（squash）/拖拽回弹
@@ -354,15 +361,15 @@ button:focus:not(:focus-visible),
   width: min(204px, calc(100vw - 16px));
   max-height: min(176px, calc(100vh - 96px));
   box-sizing: border-box;
-  padding: 8px 10px;
+  padding: var(--sp-2) 10px;
   border-radius: var(--radius-lg);
   background: var(--surface);
   color: var(--text-1);
   box-shadow: var(--elev-2);
-  font: var(--fs-ui)/1.55 var(--font);
+  font: var(--fs-ui)/var(--lh-ui) var(--font);
   overflow: hidden;
   opacity: 1;
-  transition: opacity 250ms ease; /* linger 到点挂 [data-bubble-fading] 走此过渡 */
+  transition: opacity var(--dur-med) var(--ease); /* linger 淡出=退场档（145 协调；TS 侧 PET_BUBBLE_FADE_MS 同值对表） */
 }
 .pet-bubble[data-bubble-fading] {
   opacity: 0;
@@ -379,10 +386,10 @@ button:focus:not(:focus-visible),
 .pet-bubble[data-bubble-state="stream"] {
   width: min(396px, calc(100vw - 16px));
   max-height: min(452px, calc(100vh - 104px));
-  padding: 12px 14px;
-  /* 墨玉 §F2 阅读面字号（Task6 字阶归档：--fs-title 档，396px 宽面 ~26 字/行）。 */
+  padding: var(--sp-3) 14px;
+  /* 墨玉 §F2 阅读面字号（--fs-title 档）；145 协调：行距并轨 --lh-body（1.7→1.72）。 */
   font-size: var(--fs-title);
-  line-height: 1.7;
+  line-height: var(--lh-body);
 }
 
 /* ω99-272: #5 — 流面折叠样式族（用户令 09-10「加一个折叠的功能不就解决
@@ -436,9 +443,6 @@ button:focus:not(:focus-visible),
   line-height: 18px;
   cursor: pointer;
 }
-.pet-bubble-close:hover {
-  color: var(--text-1);
-}
 
 /* // ω99-201: #4 — 迷你聊天窗（用户令 09-08 三需求）：input 态加宽同
    stream 态（chat 复合体需要阅读宽度，360×440 窗的 344px 内宽）；
@@ -463,16 +467,16 @@ button:focus:not(:focus-visible),
      calc 为负——max-height 塌 0，气泡只剩边框一条线。max() 地板保证
      输入行（flex 链末位）永远可视：transcript 内滚，输入行钉底。 */
   max-height: max(176px, min(452px, calc(100vh - 104px)));
-  padding: 12px 14px;
+  padding: var(--sp-3) 14px;
   font-size: var(--fs-body);
-  line-height: 1.65;
+  line-height: 1.65; /* 宠物紧凑一档（omega99-300 one-off 纪律）——与折叠钳制 calc(3 * 1.65em) 数值耦合，不并轨 */
   display: flex;
   flex-direction: column;
 }
 .pet-bubble-chat {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--sp-2);
   flex: 1 1 auto;
   min-height: 0;
 }
@@ -485,7 +489,7 @@ button:focus:not(:focus-visible),
   /* ω99-271（续，标记见上）— 10px：史轮进 30 轮后转写是长列，轮间距
      从「行距级」升「轮距级」，滚动时有节奏可循。 */
   gap: 10px;
-  padding-right: 4px; /* 滚动条与正文之间留 4px 呼吸，不贴字 */
+  padding-right: var(--sp-1); /* 滚动条与正文之间留呼吸，不贴字 */
 }
 .pet-bubble-transcript::-webkit-scrollbar,
 .pet-bubble-stream[data-stream-expanded]::-webkit-scrollbar {
@@ -636,13 +640,13 @@ button:focus:not(:focus-visible),
    统一。 */
 .pet-bubble-thinking {
   color: var(--warn);
-  animation: pet-thinking-breath 1.2s ease-in-out infinite;
+  animation: pet-thinking-breath var(--dur-shimmer) ease-in-out infinite; /* 145 协调：文字等待态呼吸并轨主窗 shimmer 节拍（1.2s→1.5s） */
   padding: 2px 0;
   border-radius: var(--radius-md);
   background: transparent;
 }
 .pet-bubble-hint[data-bubble-thinking] {
-  animation: pet-thinking-breath 1.2s ease-in-out infinite;
+  animation: pet-thinking-breath var(--dur-shimmer) ease-in-out infinite;
 }
 
 /* input 形态：单行输入 + 发送。
@@ -654,7 +658,7 @@ button:focus:not(:focus-visible),
   flex-direction: column;
   gap: 6px;
   border-top: 1px solid var(--hair-1); /* 119b 区域分界发丝线 */
-  padding-top: 8px;
+  padding-top: var(--sp-2);
 }
 /* pet-file-command v1 —— 拖入文件 chip 行（textarea 上方一行）。chip = 低强调
    描边小条（hair-1 边 + surface-2 底，同输入区家族），名字过长省略；✕ 与
@@ -663,7 +667,7 @@ button:focus:not(:focus-visible),
 .pet-bubble-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--sp-1);
 }
 .pet-bubble-chip {
   display: inline-flex;
@@ -673,7 +677,7 @@ button:focus:not(:focus-visible),
   box-sizing: border-box;
   border: 1px solid var(--hair-1);
   border-radius: var(--radius-sm);
-  padding: 1px 4px 1px 5px;
+  padding: 1px var(--sp-1) 1px 5px;
   background: var(--surface-2);
   color: var(--text-2);
   font-size: var(--fs-ui);
@@ -706,9 +710,6 @@ button:focus:not(:focus-visible),
   line-height: 20px;
   cursor: pointer;
 }
-.pet-bubble-chip button:hover {
-  color: var(--text-1);
-}
 /* v1.1 —— 「清空」钮：行尾常驻（有 chip 即有）。与 .pet-bubble-cancel 同范式的
    低调文字钮（透明底 + text-3 + hover 提亮）——撤除是次要动作，不发亮框。 */
 .pet-bubble-chip-clear {
@@ -723,9 +724,6 @@ button:focus:not(:focus-visible),
   font-size: var(--fs-ui);
   line-height: 16px;
   cursor: pointer;
-}
-.pet-bubble-chip-clear:hover {
-  color: var(--text-1);
 }
 /* 拒绝内联小字（input 态 chip 行与 textarea 之间）：--warn 同 hint 族。 */
 .pet-bubble-reject-note {
@@ -742,7 +740,7 @@ button:focus:not(:focus-visible),
      textarea 不再是"内嵌小盒子"而是输入区的一部分）。 */
   border: none;
   border-radius: var(--radius-sm);
-  padding: 6px 8px;
+  padding: 6px var(--sp-2);
   background: var(--surface-2);
   color: var(--text-1);
   font: inherit;
@@ -757,7 +755,7 @@ button:focus:not(:focus-visible),
   align-self: flex-end;
   border: none;
   border-radius: var(--radius-md);
-  padding: 4px 12px;
+  padding: var(--sp-1) var(--sp-3);
   background: rgb(var(--pet-accent));
   color: rgb(var(--pet-accent-ink));
   font: inherit;
@@ -779,15 +777,19 @@ button:focus:not(:focus-visible),
 .pet-bubble-cancel {
   border: none;
   border-radius: var(--radius-sm);
-  padding: 4px 8px;
+  padding: var(--sp-1) var(--sp-2);
   background: transparent;
   color: var(--text-3); /* ✕ 钮同值低强调字（119b 令牌形） */
   font: inherit;
   font-size: var(--fs-ui);
   cursor: pointer;
 }
-.pet-bubble-cancel:hover {
-  color: var(--text-1);
+/* 145 协调 — 实底 CTA 的 hover 律：主窗 button.wudao.primary 同款 brightness(1.08)
+   （send/允许/翻译/读网页/发送等实底键；描边次级键同拍微亮——透明底上 filter 只提字与边）。 */
+.pet-bubble-send:hover:not(:disabled),
+.pet-bubble-ask-actions button:hover:not(:disabled),
+.pet-bubble-selection button:hover:not(:disabled) {
+  filter: brightness(1.08);
 }
 
 /* stream 形态：纯文本、底部对齐——最新内容永远在可视区内（ω99-272 起
@@ -817,7 +819,7 @@ button:focus:not(:focus-visible),
   flex-direction: column;
   gap: 6px;
   box-sizing: border-box;
-  padding: 6px 8px;
+  padding: 6px var(--sp-2);
   border-radius: var(--radius-md);
   background: var(--surface-2);
   color: var(--text-1);
@@ -845,27 +847,18 @@ button:focus:not(:focus-visible),
   flex: 1 1 auto;
   border: none;
   border-radius: var(--radius-md);
-  padding: 4px 10px;
+  padding: var(--sp-1) 10px;
   background: rgb(var(--pet-accent));
   color: rgb(var(--pet-accent-ink));
   font: inherit;
   cursor: pointer;
 }
+.pet-bubble-ask-actions button[data-ask-deny],
 .pet-bubble-ask-actions button[data-ask-always] {
-  /* 墨玉 §F3：只「允许」一个实底青玉——次级动作中性化（旧描边绿让审批卡
-     2/3 都是绿）。 */
+  /* 墨玉 §F3：只「允许」一个实底青玉——次级动作（含拒绝）中性化。 */
   background: transparent;
   border: 1px solid var(--hair-2);
   color: var(--text-1);
-}
-.pet-bubble-ask-actions button[data-ask-deny] {
-  background: transparent;
-  border: 1px solid var(--hair-2);
-  color: var(--text-1);
-}
-.pet-bubble-ask-actions button[disabled] {
-  opacity: 0.5; /* 已应答：等服务器帧，连点免疫 */
-  cursor: default;
 }
 
 /* ω99-110 — 划词接单卡：复用 ask 卡骨架（面板 + 按钮组）。119b：旧冷调
@@ -878,7 +871,7 @@ button:focus:not(:focus-visible),
   flex-direction: column;
   gap: 6px;
   box-sizing: border-box;
-  padding: 6px 8px;
+  padding: 6px var(--sp-2);
   border-radius: var(--radius-md);
   background: var(--surface-2);
   color: var(--text-1);
@@ -889,7 +882,7 @@ button:focus:not(:focus-visible),
   white-space: pre-wrap;
   word-break: break-word;
   border-radius: var(--radius-sm);
-  padding: 4px 6px;
+  padding: var(--sp-1) 6px;
   background: var(--bg);
   color: var(--text-2);
 }
@@ -901,25 +894,22 @@ button:focus:not(:focus-visible),
 .pet-bubble-selection button {
   border: none;
   border-radius: var(--radius-md);
-  padding: 4px 10px;
+  padding: var(--sp-1) 10px;
   background: rgb(var(--pet-accent)); /* 主按钮实心绿（翻译/解释/发送/去设置） */
   color: rgb(var(--pet-accent-ink));
   font: inherit;
   cursor: pointer;
 }
-.pet-bubble-selection button[data-selection-explain] {
-  /* 墨玉 §A2/§F3：次级键中性化（主键仍是实底青玉）。 */
+.pet-bubble-selection button[data-selection-explain],
+.pet-bubble-selection button[data-selection-cancel] {
+  /* 墨玉 §A2/§F3：次级键中性化（主键仍是实底青玉；取消永不强调）。 */
   background: transparent;
   border: 1px solid var(--hair-2);
   color: var(--text-1);
 }
-.pet-bubble-selection button[data-selection-cancel] {
-  background: transparent;
-  border: 1px solid var(--hair-2); /* 取消描边墨——永不强调 */
-  color: var(--text-1);
-}
+.pet-bubble-ask-actions button[disabled],
 .pet-bubble-selection button[disabled] {
-  opacity: 0.5; /* 已发出：本地清卡前的连点免疫 */
+  opacity: 0.5; /* 连点免疫（ask=已应答等服务器帧 / selection=本地清卡前） */
   cursor: default;
 }
 .pet-bubble-selection-row {
@@ -933,7 +923,7 @@ button:focus:not(:focus-visible),
   box-sizing: border-box;
   border: 1px solid var(--hair-2);
   border-radius: var(--radius-md);
-  padding: 4px 8px;
+  padding: var(--sp-1) var(--sp-2);
   background: var(--bg);
   color: var(--text-1);
   font: inherit;
@@ -957,7 +947,7 @@ button:focus:not(:focus-visible),
   gap: 6px;
 }
 .pet-md-heading {
-  font-weight: 700;
+  font-weight: var(--fw-strong); /* 145 协调：标题档并轨主窗 .md-heading（700→600 三档字阶最高档） */
 }
 .pet-md-heading[data-level="1"],
 .pet-md-heading[data-level="2"] {
@@ -968,13 +958,13 @@ button:focus:not(:focus-visible),
   max-width: 100%;
   overflow-x: auto;
   border-radius: var(--radius-md);
-  padding: 6px 8px;
+  padding: 6px var(--sp-2);
   /* 119b — 代码域=阶梯内嵌面（--bg 比 --surface 气泡面深/浅一档）+
      hair-1 描边（主窗 .pre 同族：surface+hair-1，此处卡面已是 surface
      故内嵌一档）；mono 栈走 --mono 单一事实源。 */
   background: var(--bg);
   border: 1px solid var(--hair-1);
-  font: var(--fs-caption)/1.5 var(--mono);
+  font: var(--fs-caption)/var(--lh-ui) var(--mono);
   white-space: pre; /* 代码块保形：不折行，超宽横滚 */
 }
 .pet-md-quote {
@@ -982,7 +972,7 @@ button:focus:not(:focus-visible),
      的 "| " 前缀保 DOM 逐字契约不动，视觉上补齐引文语义——发丝竖线 +
      --text-2，与主窗 .md-quote 同族（119b 令牌形）。 */
   border-left: 2px solid var(--hair-1);
-  padding: 2px 0 2px 8px;
+  padding: 2px 0 2px var(--sp-2);
   color: var(--text-2);
 }
 .pet-md-list {
@@ -1013,12 +1003,12 @@ button:focus:not(:focus-visible),
 .pet-md-code {
   /* 119b — 与主窗 inline code chip 同族：--surface-2 底 + hair-1 线 +
      --radius-sm + --mono + --tok-str（行内代码的语法色 idiom）。 */
-  padding: 0 4px;
+  padding: 0 var(--sp-1);
   border-radius: var(--radius-sm);
   border: 1px solid var(--hair-1);
   background: var(--surface-2);
   font-family: var(--mono);
-  font-size: 0.92em;
+  font-size: calc(var(--fs-body) - 2px); /* 145 协调：0.92em 退役——主窗 code.inline 同款 calc 形（fs 体系外字面量清零） */
   color: var(--tok-str);
 }
 
@@ -1026,7 +1016,10 @@ button:focus:not(:focus-visible),
    面。独立浮层（不进 Bubble 形态机——input 态在场时也必须可见：用户刚在
    输入框发的斜杠），窗顶居中窄条，与精灵（底）不重叠。119b：--surface 面
    + --elev-2 + --radius-lg + --font（.pet-bubble 同族）；宽度对窗取 min
-   （compact 104px 窗也不溢出）。 */
+   （compact 104px 窗也不溢出）。
+   145 协调 — toast 家族同形：入场并轨主窗 toast-in（同名 keyframes 字节
+   同形，dur-med + ease）；底仍 --surface 不走 glass（透明背浮窗无内容可糊）。 */
+@keyframes toast-in { from { opacity: 0; transform: translateY(4px); } }
 .pet-toast {
   position: fixed;
   top: 8px;
@@ -1034,34 +1027,35 @@ button:focus:not(:focus-visible),
   transform: translateX(-50%);
   width: min(204px, calc(100vw - 16px));
   box-sizing: border-box;
-  padding: 8px 10px;
+  padding: var(--sp-2) 10px;
   border-radius: var(--radius-lg);
   background: var(--surface);
   color: var(--text-1);
   box-shadow: var(--elev-2);
-  font: var(--fs-ui)/1.55 var(--font);
+  font: var(--fs-ui)/var(--lh-ui) var(--font);
   text-align: center;
   z-index: var(--z-modal);
+  animation: toast-in var(--dur-med) var(--ease);
 }
 
 /* ω99-278（续，标记 #5 见上）— 戳一戳表情气泡（.pet-expr）：精灵头顶小
    话泡（.pet-toast 的底部镜像位——toast 锚窗顶，expr 锚精灵头顶 +12px：
    12 底距 + 59 精灵（96×238/390）+ 12 间隙），带指向精灵的小尾巴；
    poke.ts 的 POKE_EXPR_MS(2.2s) 自消。119b：--surface + --elev-2，尾巴
-   随面走 var(--surface)；圆角入气泡族 --radius-md（8px 均匀角）；不设
-   入场动画（toast 同款直出，reduce 面零负担）。 */
+   随面走 var(--surface)。不设入场动画（戳的即时反馈直出直收；toast 的
+   入场是 145 协调加的）。 */
 .pet-expr {
   position: fixed;
   bottom: 83px;
   left: 50%;
   transform: translateX(-50%);
   box-sizing: border-box;
-  padding: 4px 10px;
+  padding: var(--sp-1) 10px;
   border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--text-1);
   box-shadow: var(--elev-2);
-  font: var(--fs-ui)/1.45 var(--font);
+  font: var(--fs-ui)/var(--lh-caption) var(--font);
   text-align: center;
   white-space: nowrap;
   z-index: var(--z-modal);
@@ -1093,7 +1087,7 @@ button:focus:not(:focus-visible),
 .pet-toolbar {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--sp-1);
   margin-bottom: 6px; /* 控制行与下方内容（卡/聊天复合体/正文）的分界 */
   min-width: 0; /* flex 子项的收缩许可（chip 的 max-width 收缩链） */
 }
@@ -1165,7 +1159,7 @@ button:focus:not(:focus-visible),
   z-index: var(--z-modal);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--sp-1);
   box-sizing: border-box;
   min-width: 168px;
   max-width: calc(100vw - 24px); /* 窄窗不溢出视口 */
@@ -1173,7 +1167,7 @@ button:focus:not(:focus-visible),
   border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: var(--elev-2);
-  font: var(--fs-caption)/1.5 var(--font);
+  font: var(--fs-caption)/var(--lh-ui) var(--font);
   color: var(--text-1);
 }
 .pet-menu input {
@@ -1184,7 +1178,7 @@ button:focus:not(:focus-visible),
   border-radius: var(--radius-sm);
   background: var(--bg); /* 阶梯内嵌面（--bg 比 --surface 深一档） */
   color: var(--text-1);
-  font: var(--fs-caption)/1.5 var(--font);
+  font: var(--fs-caption)/var(--lh-ui) var(--font);
 }
 .pet-menu input::placeholder {
   color: var(--text-3);
@@ -1216,11 +1210,17 @@ button:focus:not(:focus-visible),
   text-align: left;
   cursor: pointer;
 }
-.pet-mi:hover {
-  color: var(--text-1);
-}
 .pet-mi.on {
   background: var(--surface-2);
+  color: var(--text-1);
+}
+/* 145 协调归并 — 低调文字钮的 hover 提亮族（✕/chip 移除/清空/取消/菜单行：
+   同体规则单点持有；位次在五个基座之后——decl 首中扫描按样式表序取基座）。 */
+.pet-bubble-close:hover,
+.pet-bubble-chip button:hover,
+.pet-bubble-chip-clear:hover,
+.pet-bubble-cancel:hover,
+.pet-mi:hover {
   color: var(--text-1);
 }
 /* 试用反馈：浏览行——主入口的视觉分离（底 hairline + text-1，与列表快捷
@@ -1250,7 +1250,7 @@ button:focus:not(:focus-visible),
 @media (max-width: 260px) {
   .pet-chip {
     max-width: 60px;
-    padding: 0 4px;
+    padding: 0 var(--sp-1);
   }
   .pet-chip .pet-caret {
     display: none;
@@ -1260,7 +1260,6 @@ button:focus:not(:focus-visible),
     display: none;
   }
 }
-
 
 /* M-Fly L12 —— 脑光点（sprite 左上角；真实大脑唤醒色调驱动）。
    引擎兼容纪律（lesson-css-engine-compat）：只用 var(--*) 与通道 alpha，

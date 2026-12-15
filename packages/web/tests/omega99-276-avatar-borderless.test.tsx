@@ -103,11 +103,13 @@ describe("ω99-276 ③ 系统消息的代换清理（源级缝收据）", () => 
   });
 
   it("③ 代换双缝：合并时刻滤旧代（reset 帧与效应之间那一帧也不渲染旧代）+ epoch 效应修状态", () => {
-    const app = readSrc("components/App.tsx"); // 组件闭包面留 App 本体
     // 多 driver 弧 C 随源演进：单数组/主车道 epoch → 按会话分键（useSessionViews）
     // +「正在看的车道」的 view.historyEpoch——语义钉不变（渲染永不含旧代），
     // 取代源从 snap.historyEpoch 换为被看车道的 epoch。
-    expect(app).toContain("localNotes.filter((n) => n.epoch === view.historyEpoch)"); // 渲染永不含旧代（被看车道）
+    //（145 下弧③：合并 memo 随三壳拆分外提 use-app-projections.ts——钉随源
+    //  迁移，语义不变。）
+    const projections = readSrc("use-app-projections.ts");
+    expect(projections).toContain("localNotes.filter((n) => n.epoch === view.historyEpoch)"); // 渲染永不含旧代（被看车道）
     // P5 T5.3 随源演进：epoch 修剪效应随岔开/分支族外提 use-branch-face.ts
     //（同一效应体，语义钉不变——同键同代才清，≤50 上界不积旧代）。
     const branchFace = readSrc("use-branch-face.ts");
@@ -115,13 +117,15 @@ describe("ω99-276 ③ 系统消息的代换清理（源级缝收据）", () => 
   });
 
   it("③ notify 盖 LIVE 快照的戳（与 clearView 同批落地的新代回执不被代清误杀）", () => {
-    const app = readSrc("components/App.tsx"); // 组件闭包面留 App 本体
-    expect(app).toContain("const live = client.getSnapshot();");
+    //（145 下弧③：notify 缝随三壳拆分外提 use-app-notify.ts——钉随源迁移，
+    //  语义不变。）
+    const notifySrc = readSrc("use-app-notify.ts");
+    expect(notifySrc).toContain("const live = client.getSnapshot();");
     // 多 driver 弧 C 随源演进：戳的 (length, epoch) 现取「正在看的车道」在 LIVE
     // 快照里的现值（主车道=主位；副车道=lanes[sid]），appendNotice 本体随
     // stampNote 外提 use-lane-view.ts（分键版持同一纪律）。
-    expect(app).toContain("viewsRef.current.stampNote(");
-    expect(app).toContain("lane !== undefined ? lane.history.length : live.history.length");
+    expect(notifySrc).toContain("viewsRef.current.stampNote(");
+    expect(notifySrc).toContain("lane !== undefined ? lane.history.length : live.history.length");
     const laneView = readSrc("use-lane-view.ts");
     expect(laneView).toContain("appendNotice(s.notes, text, after, epoch, variant)");
   });

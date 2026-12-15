@@ -312,7 +312,8 @@ describe("144 P4 ② — 顶栏声明式 chrome（面矩阵）", () => {
     expect(src).toMatch(/chrome\.sessionPicker \?/);
     expect(src).toMatch(/chrome\.reviewFocus \?/);
     // App 的状态栏分支同源（审计 §1.4-2 点名的第三处）。
-    expect(srcOf("components/App.tsx")).toMatch(/TOPBAR_CHROME\[uiMode\]\.statusBar \?/);
+    //（145 下弧③：随三壳拆分随源迁 AppStatusBar.tsx——钉随源迁移，语义不变。）
+    expect(srcOf("components/AppStatusBar.tsx")).toMatch(/TOPBAR_CHROME\[uiMode\]\.statusBar/);
   });
 });
 

@@ -53,7 +53,10 @@ describe("ω99-204 — A 正向：43 面全角在场（源钉法）", () => {
     // P5 T5.3 随源演进：工作区双根族（含本面）外提 use-workspace-roots.ts。
     const roots = srcOf("use-workspace-roots.ts");
     expect(roots).toContain("`切换 agent 工作目录失败：${e instanceof Error");
-    expect(app).toContain("`主题切换未保存：${e instanceof Error");
+    // 145 下弧③（三壳拆分）随源演进：主题翻转钮（含本面）随连接期接线族
+    // 外提 use-app-boot.ts——钉随源迁移，词面与插值形原样。
+    const boot = srcOf("use-app-boot.ts");
+    expect(boot).toContain("`主题切换未保存：${e instanceof Error");
     // ω99-234 census 演进（同形）：语言 chip 迁设置页，该 catch 面随
     // setLanguageDefault 搬进 偏好 tab——词面与插值形原样，仅持有人文件换。
     const prefs = srcOf("components/PreferencesTab.tsx");
@@ -95,14 +98,20 @@ describe("ω99-204 — A 正向：43 面全角在场（源钉法）", () => {
     // P5 T5.3 续（F2）随源演进：模型/持久化小族四面（pickModel 尾/
     // 默认模型保存/保存失败×2）外提 use-model-defaults.ts，13→9；共享会话列
     // 外提 ChatColumn.tsx 再带走 /effort 一面，9→8。
-    expect(countOf(srcOf("components/App.tsx"), "失败：")).toBe(9); // 会话流四修 Task5：onSteerNow 立即发送失败（+1），8→9
+    // 145 下弧③（三壳拆分）随源演进：App 剩余九面（submit×2/恢复会话/图片/
+    // 文件/立即发送/setMode/权限档切换 → use-app-actions.ts；/effort →
+    // SimpleShell.tsx）随三壳拆分全部外提，9→0——聚合计数不变（8+1）。
+    expect(countOf(srcOf("components/App.tsx"), "失败：")).toBe(0);
+    expect(countOf(srcOf("use-app-actions.ts"), "失败：")).toBe(8);
+    expect(countOf(srcOf("components/SimpleShell.tsx"), "失败：")).toBe(1);
     expect(countOf(srcOf("use-branch-face.ts"), "失败：")).toBe(2);
     expect(countOf(srcOf("use-workspace-roots.ts"), "失败：")).toBe(3);
     expect(countOf(srcOf("use-side-lane.ts"), "失败：")).toBe(1);
     expect(countOf(srcOf("use-session-panels.ts"), "失败：")).toBe(8);
     expect(countOf(srcOf("use-model-defaults.ts"), "失败：")).toBe(4);
     expect(countOf(srcOf("components/ChatColumn.tsx"), "失败：")).toBe(1);
-    expect(countOf(srcOf("components/App.tsx"), "未保存：")).toBe(1);
+    //（主题切换未保存 面随 use-app-boot.ts 外提——下方 未保存=1 的持有人换。）
+    expect(countOf(srcOf("use-app-boot.ts"), "未保存：")).toBe(1);
     expect(countOf(srcOf("components/PreferencesTab.tsx"), "失败：")).toBe(4); // wave2 改进提案小节 +2（同意失败/激活失败回执）
     expect(countOf(srcOf("components/Wizard.tsx"), "失败：")).toBe(9);
     // 2026-12-01 Task 11: the single form merged the old NewProviderDetail (2)

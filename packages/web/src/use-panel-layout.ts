@@ -319,7 +319,11 @@ export function usePanelLayout(opts: {
   // Cmd+W with a tab open — hijacking close-window on the macOS shell and
   // close-tab in browsers (Cmd+1~9 is the browser's own tab jump too); the
   // Cmd-combos stay the platform's.
+  // 145 下弧①（键位盘点诚实收口）：标签带只在高级面渲染——简洁/Buddy 面
+  // 这组和弦原本在不可见状态上做功（死键），随帮助层落地一并入睡眠：
+  // uiMode!=="advanced" 时整组不注册。
   useEffect(() => {
+    if (uiMode !== "advanced") return;
     const onKey = (e: KeyboardEvent): void => {
       if (!e.ctrlKey || e.metaKey) return;
       if (e.key === "w" || e.key === "W") {
@@ -343,7 +347,7 @@ export function usePanelLayout(opts: {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [tabs, activeTabIndex]);
+  }, [uiMode, tabs, activeTabIndex]);
 
   // M75-ux3 §13 (subset) — the global chords, registered on window so they
   // fire with the composer focused too (the input never claims these
@@ -354,9 +358,21 @@ export function usePanelLayout(opts: {
   // The palette's own input owns its keys while focused — a chord typed
   // THERE stays there, so Ctrl+P never self-closes the palette it just
   // focused.
+  // 145 下弧①（键位盘点诚实收口）：设置和弦三面通用（整页换壳位与面无
+  // 关）；其余 IDE 和弦（调色板/三栏折叠/审查专注）只在高级面注册——
+  // 简洁/Buddy 面此前按这些键会在不可见面板上做功（Ctrl+P 更会带着
+  // 上一次高级面会话的陈旧文件索引开一个空面板），一并入睡眠。帮助层
+  // （shortcut-registry.ts）按同一口径分组（通用 / 高级面）。
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.altKey) return; // Alt-combos stay the platform's
+      // 设置和弦先判（三面通用）——先于 IDE 面门控。
+      if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+        e.preventDefault();
+        setSettingsOpen(true);
+        return;
+      }
+      if (uiMode !== "advanced") return;
       const t = e.target;
       // ui-review-r3 P4: swallow ONLY the palette-owning chord while the
       // palette's input holds focus — Ctrl+P there never re-toggles the
@@ -375,11 +391,6 @@ export function usePanelLayout(opts: {
       if (e.ctrlKey && (e.key === "p" || e.key === "P")) {
         e.preventDefault();
         setSearchOpen((v) => !v);
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key === ",") {
-        e.preventDefault();
-        setSettingsOpen(true);
         return;
       }
       if (e.ctrlKey && (e.key === "b" || e.key === "B")) {
@@ -406,7 +417,7 @@ export function usePanelLayout(opts: {
     return () => window.removeEventListener("keydown", onKey);
     // setSettingsOpen 是 App 的 useState setter（App 生命周期内恒稳定）——
     // 入 deps 满足 exhaustive-deps，行为与原 [toggleReviewFocus] 等值。
-  }, [toggleReviewFocus, setSettingsOpen]);
+  }, [uiMode, toggleReviewFocus, setSettingsOpen]);
 
   // M74-ide §3 (spec §1): pointer-driven width resize. mousedown arms (the
   // start pointer + the start width); window-level mousemove recomputes the

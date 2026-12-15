@@ -14,6 +14,8 @@ import { fileURLToPath } from "node:url";
 
 // P5 T5.3 随源演进：App 的 catch/notify 缝随瘦身弧外提五个 hook 文件——
 // 计数面 = App 本体 + 外提缝（消息协议串的所在面，语义钉不变）。
+// 145 下弧③（三壳拆分）随源演进：动作族六面外提 use-app-actions.ts +
+// /effort 一面随简洁面壳外提 SimpleShell.tsx——聚合计数 25 不变（18+7）。
 const APP_SEAM_FILES = [
   "components/App.tsx",
   "use-schedules.ts",
@@ -24,6 +26,8 @@ const APP_SEAM_FILES = [
   "use-session-panels.ts",
   "use-model-defaults.ts",
   "components/ChatColumn.tsx",
+  "use-app-actions.ts",
+  "components/SimpleShell.tsx",
 ] as const;
 const appSrc: string = APP_SEAM_FILES.map((f) =>
   readFileSync(fileURLToPath(new URL(`../src/${f}`, import.meta.url)), "utf8"),

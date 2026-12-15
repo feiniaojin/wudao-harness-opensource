@@ -640,6 +640,21 @@ button.wudao:disabled { opacity: .45; cursor: default; }
 .modal-card h3 { margin: 0; font-size: var(--fs-title); } /* tokfinish: 1rem→16px 等值入档 */
 .modal-card .warn { color: var(--warn); }
 .modal-card .muted { color: var(--text-2); }
+/* --- 145 下弧①：快捷键帮助层（.sc-help 骑 modal-card 家族）---
+   内容 = shortcut-registry.ts 单一数据源（改键必须同步那张表，测试同源
+   对账）；尺寸全部 var(--*) token——密度两档（ide / roomy）零自有换档
+   CSS 自动跟随（144 P4 §3 的既定纪律）。长表内滚走 .sc-groups
+   （optioncards 同款：卡帽 h3 与脚行留屏）；键列 .sc-kbd 与 .menu-kbd
+   同词法（mono + caption + text-3）。 */
+.sc-help { max-width: 520px; }
+.sc-groups { display: flex; flex-direction: column; gap: var(--sp-3); overflow-y: auto; }
+.sc-group { display: flex; flex-direction: column; gap: var(--sp-1); }
+.sc-group-title { font-size: var(--fs-caption); color: var(--text-3); letter-spacing: .04em; }
+.sc-row { display: grid; grid-template-columns: minmax(96px, auto) 1fr; column-gap: var(--sp-3); row-gap: calc(var(--sp-1) / 2); align-items: baseline; }
+.sc-kbd { font-family: var(--mono); font-size: var(--fs-caption); color: var(--text-2); white-space: nowrap; }
+.sc-act { font-size: var(--fs-ui); color: var(--text-1); }
+.sc-note { grid-column: 2; font-size: var(--fs-caption); color: var(--text-3); }
+.sc-foot { font-size: var(--fs-caption); color: var(--text-3); text-align: center; }
 /* fix round 2 (review M2): the pointer anchor arrives as --ctx-x/--ctx-y
    custom props (ContextMenu no longer pins left/top inline); each axis is
    CLAMPED so the menu's far edge stays inside the viewport — the menu's own
