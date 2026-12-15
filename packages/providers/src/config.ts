@@ -621,6 +621,21 @@ export function effectiveReasoningEffort(
     : config.reasoningEffort;
 }
 
+// 调研 140 #2（deepagents 524faea91）— 空 content 的 system 消息省略。The one
+// canonical predicate every wire adapter consults before serializing the system
+// slot: some OpenAI-compatible gateways (Vercel AI Gateway family) reject
+// {"role":"system","content":""} with 400 "system message must have content",
+// so an empty/whitespace-only system prompt — a degenerate form; a live
+// session's system is never empty — is OMITTED from the wire entirely (openai
+// -chat's two build paths drop the message, anthropic drops the `system` key,
+// responses drops the `instructions` key). A non-empty prompt is sent VERBATIM,
+// never trimmed: request bytes are byte-identical to the status quo (the
+// prefix-cache red line), and within a session the verdict is constant turn
+// over turn — no mid-session byte flip is possible.
+export function systemPromptHasContent(systemPrompt: string): boolean {
+  return systemPrompt.trim() !== "";
+}
+
 // Same fail-fast contract for the format matrix.
 export function parseReasoningFormat(v: string): ReasoningFormat {
   if (!(REASONING_FORMATS as readonly string[]).includes(v)) {

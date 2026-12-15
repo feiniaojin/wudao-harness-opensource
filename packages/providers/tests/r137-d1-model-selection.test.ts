@@ -34,6 +34,15 @@ describe("sanitizeModelSelection — 伴随参数逐项核（目录拒绝即剥�
     expect(r.stripped).toEqual([]);
   });
 
+  it("调研 140 #3：dated snapshot 拼写经族前缀回退继承钉——none 照剥（D1 自动受益）", () => {
+    const stripped = sanitizeModelSelection("kimi", "kimi-k2.7-code-2026-10-01", { reasoningEffort: "none" });
+    expect(stripped.companions.reasoningEffort).toBeUndefined();
+    expect(stripped.stripped).toEqual(["reasoningEffort"]);
+    const kept = sanitizeModelSelection("kimi", "kimi-k2.7-code-2026-10-01", { reasoningEffort: "high" });
+    expect(kept.companions.reasoningEffort).toBe("high");
+    expect(kept.stripped).toEqual([]);
+  });
+
   it("registry efforts 覆盖列整卡替换：覆盖集不含的档剥（优先于模型钉）", () => {
     const profiles = new Map<string, EffectiveProfile>([
       ["kimi", profileWith({ efforts: ["low", "medium"] })],

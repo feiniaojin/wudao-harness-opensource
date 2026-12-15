@@ -1,4 +1,6 @@
 import { stdin, stdout } from "node:process";
+import { realpathSync } from "node:fs";
+import { relative, resolve } from "node:path";
 import type { PermissionDecision } from "@wudao-org/core";
 import { domainMatchesAllowlist, inspectToolInput, formatSpoofLine } from "@wudao-org/core";
 import { summarizeToolCall, truncate } from "./log.js";
@@ -13,7 +15,7 @@ import type { Sidecar } from "./sidecar.js";
 import { Mode, READ_TOOLS, PLAN_DENY_REASON, decidePermission, safeWorkspaceCommand, modeFromArgv } from "./permission-modes.js";
 import {
   ruleMatches,
-  strictRuleMatches,
+  strictRuleListHit,
   unsplittableCommand,
   protectedSettingsFile,
   credentialMaterialPath,
@@ -24,7 +26,7 @@ import {
   recordAskRules,
   createSessionAllowlist,
 } from "./permission-rules.js";
-import type { AskAnswer, SessionAllowlist } from "./permission-rules.js";
+import type { AskAnswer, SessionAllowlist, PathAliasResolver } from "./permission-rules.js";
 import { EMPTY_PERMISSION_SETTINGS } from "./permission-settings.js";
 import type { PermissionSettings } from "./permission-settings.js";
 import { createPermissionSettingsWatcher, degradedSettingsWarning, type GatePermissionSettings } from "./permission-settings.js";
@@ -59,13 +61,13 @@ export {
   modeFromArgv, resolveInitialMode, modeLabel, cycleMode, safeWorkspaceCommand,
   PLAN_DENY_REASON, decidePermission,
 } from "./permission-modes.js";
-export type { AskAnswer, AskAnswerOutcome, SessionAllowlist } from "./permission-rules.js";
+export type { AskAnswer, AskAnswerOutcome, SessionAllowlist, PathAliasResolver } from "./permission-rules.js";
 export {
   parseAskAnswer, askRuleFor, askAnswerToDecision,
   PROTECTED_SETTINGS_FILES, PROTECTED_HOOK_SOURCE_DIRS, protectedSettingsFile,
   credentialMaterialPath, credentialAskWarning,
   applyAskAnswer, sessionRuleReceipt, recordAskRules,
-  normalizePath, ruleMatches, strictRuleMatches, unsplittableCommand, DEFAULT_ASK_TOOLS, isDefaultAskCall, createSessionAllowlist,
+  normalizePath, ruleMatches, strictRuleMatches, strictRuleListHit, unsplittableCommand, DEFAULT_ASK_TOOLS, isDefaultAskCall, createSessionAllowlist,
 } from "./permission-rules.js";
 // 调研 139 E18 — prompt-expansion 内容地板（纯函数 + 家族同形探针）。
 export type { PromptExpansionHit, PromptExpansionKind } from "./prompt-expansion.js";
@@ -138,16 +140,34 @@ export function decideRichPermission(args: {
    *  forces the human) and before settings allow; deny rules outrank it above.
    *  Private-network targets remain refusable by the TOOL regardless. */
   readonly webAllowDomains?: readonly string[];
+  /** 调研 140 #1（codex 97ba28085d）— deny/ask 路径规则的 symlink 别名拼写
+   *  解析器（见 createPathAliasResolver）。词法未命中（且 deny/ask 规则非空）
+   *  时对目标 realpath 后再过一遍规则——deny 不再被链接拼写绕过；缺省
+   *  （纯单测/旧调用面）词法-only，逐字节旧语义。allow 面永不使用。 */
+  readonly resolvePathAlias?: PathAliasResolver;
 }): PermissionDecision | "ask" {
   const { mode, toolName, input } = args;
   const settings: GatePermissionSettings = args.settings ?? EMPTY_PERMISSION_SETTINGS;
+  // 调研 140 #1 — 同一决策内 deny/ask 两层共享一次别名解析（每 rawPath 记
+  // 忆化；快路径保证不变：无规则/词法命中时解析器根本不被调用）。
+  const aliasCache = new Map<string, readonly string[]>();
+  const aliasResolve: PathAliasResolver | undefined = args.resolvePathAlias === undefined
+    ? undefined
+    : (raw) => {
+      const cached = aliasCache.get(raw);
+      if (cached !== undefined) return cached;
+      const spells = args.resolvePathAlias!(raw);
+      aliasCache.set(raw, spells);
+      return spells;
+    };
   // 1. settings deny — an operator's deny outranks everything, including an
   //    `a` answered earlier this session (hot-reload can add it mid-run).
   //    调研 139 A1：deny 面走 strictRuleMatches——复合命令逐段评估，
   //    `cd infra && terraform apply` 不再绕过 deny terraform apply。
-  for (const r of settings.deny) {
-    if (strictRuleMatches(r, toolName, input)) return { behavior: "deny", reason: `settings deny rule "${r}"` };
-  }
+  //    调研 140 #1：表级 strictRuleListHit——词法整表未命中再走 realpath
+  //    别名拼写（symlink 绕过封死）。
+  const denyHit = strictRuleListHit(settings.deny, toolName, input, aliasResolve);
+  if (denyHit !== null) return { behavior: "deny", reason: `settings deny rule "${denyHit}"` };
   // 1.4 调研 139 E18（hermes #167117 同形窄取）——prompt-expansion 内容
   //     地板：命令文本含 ${…@P}/PS4 构造即拒（干净错误说明构造与原因）。
   //     bash 把这些形状按 prompt 串展开：转义解码 + 命令替换执行——审批/
@@ -209,9 +229,8 @@ export function decideRichPermission(args: {
   }
   // 4. settings ask
   //    调研 139 A1：ask 面同 deny 走 strictRuleMatches——任一段命中即问。
-  for (const r of settings.ask) {
-    if (strictRuleMatches(r, toolName, input)) return "ask";
-  }
+  //    调研 140 #1：同 deny 走表级别名双拼写（共享上面的记忆化解析）。
+  if (strictRuleListHit(settings.ask, toolName, input, aliasResolve) !== null) return "ask";
   // 4.5 web.allowDomains (M59) — web_fetch on an allowlisted host pre-approved.
   //     web_search stays ask (its "domain" is the provider backend, not the
   //     query target; pre-approving search is permissions.allow's job).
@@ -375,6 +394,30 @@ function askApprove(toolName: string, summary: string, settingsFile?: string, wa
 // The one-shot main gate, the REPL main gate, and the REPL's buildTools gate
 // (the task tool's child gate) all come from here — one sidecar instance in,
 // the same classifier + breaker everywhere.
+/** 调研 140 #1（codex 97ba28085d）——路径规则 symlink 别名双拼写的解析器
+ *  工厂（deny/ask 面专用；IO 面，规则模块保持零 IO）。deny/ask 路径规则
+ *  此前纯词法（normalizePath 前缀/glob）匹配：工作区里 `link/secret`
+ *  （link -> protected 的 symlink）词法上不匹配 deny `protected/**`，读写
+ *  全部失明。本工厂把目标按 workspaceRoot 解析为绝对路径后
+ *  realpathSync——全链 symlink 随之归真（中间目录别名 `link/dir/file`
+ *  自然覆盖）——返回 [相对 rootReal 的拼写, 绝对真实拼写]（rootReal 也经
+ *  realpath，根自身的链接拼写不污染相对化；绝对拼写覆盖按绝对路径书写
+ *  的规则）。任何一步失败（目标不存在——写新文件场景词法拼写已是唯一
+ *  真相 / 权限拒绝）返回空表：fail-open 正确，外边界仍由工具层的
+ *  resolveWorkspacePath 守住。只在「词法未命中 + deny/ask 规则非空」时
+ *  被调用（strictRuleListHit 的门），正常 allow/auto 流零新增 syscall。 */
+export function createPathAliasResolver(workspaceRoot: string): PathAliasResolver {
+  return (rawPath) => {
+    try {
+      const real = realpathSync(resolve(workspaceRoot, rawPath));
+      const rootReal = realpathSync(workspaceRoot);
+      const rel = relative(rootReal, real);
+      return rel === "" ? [real] : [rel, real];
+    } catch {
+      return []; // 目标不存在/权限 → 词法拼写是唯一真相
+    }
+  };
+}
 export function createPermissionGate(argv: string[], sidecar?: Sidecar, taintProbe?: (toolName: string, input: Record<string, unknown>) => string | undefined, toolMeta?: SidecarToolMetaResolver, webAllowDomains?: readonly string[], permissionHook?: PermissionRequestHookFn, askReview?: (toolName: string, input: Record<string, unknown>) => Promise<string | undefined>, bootMode?: Mode, trustSuppressed?: () => boolean): (toolName: string, input: Record<string, unknown>) => Promise<PermissionDecision> {
   // 0.3.11: `bootMode` — the entry-resolved initial mode (resolveInitialMode:
   //  CLI flag > persisted permissions.defaultMode). Absent (tests, legacy
@@ -386,10 +429,13 @@ export function createPermissionGate(argv: string[], sidecar?: Sidecar, taintPro
   const mode = bootMode ?? modeFromArgv(argv);
   const session = createSessionAllowlist();
   const watcher = createPermissionSettingsWatcher(process.cwd(), (line) => process.stdout.write(`${line}\n`), trustSuppressed === undefined ? {} : { trustSuppressed });
+  // 调研 140 #1：deny/ask 路径规则的别名拼写解析器（同 watcher 的根——
+  // argv 闸门的工作区就是 cwd）。
+  const aliasResolve = createPathAliasResolver(process.cwd());
   // M59: web.allowDomains rides the static layers (startup-loaded — the
   // permissions node hot-reloads above it, the web node is v1-static).
   const staticDecide = async (toolName: string, input: Record<string, unknown>) =>
-    decideRichPermission({ mode, toolName, input, session, settings: await watcher.get(), ...(webAllowDomains !== undefined && webAllowDomains.length > 0 ? { webAllowDomains } : {}) });
+    decideRichPermission({ mode, toolName, input, session, settings: await watcher.get(), resolvePathAlias: aliasResolve, ...(webAllowDomains !== undefined && webAllowDomains.length > 0 ? { webAllowDomains } : {}) });
   // M63-A: the PermissionRequest hook layer (below, AFTER askHuman — the
   // sidecar seam's escalate closes over it; vestigial under #452 but kept
   // wired) wraps the whole remaining pipeline: static rules inside, the
@@ -511,7 +557,7 @@ export function createPermissionGate(argv: string[], sidecar?: Sidecar, taintPro
   // allow can never clear the three bypass-immune ask layers.
   const layered = withPermissionRequestHook(permissionHook, () => mode, staticDecide, {
     sidecarPresent: sidecar !== undefined,
-    immuneAsk: immuneAskCeiling(() => watcher.get()),
+    immuneAsk: immuneAskCeiling(() => watcher.get(), aliasResolve),
     ...(sidecarLayer !== undefined ? { classify: sidecarLayer } : {}),
   });
   return async (toolName: string, input: Record<string, unknown>): Promise<PermissionDecision> => {

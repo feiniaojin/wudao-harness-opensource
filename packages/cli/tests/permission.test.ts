@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { mkdtemp, mkdir, rm, writeFile, utimes } from "node:fs/promises";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { mkdtemp, mkdir, rm, writeFile, utimes, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -22,11 +22,15 @@ import {
   recordAskRules,
   safeWorkspaceCommand,
   strictRuleMatches,
+  strictRuleListHit,
+  createPathAliasResolver,
+  immuneAskCeiling,
   PLAN_DENY_REASON,
   EMPTY_PERMISSION_SETTINGS,
   unionPermissionTiers,
   withSidecarLayer,
 } from "../src/permission.js";
+import type { PathAliasResolver } from "../src/permission.js";
 import { createSidecar } from "../src/sidecar.js";
 import type { AssistantMessage, ModelClient, ModelInput } from "@wudao-org/core";
 
@@ -1289,5 +1293,134 @@ describe("decideRichPermission — 复合命令 deny/ask 逐段 + fail-closed（
       mode: "auto", toolName: "shell", input: cmd('echo "unclosed'),
       settings: { allow: [], deny: ['shell:echo "unclosed'], ask: [] },
     })).toEqual({ behavior: "deny", reason: 'settings deny rule "shell:echo "unclosed"' });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 调研 140 #1（codex 97ba28085d）— 路径规则 symlink 别名双拼写。
+// deny/ask 路径规则此前纯词法匹配（normalizePath 前缀/glob）：工作区里
+// `link/secret`（link -> protected 的 symlink）词法上不落在 deny
+// `protected` 的前缀内，读写全部失明。修形：词法未命中（且 deny/ask 规则
+// 非空）时对目标做 realpath（相对 workspaceRoot 解析），真实路径拼写再过
+// 一遍规则——命中即命中；realpath 失败（目标不存在——写新文件场景词法拼写
+// 已是唯一真相）→ fail-open 正确。allow 面刻意不走别名（139 A1 宽进面窄、
+// 严进面宽的不对称延续）：别名只收紧不放宽。
+// ---------------------------------------------------------------------------
+describe("decideRichPermission — 路径规则 symlink 别名双拼写（调研 140 #1）", () => {
+  let ws: string;
+  let alias: PathAliasResolver;
+  beforeAll(async () => {
+    ws = await mkdtemp(join(tmpdir(), "wudao-symalias-"));
+    await mkdir(join(ws, "protected/dir"), { recursive: true });
+    await writeFile(join(ws, "protected/secret"), "secret", "utf8");
+    await writeFile(join(ws, "protected/dir/file"), "nested", "utf8");
+    await symlink("protected", join(ws, "link"));
+    await symlink("protected/dir", join(ws, "dlink"));
+    alias = createPathAliasResolver(ws);
+  });
+  afterAll(async () => {
+    await rm(ws, { recursive: true, force: true });
+  });
+
+  it("deny read_file:protected 拒读 link/secret（修前词法失明放行）", () => {
+    expect(decideRichPermission({
+      mode: "workspace", toolName: "read_file", input: { path: "link/secret" },
+      settings: { allow: [], deny: ["read_file:protected"], ask: [] },
+      resolvePathAlias: alias,
+    })).toEqual({ behavior: "deny", reason: 'settings deny rule "read_file:protected"' });
+  });
+  it("deny write_file:protected 拒写 link/secret（auto 档同拒——deny 高于 mode）", () => {
+    for (const mode of ["workspace", "auto"] as const) {
+      expect(decideRichPermission({
+        mode, toolName: "write_file", input: { path: "link/secret" },
+        settings: { allow: [], deny: ["write_file:protected"], ask: [] },
+        resolvePathAlias: alias,
+      }), mode).toEqual({ behavior: "deny", reason: 'settings deny rule "write_file:protected"' });
+    }
+  });
+  it("中间目录别名同律：dlink -> protected/dir，读 dlink/file 拒", () => {
+    expect(decideRichPermission({
+      mode: "workspace", toolName: "read_file", input: { path: "dlink/file" },
+      settings: { allow: [], deny: ["read_file:protected"], ask: [] },
+      resolvePathAlias: alias,
+    })).toEqual({ behavior: "deny", reason: 'settings deny rule "read_file:protected"' });
+  });
+  it("glob 规则同律：deny read_file:glob:protected/** 拒 link/secret", () => {
+    expect(decideRichPermission({
+      mode: "workspace", toolName: "read_file", input: { path: "link/secret" },
+      settings: { allow: [], deny: ["read_file:glob:protected/**"], ask: [] },
+      resolvePathAlias: alias,
+    })).toEqual({ behavior: "deny", reason: 'settings deny rule "read_file:glob:protected/**"' });
+  });
+  it("ask 面同律：ask write_file:protected 使 link/secret → ask", () => {
+    expect(decideRichPermission({
+      mode: "auto", toolName: "write_file", input: { path: "link/secret" },
+      settings: { allow: [], deny: [], ask: ["write_file:protected"] },
+      resolvePathAlias: alias,
+    })).toBe("ask");
+  });
+  it("无 deny/ask 规则 → 零 realpath（正常流零新增 syscall 的 mock 断言）", () => {
+    let calls = 0;
+    const spy: PathAliasResolver = (p) => { calls++; return alias(p); };
+    expect(decideRichPermission({
+      mode: "workspace", toolName: "read_file", input: { path: "protected/secret" },
+      settings: { allow: ["read_file"], deny: [], ask: [] },
+      resolvePathAlias: spy,
+    })).toEqual({ behavior: "allow" });
+    expect(calls).toBe(0);
+  });
+  it("词法命中 → 快路径不 realpath", () => {
+    let calls = 0;
+    const spy: PathAliasResolver = (p) => { calls++; return alias(p); };
+    expect(decideRichPermission({
+      mode: "workspace", toolName: "read_file", input: { path: "link/secret" },
+      settings: { allow: [], deny: ["read_file:link"], ask: [] },
+      resolvePathAlias: spy,
+    })).toEqual({ behavior: "deny", reason: 'settings deny rule "read_file:link"' });
+    expect(calls).toBe(0);
+  });
+  it("不存在目标（写新文件）：realpath 失败 → 词法拼写判定，fail-open", () => {
+    expect(decideRichPermission({
+      mode: "workspace", toolName: "write_file", input: { path: "link/brand-new.ts" },
+      settings: { allow: [], deny: ["write_file:protected"], ask: [] },
+      resolvePathAlias: alias,
+    })).toEqual({ behavior: "allow" });
+    expect(decideRichPermission({
+      mode: "workspace", toolName: "write_file", input: { path: "brand-new-dir/file.ts" },
+      settings: { allow: [], deny: ["write_file:protected"], ask: [] },
+      resolvePathAlias: alias,
+    })).toEqual({ behavior: "allow" });
+  });
+  it("别名不放宽 allow 面（不对称钉）：allow write_file:protected 不放行 link/secret", () => {
+    expect(decideRichPermission({
+      mode: "ask", toolName: "write_file", input: { path: "link/secret" },
+      settings: { allow: ["write_file:protected"], deny: [], ask: [] },
+      resolvePathAlias: alias,
+    })).toBe("ask");
+  });
+  it("immuneAskCeiling 同律：ask 规则经别名命中也把 hook allow 压回 ask", async () => {
+    const getSettings = async () => ({ allow: [], deny: [], ask: ["write_file:protected"] });
+    expect(await immuneAskCeiling(getSettings, alias)("write_file", { path: "link/secret" })).toBe(true);
+    // 无解析器（旧调用面/纯单测）保持词法-only
+    expect(await immuneAskCeiling(getSettings)("write_file", { path: "link/secret" })).toBe(false);
+    expect(await immuneAskCeiling(getSettings)("write_file", { path: "protected/secret" })).toBe(true);
+  });
+  it("strictRuleListHit：命中返回规则文本；词法命中不触发解析器", () => {
+    let calls = 0;
+    const spy: PathAliasResolver = (p) => { calls++; return alias(p); };
+    expect(strictRuleListHit(["read_file:protected"], "read_file", { path: "link/secret" }, spy)).toBe("read_file:protected");
+    expect(calls).toBe(1);
+    expect(strictRuleListHit(["read_file:protected"], "read_file", { path: "protected/secret" }, spy)).toBe("read_file:protected");
+    expect(calls).toBe(1); // 快路径：词法命中零解析
+    expect(strictRuleListHit(["read_file:other"], "read_file", { path: "link/secret" }, spy)).toBeNull();
+    expect(calls).toBe(2);
+    // 词法与真实拼写归一后相同（无 symlink）→ 别名遍跳过，不重跑
+    expect(strictRuleListHit(["read_file:zzz"], "read_file", { path: "protected/secret" }, spy)).toBeNull();
+  });
+  it("createPathAliasResolver：真实拼写 = 相对 + 绝对；目标不存在 → 空表", () => {
+    expect(alias("link/secret")).toContain("protected/secret");
+    expect(alias("link/secret").some((s) => s.endsWith("protected/secret"))).toBe(true);
+    expect(alias("dlink/file")).toContain("protected/dir/file");
+    expect(alias("no-such-file")).toEqual([]);
   });
 });

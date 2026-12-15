@@ -16,7 +16,7 @@ import { CostRegistry } from "./commands/cost.js";
 import { parseLogLevel, summarizeToolCall, truncate, truncateMultiline, formatCompactedLine, modelLabel, LEVEL_ORDER, RESULT_PREVIEW_CHARS, type LogLevel } from "./log.js";
 import { renderTurnDiff } from "./turn-diff-render.js";
 import type { PermissionDecision } from "@wudao-org/core";
-import { decideRichPermission, modeFromArgv, modeLabel, cycleMode, parseAskAnswer, createSessionAllowlist, createPermissionSettingsWatcher, applyAskAnswer, recordAskRules, protectedSettingsFile, withSidecarLayer, livePermissionRequestHook, toolMetaResolverFor, immuneAskCeiling } from "./permission.js";
+import { decideRichPermission, modeFromArgv, modeLabel, cycleMode, parseAskAnswer, createSessionAllowlist, createPermissionSettingsWatcher, createPathAliasResolver, applyAskAnswer, recordAskRules, protectedSettingsFile, withSidecarLayer, livePermissionRequestHook, toolMetaResolverFor, immuneAskCeiling } from "./permission.js";
 import { SESSION_END_BUDGET_MS } from "./hooks-config.js";
 import { composeReflectHooks, reflectRuntimeFor } from "./reflect-config.js";
 import { resolveGenericShapingRuntime } from "./output-config.js";
@@ -1061,6 +1061,8 @@ export async function runRepl(opts: {
   // live getter (absent = no gate — the byte-stable default for direct
   // callers/tests).
   const settingsWatcher = createPermissionSettingsWatcher(opts.workspaceRoot, (line) => stdout.write(`${line}\n`), opts.trustSuppressed === undefined ? {} : { trustSuppressed: opts.trustSuppressed });
+  // 调研 140 #1 — deny/ask 路径规则的 symlink 别名双拼写（REPL 车道同律）。
+  const aliasResolve = createPathAliasResolver(opts.workspaceRoot);
   const staticDecide = async (toolName: string, input: Record<string, unknown>): Promise<PermissionDecision | "ask"> =>
     decideRichPermission({
       // Live mode: a mid-run shift+tab takes effect on the next tool call.
@@ -1069,6 +1071,7 @@ export async function runRepl(opts: {
       input,
       session: sessionAllowlist,
       settings: await settingsWatcher.get(),
+      resolvePathAlias: aliasResolve,
     });
 
   // The human ask (static "ask" decisions and sidecar escalations alike):
@@ -1169,7 +1172,7 @@ export async function runRepl(opts: {
     sidecarPresent: opts.sidecar !== undefined,
     // ω99-21: the immune-ask ceiling — a hook allow never clears the three
     // bypass-immune ask layers (same predicate every gate composes).
-    immuneAsk: immuneAskCeiling(() => settingsWatcher.get()),
+    immuneAsk: immuneAskCeiling(() => settingsWatcher.get(), aliasResolve),
     ...(sidecarLayer !== undefined ? { classify: sidecarLayer } : {}),
   });
   const baseCanUseTool = async (toolName: string, input: Record<string, unknown>): Promise<PermissionDecision> => {

@@ -6,7 +6,8 @@ import type { PermissionDecision } from "@wudao-org/core";
 import type { Sidecar, SidecarVerdict } from "./sidecar.js";
 import type { Mode } from "./permission-modes.js";
 import { READ_TOOLS, safeWorkspaceCommand } from "./permission-modes.js";
-import { ruleMatches, strictRuleMatches, unsplittableCommand, protectedSettingsFile, credentialMaterialPath } from "./permission-rules.js";
+import { ruleMatches, strictRuleListHit, unsplittableCommand, protectedSettingsFile, credentialMaterialPath } from "./permission-rules.js";
+import type { PathAliasResolver } from "./permission-rules.js";
 import type { GatePermissionSettings } from "./permission-settings.js";
 
 // ---------------------------------------------------------------------------
@@ -74,6 +75,10 @@ export interface PermissionRequestHookOpts {
  *  watcher's hot reload. */
 export function immuneAskCeiling(
   getSettings: () => Promise<GatePermissionSettings>,
+  /** 调研 140 #1 — deny/ask 路径规则的 symlink 别名拼写解析器（与该 gate
+   *  的 decideRichPermission 层 1/4 共用同一实例）：ask 规则经别名命中同样
+   *  压回 ask，hook allow 不能借链接拼写清掉操作员的 ask。缺省词法-only。 */
+  resolveAlias?: PathAliasResolver,
 ): (toolName: string, input: Record<string, unknown>) => Promise<boolean> {
   return async (toolName, input) => {
     const settings = await getSettings();
@@ -89,7 +94,7 @@ export function immuneAskCeiling(
     return protectedSettingsFile(toolName, input) !== undefined
       || credentialMaterialPath(toolName, input) !== undefined
       || unsplittableCommand(toolName, input)
-      || settings.ask.some((rule) => strictRuleMatches(rule, toolName, input));
+      || strictRuleListHit(settings.ask, toolName, input, resolveAlias) !== null;
   };
 }
 

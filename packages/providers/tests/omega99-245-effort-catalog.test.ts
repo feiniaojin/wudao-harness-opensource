@@ -52,6 +52,60 @@ describe("supportedEfforts — 查表（R1 在/不在）", () => {
   });
 });
 
+describe("supportedEfforts — 族前缀回退（调研 140 #3，qwen 24aab3c1）", () => {
+  // 回退只对「截日期/别名后缀」方向（整段剥尾）：钉表未收的 dated
+  // snapshot / 别名拼写（kimi-k2.7-code-2026-10-01）继承族头的档位知识，
+  // 不再落到家族缺省档丢掉 no-none 边缘。记档纪律：族继承命中比精确钉
+  // 低一档「已验证」语义（出处是族头不是该拼写本身）——返回形状是裸集合
+  // 不便标注，落在 effort-catalog.ts 的 JSDoc 记档，不改公共类型。
+
+  it("带日期后缀的拼写继承族钉：no-none 边缘不因拼写丢失", () => {
+    expect(supportedEfforts("kimi", "kimi-k2.7-code-2026-10-01"))
+      .toEqual(["low", "medium", "high", "max"]);
+    expect(supportedEfforts("kimi", "kimi-k2.7-code-highspeed-20261028"))
+      .toEqual(["low", "medium", "high", "max"]);
+  });
+
+  it("多层剥尾穿过未钉中间段：两层剥离落到族头（对象身份 = 继承的是族头那张卡）", () => {
+    // kimi-k2.7-code-x-20261028 → kimi-k2.7-code-x（未钉）→ kimi-k2.7-code（命中）
+    expect(supportedEfforts("kimi", "kimi-k2.7-code-x-20261028"))
+      .toBe(MODEL_EFFORT_PINS.kimi?.["kimi-k2.7-code"]);
+  });
+
+  it("最长已知前缀优先：highspeed 族头先于更短的 k2.7-code（同值数组以身份区分）", () => {
+    expect(supportedEfforts("kimi", "kimi-k2.7-code-highspeed-2026-10-01-preview"))
+      .toBe(MODEL_EFFORT_PINS.kimi?.["kimi-k2.7-code-highspeed"]);
+  });
+
+  it("无族命中回缺省档（现状不变）：未钉家族的日期拼写走家族折叠", () => {
+    expect(supportedEfforts("kimi", "kimi-k3-2026-10-01")).toEqual(ALL);
+    expect(supportedEfforts("deepseek", "deepseek-v4-flash-20261028")).toEqual(ALL);
+  });
+
+  it("精确命中优先于族回退：钉表内拼写直接拿自己的卡（不进回退链）", () => {
+    expect(supportedEfforts("kimi", "kimi-k2.7-code-highspeed"))
+      .toBe(MODEL_EFFORT_PINS.kimi?.["kimi-k2.7-code-highspeed"]);
+  });
+
+  it("整段剥离绝不跨段误匹配：kimi-k2.7-codex 不吃 kimi-k2.7-code 的钉", () => {
+    // 文本前缀 kimi-k2.7-code ⊂ kimi-k2.7-codex 但跨了段边界——子串模糊
+    // 匹配会误命中（qwen4x 吃 qwen4 的错误形状），整段剥离不会。
+    expect(supportedEfforts("kimi", "kimi-k2.7-codex")).toEqual(ALL);
+    expect(supportedEfforts("kimi", "kimi-k2.7-codex-20261028")).toEqual(ALL);
+  });
+
+  it("单段名无剥尾空间（剥到根仍未钉）→ 缺省档", () => {
+    expect(supportedEfforts("kimi", "kimi-k2.7x")).toEqual(ALL);
+  });
+
+  it("registry efforts 覆盖列仍整卡优先于族回退（逃生口不因回退收窄）", () => {
+    const profiles = effectiveProfiles(new Map([
+      ["kimi", { baseUrl: "https://api.moonshot.cn/anthropic", efforts: ["high"] }],
+    ]));
+    expect(supportedEfforts("kimi", "kimi-k2.7-code-2026-10-01", profiles)).toEqual(["high"]);
+  });
+});
+
 describe("supportedEfforts — 覆盖列生效（R1 fail-closed 但可逃生）", () => {
   it("registry efforts 覆盖整卡替换（含模型钉——目录过时时的用户逃生口）", () => {
     const profiles = effectiveProfiles(new Map([

@@ -62,10 +62,58 @@ function familyEfforts(profile: CatalogProfile): readonly ReasoningEffort[] {
   return REASONING_EFFORTS.filter((e) => map[e] !== null);
 }
 
+/** Model-pin lookup with the family-prefix fallback (调研 140 #3, qwen
+ *  24aab3c1): dated snapshots and alias spellings — `qwen4-max-2026-10-01`,
+ *  `glm-5.3-air-20261120`, quantized local weights — never land in the exact
+ *  pin table, so they fell through to the family default and silently LOST
+ *  the pin's knowledge (kimi-k2.7-code's no-`none` edge). After the exact
+ *  lookup misses, strip trailing WHOLE `-` segments and try each remaining
+ *  prefix longest-first (`qwen4-max-2026-10-01` → `qwen4-max` → `qwen4`);
+ *  the first prefix that is itself a pin key inherits its set.
+ *
+ *  Whole-segment stripping ONLY — never substring matching: `kimi-k2.7-codex`
+ *  must NOT inherit `kimi-k2.7-code`'s pin (the textual prefix crosses a
+ *  segment boundary; only removing a complete trailing suffix counts — the
+ *  `qwen4x`-eats-`qwen4` shape is exactly what this refuses). An exact key
+ *  beats every fallback prefix.
+ *
+ *  Verification provenance, recorded HERE (the return shape is a bare set —
+ *  annotating it would change the public type, so the ledger is this
+ *  comment, mirrored in the tests): a fallback hit is ONE NOTCH below an
+ *  exact pin. Exact = the platform docs speak about that very spelling;
+ *  inherited = the docs speak about the family head. Consumers (137 D1's
+ *  sanitizeModelSelection, the engine boot preflight, the 139 E16 ladder's
+ *  static pre-arm) keep treating it as catalog-known — the set gates exactly
+ *  the same — but any audit of「已验证」claims must read inherited hits as
+ *  family-level, not model-level. Pure. */
+function pinnedEfforts(
+  provider: string | undefined,
+  model: string,
+): readonly ReasoningEffort[] | undefined {
+  const perProvider = MODEL_EFFORT_PINS[provider ?? ""];
+  if (perProvider === undefined) return undefined;
+  const exact = perProvider[model];
+  if (exact !== undefined) return exact;
+  // 截尾方向唯一：只剥完整尾段试前缀（dated/alias 后缀），绝不子串模糊。
+  let candidate = model;
+  for (
+    let dash = candidate.lastIndexOf("-");
+    dash > 0;
+    dash = candidate.lastIndexOf("-")
+  ) {
+    candidate = candidate.slice(0, dash);
+    const inherited = perProvider[candidate];
+    if (inherited !== undefined) return inherited;
+  }
+  return undefined;
+}
+
 /** The supported effort set for a (provider, model) pair, or undefined when
  *  the provider is unknown (custom-without-row, blank) — the caller degrades
  *  to「未验证」, never blocks. Precedence: registry `efforts` override
- *  (wholesale, beats model pins) > model pin > derived family set. Pure. */
+ *  (wholesale, beats model pins) > model pin (exact, then family-prefix
+ *  inherited — 调研 140 #3, provenance one notch below exact per
+ *  pinnedEfforts' ledger) > derived family set. Pure. */
 export function supportedEfforts(
   provider: string | undefined,
   model: string,
@@ -74,7 +122,7 @@ export function supportedEfforts(
   const profile = profileFor(provider, profiles);
   if (profile === undefined) return undefined;
   if (profile.efforts !== undefined) return profile.efforts;
-  const pinned = MODEL_EFFORT_PINS[provider ?? ""]?.[model];
+  const pinned = pinnedEfforts(provider, model);
   if (pinned !== undefined) return pinned;
   return familyEfforts(profile);
 }

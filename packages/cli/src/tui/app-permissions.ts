@@ -9,6 +9,7 @@ import {
   askAnswerToDecision,
   createSessionAllowlist,
   createPermissionSettingsWatcher,
+  createPathAliasResolver,
   decideRichPermission,
   immuneAskCeiling,
   withPermissionRequestHook,
@@ -54,6 +55,9 @@ const watcherRef = useRef(createPermissionSettingsWatcher(P.workspaceRoot, (line
     return true;
   },
 }));
+// 调研 140 #1 — deny/ask 路径规则的 symlink 别名双拼写（TUI 闸同律；与
+// watcher 同根，词法未命中才 realpath——正常流零新增 syscall）。
+const aliasResolve = useMemo(() => createPathAliasResolver(P.workspaceRoot), []);
 const richDecide = useCallback(
   async (toolName: string, input: Record<string, unknown>) =>
     decideRichPermission({
@@ -64,10 +68,11 @@ const richDecide = useCallback(
       input,
       session: allowlistRef.current,
       settings: await watcherRef.current.get(),
+      resolvePathAlias: aliasResolve,
       // M59 §2: web.allowDomains pre-approval (startup-loaded, v1-static).
       ...(P.webAllowDomains !== undefined && P.webAllowDomains.length > 0 ? { webAllowDomains: P.webAllowDomains } : {}),
     }),
-  [],
+  [aliasResolve],
 );
 
 // Warm the settings cache at mount so the first in-run gate call is
@@ -118,8 +123,9 @@ const subagentSidecarLayer = useMemo(
 );
 // ω99-21: the immune-ask ceiling for BOTH TUI gates — a hook allow never
 // clears the three bypass-immune ask layers. Stable identity (refs only),
-// so neither gate's memo/callback deps move.
-const immuneAsk = useMemo(() => immuneAskCeiling(() => watcherRef.current.get()), []);
+// so neither gate's memo/callback deps move. 调研 140 #1：ask 规则面共用
+// 别名双拼写（同一解析器实例）。
+const immuneAsk = useMemo(() => immuneAskCeiling(() => watcherRef.current.get(), aliasResolve), [aliasResolve]);
 const hookedDecide = useCallback(
   (toolName: string, input: Record<string, unknown>) =>
     withPermissionRequestHook(

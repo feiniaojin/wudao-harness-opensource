@@ -52,7 +52,7 @@ import { parseSessionFlags, parseSandboxFlags, parseProviderFlags, parsePluginFl
 // M64-A §A: the one-shot peer-messaging runtime (UDS inbox + registry).
 import { createPeerRuntime, readPeerDialogExpiry, sidecarMessageReview } from "./peer/runtime.js";
 import { buildPlanPrompt, buildPlanExecutionPrompt, createTodoBoardSource, planModeDenied, appendPlanApprovalTrace, planConfirmApproves } from "./plan.js";
-import { modeFromArgv, modeLabel, resolveInitialMode, createPermissionGate, toolMetaResolverFor, loadPermissionSettings, decideRichPermission, createDurableAskTierGate } from "./permission.js";
+import { modeFromArgv, modeLabel, resolveInitialMode, createPermissionGate, toolMetaResolverFor, loadPermissionSettings, decideRichPermission, createDurableAskTierGate, createPathAliasResolver } from "./permission.js";
 import { loadSidecarSettings, resolveSidecarRuntime, createSidecarFromConfig, type Sidecar } from "./sidecar.js";
 import { printBanner } from "./tui/banner.js";
 import { createBreakLineGuard, createCacheTrackingModel, formatUsageLine } from "./cache.js";
@@ -1799,12 +1799,14 @@ async function runReal(prompt: string, config: ProviderConfig, argv: string[], s
     // rules + tool.checkPermissions); only their ask layer is bypassed.
     const durableAskTier = process.env.WUDAO_SCHEDULE_RUN === "1";
     const durableSettings = durableAskTier ? loadPermissionSettings(workspaceRoot) : undefined;
+    // 调研 140 #1 — deny 面对无人在场的定时子进程最要紧：别名双拼写同律。
+    const durableAlias = createPathAliasResolver(workspaceRoot);
     const durableTierGate: typeof canUseTool = durableAskTier
       ? createDurableAskTierGate({
           getTools: () => tools,
           staticDeny: async (toolName, input) => {
             const settings = await durableSettings;
-            const d = decideRichPermission({ mode: "workspace", toolName, input, settings });
+            const d = decideRichPermission({ mode: "workspace", toolName, input, settings, resolvePathAlias: durableAlias });
             return d !== "ask" && d.behavior === "deny" ? d : undefined;
           },
         })

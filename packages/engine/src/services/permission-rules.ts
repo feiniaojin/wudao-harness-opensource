@@ -313,6 +313,44 @@ export function unsplittableCommand(toolName: string, input: Record<string, unkn
   return commandSegments(cmd) === null;
 }
 
+/** 调研 140 #1（codex 97ba28085d）——deny/ask 路径规则面的别名拼写解析器：
+ *  给定调用的原始 path，返回 realpath 解析后的「真实路径」拼写（工作区相对
+ *  与绝对两种；中间目录的 symlink 自然随全链解析归真）。解析失败（目标不
+ *  存在——写新文件场景词法拼写已是唯一真相 / 权限拒绝）返回空表，
+ *  fail-open 正确（工具层的 resolveWorkspacePath 仍守外边界）。IO 由注入
+ *  方提供（本模块零 IO），纯 spy 可测。 */
+export type PathAliasResolver = (rawPath: string) => readonly string[];
+
+/** 调研 140 #1 —— 规则表级的 deny/ask 匹配：先整表词法匹配（现状语义，
+ *  零开销快路径——命中或表空绝不 realpath）；整表词法未命中且携带解析器
+ *  且调用带 path 参数时，对目标做别名解析，真实路径拼写再过一遍规则——
+ *  命中即命中（返回命中的规则文本，deny 回执继续点名规则）。归一后与
+ *  词法拼写相同的别名跳过（重跑是纯浪费）。allow 面（会话/settings 放行、
+ *  回执）继续走 ruleMatches：别名只收紧不放宽（139 A1 宽进面窄不对称的
+ *  延续）。 */
+export function strictRuleListHit(
+  rules: readonly string[],
+  toolName: string,
+  input: Record<string, unknown>,
+  resolveAlias?: PathAliasResolver,
+): string | null {
+  for (const r of rules) {
+    if (strictRuleMatches(r, toolName, input)) return r;
+  }
+  if (rules.length === 0 || resolveAlias === undefined) return null;
+  const raw = input["path"];
+  if (typeof raw !== "string" || raw.trim() === "") return null;
+  const lexical = normalizePath(raw);
+  for (const alias of resolveAlias(raw)) {
+    if (normalizePath(alias) === lexical) continue;
+    const aliasInput = { ...input, path: alias };
+    for (const r of rules) {
+      if (strictRuleMatches(r, toolName, aliasInput)) return r;
+    }
+  }
+  return null;
+}
+
 function laneMatches(rule: string, toolName: string, input: Record<string, unknown>, strict: boolean): boolean {
   const trimmed = rule.trim();
   const colon = trimmed.indexOf(":");

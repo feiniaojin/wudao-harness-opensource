@@ -9,7 +9,7 @@ import {
   type ImageBlock,
   type ModelInput,
 } from "@wudao-org/core";
-import type { ProviderConfig } from "./config.js";
+import { systemPromptHasContent, type ProviderConfig } from "./config.js";
 import { resolveInputModalities, type InputModality } from "./models.js";
 import { restoreToolCallId } from "./tool-call-ids.js";
 import { toOpenAIMessage } from "./openai-messages.js";
@@ -298,7 +298,9 @@ export async function imageWireMessages(
   };
 
   const replay = config.reasoningReplay ?? "never";
-  const out: unknown[] = [{ role: "system", content: input.systemPrompt }];
+  // 调研 140 #2：空串/纯白白 system → 整条消息省略（与 toOpenAIRequest 同一
+  // canonical 谓词；OpenAI 兼容网关族对 {"role":"system","content":""} 400）。
+  const out: unknown[] = systemPromptHasContent(input.systemPrompt) ? [{ role: "system", content: input.systemPrompt }] : [];
   let toolImages: ImageBlock[] = [];
   const flushToolImages = (): void => {
     if (toolImages.length === 0) return;

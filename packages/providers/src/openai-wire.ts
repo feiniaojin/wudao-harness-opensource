@@ -3,7 +3,7 @@
 // 请求体装配 toOpenAIRequest/assembleOpenAIBody/buildOpenAIRequestBody）。
 import type { ModelInput, ModelUsage } from "@wudao-org/core";
 import { offloadRequestFiles } from "@wudao-org/core";
-import { mandatoryRepairReasoningBody, reasoningFormatBody, resolveReasoningContext, type ProviderConfig, type ReasoningEffort, type ReasoningReplay } from "./config.js";
+import { mandatoryRepairReasoningBody, reasoningFormatBody, resolveReasoningContext, systemPromptHasContent, type ProviderConfig, type ReasoningEffort, type ReasoningReplay } from "./config.js";
 import { clampEffortToAccepted } from "./model-failure.js";
 import { isCappedReasoning, toOpenAIMessage } from "./openai-messages.js";
 import { inputHasImages, imageWireMessages, type ImageRequestContext } from "./openai-images.js";
@@ -314,8 +314,10 @@ export function replayedReasoningTokens(messages: readonly ModelInput["messages"
 }
 
 function toOpenAIRequest(config: ProviderConfig, input: ModelInput, mr: MandatoryReasoningCall) {
+  // 调研 140 #2：空串/纯白白 system → 整条消息省略（OpenAI 兼容网关族对
+  // {"role":"system","content":""} 400）；非空照发，content 永不 trim。
   const messages = [
-    { role: "system", content: input.systemPrompt },
+    ...(systemPromptHasContent(input.systemPrompt) ? [{ role: "system", content: input.systemPrompt }] : []),
     ...input.messages.map((m) => toOpenAIMessage(m, config.reasoningReplay ?? "never", config.reasoningWireConvention ?? "on-reasoning-only")),
   ];
   return assembleOpenAIBody(config, input, messages, mr);

@@ -5,7 +5,7 @@ import { createKeyPool, cooldownClassForStatus } from "./key-pool.js";
 import { createRatePauseWindow, DEFAULT_RATE_PAUSE_MS, type RatePauseWindow } from "./rate-pause.js";
 import type { KeyPool } from "./key-pool.js";
 import type { ProviderConfig } from "./config.js";
-import { validatedInputEffort, effectiveReasoningEffort, type ReasoningEffort } from "./config.js";
+import { validatedInputEffort, effectiveReasoningEffort, systemPromptHasContent, type ReasoningEffort } from "./config.js";
 import type { ProviderOptions } from "./openai-compatible.js";
 import { applyWirePersona, mergeBodyOverlay } from "./persona/apply.js";
 import { gatewayExtraHeaders } from "./header-validation.js";
@@ -181,7 +181,9 @@ function buildAnthropicRequestBody(config: ProviderConfig, input: ModelInput): R
   return {
     model: config.model,
     max_tokens: maxTokens,
-    system: input.systemPrompt,
+    // 调研 140 #2：空串/纯白白 system → `system` 键整体省略（同一 canonical
+    // 谓词；退化形态不上 wire）；非空照发原样，键位不变。
+    ...(systemPromptHasContent(input.systemPrompt) ? { system: input.systemPrompt } : {}),
     messages: toAnthropicMessages(messages),
     tools: input.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })),
     ...(budget !== undefined ? { thinking: { type: "enabled", budget_tokens: budget } } : {}),

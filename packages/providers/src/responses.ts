@@ -8,7 +8,7 @@ import { MissingRuntimeKeyError } from "./model-failure.js";
 import { createRatePauseWindow, DEFAULT_RATE_PAUSE_MS, type RatePauseWindow } from "./rate-pause.js";
 import type { KeyPool } from "./key-pool.js";
 import type { ProviderConfig } from "./config.js";
-import { validatedInputEffort, effectiveReasoningEffort } from "./config.js";
+import { validatedInputEffort, effectiveReasoningEffort, systemPromptHasContent } from "./config.js";
 import type { ProviderOptions } from "./openai-compatible.js";
 import { applyWirePersona, mergeBodyOverlay } from "./persona/apply.js";
 import { gatewayExtraHeaders } from "./header-validation.js";
@@ -96,7 +96,9 @@ function buildResponsesRequestBody(config: ProviderConfig, input: ModelInput): R
   const effort = effectiveReasoningEffort(input, config);
   return {
     model: config.model,
-    instructions: input.systemPrompt,
+    // 调研 140 #2：空串/纯白白 system → `instructions` 键整体省略（同一
+    // canonical 谓词；退化形态不上 wire）；非空照发原样，键位不变。
+    ...(systemPromptHasContent(input.systemPrompt) ? { instructions: input.systemPrompt } : {}),
     input: toResponsesInput(messages),
     tools: input.tools.map((t) => ({ type: "function", name: t.name, description: t.description, parameters: t.parameters, strict: false })),
     ...(effort !== undefined && effort !== "none" ? { reasoning: { effort } } : {}),

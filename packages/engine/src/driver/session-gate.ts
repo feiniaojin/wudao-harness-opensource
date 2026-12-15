@@ -3,7 +3,7 @@
 // agentRootBox/driverBox/toolsBox/initialMode 收进 ctx 显式线程；watcher/
 // richDecide/sidecarLayer/permissionLayer 变为构造器内部实现细节）。
 import type { PermissionDecision, Tool } from "@wudao-org/core";
-import { decideRichPermission, createSessionAllowlist, createPermissionSettingsWatcher, withSidecarLayer, withPermissionRequestHook, toolMetaResolverFor, applyAskAnswer, recordAskRules, immuneAskCeiling } from "../services/permission.js";
+import { decideRichPermission, createSessionAllowlist, createPermissionSettingsWatcher, createPathAliasResolver, withSidecarLayer, withPermissionRequestHook, toolMetaResolverFor, applyAskAnswer, recordAskRules, immuneAskCeiling } from "../services/permission.js";
 import type { Mode, AskAnswer, SessionAllowlist } from "../services/permission.js";
 import { persistAllowRule } from "../commands/permissions.js";
 import type { AgentDriver } from "./agent-driver.js";
@@ -56,6 +56,11 @@ export async function createSessionPermissionGate(ctx: SessionGateCtx): Promise<
     root: () => agentRootBox.current,
   });
   await watcher.get(); // warm the cache: the first in-run gate call is fs-free
+  // 调研 140 #1（codex 97ba28085d）— deny/ask 路径规则的 symlink 别名双拼写：
+  // 词法未命中时 realpath 真实路径再过一遍规则，deny 不再被 `link/secret`
+  // 绕过。根取 ctx.workspaceRoot（工具路径解析所对的同一根；P1-7 的
+  // agentRootBox 只重根 settings 层的加载，不改路径拼写面）。
+  const aliasResolve = createPathAliasResolver(workspaceRoot);
   const richDecide = async (toolName: string, input: Record<string, unknown>): Promise<PermissionDecision | "ask"> =>
     decideRichPermission({
       mode: driverBox.current?.getMode() ?? initialMode,
@@ -63,6 +68,7 @@ export async function createSessionPermissionGate(ctx: SessionGateCtx): Promise<
       input,
       session: allowlist,
       settings: await watcher.get(),
+      resolvePathAlias: aliasResolve,
       // M59 §2: web.allowDomains pre-approval (startup-loaded, v1-static).
       ...(props.webAllowDomains !== undefined && props.webAllowDomains.length > 0 ? { webAllowDomains: props.webAllowDomains } : {}),
     });
@@ -130,7 +136,8 @@ export async function createSessionPermissionGate(ctx: SessionGateCtx): Promise<
       sidecarPresent: props.sidecar !== undefined,
       // ω99-21: the immune-ask ceiling — a hook allow never clears the three
       // bypass-immune ask layers (same predicate every gate composes).
-      immuneAsk: immuneAskCeiling(() => watcher.get()),
+      // 调研 140 #1：ask 规则面共用别名双拼写（与 richDecide 同一解析器）。
+      immuneAsk: immuneAskCeiling(() => watcher.get(), aliasResolve),
       ...(sidecarLayer !== undefined ? { classify: sidecarLayer } : {}),
     },
   );
