@@ -27,7 +27,7 @@ export function recoveryFor(errorText: string): RecoveryHint {
   const t = errorText.toLowerCase();
   if (/截断|truncat|finish_reason|too long|超出.*长度|length limit/.test(t) || /截断/.test(errorText)) {
     return {
-      hint: "回复被截断了——内容太长,模型只写了一半。",
+      hint: "回复被截断了——内容太长，模型只写了一半。",
       action: { label: "发送「继续」让模型接着写", text: "继续" },
     };
   }
@@ -40,7 +40,7 @@ export function recoveryFor(errorText: string): RecoveryHint {
   if (/timeout|timed out|econn|enotfound|network|fetch failed|connection|网络/.test(t)) {
     return { hint: "连不上模型服务——检查网络后重试。" };
   }
-  return { hint: "可以重试一次;若再次失败,把任务拆小一点、换个说法再描述。" };
+  return { hint: "可以重试一次；若再次失败，把任务拆小一点、换个说法再描述。" };
 }
 
 export function SimpleErrorCard({ text, onAction }: {
@@ -55,7 +55,7 @@ export function SimpleErrorCard({ text, onAction }: {
       <div className="err-head"><Icon name="triangle-alert" size={13} /> 出错了</div>
       <div className="err-text">{lines.join("\n")}</div>
       {total > CARD_LINE_CAP ? (
-        <div className="activity-foot">{`⋯ 共 ${total} 行,已显示前 ${CARD_LINE_CAP} 行`}</div>
+        <div className="activity-foot">{`⋯ 共 ${total} 行，已显示前 ${CARD_LINE_CAP} 行`}</div>
       ) : null}
       <div className="err-recovery">
         <span className="label">怎么办:</span>

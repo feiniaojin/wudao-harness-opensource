@@ -136,7 +136,7 @@ describe("ω99-236 R3(j) — 开关初值=设置回载；toggle → settingsSet 
     const setOp = [...ops].reverse().find((o) => o.op.op === "settingsSet");
     expect(setOp?.op).toMatchObject({ op: "settingsSet", key: "docSuite.enabled", value: true });
     await replyLatest(h, "settingsSet", { key: "docSuite.enabled", saved: true });
-    expect(h.container.querySelector(".settings-toasts")?.textContent).toContain("文档三件套已开启 —— 下会话生效");
+    expect(h.container.querySelector(".app-toasts")?.textContent).toContain("文档三件套已开启 —— 下会话生效");
     // The landed write re-reads settingsStatus (the page's refresh seam).
     await replyLatest(h, "settingsStatus", statusWith(true));
     expect(docToggle(h.container).checked).toBe(true);
@@ -156,7 +156,7 @@ describe("ω99-236 R3(j) — 开关初值=设置回载；toggle → settingsSet 
     // Pending: the op is unanswered — the toggle disables (no silent double-fire).
     expect(docToggle(h.container).disabled).toBe(true);
     await replyLatest(h, "settingsSet", { key: "docSuite.enabled", saved: false });
-    expect(h.container.querySelector(".settings-toasts")?.textContent).toContain("文档三件套已关闭 —— 下会话生效");
+    expect(h.container.querySelector(".app-toasts")?.textContent).toContain("文档三件套已关闭 —— 下会话生效");
     await replyLatest(h, "settingsStatus", statusWith(false));
     expect(docToggle(h.container).disabled).toBe(false);
     expect(docToggle(h.container).checked).toBe(false);

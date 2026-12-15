@@ -135,11 +135,11 @@ async function submitLine(h: Harness, text: string): Promise<void> {
 // P1 — the busy refusals for /resume and /edit join the Chinese family.
 // ---------------------------------------------------------------------------
 describe("ui-review-r5 P1 — busy-refusal copy (Chinese, the r4 family)", () => {
-  it("/resume while busy reads 「⚠️ 运行中无法 /resume（任务进行中）」 — the unified r7 family", async () => {
+  it("/resume while busy reads 「运行中无法恢复会话（任务进行中）」 — the unified r7 family (144 P1 词面)", async () => {
     const h = await connectedApp();
     sendState(h, { busy: true });
     await submitLine(h, "/resume");
-    expect(h.container.textContent).toContain("⚠️ 运行中无法 /resume（任务进行中）");
+    expect(h.container.textContent).toContain("运行中无法恢复会话（任务进行中）");
     expect(h.container.textContent).not.toContain("cannot /resume");
     // Refused before the wire: no sessions op left the socket. ω99-156: the
     // ONE sessions op on the wire is App's boot-time activeName read (this
@@ -148,11 +148,11 @@ describe("ui-review-r5 P1 — busy-refusal copy (Chinese, the r4 family)", () =>
     expect(opFrames(h).filter((o) => o.op.op === "sessions").length).toBe(1);
   });
 
-  it("/edit while busy reads 「⚠️ 运行中无法 /edit（任务进行中）」", async () => {
+  it("/edit while busy reads 「运行中无法编辑上一条（任务进行中）」 (144 P1 词面)", async () => {
     const h = await connectedApp();
     sendState(h, { busy: true });
     await submitLine(h, "/edit 1");
-    expect(h.container.textContent).toContain("⚠️ 运行中无法 /edit（任务进行中）");
+    expect(h.container.textContent).toContain("运行中无法编辑上一条（任务进行中）");
     expect(h.container.textContent).not.toContain("cannot /edit");
     expect(opFrames(h).some((o) => o.op.op === "edit")).toBe(false);
   });
@@ -259,6 +259,6 @@ describe("ui-review-r5 I2 — no restart-myth copy", () => {
     ) as HTMLButtonElement;
     expect(glmUse).toBeDefined();
     expect(glmUse.disabled).toBe(false);
-    expect(glmUse.title).toContain("/provider glm");
+    expect(glmUse.title).toContain("切换到 glm"); /* 144 P1：/provider 出清 */
   });
 });

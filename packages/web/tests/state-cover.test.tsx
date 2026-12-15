@@ -513,7 +513,8 @@ describe("statecover C9 — the recents menu's loading row", () => {
 // section pins the row copy that would otherwise be unpinned.
 // ---------------------------------------------------------------------------
 describe("statecover E — ResumePicker row copy", () => {
-  it("rows say N 条消息; an empty row says 暂无会话; the cancel button is 取消 (Esc)", () => {
+  it("rows say N 条消息; an empty row falls to the id8 ladder + （空会话） preview; 取消 (Esc) stays", () => {
+    /* 144 P3：行兜底随共享词源并轨——「暂无会话」是列表级空态（SessionListEmpty），不是行级 fallback。 */
     const c = mount(
       <ResumePicker
         rows={[
@@ -528,7 +529,9 @@ describe("statecover E — ResumePicker row copy", () => {
     const rows = [...c.querySelectorAll(".pickrow")] as HTMLElement[];
     expect(rows[0]?.textContent).toContain("4 条消息");
     expect(rows[0]?.textContent).not.toContain("4 msg");
-    expect(rows[1]?.textContent).toContain("暂无会话");
+    expect(rows[1]?.textContent).toContain("wudao-b-"); /* 三梯末位 id8（id 截 8 字；144 P4 补预览行——空档「（空会话）」同侧栏词源） */
+    expect(rows[1]?.textContent).not.toContain("暂无会话"); /* 旧行级 fallback 退役 */
+    expect(rows[1]?.textContent).toContain("2026-08-15"); /* 相对时间梯：一周外落 ISO 日期（144 P3 并轨） */
     expect([...c.querySelectorAll(".btnrow button")].some((b) => b.textContent === "取消 (Esc)")).toBe(true);
   });
 });

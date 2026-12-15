@@ -242,7 +242,7 @@ describe("ui-review-r2 C1 — the unified /clear path", () => {
     // view wiped locally with the offline receipt.
     expect(hasOp(h, (o) => o.op === "submit")).toBe(false);
     expect(container.textContent).not.toContain("离线前的对话");
-    expect(container.textContent).toContain("离线：仅视图");
+    expect(container.textContent).toContain("离线：仅重置了视图"); /* 144 P1：词面随标点归一 */
   });
 });
 
@@ -571,7 +571,9 @@ describe("ui-review-r2 I8 — live mode flip + sidebar refresh", () => {
     click(h.container.querySelector(".settings-head button"));
     expect(h.container.querySelector(".settings-page")).toBeNull();
     expect(h.container.querySelector(".simple")).not.toBeNull();
-    expect(h.container.textContent).toContain("已切换到简洁模式 — 重载后完全生效");
+    // 144 P4 §1：换面就地带状态保序，回执不再教「重载后完全生效」。
+    expect(h.container.textContent).toContain("已切换到简洁模式");
+    expect(h.container.textContent).not.toContain("重载后完全生效");
   });
 
   it("the sidebar refetches when the active session changes", async () => {
@@ -704,7 +706,7 @@ describe("ui-review-r2 review — follow-up pins", () => {
     click(h.container.querySelector(".topbar .new-chat"));
     expect(h.container.querySelector(".modal-card")).toBeNull(); // no confirm opened
     expect(hasOp(h, (o) => o.op === "submit" && o.text === "/clear")).toBe(false);
-    expect(h.container.textContent).toContain("⚠️ 运行中无法 /clear（任务进行中）"); // the refusal notice (r4 P2 tone, r7 P1 unified suffix)
+    expect(h.container.textContent).toContain("运行中无法清空对话（任务进行中）"); // the refusal notice (r4 P2 tone, r7 P1 unified suffix; 144 P1 词面)
   });
 
   it("a parked draft is DROPPED when the unhide crosses a session switch", async () => {

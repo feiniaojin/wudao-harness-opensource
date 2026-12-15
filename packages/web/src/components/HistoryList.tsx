@@ -30,7 +30,8 @@ import { SEP } from "../theme.js";
 import { firstLine } from "../log.js";
 import { IconChevronDown, IconChevronRight, IconCheck } from "./icons.js";
 import { Icon } from "./Icon.js";
-import { classifyNotice } from "../notice-variant.js";
+import { classifyNotice, type ClassifiedNotice, type NoticeVariant } from "../notice-variant.js";
+import type { StampedNotice } from "./app-consts.js";
 // M76-ux2 §2: the long-output cap + its 展开/收起 toggle — the SAME contract
 // the unified tool card renders (one cap module, two shells).
 // 0.3.82（0.3.81 凌乱反馈）: the EDIT entry rode the shared collapsed-row card
@@ -73,9 +74,10 @@ export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, on
    *  client.edit door). */
   onForkTurn?(n: number): void;
   /** 2026-12-10 会话流四修 Task3: the bubble chain's 复制 receipt channel
-   * (「已复制」/「⚠️ 剪贴板不可用」). Absent (the simple face's bare
-   * HistoryItem mounts) → no 复制 button, zero crash. */
-  notify?(text: string): void;
+   * (「已复制」/「剪贴板不可用」——144 P1 后 warn 走显式 variant 参数).
+   * Absent (the simple face's bare HistoryItem mounts) → no 复制 button,
+   * zero crash. */
+  notify?(text: string, variant?: NoticeVariant): void;
   /** 0.3.82: the edit entry rides the shared EditCard, which mounts at
    *  tool-call START — without this flag the collapsed row would claim ✓
    * while the write is still in flight. The App passes an IDENTITY-STABLE
@@ -184,7 +186,7 @@ function UserTurn({ entry, fork, forkN, onForkTurn, notify }: {
   readonly fork?: boolean;
   readonly forkN?: number | null;
   readonly onForkTurn?: (n: number) => void;
-  readonly notify?: (text: string) => void;
+  readonly notify?: (text: string, variant?: NoticeVariant) => void;
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const truncated = entry.text.includes("\n");
@@ -212,7 +214,9 @@ function UserTurn({ entry, fork, forkN, onForkTurn, notify }: {
                   type="button"
                   className="bub-act"
                   onClick={async () => {
-                    notify((await copyToClipboard(entry.text)) ? "已复制" : "⚠️ 剪贴板不可用");
+                    const ok = await copyToClipboard(entry.text);
+                    if (ok) notify("已复制");
+                    else notify("剪贴板不可用", "warn");
                   }}
                 >
                   复制
@@ -274,6 +278,15 @@ function InjectedCard({ entry }: { readonly entry: NoticeEntry }): React.JSX.Ele
   );
 }
 
+/** 144 P1（⚠️ 前缀清退）：通知变体的单一读点——本地戳入的条目带显式
+ * variant（app-consts 的 StampedNotice 加宽，mergeLocalNotes 落位），优先
+ * 读它；classifyNotice 前缀识别退为兜底（wire 侧历史条目/引擎运行时拼串
+ * 仍可带前缀——渲染契约对两种来源都不变）。 */
+const noticeOf = (entry: NoticeEntry): ClassifiedNotice => {
+  const stamped = entry as StampedNotice;
+  return stamped.variant !== undefined ? { variant: stamped.variant, text: entry.text } : classifyNotice(entry.text);
+};
+
 function NoticeBubble({ entry }: { readonly entry: NoticeEntry }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const hasDetail = entry.detail !== undefined && entry.detail.length > 0;
@@ -285,7 +298,10 @@ function NoticeBubble({ entry }: { readonly entry: NoticeEntry }): React.JSX.Ele
   // P2 通知变体制（§6.4）：警示/成功/信息前缀在渲染面识别并剥离——语义由变体
   // （色 + 前导 12px 细线字形）承担，位图 emoji 不再上屏。新代码不要写
   // 前缀（见 src/notice-variant.ts）。
-  const notice = classifyNotice(entry.text);
+  // 144 P1（⚠️ 前缀清退）：本地戳入的通知带显式 variant（app-consts
+  // StampedNotice），优先读；classifyNotice 退为兜底（wire 侧历史条目
+  // 与运行时拼串仍可带前缀）。
+  const notice = noticeOf(entry);
   return (
     <div className="entry-notice">
       <span
@@ -461,7 +477,8 @@ function NoticeGroup({ text, entries }: { readonly text: string; readonly entrie
   const [open, setOpen] = useState(false);
   // P2 通知变体制（§6.4）：折叠头同单条通知——前缀剥离 + 变体色（warn 族
   // 折叠串在头行就带警示语气，不必展开逐条看）。
-  const notice = classifyNotice(text);
+  // 144 P1：折叠头取首条的显式 variant（同文折叠 ⇒ 同语气）。
+  const notice = entries.length > 0 ? noticeOf(entries[0] as NoticeEntry) : classifyNotice(text);
   return (
     <div className="noticegroup" data-open={open}>
       <button type="button" className="grp-head" data-variant={notice.variant} aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -544,7 +561,7 @@ export const HistoryList = React.memo(function HistoryList({ history, onAction, 
   /** 2026-12-10 会话流四修 Task3: the bubble chain's 复制 receipt channel —
    * the App's stable notice callback (the ChatColumn seam), threaded to
    * the user rows' UserTurn. */
-  notify?(text: string): void;
+  notify?(text: string, variant?: NoticeVariant): void;
   /** ω99-258: historyKeys of branch-entered turns (the ⑂ badge source) — a
    *  PROP (not a ref-reading predicate) so a new badge re-renders this list:
    *  this component is memoized, and a stable-callback prop alone would bail

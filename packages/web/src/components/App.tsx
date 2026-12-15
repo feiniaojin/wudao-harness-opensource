@@ -6,13 +6,13 @@
 // the modal layer (permission ask, /resume picker, /clear confirm).
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { HistoryEntry, SessionRow, SessionSearchHit, SettingsStatus, UiClient, ImageAttachmentRefWire, FileBlockWire } from "../protocol.js";
-import { MAX_RECONNECT_ATTEMPTS } from "../protocol.js";
 // 弧 δ — the busy-row detach op handler (module-level).
 import { makeDetachHandler } from "../detach-op.js";
 // M64-visual §4: the theme/accent channel — applyTheme/readTheme (Task 1) +
 // the accent twin; the ui.theme/ui.accent settings keys persist the pick.
 import { applyAccent, applyTheme, readAccent, readTheme, type ThemeName } from "../theme.js";
-import { matrixReady, wizardShouldShow } from "../wizard.js";
+// 144 P4 §1：matrixReady 随横幅族外提 AppBanners（此间只留向导门判定）。
+import { wizardShouldShow } from "../wizard.js";
 import { useUi } from "../use-ui.js";
 // 多 driver 并发弧 C — 车道视图层（视图派生/按会话分键的视图状态/侧栏徽标
 // 集/点击三路决策）+ 两个外提钩子（行数抵扣，行为零变）。
@@ -68,8 +68,14 @@ import { ChatColumn } from "./ChatColumn.js";
 import { AdvancedShell } from "./AdvancedShell.js";
 // P5 T5.3 续（F2）外提：弹框/覆盖层层（App.tsx 瘦身弧，纯搬家）。
 import { AppModals } from "./AppModals.js";
+// 144 P4 §1 外提（App.tsx 行数抵扣，DOM 逐字节随迁）：无 Key 只读横幅 +
+// 重连中次级条 + 重连放弃琥珀带。
+import { AppBanners } from "./AppBanners.js";
+// 144 P3 §2/§3 — 主面 toast 反馈层（与设置页共享 .app-toast 面）+ warn
+// 失败族的「下一步」分类器。
+import { ToastStack, nextStepFor, useToastStack } from "./ToastStack.js";
 // P5 T5.3 续（F2）外提：顶栏（App.tsx 瘦身弧，纯搬家）。
-import { TopBar } from "./TopBar.js";
+import { TopBar, TOPBAR_CHROME } from "./TopBar.js";
 import { Dashboard } from "./Dashboard.js";
 import type { ShieldMode } from "./ShieldSelector.js";
 // M74-ide §3: the advanced shell's data panels — the lazy file tree (left)
@@ -116,7 +122,7 @@ import { attachmentSendErrorText, fileSendErrorText } from "../attachments.js";
 // ω99-151: IME 组合期键盘守卫的 A 层（纯函数）——两个 picker 的 onKeyDown
 // 顶置接线（组合确认=误开文件/误切会话）。
 import { imeEnd, imeStart, imeSwallows, type ImeGuardState } from "./ime-guard.js";
-import { useJumpBottom } from "../use-jump-bottom.js";
+import { useJumpBottom, type ChatScrollSeed } from "../use-jump-bottom.js";
 import { usePointerInputMode } from "../use-pointer-input-mode.js";
 // doc-138 — the App-held submitted-prompt history (the InputBox controlled
 // pair's data side + the connect-time project-history seed's merge rule).
@@ -141,7 +147,6 @@ import {
 } from "./app-consts.js";
 import {
   SESSION_PICKER_CAP,
-  SESSION_PREVIEW_CAP,
   SessionConfirmActions,
   SessionDelButton,
   SessionPicker,
@@ -154,6 +159,7 @@ import {
 export { nextComposerTip, pathCharsWithHits, MAX_LOCAL_NOTICES, appendNotice, mergeLocalNotes, FileSearch } from "./app-consts.js";
 export { SessionPicker } from "./app-panels.js";
 import { NewChatConfirm } from "./app-panels.js";
+import type { NoticeVariant, NotifyOptions } from "../notice-variant.js";
 export { NewChatConfirm };
 export type { LocalNote } from "./app-consts.js";
 
@@ -259,22 +265,43 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
   // ref would still hold the PRE-bump epoch and the receipt would die in the
   // generation-wipe effect below. client is referentially stable for the
   // App's lifetime, so [client] deps keep notify as stable as [] was.
-  const notify = useCallback((text: string): void => {
+  // 144 P1（⚠️ 前缀清退）：notify 增显式 variant 参数（notice-variant.ts
+  // 预告的路线）——警示/成功语气不再写进文案位图前缀，调用点直接声明；
+  // classifyNotice 识别层退为兜底（引擎侧运行时拼串等外部来源仍可带前缀）。
+  // 144 P3 §2（反馈即时性）：带显式 variant 的调用另走主面 toast 栈
+  //（.app-toasts——设置页 iter4 语义推广到主面；warn=失败/拒绝、ok=完成
+  // 确认，info 不上屏——持久 note 语义零变，toast 是加法层）。
+  const { toasts: appToasts, push: pushToast, dismiss: dismissToast, clear: clearToasts } = useToastStack();
+  const notify = useCallback((text: string, variant?: NoticeVariant, opts?: NotifyOptions): void => {
     // ui-review-r3 I7: consecutive duplicates fold (×N) and the list caps at
     // 50 — an unattended loop no longer stacks the same row forever.
     // ω99-276（续，标记见上）③: the stamp is (length, epoch) — the note's
     // cursor AND its view generation (cleared on the next generation wipe).
     // 弧 C：戳在「正在看的车道」的视图代上（副车道=lanes[sid] 现值），绝不跨车道。
-    const live = client.getSnapshot();
-    const v = viewRef.current;
-    const lane = v.sid !== null ? live.lanes?.[v.sid] : undefined;
-    viewsRef.current.stampNote(
-      v.key,
-      text,
-      lane !== undefined ? lane.history.length : live.history.length,
-      lane !== undefined ? lane.historyEpoch : live.historyEpoch,
-    );
-  }, [client]);
+    // 144 P4 §4（P3 遗留裁定）：transient=纯拒绝族（运行中无法…）降
+    // toast-only——「什么都没发生」的守卫反馈不进持久转录（toast 栈带
+    // role=status 补位 SR 通告）。
+    if (opts?.transient !== true) {
+      const live = client.getSnapshot();
+      const v = viewRef.current;
+      const lane = v.sid !== null ? live.lanes?.[v.sid] : undefined;
+      viewsRef.current.stampNote(
+        v.key,
+        text,
+        lane !== undefined ? lane.history.length : live.history.length,
+        lane !== undefined ? lane.historyEpoch : live.historyEpoch,
+        variant,
+      );
+    }
+    if (variant !== undefined) pushToast(text, variant);
+  }, [client, pushToast]);
+
+  // 144 P3 §2（续）：视图代换清栈——切会话/车道后，旧视图的瞬态回执不悬到
+  // 新视图（持久 note 的 epoch 过滤同款语义，toast 侧的收口）。轮转出的
+  // 新回执在 key 变化之后 push，不受影响。
+  useEffect(() => {
+    clearToasts();
+  }, [view.key, clearToasts]);
 
   // P5 T5.3 续（F2）外提：IDE 面板几何族在 use-panel-layout.ts——tabs 标签带
   //（开/关/满逐出/drop 缝/Ctrl+W·Tab·1..9 短路）/三栏折叠/双栏宽度（拖·键盘·
@@ -372,7 +399,14 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
   const refreshGateStatus = useCallback((): void => {
     client
       .settingsStatus()
-      .then(setGateStatus)
+      .then((s) => {
+        setGateStatus(s);
+        // 144 P4 §1（模式切换去重载）：uiMode 的重应用不再只住挂载/重连效应
+        // ——向导完成（ui.defaultMode=simple 的落盘点）也走本缝，壳随读到的
+        // 持久真值就地翻面，不再「下次打开才生效」（审计 144 根因 1 的残留
+        // 半口）。回执先落盘后重读，读到的一定是刚写的值——chip 流同值幂等。
+        setUiMode(s.settings.uiDefaultMode ?? "advanced");
+      })
       .catch(() => { /* the banner decision keeps the last known matrix */ });
   }, [client]);
 
@@ -623,7 +657,24 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
   // no re-render in between. 0.3.4 反馈（会话上下晃）: tail-follow moved INTO
   // the seam (stickRef, scroll-event-driven) — the local render-time
   // `atBottom` read raced streaming ticks and wobbled; see use-jump-bottom.
-  const { onScroll: onChatScroll, jump: jumpToBottom, show: showJumpBottom } = useJumpBottom(chatRef);
+  // 144 P4 §1（模式切换去重载）：换面滚动位保序——App 持镜像（三面的
+  // scroll 事件都先报 scrollTop：共享列经此处的 seamed 包装、简洁面经
+  // onScrollReport 穿层），armFaceSwap 在换面前一拍读「活节点优先、镜像
+  // 兜底」（设置页占面时壳已卸载，只有镜像在场）；seed nonce 键控，草稿
+  // seed 同律，入座后重算 stick 防 follow 回拽。
+  const [scrollSeed, setScrollSeed] = useState<ChatScrollSeed | null>(null);
+  const chatScrollMirror = useRef(0);
+  const { onScroll: onChatScrollRaw, jump: jumpToBottom, show: showJumpBottom } = useJumpBottom(chatRef, scrollSeed);
+  const onChatScroll = useCallback((): void => {
+    const chat = chatRef.current;
+    if (chat !== null) chatScrollMirror.current = chat.scrollTop;
+    onChatScrollRaw();
+  }, [onChatScrollRaw]);
+  const armFaceSwap = useCallback((): void => {
+    const live = chatRef.current;
+    const top = live !== null && live !== undefined ? live.scrollTop : chatScrollMirror.current;
+    setScrollSeed((cur) => ({ top, nonce: (cur?.nonce ?? 0) + 1 }));
+  }, []);
 
   // ω99-312 (#456 second reopen): track the input context ourselves — the
   // pointer stamp gates the focus ring off; any keydown restores it. See
@@ -649,7 +700,7 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
       // commands ride the pass below; the driver's own routing decides there.
       // ω99-55: files follow the same law.
       if ((hasImages || hasFiles) && cmd.kind !== "pass" && cmd.kind !== "noop") {
-        notify(`⚠️ ${text.trim().split(/\s+/)[0] ?? "该命令"} 是界面命令,不支持附加图片或文件 —— 未发送`);
+        notify(`${text.trim().split(/\s+/)[0] ?? "该命令"} 是界面命令，不支持附加图片或文件——未发送`, "warn"); /* 144 P1：标点归一 */
         return false;
       }
       if (cmd.kind === "exit") {
@@ -662,7 +713,7 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
       }
       if (cmd.kind === "clear") {
         if (busy) {
-          notify("⚠️ 运行中无法 /clear（任务进行中）");
+          notify("运行中无法清空对话（任务进行中）", "warn", { transient: true }); /* 144 P1：slash 术语出清 */
           return;
         }
         setClearPending(true);
@@ -673,20 +724,20 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
           // r5 P1: the busy-refusal family is Chinese (r4 P2's /clear twin).
           // 弧 C：车道化 server 上开列表不再被 busy 拦（列表的拣选取走车道
           // 路由）；老 server 保留原门，字节不变。
-          notify("⚠️ 运行中无法 /resume（任务进行中）");
+          notify("运行中无法恢复会话（任务进行中）", "warn", { transient: true });
           return;
         }
         void client
           .sessions()
           .then((rows) => {
             if (rows.length === 0) {
-              notify("(暂无可恢复的会话)");
+              notify("暂无可恢复的会话"); /* 144 P1：单句说明去括号壳 */
               return;
             }
             setResumeIntent("resume"); // 小精灵会话弧：/resume 命令面恒为恢复意图（followup 是空态入口专属）
             setResumeRows(rows);
           })
-          .catch((e: unknown) => notify(`⚠️ /resume 失败：${e instanceof Error ? e.message : String(e)}`)); // ω99-202: #2
+          .catch((e: unknown) => notify(`恢复会话失败：${e instanceof Error ? e.message : String(e)}`, "warn")); // ω99-202: #2（144 P1 词面随文案规整更新）
         return;
       }
       // M53 §1: /edit <n> — arm the branch in the driver; the returned text
@@ -695,7 +746,7 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
       // armFromTurn, so both raise the armed banner.
       if (cmd.kind === "edit") {
         if (busy) {
-          notify("⚠️ 运行中无法 /edit（任务进行中）");
+          notify("运行中无法编辑上一条（任务进行中）", "warn", { transient: true });
           return;
         }
         armFromTurn(cmd.n);
@@ -726,7 +777,7 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
             else onTurnTook(pass.text); // ω99-258: started/steered — an armed submit became the branch turn
           })
           .catch((e: unknown) => {
-            notify(`⚠️ submit 失败：${e instanceof Error ? e.message : String(e)}`); // ω99-202: #4
+            notify(`submit 失败：${e instanceof Error ? e.message : String(e)}`, "warn"); // ω99-202: #4
             rearm();
           });
         return;
@@ -747,13 +798,13 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
           // r5 P4: the store's admission failures (TOO_MANY_IMAGES /
           // IMAGES_TOO_LARGE) map to Chinese with the code in parens; every
           // other error passes through verbatim.
-          notify(`⚠️ 图片发送失败：${attachmentSendErrorText(e instanceof Error ? e.message : String(e))}`);
+          notify(`图片发送失败：${attachmentSendErrorText(e instanceof Error ? e.message : String(e))}`, "warn");
           return false;
         }
         try {
           fileBlocks = hasFiles ? await client.fileSave(files!) : undefined;
         } catch (e: unknown) {
-          notify(`⚠️ 文件发送失败：${fileSendErrorText(e instanceof Error ? e.message : String(e))}`);
+          notify(`文件发送失败：${fileSendErrorText(e instanceof Error ? e.message : String(e))}`, "warn");
           return false;
         }
         try {
@@ -767,7 +818,7 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
           if (took) onTurnTook(pass.text); // ω99-258: the armed-submit branch turn rode this envelope too
           return took;
         } catch (e: unknown) {
-          notify(`⚠️ submit 失败：${e instanceof Error ? e.message : String(e)}`); // ω99-202: #5
+          notify(`submit 失败：${e instanceof Error ? e.message : String(e)}`, "warn"); // ω99-202: #5
           return false;
         }
       })();
@@ -826,7 +877,7 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
       .then((ok) => {
         if (!ok) notify("该消息已在处理或已撤销");
       })
-      .catch((e: unknown) => notify(`⚠️ 立即发送失败：${e instanceof Error ? e.message : String(e)}`));
+      .catch((e: unknown) => notify(`立即发送失败：${e instanceof Error ? e.message : String(e)}`, "warn"));
   }, [client, notify]);
   const onDetachTool = useCallback(makeDetachHandler(client, notify), [client, notify]);
   // 借鉴弧 α1 — the simple face's ask card threading (the advanced column
@@ -845,7 +896,7 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
     client
       .setMode(mode)
       .then(() => notify(`权限档 → ${modeReceipt(mode)}`))
-      .catch((e: unknown) => notify(`⚠️ 权限档切换失败：${e instanceof Error ? e.message : String(e)}`));
+      .catch((e: unknown) => notify(`权限档切换失败：${e instanceof Error ? e.message : String(e)}`, "warn"));
   }, [client, notify]);
 
   // M63 §D: the /edit draft seam. ω99-167: the hero chips are gone (user
@@ -868,7 +919,7 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
     client
       .setMode(next)
       .then(() => notify(`权限档 → ${modeReceipt(next)}`))
-      .catch((e: unknown) => notify(`⚠️ setMode 失败：${e instanceof Error ? e.message : String(e)}`)); // ω99-202: #6
+      .catch((e: unknown) => notify(`setMode 失败：${e instanceof Error ? e.message : String(e)}`, "warn")); // ω99-202: #6
   }, [client, notify, composerVM]);
 
   // P5 T5.3 外提：工作区双根族（panelRoot/agentRoot/bootRoot 镜像 + 连接期
@@ -925,7 +976,7 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
       .then(() => notify(`主题 → ${next === "dark" ? "暗色" : "浅色"}`))
       .catch((e: unknown) => {
         applyTheme(prev);
-        notify(`⚠️ 主题切换未保存：${e instanceof Error ? e.message : String(e)}`);
+        notify(`主题切换未保存：${e instanceof Error ? e.message : String(e)}`, "warn");
       });
   }, [client, notify]);
 
@@ -1015,7 +1066,10 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
 
   return (
     <AttachmentSource.Provider value={attachmentSource}>
-    <div className="app">
+    {/* 144 P4 §3（密度分层）：根属性声明本面密度档——简洁/Buddy=舒展
+        档（阅读面：控件 32/顶栏 38/侧栏行 36/正文行高 1.85），advanced
+        =IDE 档（缺省 token 值，不覆写）。token 消费点零改动换档。 */}
+    <div className="app" data-density={uiMode === "advanced" ? "ide" : "roomy"}>
       {/* P5 T5.3 续（F2）外提：T9 墨线的 34px 顶栏在 TopBar.tsx——纯搬家，行为
           零变（会话名/运行徽章/入口钮族/窗口拖拽面；props 线程化）。 */}
       <TopBar
@@ -1029,46 +1083,17 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
         onToggleTheme={onToggleTheme} setDashboardOpen={setDashboardOpen}
         setSettingsOpen={setSettingsOpen}
       />
-      {/* M63 §C: the browse-only banner — the wizard was skipped (or its key
-       *  removed) while the matrix stays not-ready. 去配置 re-opens the
-       *  wizard manually (the version gate does not apply to a user click). */}
-      {wizardGate !== "show" && gateStatus !== null && !matrixReady(gateStatus.providers) ? (
-        <div className="no-key-banner" role="status">
-          {"未配置任何模型 Key —— 当前为只读浏览模式"}
-          <button type="button" className="wudao action" onClick={() => setWizardGate("show")}>
-            去配置
-          </button>
-        </div>
-      ) : null}
-      {snap.connection === "reconnecting" ? (
-        <div className="banner quiet" role="status">
-          {/* ui-review-r4 P1: the reconnect banner joins the gave-up banner's
-              Chinese (the two banners are one flow — an English/Chinese pair
-              read as two different systems). `close ${code}` stays a status
-              token. ui-parity B: the class gains .quiet — the transient
-              notice demotes to the secondary mono strip (the amber band stays
-              the gave-up banner's, which carries the manual action). */}
-          连接断开{snap.lastClose !== null ? `(close ${snap.lastClose.code})` : ""} — 正在重连
-          {snap.reconnectAttempt > 1 ? `(第 ${snap.reconnectAttempt}/${MAX_RECONNECT_ATTEMPTS} 次)` : ""}… 重连后自动回放历史
-        </div>
-      ) : null}
-      {snap.connection === "gave-up" ? (
-        <div className="banner" role="alert">
-          {/* ω99-232: #1 — gave-up 终态的形态诚实处方（超越点，09-09 真报障
-              收口）：旧文案教「重启 `wudao ui`」——CLI 命令，桌面形态（主发行
-              道）用户没有它；行业桌面连接横幅只给形态内可行动出路。新句 =
-              (a) 点名重连已尽力（次数与 MAX_RECONNECT_ATTEMPTS 同源插值，不
-              硬编码）；(b) 双形态出路——桌面窗口重启应用 / 浏览器标签从桌面
-              应用重开会话，并点名「旧页面的地址可能已失效」（死端口事实：
-              刷新在死 URL 上永远无效，正是报障根因句）；(c) 手动重连按钮
-              保留（CLI 用户重启服务后点它即回，client.reconnect() 复位梯子
-              行为零动）。不自动检测形态（一条文案双形态并列，§五诚实边界）。 */}
-          {`连接已断开 — 已连续重连 ${MAX_RECONNECT_ATTEMPTS} 次未成功。在 wudao 桌面应用窗口里遇到时，重启应用即可；在浏览器标签里，请从 wudao 桌面应用重新打开会话（这个旧页面的地址可能已失效）。`}
-          <button type="button" className="wudao action" onClick={() => client.reconnect()}>
-            重连
-          </button>
-        </div>
-      ) : null}
+      {/* 144 P4 §1 外提：无 Key 只读横幅 + 断线重连/放弃双横幅在
+          AppBanners.tsx（DOM 逐字节随迁，行为零变）。 */}
+      <AppBanners
+        wizardGate={wizardGate}
+        gateStatus={gateStatus}
+        setWizardGate={setWizardGate}
+        connection={snap.connection}
+        lastClose={snap.lastClose}
+        reconnectAttempt={snap.reconnectAttempt}
+        client={client}
+      />
       {/* 139 — 探针仪表盘：整页覆盖（settings 同位；关页即停探针流）。 */}
       {dashboardOpen ? (
         <Dashboard client={client} status={status} connected={connected} onClose={() => setDashboardOpen(false)} />
@@ -1088,12 +1113,14 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
             refreshGateStatus();
           }}
           // ui-review-r2 I8: the 偏好 mode chips flip the LIVE shell the
-          // moment the write lands (the old chips only persisted — the
-          // shell sat stale until a reload). The full reload polish (panels
-          // already mounted per-mode) still says 重载后完全生效.
+          // moment the write lands. 144 P4 §1（模式切换去重载）：回执的
+          // 「重载后完全生效」退役——换面已是就地的（草稿/滚动位/输入历史
+          // 各有保序通道），文案不再教用户重载（审计 144 根因 1 的化石句）。
+          // armFaceSwap 与 setUiMode 同拍：旧面滚动位在重渲染前一拍入 seed。
           onModeApplied={(mode) => {
+            armFaceSwap();
             setUiMode(mode);
-            notify(`已切换到${mode === "simple" ? "简洁模式" : mode === "buddy" ? "Buddy 模式" : "高级模式"} — 重载后完全生效`);
+            notify(`已切换到${mode === "simple" ? "简洁模式" : mode === "buddy" ? "Buddy 模式" : "高级模式"}`);
           }}
           // ui-review-r4 I2: the local pick arms the stale-reply guard.
           onAccentPicked={() => {
@@ -1116,12 +1143,18 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
         // composition; the permission ask is answered in-place there, not by
         // the modal).
         // single-column layout with its own widgets (SimpleMode owns the
+        // 144 P4 §1（模式切换去重载）：scrollSeed/滚动位镜像报告穿层进
+        // 简洁面——与共享列同一镜像，换面时 armFaceSwap 读到它的现值。
         <SimpleMode
           status={simpleStatus}
           history={history}
           connected={connected}
           commands={commands}
           onSubmit={onSubmit}
+          scrollSeed={scrollSeed}
+          onScrollReport={(top: number): void => {
+            chatScrollMirror.current = top;
+          }}
           // 工具卡弧 Task 6: the unified card's onOpenFile seam — the SAME
           // onHistoryOpenFile line ChatColumn's advanced assembly rides (the
           // App's stable open-tab callback; fv-chip / edit diff path chip →
@@ -1130,6 +1163,7 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
           // tab（承诺兑现），toast 说明跳转。
           onOpenFile={(path: string): void => {
             if (uiMode === "simple") {
+              armFaceSwap(); // 144 P4 §1：就地换面同款滚动位保序
               setUiMode("advanced");
               notify(`已切换到高级模式打开 ${path}`);
             }
@@ -1171,7 +1205,7 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
                 notify(`effort → ${level} — 下一轮生效`);
                 refreshGateStatus();
               })
-              .catch((e: unknown) => notify(`⚠️ /effort 失败：${e instanceof Error ? e.message : String(e)}`)); // ω99-202: #9
+              .catch((e: unknown) => notify(`/effort 失败：${e instanceof Error ? e.message : String(e)}`, "warn")); // ω99-202: #9
           }}
           effortProviderLabel={providerCardLabel(gateStatus, viewModel?.provider)}
           onPersistEffortDefault={persistEffortProviderDefault}
@@ -1213,7 +1247,7 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
                    busy 拦（拣选取走车道路由）；老 server 字节不变。 */
                 onOpenSearch={() => {
                   if (busy && !view.capable) {
-                    notify("⚠️ 运行中无法 切换会话（任务进行中）");
+                    notify("运行中无法 切换会话（任务进行中）", "warn", { transient: true });
                     return;
                   }
                   setSessionPickerOpen(true);
@@ -1262,8 +1296,10 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
           window ends at the composer wrap (12px bottom inset); the driver
           state it carried stays reachable through the composer's context
           ring. M78-buddy §3: the Buddy shell KEEPS it (spec §3 — the
-          two-panel layout is a power surface, not the novice projection). */}
-      {uiMode !== "simple" ? (
+          two-panel layout is a power surface, not the novice projection).
+          144 P4 §2：条件入面矩阵（TOPBAR_CHROME.statusBar——审计 144
+          §1.4-2 点名的第三处手工条件）。 */}
+      {TOPBAR_CHROME[uiMode].statusBar ? (
         <StatusBar
           status={status}
           ctxInfo={() => client.ctxInfo()}
@@ -1307,6 +1343,10 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
         newChatPending={newChatPending} setNewChatPending={setNewChatPending}
         wizardGate={wizardGate} setWizardGate={setWizardGate}
       />
+      {/* 144 P3 §2 — the main-surface toast stack：三面共享（挂 AppModals
+          之后同层），warn 失败族带「下一步」行（§3）。info 不上屏——持久
+          note 是对话流语义，toast 只接瞬态操作反馈。 */}
+      <ToastStack toasts={appToasts} dismiss={dismissToast} hintFor={nextStepFor} />
     </div>
     </AttachmentSource.Provider>
   );

@@ -29,7 +29,6 @@
 // state (AgentState analogue) stays here; persistence is the server's.
 import { useEffect, useRef, useState } from "react";
 import type { PersonaSummary, ProviderCard, TestConnectionResult, UiClient } from "../protocol.js";
-import { isSwitchableModel, modelPickCommand } from "../protocol.js";
 import { PERSONA_LAYER_CHOICES, qualifyPersonaSpec, splitPersonaSpec } from "../persona-schema.js";
 // 模型行的即时动作（☆ 使用）保持行内即时生效（§2.6:不参与保存）。
 import { DOT_TEXT, KEY_SOURCE_TEXT } from "./ProviderTab.js";
@@ -45,15 +44,14 @@ import {
   draftOf,
   errText,
   modelsPayload,
+  probeFailHint,
   wireLabel,
 } from "./provider-detail-fields.js";
-import { Icon } from "./Icon.js";
-
-/** One /models catalog entry — the pull menu's row. */
-interface PullCandidate {
-  readonly name: string;
-  readonly contextLength?: number;
-}
+// 144 P4 §4（拆分保帽）：字段基元 + 「模型」段外提 provider-detail-form.tsx
+//（DOM 逐字节随迁；添加/拉取本地状态随段入居，draft 变更经回调回本文件
+// 的 editDraft 单一道）。
+import { DetailField, ModelManagerSection, modelUseSubmit } from "./provider-detail-form.js";
+import type { NoticeVariant } from "../notice-variant.js";
 
 const EMPTY_DRAFT: DetailDraft = {
   label: "",
@@ -91,7 +89,7 @@ export function ProviderDetail({
   currentModel: string;
   /** The configured BOOT default (settings.defaultModel) — the ☆/★ marks. */
   defaultModel?: { readonly provider: string; readonly model: string } | null;
-  notify: (text: string) => void;
+  notify: (text: string, variant?: NoticeVariant) => void;
   refresh: () => void;
   /** Closes the hosting dialog (取消 / a create's success hand-off). */
   onClose?: () => void;
@@ -117,16 +115,6 @@ export function ProviderDetail({
   const [personaLayer, setPersonaLayer] = useState<string>(() =>
     card !== null && typeof card.persona === "string" ? splitPersonaSpec(card.persona).layer : "",
   );
-  // §2 model manager: the add row + the /models pull lanes (absorbed from
-  // ModelConfigModal). The rows themselves live in draft.rows.
-  const [newName, setNewName] = useState("");
-  // A catalog pick's contextLength, carried into the row the pick appends (the
-  // user can still edit it on the row afterward). Reset with the add row.
-  const [newCtx, setNewCtx] = useState("");
-  const [pullOpen, setPullOpen] = useState(false);
-  const [pool, setPool] = useState<readonly PullCandidate[] | null>(null);
-  const [pullError, setPullError] = useState<{ readonly state: string; readonly message: string } | null>(null);
-  const [pulling, setPulling] = useState(false);
   // 2026-12-03 §1 — the three-segment modal's scroll region (.pvd-body): the
   // ONLY overflow in the dialog. Task 10 reads it: 保存成功后滚回顶部，让
   // 弹窗保持打开时顶部的反馈/刚落库的行看得见。
@@ -222,7 +210,7 @@ export function ProviderDetail({
             });
           }
         })
-        .catch((e: unknown) => notify(`⚠️ 测试失败：${errText(e)}`))
+        .catch((e: unknown) => notify(`测试失败：${errText(e)}`, "warn"))
         .finally(() => setKeyPending(null));
       return;
     }
@@ -240,7 +228,7 @@ export function ProviderDetail({
       .then((r) => {
         setTestResult(r);
       })
-      .catch((e: unknown) => notify(`⚠️ 测试失败：${errText(e)}`))
+      .catch((e: unknown) => notify(`测试失败：${errText(e)}`, "warn"))
       .finally(() => setKeyPending(null));
   };
 
@@ -268,17 +256,14 @@ export function ProviderDetail({
           .settingsTestConnection(provider, { key, ...(model !== undefined ? { model } : {}) })
           .then((t) => {
             setTestResult(t);
-            notify(
-              t.ok
-                ? `已保存 ${r.provider} 的 Key(凭据文件现有 ${r.keyCount} 个)· 连接验证通过`
-                : `⚠️ 已保存 ${r.provider} 的 Key(现有 ${r.keyCount} 个),但验证未通过：${t.message}`,
-            );
+            if (t.ok) notify(`已保存 ${r.provider} 的 Key（凭据文件现有 ${r.keyCount} 个）· 连接验证通过`);
+            else notify(`已保存 ${r.provider} 的 Key（现有 ${r.keyCount} 个），但验证未通过：${t.message}`, "warn");
           })
           .catch((e: unknown) => {
-            notify(`已保存 ${r.provider} 的 Key(现有 ${r.keyCount} 个)—— 未能验证：${errText(e)}`);
+            notify(`已保存 ${r.provider} 的 Key（现有 ${r.keyCount} 个）——未能验证：${errText(e)}`);
           });
       })
-      .catch((e: unknown) => notify(`⚠️ 保存失败：${errText(e)}`))
+      .catch((e: unknown) => notify(`保存失败：${errText(e)}`, "warn"))
       .finally(() => {
         setKeyPending(null);
         // refresh 到这里才跑：让 card.keySource 落成 credentials，矩阵的
@@ -305,13 +290,13 @@ export function ProviderDetail({
           const sessionHalf = r.liveSessionInvalidated
             ? "当前会话已中断，该 Key 已从下一次请求的解析中移除"
             : "当前会话未用该 Key，不受影响";
-          notify(`已删除 ${r.provider} 的 Key(凭据文件现有 ${r.keyCount} 个)。${sessionHalf}`);
+          notify(`已删除 ${r.provider} 的 Key（凭据文件现有 ${r.keyCount} 个）。${sessionHalf}`);
         } else {
           notify(`${r.provider} 本来没有 Key`);
         }
         refresh();
       })
-      .catch((e: unknown) => notify(`⚠️ 删除失败：${errText(e)}`));
+      .catch((e: unknown) => notify(`删除失败：${errText(e)}`, "warn"));
   };
 
   /** The switch lane (原卡片「应用」的孪生): submit → receipt on success. */
@@ -319,7 +304,7 @@ export function ProviderDetail({
     client
       .submit(line)
       .then(() => notify(receipt))
-      .catch((e: unknown) => notify(`⚠️ ${errText(e)}`));
+      .catch((e: unknown) => notify(`${errText(e)}`, "warn"));
   };
 
   /** ☆ 设为默认 — the ModelSelector footer's exact lane (model.defaultModel). */
@@ -331,21 +316,13 @@ export function ProviderDetail({
         notify(`已设为默认:${card.provider}/${name} —— 下次启动 wudao ui 生效`);
         refresh();
       })
-      .catch((e: unknown) => notify(`⚠️ 默认模型保存失败：${errText(e)}`));
+      .catch((e: unknown) => notify(`默认模型保存失败：${errText(e)}`, "warn"));
   };
 
   // --- §2 model manager lanes --------------------------------------------------
-  const configured = new Set(draft.rows.map((r) => r.name.trim()).filter((n) => n !== ""));
-  const trimmedName = newName.trim();
-  const canAdd = trimmedName !== "" && !configured.has(trimmedName);
-
-  const addRow = (): void => {
-    if (!canAdd) return;
-    editDraft((d) => ({ ...d, rows: [...d.rows, { name: trimmedName, ctx: newCtx.trim() }] }));
-    setNewName("");
-    setNewCtx("");
-  };
-
+  // 144 P4 §4（拆分保帽）：「模型」段（行渲染 + 添加行 + /models 拉取）外提
+  // provider-detail-form.tsx 的 ModelManagerSection——添加/拉取的本地状态随
+  // 段入居；draft 行的变更仍走本文件的 editDraft 单一道（F4 脏标记不变）。
   const setRow = (i: number, patch: Partial<{ name: string; ctx: string }>): void => {
     editDraft((d) => ({ ...d, rows: d.rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) }));
   };
@@ -354,48 +331,8 @@ export function ProviderDetail({
     editDraft((d) => ({ ...d, rows: d.rows.filter((_, j) => j !== i) }));
   };
 
-  /** The /models pull: the op's key ladder, the failure classifier (state +
-   *  message rendered in place), and the first-occurrence-wins dedupe. A
-   *  failure NEVER blocks the manual channel — the two add channels are peers. */
-  const pull = (): void => {
-    if (card === null) return;
-    setPulling(true);
-    setPullError(null);
-    client
-      .settingsListModels(card.provider, keyDraft.trim() !== "" ? { key: keyDraft.trim() } : undefined)
-      .then((r) => {
-        if (!r.ok) {
-          setPullError({ state: r.state, message: r.message });
-          return;
-        }
-        const seen = new Set<string>();
-        setPool(
-          r.models.filter((m) => {
-            if (m.name === "" || seen.has(m.name)) return false;
-            seen.add(m.name);
-            return true;
-          }),
-        );
-      })
-      .catch((e: unknown) => setPullError({ state: "network", message: errText(e) }))
-      .finally(() => setPulling(false));
-  };
-
-  const togglePull = (): void => {
-    // Always actionable: a null pool re-pulls on the click; the menu appears
-    // when the pool lands, or the error lane explains why it cannot.
-    if (pool === null) {
-      setPullOpen(true);
-      pull();
-      return;
-    }
-    setPullOpen((o) => !o);
-  };
-
-  const pickCandidate = (m: PullCandidate): void => {
-    setNewName(m.name);
-    setNewCtx(m.contextLength != null ? String(m.contextLength) : "");
-    setPullOpen(false);
+  const addRow = (name: string, ctx: string): void => {
+    editDraft((d) => ({ ...d, rows: [...d.rows, { name, ctx }] }));
   };
 
   // --- save ---------------------------------------------------------------------
@@ -428,9 +365,9 @@ export function ProviderDetail({
             notify(`已添加供应商 ${r.provider} —— 保存 Key 后即可使用`);
             onCreated?.(id);
             refresh();
-          } else notify(`⚠️ 添加失败：${r.error}`);
+          } else notify(`添加失败：${r.error}`, "warn");
         })
-        .catch((e: unknown) => notify(`⚠️ 添加失败：${errText(e)}`))
+        .catch((e: unknown) => notify(`添加失败：${errText(e)}`, "warn"))
         .finally(() => setPending(null));
       return;
     }
@@ -506,9 +443,9 @@ export function ProviderDetail({
           bodyToTop();
           notify(`已保存供应商 ${r.provider} 的注册表配置`);
           refresh();
-        } else notify(`⚠️ 保存失败：${r.error}`);
+        } else notify(`保存失败：${r.error}`, "warn");
       })
-      .catch((e: unknown) => notify(`⚠️ 保存失败：${errText(e)}`))
+      .catch((e: unknown) => notify(`保存失败：${errText(e)}`, "warn"))
       .finally(() => setPending(null));
   };
 
@@ -521,20 +458,16 @@ export function ProviderDetail({
         if (r.ok) {
           notify(`已删除供应商 ${card.provider}`);
           refresh();
-        } else notify(`⚠️ 删除失败：${r.error}`);
+        } else notify(`删除失败：${r.error}`, "warn");
       })
-      .catch((e: unknown) => notify(`⚠️ 删除失败：${errText(e)}`))
+      .catch((e: unknown) => notify(`删除失败：${errText(e)}`, "warn"))
       .finally(() => setPending(null));
   };
 
-  const isLiveModel = (name: string): boolean => card !== null && card.provider === currentProvider && name === currentModel;
-  const isBootDefault = (name: string): boolean =>
-    card !== null && defaultModel != null && defaultModel.provider === card.provider && defaultModel.model === name;
-  const fallbackWindow = card?.defaultContextLength ?? card?.windowFallback;
-  const crossProvider = card !== null && !isSwitchableModel({ provider: card.provider }, currentProvider);
+  // 144 P4 §4：isLiveModel/isBootDefault/fallbackWindow/crossProvider 随
+  // 「模型」段外提（provider-detail-form.tsx 内自算）；boundId 留此（行为
+  // 段的未注册 persona 选项）。
   const boundId = typeof draft.persona === "string" ? splitPersonaSpec(draft.persona).id : null;
-
-  const visiblePool = pool === null ? [] : newName.trim() === "" ? pool : pool.filter((m) => m.name.toLowerCase().includes(newName.trim().toLowerCase()));
 
   const keyPlaceholder =
     card !== null && card.keySource === "credentials"
@@ -542,8 +475,8 @@ export function ProviderDetail({
       : card !== null && card.keySource === "env"
         ? `已配 · ${KEY_SOURCE_TEXT.env}`
         : card !== null && card.keyless === true
-          ? "可选 —— 本地服务可空,粘贴则随保存写入(0600)"
-          : "粘贴 API Key — 随「保存」写入本机凭据文件(0600)";
+          ? "可选 —— 本地服务可空，粘贴则随保存写入（0600）"
+          : "粘贴 API Key——随「保存」写入本机凭据文件（0600）";
 
   const switchDisabled = models.length === 0;
 
@@ -581,11 +514,11 @@ export function ProviderDetail({
           type="button"
           className="ctl detail-switch"
           disabled={switchDisabled}
-          title={switchDisabled ? "该供应商还没有模型——先添加模型再切换" : `submit /provider ${card.provider}`}
+          title={switchDisabled ? "该供应商还没有模型——先添加模型再切换" : `切换到 ${card.provider}（跨供应商：端点更换，缓存全冷）`} /* 144 P1：/provider 出清 */
           onClick={() =>
             submitCommand(
               `/provider ${card.provider}`,
-              `供应商 → ${card.provider} — 下一轮起切换端点,历史将全部重新处理(缓存全冷)`,
+              `供应商 → ${card.provider}——下一轮起切换端点，历史将全部重新处理（缓存全冷）`,
             )
           }
         >
@@ -600,49 +533,45 @@ export function ProviderDetail({
         <div className="detail-group">
           <div className="detail-group-title">{"接入"}</div>
           {isCreate ? (
-            <div className="detail-field">
-              <span className="detail-field-label">{"id"}</span>
+            <DetailField label="id">
               <input
                 type="text"
                 className="wudao-input ctl add-id"
                 aria-label="新供应商 id"
-                placeholder="id(字母开头,如 my-gateway)"
+                placeholder="id（字母开头，如 my-gateway）"
                 value={newId}
                 onChange={(e) => setNewId(e.target.value)}
               />
-            </div>
+            </DetailField>
           ) : null}
-          <div className="detail-field">
-            <span className="detail-field-label">{"名称"}</span>
+          <DetailField label="名称">
             <input
               type="text"
               className="wudao-input ctl detail-label-input"
               aria-label="显示名称"
-              placeholder="显示名称(可空 = id)"
+              placeholder="显示名称（可空 = id）"
               value={draft.label}
               onChange={(e) => editDraft((d) => ({ ...d, label: e.target.value }))}
             />
-          </div>
-          <div className="detail-field">
-            <span className="detail-field-label">{"baseUrl"}</span>
+          </DetailField>
+          <DetailField label="baseUrl">
             <input
               type="text"
               className="wudao-input ctl detail-baseurl"
               aria-label={isCreate ? "Base URL" : `${card.label} Base URL`}
               placeholder={
-                isCreate ? "https://…(必填)" : card.custom ? undefined : "留空 = 使用编译内置端点;填入则覆盖"
+                isCreate ? "https://…（必填）" : card.custom ? undefined : "留空 = 使用编译内置端点；填入则覆盖"
               }
               value={draft.baseUrl}
               onChange={(e) => editDraft((d) => ({ ...d, baseUrl: e.target.value }))}
             />
-          </div>
-          <div className="detail-field">
-            <span className="detail-field-label">{"协议"}</span>
+          </DetailField>
+          <DetailField label="协议">
             {isCreate || card.custom ? (
               <select
                 className="ctl detail-wire"
                 aria-label={isCreate ? "协议" : `${card.label} 协议`}
-                title="选 Anthropic 协议后,该供应商走 /v1/messages 适配器(无需再设 WUDAO_WIRE)"
+                title="选 Anthropic 协议后，该供应商走 /v1/messages 适配器（无需再设 WUDAO_WIRE）"
                 value={draft.wire}
                 onChange={(e) => editDraft((d) => ({ ...d, wire: e.target.value }))}
               >
@@ -655,10 +584,9 @@ export function ProviderDetail({
             ) : (
               <span className="card-endpoint detail-wire-fixed">{wireLabel(card.wire)}</span>
             )}
-          </div>
+          </DetailField>
           {isCreate ? (
-            <div className="detail-field">
-              <span className="detail-field-label">{"推理格式"}</span>
+            <DetailField label="推理格式">
               <select className="ctl add-format" aria-label="推理格式" value={newFormat} onChange={(e) => setNewFormat(e.target.value)}>
                 {REASONING_FORMATS.map((f) => (
                   <option key={f} value={f}>
@@ -666,12 +594,11 @@ export function ProviderDetail({
                   </option>
                 ))}
               </select>
-            </div>
+            </DetailField>
           ) : null}
           {/* The Key row: the input owns the unsaved paste (it rides BOTH the
               /models probe and 测试连接); 删除 Key removes the stored file key. */}
-          <div className="detail-field key-field">
-            <span className="detail-field-label">{"API Key"}</span>
+          <DetailField label="API Key" className="key-field">
             <div className="keyrow">
               <input
                 type="password"
@@ -695,7 +622,7 @@ export function ProviderDetail({
                 </button>
               ) : null}
             </div>
-          </div>
+          </DetailField>
           {confirmDeleteKey ? (
             <div className="confirm-row" role="alert">
               <span>{"删除后下一笔请求即失效；正用该 Key 的会话会被中断（用其他供应商 Key 的会话不受影响）。确认？"}</span>
@@ -716,7 +643,9 @@ export function ProviderDetail({
           ) : null}
           {/* 2026-12-03 Task 10 — 测试连接的 verdict 落在固定槽位：槽常驻
               （min-height 预留一整行结果的高度），结果出现时下方的组不再
-              被顶开——布局跳变正是本次要消除的交互毛刺。 */}
+              被顶开——布局跳变正是本次要消除的交互毛刺。
+              144 P3 §3：fail verdict 后接「下一步」行（probeFailHint 按
+              协议的结构化 state 指路——pre-wrap 换行呈现，零新 DOM 节点）。 */}
           <div className="test-result-slot">
             {testResult !== null ? (
               <div
@@ -725,177 +654,44 @@ export function ProviderDetail({
                 style={{ whiteSpace: "pre-wrap" }}
               >
                 {testResult.message}
+                {testResult.ok ? "" : `\n下一步：${probeFailHint(testResult.state)}`}
               </div>
             ) : null}
           </div>
         </div>
   
-        <div className="model-manager">
-          <div className="model-manager-head">{"模型"}</div>
-          {draft.rows.map((row, i) => {
-            const live = isLiveModel(row.name.trim());
-            return (
-              <div key={i} className={`model-row${live ? " live" : ""}`}>
-                <input
-                  type="text"
-                  className="wudao-input ctl model-row-name"
-                  aria-label={`模型名 ${row.name.trim() !== "" ? row.name : `第${i + 1}行`}`}
-                  value={row.name}
-                  onChange={(e) => setRow(i, { name: e.target.value })}
-                />
-                <input
-                  type="text"
-                  className="wudao-input ctl model-row-ctx"
-                  aria-label={`上下文 ${row.name.trim() !== "" ? row.name : `第${i + 1}行`}`}
-                  inputMode="numeric"
-                  placeholder={fallbackWindow != null ? `继承 ${fallbackWindow}` : "继承供应商默认"}
-                  value={row.ctx}
-                  onChange={(e) => setRow(i, { ctx: e.target.value })}
-                />
-                <span className="model-row-state">
-                  {!isCreate ? (
-                    isBootDefault(row.name.trim()) ? (
-                      <button
-                        type="button"
-                        className="ctl model-star"
-                        disabled
-                        aria-label={`已是默认模型 ${row.name}`}
-                        title="启动默认模型(model.defaultModel)——下次启动 wudao ui 生效"
-                      >
-                        <Icon name="star" size={13} filled />
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="ctl model-star"
-                        aria-label={`设为默认模型 ${row.name}`}
-                        title="设为 wudao ui 的启动默认模型(model.defaultModel)——下次启动生效"
-                        disabled={row.name.trim() === ""}
-                        onClick={() => setBootDefault(row.name.trim())}
-                      >
-                        <Icon name="star" size={13} />
-                      </button>
-                    )
-                  ) : null}
-                  {live ? (
-                    <span className="model-badge live" title="当前会话正在使用的模型">
-                      {"当前"}
-                    </span>
-                  ) : null}
-                  {!isCreate ? (
-                    <button
-                      type="button"
-                      className="ctl model-use"
-                      aria-label={`切换到 ${row.name}`}
-                      title={crossProvider ? `submit /provider ${card.provider} (switches the endpoint)` : `submit /model ${row.name}`}
-                      disabled={!crossProvider && row.name === currentModel}
-                      onClick={() => {
-                        const line = modelPickCommand({ provider: card.provider, model: row.name.trim() }, currentProvider);
-                        submitCommand(
-                          line,
-                          crossProvider
-                            ? `供应商 → ${card.provider} — 下一轮起切换端点,历史将全部重新处理(缓存全冷)`
-                            : `模型 → ${row.name} 已切换 — 下一条消息起使用`, // 泊车显示律（2026-12-13 fix round）：同 use-model-defaults 同口
-                        );
-                      }}
-                    >
-                      {"使用"}
-                    </button>
-                  ) : null}
-                </span>
-                <button
-                  type="button"
-                  className="ctl model-remove"
-                  aria-label={`删除模型 ${row.name.trim() !== "" ? row.name : `第${i + 1}行`}`}
-                  onClick={() => removeRow(i)}
-                >
-                  {"✕"}
-                </button>
-              </div>
-            );
-          })}
-          {draft.rows.length === 0 ? <div className="model-empty muted">{"尚未配置模型 —— 手动输入或从「拉取」选择"}</div> : null}
-          <div className="model-add">
-            <input
-              type="text"
-              className="wudao-input ctl model-add-name"
-              aria-label="模型名称"
-              placeholder="模型名…(手输,或从「拉取」选择)"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-            />
-            <input
-              type="text"
-              className="wudao-input ctl model-add-ctx"
-              aria-label="上下文窗口"
-              inputMode="numeric"
-              placeholder={fallbackWindow != null ? `留空 = 继承 ${fallbackWindow}` : "留空 = 继承供应商默认"}
-              value={newCtx}
-              onChange={(e) => setNewCtx(e.target.value)}
-            />
-            {/* 2026-12-10 真机反馈：拉取/＋ 包进 .model-add-actions（占 grid
-                第 3 轨到行尾，右对齐 flex），添加行与 .model-row 同列线。 */}
-            <span className="model-add-actions">
-              <button
-                type="button"
-                className="ctl model-pull-toggle"
-                aria-label="拉取 /models"
-                aria-expanded={pullOpen}
-                disabled={pulling || isCreate}
-                onClick={togglePull}
-              >
-                {"拉取 ▾"}
-              </button>
-              <button type="button" className="ctl model-add-ok" disabled={!canAdd} onClick={addRow}>
-                {"＋"}
-              </button>
-            </span>
-          </div>
-          {pullOpen && pool !== null ? (
-            <div className="model-pull-menu" role="listbox" aria-label="可用模型">
-              {visiblePool.map((m) => {
-                const have = configured.has(m.name);
-                return (
-                  <button
-                    key={m.name}
-                    type="button"
-                    role="option"
-                    aria-selected="false"
-                    className="model-pull-opt"
-                    disabled={have}
-                    onClick={() => pickCandidate(m)}
-                  >
-                    <span className="model-pull-opt-name">{m.name}</span>
-                    {m.contextLength != null ? <span className="model-pull-opt-ctx">{m.contextLength}</span> : null}
-                    {have ? <span className="model-pull-opt-tag">{"已配置"}</span> : null}
-                  </button>
-                );
-              })}
-              {visiblePool.length === 0 ? <div className="model-pull-empty">{"无匹配模型"}</div> : null}
-            </div>
-          ) : null}
-          {pulling ? <div className="muted model-pulling">{"正在拉取 /models…"}</div> : null}
-          {pullError !== null ? (
-            <div className="model-pull-error test-result fail" data-state={pullError.state}>
-              <span>{pullError.message}</span>
-              <button type="button" className="ctl" onClick={pull}>
-                {"重试"}
-              </button>
-            </div>
-          ) : null}
-        </div>
-  
+        {/* 144 P4 §4（拆分保帽）：「模型」段外提 ModelManagerSection——
+            DOM 逐字节随迁；添加/拉取本地状态段内自居，draft 行变更经
+            onRowChange/onRowRemove/onAddRow 回 editDraft 单一道。 */}
+        <ModelManagerSection
+          client={client}
+          card={card}
+          isCreate={isCreate}
+          rows={draft.rows}
+          keyDraft={keyDraft}
+          currentProvider={currentProvider}
+          currentModel={currentModel}
+          defaultModel={defaultModel}
+          onRowChange={setRow}
+          onRowRemove={removeRow}
+          onAddRow={addRow}
+          onUseRow={(name: string): void => {
+            if (card === null) return;
+            modelUseSubmit(card, currentProvider, name, submitCommand);
+          }}
+          onSetBootDefault={setBootDefault}
+        />
+
         <div className="detail-group">
           <div className="detail-group-title">{"行为"}</div>
-          <div className="detail-field pair">
-            <span className="detail-field-label">{"Persona 绑定"}</span>
+          <DetailField label="Persona 绑定" className="pair">
             {/* 批2：label 上置后两个选择器（绑定 + 层限定）并排进一个
                 .detail-pair-inputs 行——纯 JSX 包装，控件与值空间不动。 */}
             <div className="detail-pair-inputs">
             <select
               className="ctl detail-persona"
               aria-label="Persona 绑定"
-              title="跟随全局 = 用全局默认 persona;强制无 = 显式不挂 persona;其余 = 绑定该 persona"
+              title="跟随全局 = 用全局默认 persona；强制无 = 显式不挂 persona；其余 = 绑定该 persona"
               value={
                 draft.persona === undefined
                   ? PERSONA_FOLLOW_GLOBAL
@@ -926,7 +722,7 @@ export function ProviderDetail({
             <select
               className="ctl detail-persona-layer"
               aria-label="Persona 层"
-              title="限定绑定的 persona 只作用于选中的层(全部层 = 完整指纹)"
+              title="限定绑定的 persona 只作用于选中的层（全部层 = 完整指纹）"
               value={personaLayer}
               onChange={(e) => {
                 const v = e.target.value;
@@ -944,13 +740,12 @@ export function ProviderDetail({
               ))}
             </select>
             </div>
-          </div>
-          <div className="detail-field">
-            <span className="detail-field-label">{"推理档绑定"}</span>
+          </DetailField>
+          <DetailField label="推理档绑定">
             <select
               className="ctl detail-effort"
               aria-label="推理档绑定"
-              title="跟随全局 = 用全局默认推理档;强制不发送 = 该供应商不发送 reasoning_effort;其余 = 绑定该档位"
+              title="跟随全局 = 用全局默认推理档；强制不发送 = 该供应商不发送 reasoning_effort；其余 = 绑定该档位"
               value={draft.effort === undefined ? EFFORT_FOLLOW_GLOBAL : draft.effort === null ? EFFORT_FORCED_NONE : draft.effort}
               onChange={(e) => {
                 const v = e.target.value;
@@ -968,7 +763,7 @@ export function ProviderDetail({
               ))}
               <option value={EFFORT_FORCED_NONE}>{"强制不发送"}</option>
             </select>
-          </div>
+          </DetailField>
         </div>
       </div>
 
@@ -976,10 +771,12 @@ export function ProviderDetail({
           在 .pvd-body 之外——滚动永远够不到它。 */}
       <div className="pvd-foot">
         {!clean ? <span className="detail-unsaved">{"未保存的修改"}</span> : null}
+        {/* 144 P2：create 守卫的禁用保存给 title 错因（detail-switch 同款先例）。 */}
         <button
           type="button"
           className="ctl detail-save"
           disabled={pending !== null || (isCreate && (newId.trim() === "" || draft.baseUrl.trim() === ""))}
+          title={isCreate && (newId.trim() === "" || draft.baseUrl.trim() === "") ? "必填项未填完：id 与 baseUrl——填完即可保存" : undefined}
           onClick={save}
         >
           {"保存"}

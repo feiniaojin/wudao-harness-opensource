@@ -87,7 +87,6 @@ import {
   observeRefs,
   parseObserveOutput,
   parseProcessList,
-  readImageSize,
   resolveClickHelper,
   runHit,
   sanitizeAppName,
@@ -128,6 +127,8 @@ import {
 import { createSettleEngine } from "./settle.js";
 import { isStableIdRef, resolveStableId } from "./element-id.js";
 import { createObserveTools } from "./observe-tools.js";
+import { withComputerControls } from "./controls.js";
+import { createCaptureLayer } from "./capture.js";
 import type { ComputerVisionSeam, ComputerToolOptions } from "./tool-helpers.js";
 export type { ComputerVisionSeam, ComputerToolOptions } from "./tool-helpers.js";
 
@@ -182,6 +183,18 @@ export function createComputerTools(opts: ComputerToolOptions = {}): Tool[] {
     getLastObservation: () => observeState.lastObservation,
     getStreak: () => observeState.emptyStreak,
   });
+
+  // 调研 143 #4 — 截屏链 + 附图缝外提至 capture.ts（ω99-244 的 darwin 规范分
+  // 辨率链与 143-4 的 observe 附图共用；基准 setter 回写本闭包的单一可变绑
+  // 定 lastCaptureBasis）。seam 在场才装配附图缝；通道开合缝内 live 读。
+  const captureLayer = createCaptureLayer({
+    exec,
+    setBasis: (basis) => {
+      lastCaptureBasis = basis;
+    },
+  });
+  const { captureNormalizedPng } = captureLayer;
+  const visionAttach = opts.vision === undefined ? undefined : captureLayer.visionAttachFor(opts.vision);
 
   const screenCapture: Tool = buildTool({
     name: "screen_capture",
@@ -252,42 +265,13 @@ export function createComputerTools(opts: ComputerToolOptions = {}): Tool[] {
           images: [{ kind: "image" as const, ref }],
         };
       }
-      const r = await exec("screencapture", ["-x", path]);
-      if (r.code !== 0) {
-        await unlink(path).catch(() => {});
-        return err(`screen_capture: 截屏命令失败（exit ${r.code}）：${truncateSafe(r.stderr.trim(), 400)}`);
-      }
-      try {
-        // ω99-244 — 规范分辨率链（实测尺寸=坐标系基准，绝不假设 2x）：
-        // ① sips -g 实测原始尺寸 → ② 长边 >CAPTURE_MAX_EDGE 才 sips -Z 原地缩
-        // （sips -Z 语义=最大边重采样到目标值且会放大小图——小图零缩放调用，
-        // 防糊防浪费）→ ③ 再 sips -g 实测输出尺寸。任一步失败 → typed 拒：坐
-        // 标系基准不可知的截图不发给模型——发了就是「模型量准也点不准」的旧
-        // bug。全链在 try 内：任一 return 都走 finally 自清（删除面零新增）。
-        const raw = await readImageSize(exec, path);
-        if (raw === undefined) {
-          return err("screen_capture: 读取截屏尺寸失败（sips -g pixelWidth/pixelHeight）——无法确定坐标系基准，本张不发送");
-        }
-        outW = raw.w;
-        outH = raw.h;
-        if (Math.max(raw.w, raw.h) > CAPTURE_MAX_EDGE) {
-          const rz = await exec("sips", ["-Z", String(CAPTURE_MAX_EDGE), path]);
-          if (rz.code !== 0) {
-            return err(`screen_capture: 缩放截屏失败（sips -Z ${CAPTURE_MAX_EDGE}，exit ${rz.code}）：${truncateSafe(rz.stderr.trim(), 400)}`);
-          }
-          const out = await readImageSize(exec, path);
-          if (out === undefined) {
-            return err("screen_capture: 读取缩放后截屏尺寸失败（sips -g）——无法确定坐标系基准，本张不发送");
-          }
-          outW = out.w;
-          outH = out.h;
-        }
-        bytes = await readFile(path);
-      } catch (e) {
-        return err(`screen_capture: 读取截屏文件失败（${e instanceof Error ? e.message : String(e)}）`);
-      } finally {
-        await unlink(path).catch(() => {}); // 自落自清（os.tmpdir 内）
-      }
+      // 调研 143 #4 — darwin 链走共享 helper（与 observe 附图同一条规范分辨
+      // 率链；回执/自清语义字节级同旧）。
+      const cap = await captureNormalizedPng(path);
+      if (!cap.ok) return err(`screen_capture: ${cap.error}`);
+      bytes = cap.bytes;
+      outW = cap.outW;
+      outH = cap.outH;
       if (isBlankScreenshot(bytes)) {
         return err(`screen_capture: ${PERM_MARKER_SCREEN_RECORDING} 截屏内容为空（${bytes.byteLength} 字节）。${SCREEN_RECORDING_GUIDE}`);
       }
@@ -980,9 +964,16 @@ export function createComputerTools(opts: ComputerToolOptions = {}): Tool[] {
     observeState,
     observeBlacklisted,
     sampleObserve,
+    visionAttach,
   });
 
-  return [screenCapture, computerType, computerKey, computerClick, appActivate, appList, computerScroll, computerDrag, screenObserve, computerWait];
+  // 调研 143 #2 — controls 缝缺席时 withComputerControls 原样透传（字节级不变）。
+  // 调研 143 #4 — vision/sampleObserve/now/sleep 是本件三员的缝线：投递边界
+  // 守卫（vision）、expect 动作后采样（sampleObserve）、guard TTL 时钟（now）。
+  return withComputerControls(
+    [screenCapture, computerType, computerKey, computerClick, appActivate, appList, computerScroll, computerDrag, screenObserve, computerWait],
+    { controls: opts.controls, observeState, vision: opts.vision, sampleObserve, now, sleep },
+  );
 }
 
 /** scroll 成功回执的方向短语（与 summarize 同一套方向词——回执拼「已…」，

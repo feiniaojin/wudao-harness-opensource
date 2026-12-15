@@ -231,7 +231,7 @@ describe("116 弧 A — retired tokens & the border/elevation exclusivity law", 
       ".menu", // elev-2（浮层菜单基座）
       ".ws-menu", // elev-2
       ".provider-detail .model-pull-menu", // elev-2 (2026-12-01 §2: the inline model pull, was .mcm-drop)
-      ".settings-toast", // elev-2
+      ".app-toast", // elev-2（144 P3：settings-toast 改名升格共享面，CSS 随迁 00-base）
       ".ctxmeter-legend", // elev-1
       ".fv-selchip", // elev-1
       ".connect-card", // elev-2

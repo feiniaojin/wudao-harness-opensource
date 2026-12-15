@@ -3,9 +3,37 @@
 // 2026-12-01 Task 11: RowDraft + modelsPayload moved back HERE from the
 // (deleted) ModelConfigModal — the single form owns the model rows now, and
 // this module is their shared shape.
-import type { ProviderCard } from "../protocol.js";
+import type { ProviderCard, TestConnectionState } from "../protocol.js";
 
 export const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** 144 P3 §1/§3 顺带外提（ProviderDetail 999/1000 行帽减压）：拉取菜单的
+ *  /models 目录行 + 测试连接失败态的「下一步」行。 */
+export interface PullCandidate {
+  readonly name: string;
+  readonly contextLength?: number;
+}
+
+/** 144 P3 §3（错误恢复路径）：测试连接 fail verdict 的「下一步」——协议已
+ *  给结构化失败归因（TestConnectionState），按 state 键控指路，不猜文本。
+ *  与 P2 表单族错因行同语言：点名可行动位（Key 框/端点/模型行），裸红
+ *  verdict 的收口。ok 态不问（无错可指）。 */
+export function probeFailHint(state: TestConnectionState): string {
+  switch (state) {
+    case "auth":
+      return "检查上方 Key 输入框——密钥无效或已过期，换有效的再试";
+    case "no-key":
+      return "先在上方 Key 输入框填入该服务的密钥，再点「测试连接」";
+    case "no-endpoint":
+      return "先填好端点（baseUrl）再测试";
+    case "network":
+      return "检查网络与端点地址是否可达；本地服务请确认已启动";
+    case "model":
+      return "在下方模型行改成该服务实际提供的模型名后再试";
+    default:
+      return "检查端点地址与协议是否匹配，稍后重试";
+  }
+}
 
 /** One model row's editable draft (ctx stays a string — the input's shape;
  * the int conversion happens at save time). */
@@ -64,14 +92,14 @@ export const PERSONA_FORCED_NONE = "::none";
  *  (the openai-chat default materializes at dispatch, never in the file);
  *  every other value is a ProtocolId the registry validator accepts. */
 export const WIRE_OPTIONS: readonly { readonly value: string; readonly label: string }[] = [
-  { value: "", label: "OpenAI 兼容(默认)" },
+  { value: "", label: "OpenAI 兼容（默认）" },
   { value: "anthropic", label: "Anthropic 协议" },
   { value: "responses", label: "OpenAI Responses" },
 ];
 
 /** The wire selector's display label (the builtin rows' fixed text reuses it). */
 export const wireLabel = (wire: string | undefined): string =>
-  WIRE_OPTIONS.find((o) => o.value === (wire ?? ""))?.label ?? `OpenAI 兼容(默认)`;
+  WIRE_OPTIONS.find((o) => o.value === (wire ?? ""))?.label ?? `OpenAI 兼容（默认）`;
 
 export interface DetailDraft {
   readonly label: string;

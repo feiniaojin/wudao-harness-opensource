@@ -161,7 +161,7 @@ describe("119 ② — the surface re-allocation (floats/cards vs insets vs canva
     const GLASS: ReadonlyArray<readonly [string, string]> = [
       [".menu", "var(--elev-2)"],
       [".pop .menu", "var(--elev-2)"],
-      [".settings-toast", "var(--elev-2)"],
+      [".app-toast", "var(--elev-2)"],
       [".ctxmeter-legend", "var(--elev-2)"] /* 2026-12-10 Task1：elev 收敛两档 */,
       [".search-pop", "var(--elev-3)"],
     ];
@@ -285,6 +285,7 @@ describe("119 ③ — the radius census (one scale, every consumer classified)",
 
   it("the FLOAT tier (lg 12) is exactly the overlay family — bidirectional", () => {
     expect(tiersOf(stylesCss, "lg")).toEqual([
+      ".app-toast", // 144 P3：toast 共享面随 CSS 迁 00-base，序随壳序前置
       ".connect-card",
       ".ctxmeter-legend",
       ".menu",
@@ -292,7 +293,6 @@ describe("119 ③ — the radius census (one scale, every consumer classified)",
       ".pop .menu",
       ".provider-detail .model-pull-menu",
       ".search-pop",
-      ".settings-toast",
       ".slashmenu",
       ".wiz",
       ".ws-menu",

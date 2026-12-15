@@ -6,10 +6,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { DriverStatus, UiClient } from "./protocol.js";
 import { resolveTauriInvoke, tauriPickDirectory } from "./tauri-invoke.js";
 import { WORKSPACE_LABEL, pathName } from "./components/app-consts.js";
+import type { NoticeVariant } from "./notice-variant.js";
 
 export interface WorkspaceRootsInput {
   readonly client: UiClient;
-  readonly notify: (text: string) => void;
+  readonly notify: (text: string, variant?: NoticeVariant) => void;
   readonly connection: string;
   readonly status: DriverStatus | null;
   /** 主车道 busy（弧 C：不随视角漂移——settle 盯哨读主车道位）。 */
@@ -122,11 +123,11 @@ export function useWorkspaceRoots(input: WorkspaceRootsInput) {
                 : `工作区已切换（agent 工作目录已跟随）→ ${root}`);
             },
             (e) => {
-              notify(`⚠️ agent 工作目录切换失败：${e instanceof Error ? e.message : String(e)}——文件面板已切到 ${root}`);
+              notify(`agent 工作目录切换失败：${e instanceof Error ? e.message : String(e)}——文件面板已切到 ${root}`, "warn");
             },
           );
         },
-        (e) => { notify(`⚠️ 切换失败：${e instanceof Error ? e.message : String(e)}`); },
+        (e) => { notify(`切换失败：${e instanceof Error ? e.message : String(e)}`, "warn"); },
       );
     },
     [client, notify, onRootSwitched],
@@ -168,7 +169,7 @@ export function useWorkspaceRoots(input: WorkspaceRootsInput) {
       },
       (e: unknown) => {
         rootSwitchInFlight.current = false;
-        notify(`⚠️ 切换 agent 工作目录失败：${e instanceof Error ? e.message : String(e)}`);
+        notify(`切换 agent 工作目录失败：${e instanceof Error ? e.message : String(e)}`, "warn");
       },
     );
   }, [client, notify, rootCard]);

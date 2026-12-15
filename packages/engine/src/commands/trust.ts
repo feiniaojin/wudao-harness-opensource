@@ -45,7 +45,9 @@ export async function runTrustCommand(args: RunTrustCommandArgs): Promise<string
 
   if (verb === "accept" || verb === "revoke") {
     const status = trustGateStatus(args.cwd, env);
-    const already = verb === "accept" ? status.decision === true : status.decision === null;
+    // 调研 143 #1：accept 的幂等短路必须以「钉扎复验通过」为前提——失配的
+    // 旧 accept（decision 仍是 true）要走重新钉扎，不能被 already 挡住。
+    const already = verb === "accept" ? status.decision === true && !status.pinStale : status.decision === null;
     if (already) {
       return verb === "accept"
         ? `✅ workspace already trusted (${args.cwd}) — nothing to do`
@@ -85,6 +87,13 @@ function trustStatusText(cwd: string, env: NodeJS.ProcessEnv): string {
   if (status.decision === true) lines.push("decision: trusted (accept recorded)");
   else if (status.decision === false) lines.push("decision: explicitly distrusted (revoked)");
   else lines.push("decision: none recorded (fail-closed)");
+  // 调研 143 #1：钉扎态如实披露——ok 给落册面（文件数），失配给重新信任指引。
+  if (status.pinStale) {
+    lines.push("pin: STALE — 被信任的资源已变更，重新 /trust accept（新摘要钉扎）");
+  } else if (status.decision === true) {
+    const at = status.pinnedAt !== null ? status.pinnedAt : "backfilled";
+    lines.push(`pin: verified (${status.pinnedFileCount} files, pinned ${at})`);
+  }
   if (status.resources.length > 0) {
     lines.push(`project resources detected (${status.resources.length}):`);
     for (const r of status.resources) lines.push(`  - ${r}`);

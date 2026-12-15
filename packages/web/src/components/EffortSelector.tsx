@@ -80,7 +80,7 @@ export function EffortSelector({
         disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
-        title="推理强度(会话内,下一轮生效)"
+        title="推理强度（会话内，下一轮生效）"
         onClick={() => {
           setOpen(!open);
         }}
@@ -115,7 +115,7 @@ export function EffortSelector({
               type="button"
               className="mf"
               data-action="persist-effort-default"
-              title="把当前强度存为该供应商的注册表绑定(覆盖跟随全局;模型不受影响)"
+              title="把当前强度存为该供应商的注册表绑定（覆盖跟随全局；模型不受影响）"
               onClick={() => {
                 onPersistDefault();
                 close();

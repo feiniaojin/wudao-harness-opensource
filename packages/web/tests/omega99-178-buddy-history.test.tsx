@@ -150,7 +150,9 @@ describe("ω99-178 B — CSS receipts", () => {
   });
 
   it("侧栏行密度松绑：32px 行高 + 2px 行距（token 合成）+ 组头强分隔", () => {
-    expect(ruleBody(/\.sb-i\s*\{([^}]*)\}/)).toMatch(/height:\s*32px/);
+    // 144 P4 §3 重录：32px 入密度档 var(--sb-row-h)（IDE 缺省 32——token
+    // 声明钉 arc144-p4；消费点走 token，缺省密度不回归）。
+    expect(ruleBody(/\.sb-i\s*\{([^}]*)\}/)).toMatch(/height:\s*var\(--sb-row-h\)/);
     expect(ruleBody(/\.sb-list\s*\{([^}]*)\}/)).toMatch(/gap:\s*calc\(var\(--sp-1\) \/ 2\)/);
     expect(ruleBody(/\.sb-g\s*\{([^}]*)\}/)).toMatch(/padding:\s*var\(--sp-3\) var\(--sp-2\) var\(--sp-1\)/);
   });

@@ -173,14 +173,14 @@ describe("ω99-225 resume toast 三分支（onPickSession 消费 ResumeOutcome�
   it("not_found → 保留原文案", async () => {
     const h = await connectedApp({});
     await pickAndReply(h, { ok: false, reason: "not_found" });
-    expect(h.container.textContent).toContain("(会话不存在 —— 可能已被删除)");
+    expect(h.container.textContent).toContain("会话不存在——可能已被删除"); /* 144 P1：去括号壳 + 破折号归一 */
     expect(h.container.textContent).not.toContain("占用");
   });
 
   it("occupied → 行动指引文案（#pid 在场，无 lease 术语）", async () => {
     const h = await connectedApp({});
     await pickAndReply(h, { ok: false, reason: "occupied", holderPid: 4242 });
-    expect(h.container.textContent).toContain("⚠️ 会话正被另一个 wudao 进程（#4242）占用——请关闭旧窗口，或稍候重试");
+    expect(h.container.textContent).toContain("会话正被另一个 wudao 进程（#4242）占用——请关闭旧窗口，或稍候重试"); /* 144 P1：渲染零 ⚠️ */
     expect(h.container.textContent).not.toContain("会话不存在");
   });
 });

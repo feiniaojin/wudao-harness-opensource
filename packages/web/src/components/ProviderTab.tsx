@@ -39,6 +39,7 @@ import { useEffect, useRef, useState } from "react";
 import type { DriverStatus, ProviderCard, SettingsStatus, UiClient } from "../protocol.js";
 import { ProviderDetail } from "./ProviderDetail.js";
 import { imeEnd, imeStart, imeSwallows, type ImeGuardState } from "./ime-guard.js";
+import type { NoticeVariant } from "../notice-variant.js";
 
 /** The card's models: the /model matrix rows for this provider + the
  *  profile default (the settingsStatus shape is provider-complete even when
@@ -114,7 +115,7 @@ export function ProviderTab({
   client: UiClient;
   settings: SettingsStatus | null;
   status: DriverStatus | null;
-  notify: (text: string) => void;
+  notify: (text: string, variant?: NoticeVariant) => void;
   refresh: () => void;
   /** statecover C5 — the page-level settingsStatus fetch's error. While it
    *  is set, the 读取中… stand-in would be a LIE (the load already failed);
@@ -166,9 +167,9 @@ export function ProviderTab({
         if (r.ok) {
           notify(`已删除供应商 ${id}`);
           refresh();
-        } else notify(`⚠️ 删除失败：${r.error}`); // ω99-204: #6
+        } else notify(`删除失败：${r.error}`, "warn"); // ω99-204: #6
       })
-      .catch((e: unknown) => notify(`⚠️ 删除失败：${errText(e)}`))
+      .catch((e: unknown) => notify(`删除失败：${errText(e)}`, "warn"))
       .finally(() => setPending(null));
   };
 
@@ -183,7 +184,7 @@ export function ProviderTab({
       .settingsCreatePreset(preset)
       .then((r) => {
         if (!r.ok) {
-          notify(`⚠️ 创建失败：${r.error}`);
+          notify(`创建失败：${r.error}`, "warn");
           return;
         }
         setDraftNew(false);
@@ -191,7 +192,7 @@ export function ProviderTab({
         setDetailOpen(true);
         refresh();
       })
-      .catch((e: unknown) => notify(`⚠️ 创建失败：${errText(e)}`));
+      .catch((e: unknown) => notify(`创建失败：${errText(e)}`, "warn"));
   };
 
   // Review L5: the LIVE driver identity wins — settingsStatus.current is
@@ -308,7 +309,7 @@ export function ProviderTab({
   return (
     <>
       {settings?.envKey === true ? (
-        <div className="hint">{"检测到环境变量 Key(WUDAO_API_KEY)——环境变量优先于凭据文件;保存到文件的 Key 只在没有环境变量时生效"}</div>
+        <div className="hint">{"检测到环境变量 Key（WUDAO_API_KEY）——环境变量优先于凭据文件；保存到文件的 Key 只在没有环境变量时生效"}</div>
       ) : null}
       <div className="settings-section set-sec">
         <h3 className="section-title set-title">供应商</h3>
@@ -330,7 +331,7 @@ export function ProviderTab({
                 type="text"
                 className="wudao-input ctl provider-search"
                 aria-label="搜索供应商"
-                placeholder="搜索:名称 / id / baseUrl / 模型名"
+                placeholder="搜索：名称 / id / baseUrl / 模型名"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -500,7 +501,7 @@ export function ProviderTab({
                       type="button"
                       className="ctl pvd-close"
                       aria-label="关闭"
-                      title="关闭(丢弃未保存的修改)"
+                      title="关闭（丢弃未保存的修改）"
                       onClick={closeDetail}
                     >
                       {"✕"}
@@ -513,7 +514,7 @@ export function ProviderTab({
                 </div>
               </div>
             ) : null}
-            <div className="hint">{`凭据文件:${settings.credentials.path}(现有 ${settings.credentials.keyCount} 个 Key,仅本机)`}</div>
+            <div className="hint">{`凭据文件：${settings.credentials.path}（现有 ${settings.credentials.keyCount} 个 Key，仅本机）`}</div>
           </>
         ) : null}
       </div>

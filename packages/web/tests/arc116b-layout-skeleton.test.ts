@@ -138,7 +138,9 @@ describe("116 弧 B — the de-framed conversation surface", () => {
 // ---------------------------------------------------------------------------
 describe("116 弧 B — the topbar sheds its solid band", () => {
   it("34px height kept; the surface band is GONE — transparent canvas + hair-1 bottom edge", () => {
-    expect(decl(".topbar", "height")).toBe("34px");
+    // 144 P4 §3 重录：34px 入密度档 var(--topbar-h)（IDE 缺省 34——声明值钉
+    // arc144-p4；此处改钉 token 消费，语义不变）。
+    expect(decl(".topbar", "height")).toBe("var(--topbar-h)");
     expect(decl(".topbar", "background")).toBe("none");
     expect(decl(".topbar", "border-bottom")).toContain("var(--hair-1)");
   });

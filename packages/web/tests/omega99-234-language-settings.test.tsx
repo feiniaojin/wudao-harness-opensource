@@ -70,7 +70,7 @@ describe("ω99-234 (a) — composer 行退役", () => {
     expect(c.querySelector(".composer-tools .chip.lang")).toBeNull();
     // 不误伤钉：模型 chip（.chip.model）与强度 chip（title 锚）原样在场。
     expect(c.querySelector(".composer-tools .chip.model")).not.toBeNull();
-    expect(c.querySelector(".composer-tools button.chip[title='推理强度(会话内,下一轮生效)']")).not.toBeNull();
+    expect(c.querySelector(".composer-tools button.chip[title='推理强度（会话内，下一轮生效）']")).not.toBeNull();
   });
 });
 
@@ -186,7 +186,7 @@ describe("ω99-234 (c) — 选档写默认值 + toast 回执", () => {
       value: "off",
     });
     await replyTo(h.server, "settingsSet", { key: "language.reply", saved: true });
-    expect(h.container.querySelector(".settings-toasts")?.textContent).toContain("已设为默认:回答 off —— 新会话生效");
+    expect(h.container.querySelector(".app-toasts")?.textContent).toContain("已设为默认:回答 off —— 新会话生效");
     // refresh：写落后再读一次 settingsStatus（页级快照跟真值）。
     expect(opsOf(h.server).filter((o) => o.op.op === "settingsStatus")).toHaveLength(2);
   });
@@ -206,7 +206,7 @@ describe("ω99-234 (c) — 选档写默认值 + toast 回执", () => {
       value: "zh",
     });
     await replyTo(h.server, "settingsSet", { key: "language.reasoning", saved: true });
-    expect(h.container.querySelector(".settings-toasts")?.textContent).toContain("已设为默认:思考 zh —— 新会话生效");
+    expect(h.container.querySelector(".app-toasts")?.textContent).toContain("已设为默认:思考 zh —— 新会话生效");
   });
 });
 

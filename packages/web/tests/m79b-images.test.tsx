@@ -183,7 +183,7 @@ describe("M79b §1 — the composer image rail", () => {
     expect(thumbs(c).length).toBe(MAX_COMPOSER_IMAGES);
     const notice = c.querySelector(".img-notice") as HTMLElement;
     // r5-P3: the notice counts the rejected files (the per-kind tally).
-    expect(notice.textContent).toContain(`1 张超出数量上限(最多同时附加 ${MAX_COMPOSER_IMAGES} 张)`);
+    expect(notice.textContent).toContain(`1 张超出数量上限（最多同时附加 ${MAX_COMPOSER_IMAGES} 张）`); /* 144 P1 */
   });
 
   it("the cumulative 20MiB budget: a second 12MiB image is refused (base64 counted, like the store)", async () => {
@@ -218,7 +218,7 @@ describe("M79b §1 — the composer image rail", () => {
     await pick(c, [txt, png("big1.png", new Uint8Array([1]), twelve), png("big2.png", new Uint8Array([1]), twelve)]);
     expect(thumbs(c).length).toBe(1); // big1 only — rejects added nothing
     const notice = (c.querySelector(".img-notice") as HTMLElement).textContent ?? "";
-    expect(notice).toContain("1 张不是图片(text/plain)—— 只能附加图片");
+    expect(notice).toContain("1 张不是图片（text/plain）——只能附加图片"); /* 144 P1 */
     expect(notice).toContain("1 张超过 20MiB 上限");
     expect(notice).toContain(" · "); // the kinds join on one line
   });

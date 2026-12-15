@@ -119,7 +119,7 @@ describe("ω99-55 §1 — the file lane's pure admission", () => {
     const ten = Array.from({ length: MAX_COMPOSER_FILES + 1 }, (_, i) => pdf(`f${i}.pdf`));
     const { accepted, notice } = admitFileBatch(ten, []);
     expect(accepted).toHaveLength(MAX_COMPOSER_FILES);
-    expect(notice).toContain(`1 个超出数量上限(最多同时附加 ${MAX_COMPOSER_FILES} 个)`);
+    expect(notice).toContain(`1 个超出数量上限（最多同时附加 ${MAX_COMPOSER_FILES} 个）`); /* 144 P1：括注全角 */
     expect(admitFileBatch([pdf("ok.pdf")], []).notice).toBeNull();
   });
 

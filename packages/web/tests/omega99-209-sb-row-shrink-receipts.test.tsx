@@ -79,7 +79,9 @@ describe("ω99-209 — B 滚动通路与既有面不回归（改前绿=防回归
   });
 
   it("④ .sb-i 规则内 32px 行高仍在（178 密度面不回归）", () => {
-    expect(ruleBody("sb-i")).toMatch(/height:\s*32px/);
+    // 144 P4 §3 重录：字面值入密度档 var(--sb-row-h)（IDE 缺省 32——token
+    // 声明钉在同套件外 arc144-p4；此处钉消费点仍走 token，缺省值不回归）。
+    expect(ruleBody("sb-i")).toMatch(/height:\s*var\(--sb-row-h\)/);
   });
 });
 

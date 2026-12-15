@@ -107,31 +107,13 @@ import { imeEnd, imeStart, imeSwallows, type ImeGuardState } from "./ime-guard.j
 // —— App 面板纯函数/常量族外提二分（ω99 拆分运动）——
 export const SESSION_PICKER_CAP = 20;
 
-/** M76-ux2 §3: the preview's char cap — a session's message summary is a
- *  one-glance identifier, not prose; past 50 it ellipsizes. */
-export const SESSION_PREVIEW_CAP = 50;
-
-/** M76-ux2 §3: a row's preview — the session's NAME (when the driver named
- *  it) or its first user message, the closest v1 stand-in for "最后一条消息
- *  摘要" (protocol v1's row carries no last-message field), 50-char cap. */
-export function sessionPreview(r: SessionRow): string {
-  const raw = r.name !== undefined && r.name !== "" ? r.name : r.firstUser !== "" ? r.firstUser : "(空会话)";
-  return raw.length > SESSION_PREVIEW_CAP ? `${raw.slice(0, SESSION_PREVIEW_CAP)}…` : raw;
-}
-
-/** M76-ux2 §3: the relative-time ladder (刚刚 / N分钟前 / N小时前 / N天前,
- *  then the ISO date) — the rows are mtime-desc so the ladder only ever
- *  walks one way down the list. */
-export function relTime(iso: string): string {
-  const t = Date.parse(iso);
-  if (Number.isNaN(t)) return "";
-  const diff = Date.now() - t;
-  if (diff < 60_000) return "刚刚";
-  if (diff < 60 * 60_000) return `${Math.floor(diff / 60_000)}分钟前`;
-  if (diff < 24 * 60 * 60_000) return `${Math.floor(diff / 3_600_000)}小时前`;
-  if (diff < 30 * 24 * 60 * 60_000) return `${Math.floor(diff / 86_400_000)}天前`;
-  return iso.slice(0, 10);
-}
+/* 144 P3 §1（会话列表双形收敛）：picker 旧 relTime（无「昨天」档）与
+   sessionPreview（name 优先、截 50）双实现退役——三面（侧栏/📋/resume
+   弹框）并轨 session-vocab 单一词源；此两 re-export 保 App 的既有 import
+   面零改。SESSION_PREVIEW_CAP 随旧实现退役（预览帽由 session-vocab 的
+   PREVIEW_CAP=40 单一持有）。 */
+export { relativeTime as relTime, sessionPreview } from "./session-vocab.js";
+import { relativeTime as relTime, sessionPreview } from "./session-vocab.js";
 
 /** M76-ux2 §3 — the 📋 topbar entry's session picker: the FileSearch
  *  geometry (fixed scrim, the 400px pop at the top fifth — the same CSS

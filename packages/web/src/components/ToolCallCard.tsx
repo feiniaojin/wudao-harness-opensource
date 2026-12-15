@@ -64,7 +64,7 @@ export function CapToggle({ total, expanded, onToggle }: {
 }): React.JSX.Element {
   return (
     <button type="button" className="activity-toggle" aria-expanded={expanded} onClick={onToggle}>
-      {expanded ? "收起 ▴" : `展开 ▾ (${total} 行)`}
+      {expanded ? "收起 ▴" : `展开 ▾ （${total} 行）`}
     </button>
   );
 }
@@ -140,13 +140,13 @@ function FileCardRow({ file }: { file: { readonly path: string; readonly name: s
       <span className="act-file-icon" aria-hidden={true}><Icon name={fileIconOf(file.name)} size={13} /></span>
       <span className="act-file-name">{file.name}</span>
       <span className="act-file-size">{`${(file.bytes / 1024).toFixed(1)} KB`}</span>
-      {/* ω99-129: primary action 打开 (open_path). Reuses the act-file-reveal
-          class on purpose: styles.css is OUTSIDE this arc's whitelist and the
-          class is the card's shared action-button style — identical look,
-          zero CSS touch. */}
+      {/* 144 P1（借类名偿还）：打开 (open_path) 持正式类 .act-file-open——
+          ω99-129 弧曾借 .act-file-reveal 绕弧白名单（「styles.css is OUTSIDE
+          this arc's whitelist」），144 审计点名清偿；样式与 reveal 钮同一
+          动作钮族（30-activity.css 双选择器共享），视觉零变化。 */}
       <button
         type="button"
-        className="act-file-reveal"
+        className="act-file-open"
         onClick={() => {
           void tauriInvokeCommand("open_path", { path: file.path });
         }}
@@ -273,7 +273,7 @@ function ToolInVal({ entry, onOpenFile }: { entry: ToolEntry; onOpenFile?: (path
       </button>
     );
   }
-  return <span className="tc-val" title={entry.summary}>{entry.summary === "" ? "(无参数摘要)" : entry.summary}</span>;
+  return <span className="tc-val" title={entry.summary}>{entry.summary === "" ? "（无参数摘要）" : entry.summary}</span>;
 }
 
 /** The edit entry's 出参 row: label `出参` + the diff body. The fold is the
@@ -293,7 +293,7 @@ function EditOutBody({ entry, onOpenFile }: { entry: EditEntry; onOpenFile?: (pa
           <CapToggle total={full.length} expanded={expanded} onToggle={toggle} />
         ) : null}
         {expanded && full.length > EXPAND_LINE_CAP ? (
-          <div className="activity-foot">{`⋯ diff 共 ${full.length} 行,卡内滚动查看`}</div>
+          <div className="activity-foot">{`⋯ diff 共 ${full.length} 行，卡内滚动查看`}</div>
         ) : null}
       </div>
     </div>
@@ -337,7 +337,7 @@ function ToolOutBody({ entry, onAction }: { entry: ToolEntry; onAction?: (text: 
     outLines = capped.lines;
   }
   const joined = outLines.join("\n");
-  const text = preview === "" ? "[error]" : joined === "" && exitTag !== "" ? "(无输出)" : joined;
+  const text = preview === "" ? "[error]" : joined === "" && exitTag !== "" ? "（无输出）" : joined;
   return (
     <div className={`tc-out${entry.isError ? " err" : ""}`} data-truncated={total > cap} data-expanded={expanded}>
       <span className="tc-label">{`${entry.isError ? "出错" : "出参"}${exitTag}`}</span>
@@ -389,7 +389,7 @@ export function RunToolCallCard(props: {
         <span className="tc-label">入参</span>
         {/* 终审 M-1：title 全文悬浮与 settled 卡同律——T7 时间半钉了 run→
             settled 的入参行逐字节相等，title 只在单侧挂会破该契约。 */}
-        <span className="tc-val" title={tool.summary}>{tool.summary === "" ? "(无参数摘要)" : tool.summary}</span>
+        <span className="tc-val" title={tool.summary}>{tool.summary === "" ? "（无参数摘要）" : tool.summary}</span>
       </div>
       {tailLines.length > 0 ? (
         <div className="tc-out">

@@ -201,7 +201,7 @@
 .sb-i {
   display: flex;
   align-items: center;
-  height: 32px; /* // ω99-178: #10: 行高松绑 28→32px（height 非间距门辖属性） */
+  height: var(--sb-row-h); /* // ω99-178: #10: 行高松绑 28→32px（height 非间距门辖属性）。144 P4 §3：入密度档（IDE 缺省 32；Buddy 阅读面 36） */
   padding: 0 var(--sp-2);
   border: 0;
   border-radius: var(--radius-sm);

@@ -45,6 +45,7 @@ import {
   unknownTemplateSlots,
 } from "../persona-schema.js";
 import { imeEnd, imeStart, imeSwallows, type ImeGuardState } from "./ime-guard.js";
+import type { NoticeVariant } from "../notice-variant.js";
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -153,7 +154,7 @@ export function personaClientIssues(editor: PersonaEditorState, creating: boolea
       if (row.key.trim() === "" && row.value !== "") issues.push(`headers.${w}: 键不能为空`);
       else if (row.key.trim() !== "") {
         if (isForbiddenHeaderKey(row.key)) {
-          issues.push(`headers.${w}.${row.key.trim()}: "${row.key.trim().toLowerCase()}" 是禁用键(鉴权/传输控制头由适配器持有,persona 不可控)`);
+          issues.push(`headers.${w}.${row.key.trim()}: "${row.key.trim().toLowerCase()}" 是禁用键（鉴权/传输控制头由适配器持有，persona 不可控）`);
         }
         for (const slot of unknownTemplateSlots(row.value)) {
           issues.push(`headers.${w}.${row.key.trim()}: unknown template slot ${slot} (allowed: ${TEMPLATE_SLOTS.join("|")})`);
@@ -161,7 +162,7 @@ export function personaClientIssues(editor: PersonaEditorState, creating: boolea
       }
     }
     for (const row of editor.body[w]) {
-      if (row.key !== "" && !isValidJson(row.value)) issues.push(`body.${w}.${row.key}: 值必须是合法 JSON(如 0.7、"text"、false)`);
+      if (row.key !== "" && !isValidJson(row.value)) issues.push(`body.${w}.${row.key}: 值必须是合法 JSON（如 0.7、"text"、false）`);
     }
   }
   return issues;
@@ -303,7 +304,7 @@ export function PersonaPanel({
   /** The page-level settingsStatus (the picker's current persona.id rides
    *  settings.personaId — this tab never fetches settings itself). */
   settings: SettingsStatus | null;
-  notify: (text: string) => void;
+  notify: (text: string, variant?: NoticeVariant) => void;
   refresh: () => void;
 }): React.JSX.Element {
   const [personas, setPersonas] = useState<readonly PersonaSummary[] | null>(null);
@@ -405,7 +406,7 @@ export function PersonaPanel({
       })
       .catch((e: unknown) => {
         setDefinition(null);
-        notify(`⚠️ 读取失败：${errText(e)}`); // ω99-204: #4
+        notify(`读取失败：${errText(e)}`, "warn"); // ω99-204: #4
       });
   };
 
@@ -448,7 +449,7 @@ export function PersonaPanel({
           setServerErrors(r.errors);
         }
       })
-      .catch((e: unknown) => notify(`⚠️ 保存失败：${errText(e)}`))
+      .catch((e: unknown) => notify(`保存失败：${errText(e)}`, "warn"))
       .finally(() => setPending(null));
   };
 
@@ -471,7 +472,7 @@ export function PersonaPanel({
           setDeleteRefs({ id, providers: r.references.providers, isGlobalDefault: r.references.isGlobalDefault });
         }
       })
-      .catch((e: unknown) => notify(`⚠️ 删除失败：${errText(e)}`))
+      .catch((e: unknown) => notify(`删除失败：${errText(e)}`, "warn"))
       .finally(() => setPending(null));
   };
 
@@ -489,10 +490,10 @@ export function PersonaPanel({
           loadList();
           refresh();
         } else {
-          notify(`⚠️ 删除失败：仍被引用(${r.references.providers.join(", ")})`);
+          notify(`删除失败：仍被引用(${r.references.providers.join(", ")})`, "warn");
         }
       })
-      .catch((e: unknown) => notify(`⚠️ 删除失败：${errText(e)}`))
+      .catch((e: unknown) => notify(`删除失败：${errText(e)}`, "warn"))
       .finally(() => setPending(null));
   };
 
@@ -504,7 +505,7 @@ export function PersonaPanel({
         notify(id === "" ? "已清除全局默认 persona" : `全局默认 persona → ${id}`);
         refresh();
       })
-      .catch((e: unknown) => notify(`⚠️ 写入失败：${errText(e)}`))
+      .catch((e: unknown) => notify(`写入失败：${errText(e)}`, "warn"))
       .finally(() => setPending(null));
   };
 
@@ -616,7 +617,7 @@ export function PersonaPanel({
             type="text"
             className="wudao-input ctl"
             aria-label="id"
-            placeholder="kebab-case(仅创建时可改)"
+            placeholder="kebab-case（仅创建时可改）"
             value={e.id}
             disabled={formDisabled || !creating}
             onChange={(ev) => patchEditor({ id: ev.target.value })}
@@ -644,7 +645,7 @@ export function PersonaPanel({
           className="wudao-input persona-prompt"
           aria-label="prompt"
           rows={4}
-          placeholder="system 前缀文本(prefix 模式;空 = 不带 prompt 层)"
+          placeholder="system 前缀文本（prefix 模式；空 = 不带 prompt 层）"
           value={e.promptText}
           disabled={formDisabled}
           onChange={(ev) => patchEditor({ promptText: ev.target.value })}
@@ -686,7 +687,7 @@ export function PersonaPanel({
                   type="text"
                   className="wudao-input ctl"
                   aria-label={i === 0 ? `headers.${wire}.key` : `headers.${wire}.${i}.key`}
-                  placeholder="header 名(如 user-agent)"
+                  placeholder="header 名（如 user-agent）"
                   value={r.key}
                   disabled={formDisabled}
                   onChange={(ev) => patchHeaderRow(wire, i, { key: ev.target.value })}
@@ -740,7 +741,7 @@ export function PersonaPanel({
                   type="text"
                   className="wudao-input ctl"
                   aria-label={i === 0 ? `body.${wire}.value` : `body.${wire}.${i}.value`}
-                  placeholder='JSON 值(如 0.7、"text"、false)'
+                  placeholder='JSON 值（如 0.7、"text"、false）'
                   value={r.value}
                   disabled={formDisabled}
                   onChange={(ev) => patchBodyRow(wire, i, { value: ev.target.value })}
@@ -779,7 +780,7 @@ export function PersonaPanel({
         ) : (
           <div className="hint">
             {advancedReadOnly
-              ? "此 persona 含高级字段(快照/工具名映射/默认层/置信度),由手工编写,仅支持查看"
+              ? "此 persona 含高级字段（快照/工具名映射/默认层/置信度），由手工编写，仅支持查看"
               : `${definition?.source.kind === "external-research" ? "社区逆向指纹(external-research)" : "内置指纹(workspace-source)"} · 只读`}
           </div>
         )}
@@ -822,7 +823,7 @@ export function PersonaPanel({
         <select
           className="ctl persona-pick"
           aria-label="全局默认 persona"
-          title="未设置时按供应商绑定回落;供应商绑定可在各供应商详情处设置"
+          title="未设置时按供应商绑定回落；供应商绑定可在各供应商详情处设置"
           value={effId}
           disabled={pending === "default"}
           onChange={(e) => {
@@ -846,7 +847,7 @@ export function PersonaPanel({
         <select
           className="ctl persona-pick-layer"
           aria-label="全局默认层"
-          title="限定该 persona 只作用于选中的层(全部层 = 完整指纹)"
+          title="限定该 persona 只作用于选中的层（全部层 = 完整指纹）"
           value={effLayer}
           disabled={pending === "default"}
           onChange={(e) => {
@@ -927,7 +928,7 @@ export function PersonaPanel({
                 type="button"
                 className="ctl pvd-close"
                 aria-label="关闭"
-                title="关闭(丢弃未保存的修改)"
+                title="关闭（丢弃未保存的修改）"
                 onClick={closeDetail}
               >
                 {"✕"}
@@ -936,7 +937,7 @@ export function PersonaPanel({
             <div className="pvd-body">
               {deleteRefs !== null && !creating ? (
                 <div className="persona-delete-confirm">
-                  <div>{`该 persona 正被引用,「解绑并删除」将同时清除:`}</div>
+                  <div>{`该 persona 正被引用，「解绑并删除」将同时清除：`}</div>
                   <ul>
                     {deleteRefs.providers.map((prov) => (
                       <li key={prov}>{`供应商 ${prov} 的 persona 绑定`}</li>
@@ -959,7 +960,7 @@ export function PersonaPanel({
           </div>
         </div>
       ) : null}
-      <div className="hint">{`头值模板槽:${TEMPLATE_SLOTS.join(" ")}(逐请求解析;未知槽位在保存前即被拒)`}</div>
+      <div className="hint">{`头值模板槽：${TEMPLATE_SLOTS.join(" ")}（逐请求解析；未知槽位在保存前即被拒）`}</div>
     </div>
   );
 }

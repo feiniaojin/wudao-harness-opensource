@@ -125,6 +125,11 @@ export interface DriverSessionOptions {
   readonly web?: import("../services/tools.js").WebToolsRuntime;
   /** M59 §2: web.allowDomains — the permission gate's pre-approval list. */
   readonly webAllowDomains?: readonly string[];
+  /** 调研 143 #2 — computer 读控的 shell OCR/截屏旁路封堵缝（宿主装配
+   *  computer 控制时接 ocrBypassDenyReason——computer/exposure.ts）。缺省
+   *  缺席 → 权限门零行为变化。bypass 免疫：session `a`/settings allow/auto
+   *  档盖不住。 */
+  readonly computerOcrGuard?: (toolName: string, input: Record<string, unknown>) => string | undefined;
   /** M59 §3: the /doctor web node (search provider state). */
   readonly webDoctor?: import("../commands/doctor.js").WebDoctorInput;
   /** Startup notice sink (the pending memory-review line); defaults to stdout. */

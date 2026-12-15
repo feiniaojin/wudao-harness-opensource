@@ -101,6 +101,12 @@ table.dash-tools th { color: var(--text-2); position: sticky; top: 0; background
   cursor: pointer;
 }
 .dash-cat-chips button.on { color: var(--text-1); border-color: var(--acc, currentColor); }
+/* 144 P1（dashboard 起死）：本面此前 0 hover/0 transition（审计 144 §1.2-4
+   「看得见但摸不动」）——分类胶囊、横幅钮、披露行补齐 hover/focus 态；
+   过渡走 00-base 交互基线（button/summary 已在册），此处只定义态。 */
+.dash-cat-chips button:hover:not(.on) { color: var(--text-1); border-color: var(--hair-2); }
+.dash-cat-chips button.on:hover { color: var(--text-1); }
+.dash-cat-chips button:focus-visible { background: var(--hover); } /* 环走全局唯一规则，此处只加底 */
 .dash-stream { font-family: var(--mono); font-size: var(--fs-caption); line-height: 1.7; padding: var(--sp-1) 0; } /* Task5：mono 走单一事实源令牌（裸栈退役） */
 .dash-row { display: flex; gap: var(--sp-2); padding: 0 var(--sp-3); white-space: nowrap; }
 .dash-row .t { color: var(--text-2); flex: none; }
@@ -129,11 +135,13 @@ table.dash-tools th { color: var(--text-2); position: sticky; top: 0; background
   padding-block: var(--sp-1); padding-inline: var(--sp-2);
   cursor: pointer;
 }
+.dash-banner button:hover { color: var(--text-1); border-color: var(--hair-2); background: var(--surface-2); }
 
 /* 140 — 会话解剖面板。 */
 .dash-anatomy { grid-template-columns: minmax(300px, 1fr) minmax(300px, 1fr); }
 .dash-prompt { border-bottom: 1px solid var(--hair-1); }
 .dash-prompt summary { cursor: pointer; padding: var(--sp-2) var(--sp-3); color: var(--text-2); font-size: var(--fs-caption); user-select: none; }
+.dash-prompt summary:hover, .dash-prompt summary:focus-visible { color: var(--text-1); background: var(--hover); } /* 144 P1：披露行起死（过渡走 00-base summary 基线） */
 .dash-prompt pre { margin: 0; padding: 0 var(--sp-3) var(--sp-2); white-space: pre-wrap; word-break: break-word; font-size: var(--fs-caption); line-height: 1.6; max-height: 300px; overflow-y: auto; }
 .dash-msg { border-bottom: 1px solid var(--hair-1); padding: var(--sp-1) 0; }
 .dash-msg-head { display: flex; gap: var(--sp-2); align-items: center; padding: 0 var(--sp-3); }
@@ -141,5 +149,6 @@ table.dash-tools th { color: var(--text-2); position: sticky; top: 0; background
 .dash-msg-head .err { font-size: var(--fs-caption); color: var(--danger); }
 .dash-detail { margin-block: var(--sp-1); margin-inline: 0 var(--sp-3); }
 .dash-detail summary { cursor: pointer; font-size: var(--fs-caption); color: var(--text-2); user-select: none; padding: 1px 0; }
+.dash-detail summary:hover, .dash-detail summary:focus-visible { color: var(--text-1); } /* 144 P1：解剖面板的次级披露行同律起死 */
 .dash-detail pre { margin-block: var(--sp-1) var(--sp-1); white-space: pre-wrap; word-break: break-word; font-size: var(--fs-caption); line-height: 1.6; max-height: 260px; overflow-y: auto; background: var(--wash-1); /* 墨玉：color-mix 退役（WKWebView 红线）→ 通道令牌 */ padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-sm); }
 .dash-row .dash-detail { flex: 1; min-width: 0; }

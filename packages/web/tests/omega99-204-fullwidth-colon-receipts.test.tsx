@@ -48,16 +48,16 @@ describe("ω99-204 — A 正向：43 面全角在场（源钉法）", () => {
     // use-session-panels.ts。
     const app = srcOf("components/App.tsx");
     const sessions = srcOf("use-session-panels.ts");
-    expect(sessions).toContain("`⚠️ 命名失败：${e instanceof Error");
-    expect(sessions).toContain("`⚠️ 会话列表加载失败：${e instanceof Error");
+    expect(sessions).toContain("`命名失败：${e instanceof Error");
+    expect(sessions).toContain("`会话列表加载失败：${e instanceof Error");
     // P5 T5.3 随源演进：工作区双根族（含本面）外提 use-workspace-roots.ts。
     const roots = srcOf("use-workspace-roots.ts");
-    expect(roots).toContain("`⚠️ 切换 agent 工作目录失败：${e instanceof Error");
-    expect(app).toContain("`⚠️ 主题切换未保存：${e instanceof Error");
+    expect(roots).toContain("`切换 agent 工作目录失败：${e instanceof Error");
+    expect(app).toContain("`主题切换未保存：${e instanceof Error");
     // ω99-234 census 演进（同形）：语言 chip 迁设置页，该 catch 面随
     // setLanguageDefault 搬进 偏好 tab——词面与插值形原样，仅持有人文件换。
     const prefs = srcOf("components/PreferencesTab.tsx");
-    expect(prefs).toContain("`⚠️ 默认语言保存失败：${e instanceof Error");
+    expect(prefs).toContain("`默认语言保存失败：${e instanceof Error");
     const wiz = srcOf("components/Wizard.tsx");
     expect(wiz).toContain("`Key 保存失败：${errText(e)}`");
     expect(wiz).toContain("`向导标记写入失败：${errText(e)}`");
@@ -65,15 +65,15 @@ describe("ω99-204 — A 正向：43 面全角在场（源钉法）", () => {
     // 2026-12-01 Task 11: the CREATE half folded back INTO ProviderDetail (the
     // separate NewProviderDetail.tsx is deleted) — its 「添加失败」receipts now
     // live in the same single-form file.
-    expect(pd).toContain("`⚠️ 添加失败：${r.error}`");
-    expect(pd).toContain("`⚠️ 删除失败：${errText(e)}`");
+    expect(pd).toContain("`添加失败：${r.error}`");
+    expect(pd).toContain("`删除失败：${errText(e)}`");
     const persona = srcOf("components/PersonaPanel.tsx");
-    expect(persona).toContain("`⚠️ 删除失败：仍被引用(");
-    expect(persona).toContain("`⚠️ 读取失败：${errText(e)}`");
-    expect(persona).toContain("`⚠️ 写入失败：${errText(e)}`");
-    expect(srcOf("components/PermissionsTab.tsx")).toContain("`⚠️ 设置默认权限档失败：${errText(e)}`");
-    expect(srcOf("components/AppearanceTab.tsx")).toContain("`⚠️ 主题未保存：${errText(e)}`");
-    expect(srcOf("components/AppearanceTab.tsx")).toContain("`⚠️ 主色未保存：${errText(e)}`");
+    expect(persona).toContain("`删除失败：仍被引用(");
+    expect(persona).toContain("`读取失败：${errText(e)}`");
+    expect(persona).toContain("`写入失败：${errText(e)}`");
+    expect(srcOf("components/PermissionsTab.tsx")).toContain("`设置默认权限档失败：${errText(e)}`");
+    expect(srcOf("components/AppearanceTab.tsx")).toContain("`主题未保存：${errText(e)}`");
+    expect(srcOf("components/AppearanceTab.tsx")).toContain("`主色未保存：${errText(e)}`");
   });
 
   // ω99-258: #14 — /edit 门并入 armFromTurn 统一缝（−「/edit 失败：」+「岔开失败：」「解除岔开失败：」），App 19→20。

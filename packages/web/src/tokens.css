@@ -96,6 +96,14 @@
      2026-12-10 Task1：梯子收敛 4/8/12/16/24/32 六档——中间值 20px 档退役，
      引用就近归档（spec §2.2 间距）。 */
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-6:24px; --sp-8:32px;
+  /* —— 144 P4 §3 密度分层（一面两档，同一套 CSS 由变量消费切换）——
+     IDE 档（缺省=工具面 advanced）：控件 28 / 顶栏 34 / 侧栏行 32——
+     既有字面值入册（.ctl/.segctl-opt/.topbar/.sb-i 声明处改 var() 引用，
+     缺省值不变）。舒展档（阅读面 simple/buddy）经 .app[data-density=
+     "roomy"] 覆写（见文件尾密度块）各放大一档 32/38/36 + 正文行高
+     1.72→1.85——「阅读面松、工具面紧」（审计 144 §1.4-1：IDE 密度此前
+     无差别压到新手面）。 */
+  --ctl-h:28px; --topbar-h:34px; --sb-row-h:32px;
   /* 动效三档 + 统一缓动（快出慢停）；prefers-reduced-motion 见 styles.css。
      2026-12-10 Task1（spec §7）：时长收敛两档 120/200——slow 档退役，唯一
      消费（旧 .spin 旋转）归 med。Task8 后 .spin 已退役，med 档的交互消费
@@ -130,7 +138,7 @@
   /* ω99-243: #1 — z-index 层级表（九档）：styles.css 的 18 处 z-index 从散落
      字面量（4~61）收编到此——同层 click-away backdrop = calc(主层 - 1)。
      层级语义：jump=会话列跳底钮 / float=局部浮起（pop 菜单、mcm 下拉、
-     settings-toasts、ide 拖条）/ toggle=骑面板边的折叠钮 / legend=ctx 图例 /
+     app-toasts、ide 拖条）/ toggle=骑面板边的折叠钮 / legend=ctx 图例 /
      ws-menu=工作空间菜单 / modal=弹层 scrim-overlay 家族 / ctx-menu=右键菜单
      与选区 chip / palette=Ctrl+P 文件搜索 / wizard=首跑向导（其 Esc 确认
      = calc(+1)）。新浮层必须入档，不许裸数字。 */
@@ -220,6 +228,16 @@
    plain (light/default) triad. */
 [data-accent="green"][data-theme="light"] { --accent: #0B7A55; --accent-ink: #FFFFFF; --accent-weak: #0B7A551A; --accent-rgb: 11 122 85; }
 [data-accent="blue"]:not([data-theme="light"]) { --accent: #6C8CFA; --accent-ink: #141917; --accent-weak: #6C8CFA1A; --accent-rgb: 108 140 250; }
+
+/* —— 144 P4 §3 密度分层的舒展档（阅读面）：App 根属性 data-density=
+   "roomy"（简洁/Buddy）时覆写密度 token——不造第二套 CSS，消费点
+   （.ctl/.segctl-opt/.topbar/.sb-i/正文行高）零改动换档。作用域在 .app
+   子树（顶栏/状态栏/弹层全在其中；jsdom 不解元素级 var() 级联，测试按
+   声明值钉两档差——css-test-utils 的既有纪律）。正文行高 1.72→1.85：
+   阅读面的「行距放宽」（蓝图 P4-1），工具面不受影响。 */
+.app[data-density="roomy"] {
+  --ctl-h:32px; --topbar-h:38px; --sb-row-h:36px; --lh-body:1.85;
+}
 
 /* DESIGN-SYSTEM P1：数字宽度稳定（计数/时长/token 计量处用） */
 .num { font-variant-numeric: tabular-nums; }

@@ -40,11 +40,12 @@ import { isConversationEmpty } from "./SimpleMode.js";
 import { providerCardLabel } from "./app-panels.js";
 import { pathName } from "./app-consts.js";
 import type { ComposerImageInput, ComposerFileInput } from "../attachments.js";
+import type { NoticeVariant } from "../notice-variant.js";
 
 /** The shared conversation column (advanced's right cell = buddy's main cell). */
 export function ChatColumn(props: {
   readonly client: UiClient;
-  readonly notify: (text: string) => void;
+  readonly notify: (text: string, variant?: NoticeVariant) => void;
   readonly status: DriverStatus | null;
   readonly view: LaneView;
   readonly gateStatus: SettingsStatus | null;
@@ -323,7 +324,7 @@ export function ChatColumn(props: {
                 notify(`effort → ${level} — 下一轮生效`);
                 refreshGateStatus();
               })
-              .catch((e: unknown) => notify(`⚠️ /effort 失败：${e instanceof Error ? e.message : String(e)}`)); // ω99-202: #8
+              .catch((e: unknown) => notify(`/effort 失败：${e instanceof Error ? e.message : String(e)}`, "warn")); // ω99-202: #8
           }}
           effortProviderLabel={providerCardLabel(gateStatus, viewModel?.provider)}
           onPersistEffortDefault={persistEffortProviderDefault}

@@ -21,8 +21,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 
-/** The float threshold (px from the bottom) — strictly greater floats. */
+/** Float threshold (px from the bottom) — strictly greater floats. */
 export const JUMP_BOTTOM_PX = 200;
+
+/** 144 P4 §1（模式切换去重载）— the cross-shell scroll restore seed: the
+ *  App mirrors the outgoing face's chat scrollTop into `top` and bumps
+ *  `nonce` in the SAME gesture as the uiMode flip, so the incoming shell's
+ *  chat lands where the user was reading (the draft/image/file seeds'
+ *  nonce-keyed discipline). */
+export interface ChatScrollSeed {
+  readonly top: number;
+  readonly nonce: number;
+}
 
 /** The tail-follow threshold (px from the bottom) — strictly less sticks.
  *  Deliberately tighter than JUMP_BOTTOM_PX: the ↓ circle may float while
@@ -48,14 +58,24 @@ export function prefersReducedMotion(): boolean {
  *  react to the user's scrolling alone); `jump` is the click handler; `show`
  *  gates the button. The follow effect is the hook's own (no deps — every
  *  render of the consumer), so a stuck column scrolls to the bottom each time
- *  content grows; the shells no longer carry their own tail-follow. */
-export function useJumpBottom(chatRef: RefObject<HTMLDivElement | null>): {
+ *  content grows; the shells no longer carry their own tail-follow.
+ *  144 P4 §1: `seed` restores a mirrored reading position across a face
+ *  swap — nonce-keyed (the draft-seed idiom), applied INSIDE the same
+ *  every-render effect as the follow (declaration order = follow first,
+ *  restore second, one flush — the restore wins with no intermediate paint;
+ *  the every-render cadence also covers the chat REMOUNT after a seed armed
+ *  while another surface held the window), and it recomputes the stick from
+ *  the restored distance so the follow cannot yank the column back on the
+ *  next render. jsdom lacks element.scrollTo — the scrollTop fallback is the
+ *  deterministic tests' seam. */
+export function useJumpBottom(chatRef: RefObject<HTMLDivElement | null>, seed?: ChatScrollSeed | null): {
   readonly onScroll: () => void;
   readonly jump: () => void;
   readonly show: boolean;
 } {
   const [show, setShow] = useState(false);
   const stickRef = useRef(true); // at the bottom until the user says otherwise
+  const seedNonceRef = useRef<number | null>(null);
   const onScroll = useCallback((): void => {
     const chat = chatRef.current;
     if (chat === null) return;
@@ -65,8 +85,17 @@ export function useJumpBottom(chatRef: RefObject<HTMLDivElement | null>): {
   }, [chatRef]);
   useEffect(() => {
     const chat = chatRef.current;
-    if (stickRef.current && chat !== null && typeof chat.scrollTo === "function") {
+    if (chat === null) return;
+    if (stickRef.current && typeof chat.scrollTo === "function") {
       chat.scrollTo({ top: chat.scrollHeight });
+    }
+    if (seed !== undefined && seed !== null && seedNonceRef.current !== seed.nonce) {
+      seedNonceRef.current = seed.nonce;
+      if (typeof chat.scrollTo === "function") chat.scrollTo({ top: seed.top });
+      else chat.scrollTop = seed.top;
+      const distance = chat.scrollHeight - seed.top - chat.clientHeight;
+      stickRef.current = distance < FOLLOW_BOTTOM_PX;
+      setShow(distance > JUMP_BOTTOM_PX);
     }
   });
   const jump = useCallback((): void => {

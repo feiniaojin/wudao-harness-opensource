@@ -16,6 +16,7 @@
 import { useState } from "react";
 import type { UiClient } from "../protocol.js";
 import { applyAccent, applyTheme, readAccent, readTheme, type AccentName, type ThemeName } from "../theme.js";
+import type { NoticeVariant } from "../notice-variant.js";
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -27,7 +28,7 @@ export function AppearanceTab({
   client: UiClient;
   /** The settings page's receipts area (the pick receipts and the ⚠️
    *  revert lines both ride it). */
-  notify: (text: string) => void;
+  notify: (text: string, variant?: NoticeVariant) => void;
   /** ui-review-r4 I2: a LOCAL accent pick reports back so the App arms its
    *  accentTouched guard — a stale settingsStatus reply already on the wire
    *  must not stomp the pick (themeTouched's twin; the reply stays the
@@ -57,7 +58,7 @@ export function AppearanceTab({
       .then(() => notify(`主题 → ${t === "dark" ? "暗色" : "浅色"} —— 已保存`))
       .catch((e: unknown) => {
         applyTheme(prev);
-        notify(`⚠️ 主题未保存：${errText(e)}`); // ω99-204: #7
+        notify(`主题未保存：${errText(e)}`, "warn"); // ω99-204: #7
       })
       .finally(() => setPending(null));
   };
@@ -72,7 +73,7 @@ export function AppearanceTab({
       .then(() => notify(`主色 → ${a === "black" ? "墨黑" : a === "blue" ? "蓝" : "绿"} —— 已保存`))
       .catch((e: unknown) => {
         applyAccent(prev);
-        notify(`⚠️ 主色未保存：${errText(e)}`);
+        notify(`主色未保存：${errText(e)}`, "warn");
       })
       .finally(() => setPending(null));
   };

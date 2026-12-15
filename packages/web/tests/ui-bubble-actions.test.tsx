@@ -77,7 +77,7 @@ describe("Task3 — 气泡尾部常显动作链", () => {
     expect(collapsed?.hasAttribute("data-open")).toBe(false);
   });
 
-  it("复制：成功 → 全文入剪贴板 + 「已复制」回执；失败 → 「⚠️ 剪贴板不可用」回执", async () => {
+  it("复制：成功 → 全文入剪贴板 + 「已复制」回执；失败 → 「剪贴板不可用」warn 回执（144 P1 后语气走 variant 参数）", async () => {
     const notify = vi.fn();
     const c = mount(<HistoryList history={LONG} notify={notify} onForkTurn={() => {}} />);
     await act(async () => {
@@ -91,17 +91,17 @@ describe("Task3 — 气泡尾部常显动作链", () => {
     await act(async () => {
       actBtn(c, "复制")?.click();
     });
-    expect(notify).toHaveBeenCalledWith("⚠️ 剪贴板不可用");
+    expect(notify).toHaveBeenCalledWith("剪贴板不可用", "warn");
   });
 
-  it("剪贴板整体缺失（旧 webview）→ 同款 ⚠️ 回执，不抛错", async () => {
+  it("剪贴板整体缺失（旧 webview）→ 同款 warn 回执，不抛错", async () => {
     setClipboard(undefined);
     const notify = vi.fn();
     const c = mount(<HistoryList history={LONG} notify={notify} onForkTurn={() => {}} />);
     await act(async () => {
       actBtn(c, "复制")?.click();
     });
-    expect(notify).toHaveBeenCalledWith("⚠️ 剪贴板不可用");
+    expect(notify).toHaveBeenCalledWith("剪贴板不可用", "warn");
   });
 
   it("短消息：无「展开」，「复制」「开新线」仍常显；「开新线」走 onForkTurn(n)", () => {

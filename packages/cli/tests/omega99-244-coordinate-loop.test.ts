@@ -371,16 +371,22 @@ d("ω99-244 R5 — 截图史投影桩（只留最近 N=3，投影不删史）", 
 // R6 红线账本：删除调用面恒等（本弧零新增）+ 本件零删除调用；exec 全 mock（R1-R5 即证）
 // ---------------------------------------------------------------------------
 d("ω99-244 R6 — 红线账本（开发/测试禁删用户文件）", () => {
-  it("computer 两源件删除 API 面：exec.ts 恒 0；tools.ts unlink 恒 6（import + capture 自清 + win32 层 8ca40407 三处 tmpdir 自清）；无 rmSync/rmdir/fs.rm", async () => {
+  it("computer 三源件删除 API 面：exec.ts 恒 0；tools.ts unlink 恒 4（import + win32 层 8ca40407 三处 tmpdir 自清）+ capture.ts unlink 恒 3（import + 截屏链两处自清）；无 rmSync/rmdir/fs.rm", async () => {
     const execSrc = await readFile(fileURLToPath(new URL("../../engine/src/computer/exec.ts", import.meta.url)), "utf8");
     const toolsSrc = await readFile(fileURLToPath(new URL("../../engine/src/computer/tools.ts", import.meta.url)), "utf8");
+    const captureSrc = await readFile(fileURLToPath(new URL("../../engine/src/computer/capture.ts", import.meta.url)), "utf8");
     const count = (s: string, re: RegExp): number => [...s.matchAll(re)].length;
     expect(count(execSrc, /\bunlink\b|\brmSync\b|\brmdir\b|\bfs\.rm\b/g)).toBe(0);
     // 3→6：win32 执行层（8ca40407）合法新增三处 unlink 自落自清
     // （os.tmpdir 内 .catch(()=>{}) 形，2026-09-13 全量揭发升钉；
     // 与 ω99-250 R6 同款账本，两处同步）。
-    expect(count(toolsSrc, /\bunlink\b/g)).toBe(6);
+    // 6→4+3：调研 143 #4 拆分（capture.ts 外提）——darwin 截屏链的两处
+    // unlink 自清（screencapture 失败路 + finally 兜底）随链迁至 capture.ts，
+    // 总删除面 6+0 → 4+3 恒等（零新增零减少，仅迁移）；账本随拆分弧重钉。
+    expect(count(toolsSrc, /\bunlink\b/g)).toBe(4);
+    expect(count(captureSrc, /\bunlink\b/g)).toBe(3);
     expect(count(toolsSrc, /\brmSync\b|\brmdir\b|\bfs\.rm\b/g)).toBe(0);
+    expect(count(captureSrc, /\brmSync\b|\brmdir\b|\bfs\.rm\b/g)).toBe(0);
   });
 
   it("本测试件自身零删除调用、零生产缝引用（exec 全 mock——夹具只写 tmpdir 且工具自清）", async () => {

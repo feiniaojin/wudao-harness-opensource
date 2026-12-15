@@ -502,13 +502,19 @@ describe("ω99-250 R5 — 244/247 回归钉", () => {
 describe("ω99-250 R6 — 红线（源码级零删除面）", () => {
   const src = async (p: string): Promise<string> => readFile(fileURLToPath(new URL(p, import.meta.url)), "utf8");
 
-  it("tools.ts unlink 恒 6（capture 自清 + win32 层 8ca40407 三处 tmpdir 自清）；无 rmSync/rmdir", async () => {
+  it("tools.ts unlink 恒 4 + capture.ts unlink 恒 3（win32 层 8ca40407 三处 tmpdir 自清 + 截屏链两处自清迁 capture.ts）；无 rmSync/rmdir", async () => {
     const t = await src("../../engine/src/computer/tools.ts");
+    const c = await src("../../engine/src/computer/capture.ts");
     // 3→6：win32 执行层（8ca40407）合法新增三处 unlink 自落自清
     // （os.tmpdir 内 .catch(()=>{}) 形，2026-09-13 全量揭发升钉）。
-    expect([...t.matchAll(/unlink/g)]).toHaveLength(6);
+    // 6→4+3：调研 143 #4 拆分（capture.ts 外提）——darwin 截屏链两处自清
+    // 随链迁移，总删除面恒等；与 ω99-244 R6 同款账本，两处同步。
+    expect([...t.matchAll(/unlink/g)]).toHaveLength(4);
+    expect([...c.matchAll(/unlink/g)]).toHaveLength(3);
     expect(t).not.toContain("rmSync");
     expect(t).not.toContain("rmdir");
+    expect(c).not.toContain("rmSync");
+    expect(c).not.toContain("rmdir");
   });
 
   it("exec.ts 零删除 API（unlink/rmSync/rmdir 全无）", async () => {

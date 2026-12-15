@@ -13,11 +13,12 @@ import type { DriverStatus, LaneSnapshot, SessionRow, UiSnapshot, UiClient } fro
 import { pickLaneRoute, type LaneView, type SessionViews } from "./use-lane-view.js";
 import { tauriListenEvent } from "./tauri-invoke.js";
 import { WUDAO_PET_SESSIONS_REFRESH_EVENT } from "./pet/pet-frame.js";
+import type { NotifyFn } from "./notice-variant.js";
 
 /** 会话管理族的 App 缝状态（P5 T5.3 续自 App.tsx 外提，行为零变）。 */
 export function useSessionPanels(opts: {
   readonly client: UiClient;
-  readonly notify: (text: string) => void;
+  readonly notify: NotifyFn;
   readonly status: DriverStatus | null;
   readonly lanes: Readonly<Record<string, LaneSnapshot>> | undefined;
   readonly connection: UiSnapshot["connection"];
@@ -92,7 +93,7 @@ export function useSessionPanels(opts: {
           setSessionsEpoch((e) => e + 1);
           notify(`会话已命名：${name}`);
         })
-        .catch((e: unknown) => notify(`⚠️ 命名失败：${e instanceof Error ? e.message : String(e)}`)); // ω99-204: #1
+        .catch((e: unknown) => notify(`命名失败：${e instanceof Error ? e.message : String(e)}`, "warn")); // ω99-204: #1
     },
     [client, notify, viewedSessionId, view.sid],
   );
@@ -108,15 +109,15 @@ export function useSessionPanels(opts: {
         (r) => {
           if (r.deleted) {
             setSessionsEpoch((e) => e + 1);
-            notify("已删除会话");
+            notify("已删除会话", "ok");
             return true;
           }
-          if (r.reason === "active") notify("会话正在使用中，暂不能删除");
+          if (r.reason === "active") notify("会话正在使用中，暂不能删除", "warn");
           else notify("没有找到这个会话（可能已删除）");
           return false;
         },
         (e: unknown) => {
-          notify(`⚠️ 删除失败：${e instanceof Error ? e.message : String(e)}`);
+          notify(`删除失败：${e instanceof Error ? e.message : String(e)}`, "warn");
           return false;
         },
       ),
@@ -143,7 +144,7 @@ export function useSessionPanels(opts: {
           return false;
         },
         (e: unknown) => {
-          notify(`⚠️ 恢复失败：${e instanceof Error ? e.message : String(e)}`);
+          notify(`恢复失败：${e instanceof Error ? e.message : String(e)}`, "warn");
           return false;
         },
       ),
@@ -211,7 +212,7 @@ export function useSessionPanels(opts: {
       .catch((e: unknown) => {
         if (cancelled) return;
         setSessionPickerOpen(false);
-        notify(`⚠️ 会话列表加载失败：${e instanceof Error ? e.message : String(e)}`);
+        notify(`会话列表加载失败：${e instanceof Error ? e.message : String(e)}`, "warn");
       });
     return () => {
       cancelled = true;
@@ -319,12 +320,12 @@ export function useSessionPanels(opts: {
         if (outcome.ok) return;
         onRefuse?.();
         if (outcome.reason === "occupied") {
-          notify(`⚠️ 会话正被另一个 wudao 进程（#${outcome.holderPid}）占用——请关闭旧窗口，或稍候重试`);
+          notify(`会话正被另一个 wudao 进程（#${outcome.holderPid}）占用——请关闭旧窗口，或稍候重试`, "warn");
           return;
         }
-        notify("(会话不存在 —— 可能已被删除)");
+        notify("会话不存在——可能已被删除");
       };
-      const resumeFailed = (e: unknown): void => notify(`⚠️ resume 失败：${e instanceof Error ? e.message : String(e)}`); // ω99-202: #7
+      const resumeFailed = (e: unknown): void => notify(`恢复会话失败：${e instanceof Error ? e.message : String(e)}`, "warn"); // ω99-202: #7（144 P1 词面更新：会话列表是点选面，无命令可回显）
       if (view.capable) {
         setResumeRows(null);
         const route = pickLaneRoute(status, lanes, id);
@@ -352,7 +353,7 @@ export function useSessionPanels(opts: {
       // already apply at OPEN time — the sidebar row (and any picker that
       // outlived a run start) hits it here, at the seam every entry shares.
       if (busy) {
-        notify("⚠️ 运行中无法 切换会话（任务进行中）");
+        notify("运行中无法 切换会话（任务进行中）", "warn", { transient: true });
         return;
       }
       setResumeRows(null);
@@ -380,16 +381,16 @@ export function useSessionPanels(opts: {
             return;
           }
           if (outcome.reason === "busy") {
-            notify("⚠️ 任务进行中——等它跑完再追问");
+            notify("任务进行中——等它跑完再追问", "warn");
             return;
           }
           if (outcome.reason === "occupied") {
-            notify(`⚠️ 会话正被另一个 wudao 进程（#${outcome.holderPid}）占用——请关闭旧窗口，或稍候重试`);
+            notify(`会话正被另一个 wudao 进程（#${outcome.holderPid}）占用——请关闭旧窗口，或稍候重试`, "warn");
             return;
           }
-          notify("(会话不存在 —— 可能已被删除)");
+          notify("会话不存在——可能已被删除");
         },
-        (e: unknown) => notify(`⚠️ 追问失败：${e instanceof Error ? e.message : String(e)}`),
+        (e: unknown) => notify(`追问失败：${e instanceof Error ? e.message : String(e)}`, "warn"),
       );
     },
     [client, notify, setViewLane, setResumeRows, followUpSeedRef],
@@ -405,20 +406,20 @@ export function useSessionPanels(opts: {
   }, [onPickSession, heroLatestRef]);
   const onAskFromHistory = useCallback((): void => {
     if (busy && !view.capable) {
-      notify("⚠️ 运行中无法 切换会话（任务进行中）");
+      notify("运行中无法 切换会话（任务进行中）", "warn", { transient: true });
       return;
     }
     void client
       .sessions()
       .then((rows) => {
         if (rows.length === 0) {
-          notify("(暂无可追问的会话)");
+          notify("暂无可追问的会话");
           return;
         }
         setResumeIntent("followup");
         setResumeRows(rows);
       })
-      .catch((e: unknown) => notify(`⚠️ 打开会话列表失败：${e instanceof Error ? e.message : String(e)}`));
+      .catch((e: unknown) => notify(`打开会话列表失败：${e instanceof Error ? e.message : String(e)}`, "warn"));
   }, [busy, view.capable, client, notify, setResumeIntent, setResumeRows]);
 
   // ui-review-r2 C1: the ONE clear path every confirm rides (typed /clear's
@@ -439,7 +440,7 @@ export function useSessionPanels(opts: {
   const performClear = useCallback(
     (fresh = false): void => {
       const head = fresh ? "已开启新会话" : "历史已清空";
-      const tail = fresh ? "原会话已保留在列表，随时点开切回" : "已保存的历史仍在磁盘，可 /resume 恢复";
+      const tail = fresh ? "原会话已保留在列表，随时点开切回" : "已保存的历史仍在磁盘，可从会话列表恢复"; /* 144 P1：/resume 出清 */
       const wipeView = (receipt: string): void => {
         client.clearView();
         views.filterNotes(view.key, () => false);
@@ -448,10 +449,10 @@ export function useSessionPanels(opts: {
       if (connection !== "connected") {
         // 弧 C：clearView 只清主车道视图——车道视图离线时诚实拒答，不误清主视图。
         if (!viewingMain) {
-          notify(`(${head} —— 离线且副车道无法本地清空；${tail})`);
+          notify(`（${head} —— 离线且副车道无法本地清空；${tail}）`);
           return;
         }
-        wipeView(`(${head} —— 离线：仅视图；${tail})`);
+        wipeView(`（${head} —— 离线：仅重置了视图；${tail}）`);
         return;
       }
       void client.submit("/clear", view.sid === null ? undefined : { sid: view.sid }).then(
@@ -463,16 +464,16 @@ export function useSessionPanels(opts: {
           // (no driver arm existed): the view wipe IS the clear there, and the
           // receipt keeps the humbler view-reset wording.
           if (outcome === "cleared") {
-            notify(`(${head} —— 全新会话；${tail})`);
+            notify(`（${head} —— 全新会话；${tail}）`, "ok");
           } else if (outcome === "frontend") {
-            wipeView(`(${head} —— 仅重置视图；${tail})`);
+            wipeView(`（${head} —— 仅重置了视图；${tail}）`);
           }
           // Any other outcome: the driver refused the clear itself (e.g. "notice"
           // — a run in flight) and its own notice already said why; the view
           // stays exactly as it is.
         },
         (e: unknown) => {
-          wipeView(`(${head} —— /clear 未被接受: ${e instanceof Error ? e.message : String(e)}；仅视图)`);
+          wipeView(`（${head} —— 清空未被接受：${e instanceof Error ? e.message : String(e)}；仅重置了视图）`); /* 144 P1：/clear 出清 + 括注全角 */
         },
       );
     },
@@ -492,12 +493,12 @@ export function useSessionPanels(opts: {
       setViewLane(sid);
       void client.resume(newId, sid).catch((e: unknown) => {
         setViewLane(null);
-        notify(`⚠️ 新会话创建失败：${e instanceof Error ? e.message : String(e)}`);
+        notify(`新会话创建失败：${e instanceof Error ? e.message : String(e)}`, "warn");
       });
       return;
     }
     if (busy && !view.capable) {
-      notify("⚠️ 任务进行中，稍后再开新对话");
+      notify("任务进行中，稍后再开新对话", "warn");
       return;
     }
     performClear(true);

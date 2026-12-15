@@ -346,8 +346,8 @@ describe("defaults, shields, and preferences", () => {
     expect(op?.op).toMatchObject({ key: "ui.defaultMode", value: "advanced" });
     await replyTo(h.server, "settingsSet", { key: "ui.defaultMode", saved: true });
     // ui-review-r2 I8: the receipt now tells the truth — the write flips the
-    // live shell immediately (重载后完全生效 is the panel/polish residue).
-    expect(h.container.textContent).toContain("高级模式 —— 已切换,重载后完全生效");
+    // live shell immediately. 144 P4 §1：换面带状态保序后，重载句整体退役。
+    expect(h.container.textContent).toContain("高级模式 —— 已切换");
   });
 });
 
@@ -489,7 +489,7 @@ describe("App wiring (M63 §B)", () => {
     ) as HTMLButtonElement;
     expect(glmUse).toBeDefined();
     expect(glmUse.disabled).toBe(false); // clickable — the endpoint switch is in-session
-    expect(glmUse.title).toContain("/provider glm"); // the lane it rides, named（行 title 的供应商段——模型段在后）
+    expect(glmUse.title).toContain("切换到 glm"); // 144 P1：/provider 出清（title 说人话；lane 语义保留在括注）
     await act(async () => {
       glmUse.click();
     });
@@ -626,7 +626,9 @@ describe("T12 墨线 — the settings page shell (left nav + .ctl)", () => {
 
   it("form controls share the .ctl 28px base (css pin)", () => {
     const css = stylesCss; // ?raw — the jsdom suite's file-read seam (shell-visual)
-    expect(css).toMatch(/\.ctl\s*{[^}]*height:\s*28px[^}]*var\(--radius-sm\)/s);
+    // 144 P4 §3 重录：28px 入密度档 var(--ctl-h)（IDE 缺省 28——声明值钉
+    // arc144-p4；此处钉 token 消费，语义不变）。
+    expect(css).toMatch(/\.ctl\s*{[^}]*height:\s*var\(--ctl-h\)[^}]*var\(--radius-sm\)/s);
     expect(css).toMatch(/\.set-title\s*{[^}]*var\(--fs-title\)[^}]*var\(--fw-strong\)/s); // P2 §2.5：字重令牌化（600 同值）
     // The shell geometry + rhythm, pinned off the raw sheet — jsdom/cssstyle
     // drops var()-bearing shorthands through the CSSOM (T10/T11 seam).
@@ -644,7 +646,7 @@ describe("T12 墨线 — the settings page shell (left nav + .ctl)", () => {
 // —— iter4 (trial feedback) — the receipts are TOASTS now ——
 // The panels' inline .settings-receipts strip is RETIRED from the settings
 // page (Wizard.tsx keeps its OWN .settings-receipts usage — independent):
-// notify() feeds a floating .settings-toasts stack (role=status /
+// notify() feeds the shared floating .app-toasts stack (role=status /
 // aria-live=polite) anchored to the page's bottom-right, rendered INSIDE the
 // same .settings-page container — the textContent-containment seam every
 // receipt assertion above rides stays intact with zero edits. Toast
@@ -654,11 +656,11 @@ describe("T12 墨线 — the settings page shell (left nav + .ctl)", () => {
 // ✅→ok（旧 error/ok 二分退役）。
 describe("settings notices as toasts (iter4)", () => {
   const toastHost = (c: HTMLElement): HTMLElement => {
-    const el = c.querySelector(".settings-page > .settings-toasts");
+    const el = c.querySelector(".settings-page > .app-toasts");
     if (!(el instanceof HTMLElement)) throw new Error("toast host missing");
     return el;
   };
-  const toasts = (c: HTMLElement): HTMLElement[] => [...c.querySelectorAll(".settings-toast")] as HTMLElement[];
+  const toasts = (c: HTMLElement): HTMLElement[] => [...c.querySelectorAll(".app-toast")] as HTMLElement[];
 
   /** Reply to the LAST settingsSet op with an ERROR — the appearance tab's
    * failed-write lane (notify("⚠️ 主题未保存：…")). */
@@ -681,7 +683,7 @@ describe("settings notices as toasts (iter4)", () => {
     window.localStorage.removeItem("wudao.ui.accent");
   });
 
-  it("保存 receipts land in the floating .settings-toasts host (role=status, polite), not an inline strip", async () => {
+  it("保存 receipts land in the floating .app-toasts host (role=status, polite), not an inline strip", async () => {
     const h = await mountedPage();
     await selectProvider(h.container, "glm");
     await enterEdit(h.container); // round 5 契约反转: the paste box lives behind 编辑
@@ -842,7 +844,7 @@ describe("pending permission ask while settings is open (final review F1)", () =
     // Informational only — no buttons ride the banner.
     expect(banner?.querySelector("button")).toBeNull();
     // NOT the toast lane: nothing auto-dismisses, nothing data-variant'd.
-    expect(h.container.querySelectorAll(".settings-toast").length).toBe(0);
+    expect(h.container.querySelectorAll(".app-toast").length).toBe(0);
     // The notice rides the top of EVERY tab panel (the pageNotices idiom) —
     // a user on 权限 sees it too, not just the default 供应商 frame.
     await openTab(h.container, "permissions");

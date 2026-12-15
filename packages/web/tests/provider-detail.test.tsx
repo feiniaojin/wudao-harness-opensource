@@ -483,7 +483,7 @@ describe("ProviderDetail key lane (mocked op client)", () => {
     // 2026-12-01 §2: the form stays open (no read mode to exit to), but the
     // paste box is EMPTIED on success — nothing retains the key client-side.
     expect((h.container.querySelector("input.key-input") as HTMLInputElement).value).toBe("");
-    expect(h.notify).toHaveBeenCalledWith("已保存 deepseek 的 Key(凭据文件现有 3 个)· 连接验证通过");
+    expect(h.notify).toHaveBeenCalledWith("已保存 deepseek 的 Key（凭据文件现有 3 个）· 连接验证通过"); /* 144 P1 */
     expect(h.refresh).toHaveBeenCalled();
   });
 
@@ -497,7 +497,7 @@ describe("ProviderDetail key lane (mocked op client)", () => {
     click(btnByText(h.container, "保存"));
     await flush();
     expect(h.saveKeyMock).toHaveBeenCalledWith("deepseek", "sk-bad");
-    expect(h.notify).toHaveBeenCalledWith("⚠️ 已保存 deepseek 的 Key(现有 3 个),但验证未通过：Key 无效或无余额");
+    expect(h.notify).toHaveBeenCalledWith("已保存 deepseek 的 Key（现有 3 个），但验证未通过：Key 无效或无余额", "warn");
     // 写盘成功仍然刷新（Key 已落盘是事实）。
     expect(h.refresh).toHaveBeenCalled();
   });
@@ -620,12 +620,12 @@ describe("ProviderDetail 模型行「使用」lane — the chips' successor (moc
     });
     const b = btnByText(rowOf(h, "deepseek-v4-flash"), "使用") as HTMLButtonElement;
     expect(b.disabled).toBe(false); // cross rows are clickable
-    expect(b.title).toContain("/provider deepseek");
+    expect(b.title).toContain("切换到 deepseek"); /* 144 P1：/provider 出清 */
     click(b);
     await flush();
     expect(h.submitMock).toHaveBeenCalledWith("/provider deepseek deepseek-v4-flash"); // 2026-12-03：跨端点点位携带所点模型
     expect(h.notify).toHaveBeenCalledWith(
-      "供应商 → deepseek — 下一轮起切换端点,历史将全部重新处理(缓存全冷)", // ω99-310: 称谓随设置面统一
+      "供应商 → deepseek——下一轮起切换端点，历史将全部重新处理（缓存全冷）", // ω99-310: 称谓随设置面统一；144 P1 标点归一
     );
   });
 });
@@ -649,7 +649,7 @@ describe("ProviderDetail commit edge — the unsaved honesty affordance", () => 
     type(h.container.querySelector("input.detail-label-input") as HTMLInputElement, " X");
     click(btnByText(h.container, "保存"));
     await flush();
-    expect(h.notify).toHaveBeenCalledWith("⚠️ 保存失败：registry refused");
+    expect(h.notify).toHaveBeenCalledWith("保存失败：registry refused", "warn");
     expect(h.container.querySelector(".detail-unsaved")?.textContent).toBe("未保存的修改");
   });
 });

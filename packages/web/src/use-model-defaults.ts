@@ -8,11 +8,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { modelPickCommand, providerEffortSavePayload, type DriverStatus, type SettingsStatus, type UiClient } from "./protocol.js";
 import type { LaneView } from "./use-lane-view.js";
 import { readRecent, touchRecent, writeRecent, type RecentModel } from "./recent-models-store.js";
+import type { NoticeVariant } from "./notice-variant.js";
 
 /** 模型/持久化小族的 App 缝状态（P5 T5.3 续自 App.tsx 外提，行为零变）。 */
 export function useModelDefaults(opts: {
   readonly client: UiClient;
-  readonly notify: (text: string) => void;
+  readonly notify: (text: string, variant?: NoticeVariant) => void;
   readonly view: LaneView;
   /** 视图车道的生效模型块（App 先解好「车道 model ?? 主车道 model」的回落）。 */
   readonly viewModel: DriverStatus["model"] | null | undefined;
@@ -43,7 +44,7 @@ export function useModelDefaults(opts: {
         .then(() => notify(cross
           ? `供应商 → ${provider} 已切换 — 下一条消息起使用（缓存全冷）` // ω99-195: #7 钉随源演进（2026-12-13 泊车显示律：文案改口「已切换—下一条消息起使用」，与状态面即切显示对齐；旧尾语退役）
           : `模型 → ${model} 已切换 — 下一条消息起使用`)) // ω99-195: #8 钉随源演进（2026-12-13 泊车显示律：同 #7 改口）
-        .catch((e: unknown) => notify(`⚠️ ${line.split(" ")[0]} 失败：${e instanceof Error ? e.message : String(e)}`)); // ω99-200: #3
+        .catch((e: unknown) => notify(`${line.split(" ")[0]} 失败：${e instanceof Error ? e.message : String(e)}`, "warn")); // ω99-200: #3
     },
     [client, notify, viewModel?.provider, view.sid],
   );
@@ -59,7 +60,7 @@ export function useModelDefaults(opts: {
     void client
       .settingsSet("model.defaultModel", { provider, model: m.label })
       .then(() => notify(`已设为默认:${provider}/${m.label} —— 下次启动 wudao ui 生效`))
-      .catch((e: unknown) => notify(`⚠️ 默认模型保存失败：${e instanceof Error ? e.message : String(e)}`));
+      .catch((e: unknown) => notify(`默认模型保存失败：${e instanceof Error ? e.message : String(e)}`, "warn"));
   }, [client, notify, viewModel]);
 
   // The EffortSelector's 设为 {provider} 默认 footer — pins the SESSION's
@@ -71,12 +72,12 @@ export function useModelDefaults(opts: {
     const provider = viewModel?.provider;
     const level = gateStatus?.current?.effort;
     if (provider == null || provider === "" || level == null || level === "") {
-      notify("⚠️ 当前会话没有生效的推理档,无法设为默认");
+      notify("当前会话没有生效的推理档，无法设为默认", "warn");
       return;
     }
     const card = (gateStatus?.providers ?? []).find((p) => p.provider === provider);
     if (card === undefined) {
-      notify(`⚠️ 找不到供应商 ${provider} 的注册表卡片,无法保存`);
+      notify(`找不到供应商 ${provider} 的注册表卡片，无法保存`, "warn");
       return;
     }
     void client
@@ -85,9 +86,9 @@ export function useModelDefaults(opts: {
         if (r.ok) {
           notify(`已设为 ${card.label} 默认推理档:${level} —— 新会话生效`);
           refreshGateStatus();
-        } else notify(`⚠️ 保存失败：${r.error}`);
+        } else notify(`保存失败：${r.error}`, "warn");
       })
-      .catch((e: unknown) => notify(`⚠️ 保存失败：${e instanceof Error ? e.message : String(e)}`));
+      .catch((e: unknown) => notify(`保存失败：${e instanceof Error ? e.message : String(e)}`, "warn"));
   }, [client, notify, viewModel?.provider, gateStatus, refreshGateStatus]);
 
   // ω99-218: #4 — 模型选择器「最近使用」：读 store 初始化 + 快照驱动写点。

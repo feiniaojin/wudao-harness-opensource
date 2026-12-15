@@ -12,6 +12,7 @@ import {
   type ExecSeam,
 } from "./exec.js";
 import { buildWinStatusScript, formatWinStatusLine, parseWinStatus, psArgs, PS_BIN } from "./win32.js";
+import type { ComputerControls } from "./controls.js";
 
 export const ok = (content: string): ToolResult => ({ content });
 export const err = (content: string): ToolResult => ({ content, isError: true });
@@ -40,6 +41,9 @@ export interface ComputerToolOptions {
   readonly now?: () => number;
   /** 停顿缝（缺省 setTimeout；测试注入零等待驱动 settle 窗/wait 轮询）。ω99-250。 */
   readonly sleep?: (ms: number) => Promise<void>;
+  /** 调研 143 #2 — 四层控制缝（渐进暴露/读控租约/敏感确认/diff 投影）；
+   *  缺席 → 十面字节级不变（opt-in；见 controls.ts）。 */
+  readonly controls?: ComputerControls;
 }
 
 export const NON_DARWIN = (tool: string, platform: string): string =>

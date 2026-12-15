@@ -591,6 +591,12 @@ export const OBSERVE_MAX_NODES = 400;
 export const OBSERVE_MAX_DEPTH = 20;
 export const OBSERVE_MAX_TEXT_BYTES = 24_000;
 
+/** 调研 143 #3 — 观察回执分页双帽（read_file 同形：行数为主、字节硬顶；
+ * pi output.ts 的 ref+offset 可续读面）。预算内小表回执字节级不变——
+ * 双帽只裁超限大表（自动分页 + offset 续读提示）。 */
+export const OBSERVE_PAGE_MAX_LINES = 150;
+export const OBSERVE_PAGE_MAX_BYTES = 12_000;
+
 /** observe helper argv（纯）：预算三参固定、app 缺席=观察前台、给出则尾随。 */
 export function buildObserveArgs(app?: string): readonly string[] {
   return ["observe", String(OBSERVE_MAX_NODES), String(OBSERVE_MAX_DEPTH), String(OBSERVE_MAX_TEXT_BYTES), ...(app !== undefined ? [app] : [])];

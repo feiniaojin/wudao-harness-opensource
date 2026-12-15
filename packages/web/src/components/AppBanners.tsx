@@ -1,0 +1,65 @@
+// AppBanners — 144 P4 §1 外提（App.tsx 瘦身弧，纯搬家：行为零变）：App 壳的
+// 三条横幅——只读浏览模式（无 Key）、断线重连中的次级条、重连放弃的琥珀带。
+// DOM/文案/role 逐字节随迁（receipts 不动）；props 线程化，App 渲染树在
+// TopBar 之后挂 <AppBanners/>。
+import { MAX_RECONNECT_ATTEMPTS } from "../protocol.js";
+import { matrixReady } from "../wizard.js";
+import type { SettingsStatus, UiClient } from "../protocol.js";
+
+export function AppBanners(props: {
+  /** "checking" until the first settingsStatus reply resolves the gate. */
+  readonly wizardGate: "checking" | "show" | "done";
+  readonly gateStatus: SettingsStatus | null;
+  readonly setWizardGate: (v: "show") => void;
+  /** The live connection slice (snap.connection / snap.lastClose / snap.reconnectAttempt). */
+  readonly connection: string;
+  readonly lastClose: { readonly code: number } | null;
+  readonly reconnectAttempt: number;
+  readonly client: UiClient;
+}): React.JSX.Element | null {
+  const { wizardGate, gateStatus, setWizardGate, connection, lastClose, reconnectAttempt, client } = props;
+  return (
+    <>
+      {/* M63 §C: the browse-only banner — the wizard was skipped (or its key
+       *  removed) while the matrix stays not-ready. 去配置 re-opens the
+       *  wizard manually (the version gate does not apply to a user click). */}
+      {wizardGate !== "show" && gateStatus !== null && !matrixReady(gateStatus.providers) ? (
+        <div className="no-key-banner" role="status">
+          {"未配置任何模型 Key —— 当前为只读浏览模式"}
+          <button type="button" className="wudao action" onClick={() => setWizardGate("show")}>
+            去配置
+          </button>
+        </div>
+      ) : null}
+      {connection === "reconnecting" ? (
+        <div className="banner quiet" role="status">
+          {/* ui-review-r4 P1: the reconnect banner joins the gave-up banner's
+              Chinese (the two banners are one flow — an English/Chinese pair
+              read as two different systems). `close ${code}` stays a status
+              token. ui-parity B: the class gains .quiet — the transient
+              notice demotes to the secondary mono strip (the amber band stays
+              the gave-up banner's, which carries the manual action). */}
+          连接断开{lastClose !== null ? `(close ${lastClose.code})` : ""} — 正在重连
+          {reconnectAttempt > 1 ? `（第 ${reconnectAttempt}/${MAX_RECONNECT_ATTEMPTS} 次）` : ""}… 重连后自动回放历史
+        </div>
+      ) : null}
+      {connection === "gave-up" ? (
+        <div className="banner" role="alert">
+          {/* ω99-232: #1 — gave-up 终态的形态诚实处方（超越点，09-09 真报障
+              收口）：旧文案教「重启 `wudao ui`」——CLI 命令，桌面形态（主发行
+              道）用户没有它；行业桌面连接横幅只给形态内可行动出路。新句 =
+              (a) 点名重连已尽力（次数与 MAX_RECONNECT_ATTEMPTS 同源插值，不
+              硬编码）；(b) 双形态出路——桌面窗口重启应用 / 浏览器标签从桌面
+              应用重开会话，并点名「旧页面的地址可能已失效」（死端口事实：
+              刷新在死 URL 上永远无效，正是报障根因句）；(c) 手动重连按钮
+              保留（CLI 用户重启服务后点它即回，client.reconnect() 复位梯子
+              行为零动）。不自动检测形态（一条文案双形态并列，§五诚实边界）。 */}
+          {`连接已断开 — 已连续重连 ${MAX_RECONNECT_ATTEMPTS} 次未成功。在 wudao 桌面应用窗口里遇到时，重启应用即可；在浏览器标签里，请从 wudao 桌面应用重新打开会话（这个旧页面的地址可能已失效）。`}
+          <button type="button" className="wudao action" onClick={() => client.reconnect()}>
+            重连
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
+}

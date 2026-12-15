@@ -22,7 +22,7 @@ describe("ω99-200 — provider 词族尾面：A 形态正钉", () => {
     const detail = webSrcOf("components/ProviderDetail.tsx");
     // ω99-310: 回执称谓随设置面统一为「供应商」（tab 名/卡头/删除回执同词）。
     expect(detail).toContain("供应商 → ${card.provider}");
-    expect(detail).toContain("— 下一轮起切换端点,历史将全部重新处理(缓存全冷)");
+    expect(detail).toContain("——下一轮起切换端点，历史将全部重新处理（缓存全冷）"); /* 144 P1：标点归一 */
   });
 
   it("A2 provider.ts 裸列表头：中文头串 + `← current` 标记存活（m659 同族断言法，源钉文件面）", () => {

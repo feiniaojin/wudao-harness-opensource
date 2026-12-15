@@ -10,6 +10,7 @@ import { cycleMode, modeLabel, MAX_RECONNECT_ATTEMPTS, modelPickCommand, provide
 // M64-visual §4: the theme/accent channel — applyTheme/readTheme (Task 1) +
 // the accent twin; the ui.theme/ui.accent settings keys persist the pick.
 import { applyAccent, applyTheme, readAccent, readTheme, type ThemeName } from "../theme.js";
+import type { NoticeVariant } from "../notice-variant.js";
 import { matrixReady, wizardShouldShow } from "../wizard.js";
 import { useUi } from "../use-ui.js";
 // ω99-213: #4 — the away-recap trigger + banner card (chat-top, no modal).
@@ -106,7 +107,7 @@ import { imeEnd, imeStart, imeSwallows, type ImeGuardState } from "./ime-guard.j
 
 // —— App 模块级常量/小函数族外提（ω99 拆分运动：纯移动段外提；原文件 re-export 门面）——
 export const FALLBACK_FRONTEND_NOTE =
-  "(该命令由插件/扩展实现 —— WS 协议 v1 无法在此展开；请使用 TUI 或 /help)";
+  "（该命令由插件/扩展实现——WS 协议 v1 无法在此展开；请使用 TUI 或 /help）";
 
 /** M74-ide §3: the tree-top's workspace label placeholder. workspace-ux B1:
  *  the connect-time agentRootStatus resolves the real panel root (basename
@@ -142,12 +143,12 @@ export let composerTipCursor = 0;
  *  plan's read-only 探查 wording). */
 export function modeReceipt(mode: ShieldMode): string {
   return mode === "ask"
-    ? "ask(每个工具执行前都会确认)"
+    ? "ask（每个工具执行前都会确认）"
     : mode === "workspace"
-      ? "accept(默认:工作区内读写与只读命令放行,其余命令/网络/MCP 仍确认)"
+      ? "accept（默认：工作区内读写与只读命令放行，其余命令/网络/MCP 仍确认）"
       : mode === "auto"
-        ? "auto(全自动:全部放行,不再询问)"
-        : "plan(只读探查:只放行读取与只读命令;完成方案后切回 accept/auto 执行)";
+        ? "auto（全自动：全部放行，不再询问）"
+        : "plan（只读探查：只放行读取与只读命令；完成方案后切回 accept/auto 执行）";
 }
 
 /** The session's tip — one advance per App mount, cycling the list. */
@@ -277,13 +278,18 @@ export interface LocalNote {
    * ——都 +1）。可选字段：旧测试的双字段字面量仍类型合法（它们不经受代换，
    * mergeLocalNotes 也不读它）；App 的 notify 恒盖戳，代换 effect 按它清除。 */
   readonly epoch?: number;
+  /* 144 P1（⚠️ 前缀清退）：语气走 notify 的显式 variant 参数（notice-variant
+   * 预告的路线），不再写进文案位图前缀。可选：旧三字段字面量仍类型合法；
+   * 渲染面（HistoryList）优先读本字段，classifyNotice 退为兜底（运行时拼串
+   * 的外部来源仍可带前缀）。折叠行继承首行的 variant（同文同语气）。 */
+  readonly variant?: NoticeVariant;
 }
 
 /** ui-review-r3 I7: append a notice, folding CONSECUTIVE duplicates into one
  *  「text ×N」 row (a looping failure no longer floods the transcript) and
  *  capping the list at MAX_LOCAL_NOTICES. Non-consecutive repeats stack
  *  normally — only a run of the same text folds. */
-export function appendNotice(notes: readonly LocalNote[], text: string, after: number, epoch?: number): readonly LocalNote[] {
+export function appendNotice(notes: readonly LocalNote[], text: string, after: number, epoch?: number, variant?: NoticeVariant): readonly LocalNote[] {
   const last = notes[notes.length - 1];
   if (last !== undefined) {
     const folded = NOTICE_FOLD_RE.exec(last.text);
@@ -292,10 +298,10 @@ export function appendNotice(notes: readonly LocalNote[], text: string, after: n
       const count = folded !== null ? Number(folded[2] ?? "1") + 1 : 2;
       /* ω99-276（续，标记见上）— 折叠行继承被折叠者的视图代（×N 行的出生
          时刻是第一次落地，不是最近一次重复）。 */
-      return [...notes.slice(0, -1), { text: `${base} ×${count}`, after, epoch: last.epoch }];
+      return [...notes.slice(0, -1), { text: `${base} ×${count}`, after, epoch: last.epoch, variant: last.variant }];
     }
   }
-  const next: readonly LocalNote[] = [...notes, { text, after, epoch }];
+  const next: readonly LocalNote[] = [...notes, { text, after, epoch, variant }];
   return next.length > MAX_LOCAL_NOTICES ? next.slice(next.length - MAX_LOCAL_NOTICES) : next;
 }
 
@@ -305,6 +311,12 @@ export function appendNotice(notes: readonly LocalNote[], text: string, after: n
  *  reconnect) parks the overflow at the end: append order is preserved, and
  *  a notice never precedes messages that were already on screen when it
  *  landed. */
+/* 144 P1（⚠️ 前缀清退）：本地通知携带 variant 落位。HistoryEntry 是 engine
+ *  的 wire 联合（notice 臂无该字段，本仓不可扩）；本地加宽型 StampedNotice
+ *  是其 notice 臂的超集（交叠一个可选 variant），变量赋值（非字面量直推）
+ *  不触发 excess-property 检查，HistoryList 读侧同形加宽。 */
+export type StampedNotice = Extract<HistoryEntry, { kind: "notice" }> & { readonly variant?: NoticeVariant };
+
 export function mergeLocalNotes(history: readonly HistoryEntry[], notes: readonly LocalNote[]): readonly HistoryEntry[] {
   if (notes.length === 0) return history;
   const out: HistoryEntry[] = [];
@@ -314,7 +326,8 @@ export function mergeLocalNotes(history: readonly HistoryEntry[], notes: readonl
     while (ni < notes.length) {
       const n = notes[ni];
       if (n === undefined || n.after > hi) break;
-      out.push({ kind: "notice", text: n.text });
+      const stamped: StampedNotice = { kind: "notice", text: n.text, variant: n.variant };
+      out.push(stamped);
       ni += 1;
     }
     const entry = history[hi];
@@ -322,7 +335,10 @@ export function mergeLocalNotes(history: readonly HistoryEntry[], notes: readonl
   }
   for (; ni < notes.length; ni++) {
     const n = notes[ni];
-    if (n !== undefined) out.push({ kind: "notice", text: n.text });
+    if (n !== undefined) {
+      const stamped: StampedNotice = { kind: "notice", text: n.text, variant: n.variant };
+      out.push(stamped);
+    }
   }
   return out;
 }

@@ -5,7 +5,8 @@
 // (PluginTab, unchanged). The page owns ONLY the page-level contract: one
 // settingsStatus fetch on open (settings flows down as a prop — a tab switch
 // re-renders, never re-fetches), the receipts as auto-dismissing TOASTS
-// (iter4: the .settings-toasts floating stack, visible on every tab) + the
+// (iter4→144 P3: the shared .app-toasts floating stack, visible on every
+// tab) + the
 // inline load error, notify()/refresh() handed down, and the page chrome (Esc
 // close, useFocusReturn, the left nav). Each panel mounts ONLY while active
 // (the lazy-mount economy — plugin ops stay off the wire until 插件 opens).
@@ -28,8 +29,9 @@ import { ProviderTab } from "./ProviderTab.js";
 import type { LanguagePair } from "./LanguageSelector.js";
 import { imeEnd, imeStart, imeSwallows, type ImeGuardState } from "./ime-guard.js";
 import { Icon } from "./Icon.js";
-import { IconCheck } from "./icons.js";
-import { classifyNotice } from "../notice-variant.js";
+import type { NoticeVariant } from "../notice-variant.js";
+// 144 P3 §2：toast 栈与主面共享（机制+呈现面外提）。
+import { ToastStack, useToastStack } from "./ToastStack.js";
 
 type SettingsTabId = "provider" | "permissions" | "appearance" | "preferences" | "persona" | "mcp" | "plugins";
 
@@ -47,15 +49,9 @@ const SETTINGS_TABS: readonly { readonly id: SettingsTabId; readonly label: stri
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-// iter4: one transient notice — {id, text}. A `⚠️`-prefixed text is the
-// tabs' failure lane and renders as the error variant.
-interface SettingsToast {
-  readonly id: number;
-  readonly text: string;
-}
-
-const TOAST_LIFE_MS = 4000;
-const TOAST_MAX = 3;
+// 144 P3 §2：toast 栈机制（AppToast 形/4000ms 自隐/点击关/≤3 条/unmount
+// 清计时器）与主面共享——ToastStack.tsx 的 useToastStack/ToastStack。设置
+// 页保留的刻意差异：hintFor 不接（回执自带语境，无需「下一步」行）。
 
 export function SettingsPage({
   client,
@@ -100,14 +96,12 @@ export function SettingsPage({
 }): React.JSX.Element {
   const [settings, setSettings] = useState<SettingsStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  // iter4 (trial feedback): the receipts are TOASTS now — a floating
-  // .settings-toasts stack instead of the inline strip the panels used to
-  // print at their top. Same notify() seam (the six tabs are untouched);
-  // each toast auto-dismisses at 4000ms, closes on click, and the stack
-  // keeps at most TOAST_MAX entries (the oldest is dropped).
-  const [toasts, setToasts] = useState<readonly SettingsToast[]>([]);
-  const toastSeq = useRef(0);
-  const toastTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  // iter4 (trial feedback): the receipts are TOASTS now — a floating stack
+  // instead of the inline strip the panels used to print at their top. Same
+  // notify() seam (the six tabs are untouched); each toast auto-dismisses at
+  // 4000ms, closes on click, and the stack keeps at most 3 entries (the
+  // oldest is dropped). 144 P3 §2：机制走共享 useToastStack（.app-toast 面）。
+  const { toasts, push, dismiss: dismissToast } = useToastStack();
   // settings-split §2: 供应商 is the default tab (the old 常规 first frame
   // was the provider cards); plugins keeps its tail slot.
   const [tab, setTab] = useState<SettingsTabId>("provider");
@@ -145,38 +139,11 @@ export function SettingsPage({
     pageRef.current?.focus();
   }, []);
 
-  // iter4: retire one toast — cancel its timer first (the click beats the
-  // 4000ms fuse), then drop the row.
-  const dismissToast = useCallback((id: number): void => {
-    const timer = toastTimers.current.get(id);
-    if (timer !== undefined) {
-      clearTimeout(timer);
-      toastTimers.current.delete(id);
-    }
-    setToasts((rows) => rows.filter((t) => t.id !== id));
-  }, []);
-
-  const notify = useCallback((text: string): void => {
-    const id = ++toastSeq.current;
-    setToasts((rows) => [...rows, { id, text }].slice(-TOAST_MAX));
-    toastTimers.current.set(
-      id,
-      setTimeout(() => {
-        toastTimers.current.delete(id);
-        setToasts((rows) => rows.filter((t) => t.id !== id));
-      }, TOAST_LIFE_MS),
-    );
-  }, []);
-
-  // iter4: every live timer dies with the page — a pending auto-dismiss must
-  // never fire after unmount (the setState-after-unmount leak).
-  useEffect(() => {
-    const timers = toastTimers.current;
-    return () => {
-      for (const t of timers.values()) clearTimeout(t);
-      timers.clear();
-    };
-  }, []);
+  // iter4: notify = push onto the shared stack（144 P3 §2：机制外提
+  // ToastStack.tsx，此处只剩一行接线）。
+  const notify = useCallback((text: string, variant?: NoticeVariant): void => {
+    push(text, variant);
+  }, [push]);
 
   const refresh = useCallback((): void => {
     client
@@ -194,7 +161,7 @@ export function SettingsPage({
   }, [refresh]);
 
   // iter4: only the PERSISTENT load error rides the top of every tab panel —
-  // the transient receipts moved to the floating .settings-toasts stack the
+  // the transient receipts moved to the floating shared toast stack the
   // page renders once, below (visible on every tab by construction, and a
   // failing-to-load page still shows its error inline where it stays put).
   // The envKey hint lives in ProviderTab (settings-split §2: Key-related
@@ -317,30 +284,14 @@ export function SettingsPage({
         </div>
       ) : null}
       </div>
-      {/* iter4: the floating toast stack — anchored to the page's bottom-right
-          (see .settings-toasts in styles.css), OUTSIDE .set so it overlays the
-          panel column without touching the left nav. Rendered inside the same
-          .settings-page container, so textContent-containment assertions (and
-          the six tabs' notify seam) carry over unchanged. */}
-      {toasts.length > 0 ? (
-        <div className="settings-toasts" role="status" aria-live="polite">
-          {toasts.map((t) => {
-            // P2 通知变体制（§6.4）：警示/成功/信息前缀渲染面识别剥离，warn/ok
-            // 走语义色 + 11px 前导细线图标（Task5 尺寸三档的小档），info
-            // 中性。新代码不写前缀（src/notice-variant.ts）。
-            const notice = classifyNotice(t.text);
-            return (
-              <div key={t.id} className="settings-toast" data-variant={notice.variant}>
-                {notice.variant === "warn" ? <Icon name="triangle-alert" size={11} /> : notice.variant === "ok" ? <IconCheck size={11} className="ic" /> : null}
-                <span className="settings-toast-text">{notice.text}</span>
-                <button type="button" className="settings-toast-close" aria-label="关闭" onClick={() => dismissToast(t.id)}>
-                  ×
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      ) : null}
+      {/* iter4/144 P3 §2: the floating toast stack — the SHARED layer
+          （ToastStack.tsx，.app-toast 面与主面同 class），anchored to the
+          page's bottom-right (see .app-toasts in 00-base.css), OUTSIDE .set
+          so it overlays the panel column without touching the left nav.
+          Rendered inside the same .settings-page container, so
+          textContent-containment assertions (and the six tabs' notify seam)
+          carry over unchanged. hintFor 不接——设置页回执自带语境。 */}
+      <ToastStack toasts={toasts} dismiss={dismissToast} />
     </div>
   );
 }

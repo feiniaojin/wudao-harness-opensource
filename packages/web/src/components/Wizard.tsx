@@ -44,7 +44,7 @@ import { useFocusReturn } from "../use-focus-return.js";
 import { cardModels } from "./ProviderTab.js";
 import { Icon } from "./Icon.js";
 import { IconCheck } from "./icons.js";
-import { classifyNotice } from "../notice-variant.js";
+import { classifyNotice, type NoticeVariant } from "../notice-variant.js";
 import { ShieldSelector } from "./ShieldSelector.js";
 import type { ShieldMode } from "./ShieldSelector.js";
 import { imeEnd, imeStart, imeSwallows, type ImeGuardState } from "./ime-guard.js";
@@ -67,6 +67,12 @@ const WELCOME_POINTS: readonly string[] = [
 const STEP_TITLES: readonly string[] = ["欢迎", "选择供应商", "粘贴 Key", "选择模型", "权限", "完成"];
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** 144 P1：向导回执行——文本 + 显式语气（前缀清退后 warn 不再写进文案）。 */
+interface WizardReceipt {
+  readonly text: string;
+  readonly variant?: NoticeVariant;
+}
 
 export function Wizard({
   client,
@@ -96,7 +102,7 @@ export function Wizard({
   const [keySaved, setKeySaved] = useState(false);
   const [modelChoice, setModelChoice] = useState<string | null>(null);
   const [shield, setShield] = useState<ShieldMode>("workspace");
-  const [receipts, setReceipts] = useState<readonly string[]>([]);
+  const [receipts, setReceipts] = useState<readonly WizardReceipt[]>([]); // 144 P1：语气随行（显式 variant）
   // r3 P8: the failing completion writes collect in a LIST — the old single
   // slot overwrote, so two concurrent failures showed only the last.
   const [writeErrors, setWriteErrors] = useState<readonly string[]>([]);
@@ -139,8 +145,8 @@ export function Wizard({
     overlayRef.current?.focus();
   }, []);
 
-  const notify = (text: string): void => {
-    setReceipts((rows) => [...rows.slice(-4), text]);
+  const notify = (text: string, variant?: NoticeVariant): void => {
+    setReceipts((rows) => [...rows.slice(-4), { text, variant }]);
   };
 
   /** Skip (any step after ①): mark this copy version seen — no re-nag until
@@ -201,7 +207,7 @@ export function Wizard({
               setKeyDraft("");
               notify(`Key 已保存到凭据文件（权限 0600）—— 仅保存在本机`);
             })
-            .catch((e: unknown) => notify(`⚠️ Key 保存失败：${errText(e)}`));
+            .catch((e: unknown) => notify(`Key 保存失败：${errText(e)}`, "warn"));
         }
         return undefined;
       })
@@ -250,7 +256,7 @@ export function Wizard({
         .submit(`/model ${model}`)
         // ω99-195: #9 钉随源演进（2026-12-13 泊车显示律 fix round：尾语改口「已切换 — 下一条消息起使用」，与发送框/ProviderDetail 同口）
         .then(() => notify(`模型 → ${model} 已切换 — 下一条消息起使用`))
-        .catch((e: unknown) => notify(`⚠️ model 切换失败：${errText(e)}`));
+        .catch((e: unknown) => notify(`model 切换失败：${errText(e)}`, "warn"));
     }
     setStep(6);
   };
@@ -454,13 +460,14 @@ export function Wizard({
             {receipts.length > 0 ? (
               <div className="settings-receipts">
                 {receipts.map((r, i) => {
+                  // 144 P1：回执行串无前缀，warn 语气由显式 variant 携带。
                   // P2 通知变体制（§6.4）：回执行渲染面识别剥离警示/成功/信息前缀，
                   // warn/ok 语义色 + 11px 前导细线图标（Task5 尺寸三档 16/13/11
                   // 的小档），info 中性（旧「整条一律 warn 琥珀」退役）。新代码
                   // 不写前缀（src/notice-variant.ts）。
-                  const notice = classifyNotice(r);
+                  const notice = r.variant !== undefined ? { variant: r.variant, text: r.text } : classifyNotice(r.text);
                   return (
-                    <div key={`${i}-${r.slice(0, 12)}`} data-variant={notice.variant}>
+                    <div key={`${i}-${r.text.slice(0, 12)}`} data-variant={notice.variant}>
                       {notice.variant === "warn" ? <Icon name="triangle-alert" size={11} /> : notice.variant === "ok" ? <IconCheck size={11} className="ic" /> : null}
                       <span>{notice.text}</span>
                     </div>

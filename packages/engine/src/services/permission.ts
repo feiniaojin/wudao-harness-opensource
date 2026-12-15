@@ -145,6 +145,11 @@ export function decideRichPermission(args: {
    *  时对目标 realpath 后再过一遍规则——deny 不再被链接拼写绕过；缺省
    *  （纯单测/旧调用面）词法-only，逐字节旧语义。allow 面永不使用。 */
   readonly resolvePathAlias?: PathAliasResolver;
+  /** 调研 143 #2 — computer 读控的 shell OCR/截屏旁路封堵缝：命中 → 拒因
+   *  文案（deny）。bypass 免疫硬步骤（层 1.45）：压过 session `a`、settings
+   *  allow、web 预放行与 mode 默认（auto 同拒）。缺省缺席 → 逐字节旧行为；
+   *  宿主装配 computer 控制时接 ocrBypassDenyReason（computer/exposure.ts）。 */
+  readonly computerOcrGuard?: (toolName: string, input: Record<string, unknown>) => string | undefined;
 }): PermissionDecision | "ask" {
   const { mode, toolName, input } = args;
   const settings: GatePermissionSettings = args.settings ?? EMPTY_PERMISSION_SETTINGS;
@@ -181,6 +186,15 @@ export function decideRichPermission(args: {
   //     模型用例，拒绝回执指路改写即可。
   const expansionHit = promptExpansionCommand(toolName, input);
   if (expansionHit !== undefined) return promptExpansionDeny(expansionHit);
+  // 1.45 调研 143 #2（dsh exposure.ts 同源）—— computer 读控的 shell 旁路
+  //     封堵：模型不能用 shell 自建 OCR/截屏栈绕开 computer 审批面拿屏内容
+  //     （sudo/env tesseract、brew/pip 装 OCR、python/swift 脚本 OCR、
+  //     screencapture 直跑）。bypass 免疫硬步骤：session `a`/settings allow/
+  //     auto 档全部盖不住；缝缺席（未装配 computer 控制的宿主）零行为变化。
+  if (args.computerOcrGuard !== undefined) {
+    const ocrHit = args.computerOcrGuard(toolName, input);
+    if (ocrHit !== undefined) return { behavior: "deny", reason: ocrHit };
+  }
   // 1.5 plan-mode read-only fence (0.3.14 #3): denies every non-read tool
   //     OUTRIGHT — above session/settings allow so an earlier `a`/`p` can
   //     never widen plan. shell keeps the accept tier's safe read-only

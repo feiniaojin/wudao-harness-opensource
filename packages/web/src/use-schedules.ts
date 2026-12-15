@@ -7,11 +7,12 @@
 // sessions 读喂入（255 W2 的「零多余重读」钉——本 hook 不另开读节拍）。
 import { useCallback, useEffect, useState } from "react";
 import type { ScheduleListRow, UiClient } from "./protocol.js";
+import type { NoticeVariant } from "./notice-variant.js";
 
 /** 定时任务面板/芯片的 App 缝状态（P5 T5.3 自 App.tsx 外提，行为零变）。 */
 export function useSchedulesFace(
   client: UiClient,
-  notify: (text: string) => void,
+  notify: (text: string, variant?: NoticeVariant) => void,
   sessionId: string | undefined,
   sessionsEpoch: number,
 ): {
@@ -48,7 +49,7 @@ export function useSchedulesFace(
   // （掉线/旧 server）走 ⚠️ 前缀的失败通知。
   const actionFailed = useCallback(
     (e: unknown): void => {
-      notify(`⚠️ 定时任务操作没成功：${e instanceof Error ? e.message : String(e)}`);
+      notify(`定时任务操作没成功：${e instanceof Error ? e.message : String(e)}`, "warn");
     },
     [notify],
   );

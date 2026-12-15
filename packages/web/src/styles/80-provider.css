@@ -568,6 +568,15 @@ button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
+/* 144 P2（表单族校验人性化）：重名守卫的常驻错因行——caption 弱档（与
+   .model-pull-opt-tag 的「已配置」同语），占满添加行全宽在按钮行之下；
+   行高走 lh-ui 档（校验错行高受控，同 .test-result）。 */
+.provider-detail .model-add .model-add-hint {
+  grid-column: 1 / -1;
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-ui);
+}
 .provider-detail .model-pull-toggle {
   /* 2026-12-10 真机反馈：拉取钮与模型行状态列（当前+使用）同宽——actions
      span 跨 3/-1 两轨，拉取 flex:1 吃满 9rem 状态轨，＋ 钉 1.9rem 尾轨，

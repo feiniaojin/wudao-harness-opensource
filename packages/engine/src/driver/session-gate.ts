@@ -71,6 +71,9 @@ export async function createSessionPermissionGate(ctx: SessionGateCtx): Promise<
       resolvePathAlias: aliasResolve,
       // M59 §2: web.allowDomains pre-approval (startup-loaded, v1-static).
       ...(props.webAllowDomains !== undefined && props.webAllowDomains.length > 0 ? { webAllowDomains: props.webAllowDomains } : {}),
+      // 调研 143 #2 — computer 读控的 shell OCR/截屏旁路封堵（bypass 免疫
+      // 层；宿主装配 computer 控制时传入，缺省缺席零行为变化）。
+      ...(props.computerOcrGuard !== undefined ? { computerOcrGuard: props.computerOcrGuard } : {}),
     });
   // M60: the frontend-owned ask relay — the driver routes its askPermission
   // through onPermissionAsk, which both records the session rule (the exact

@@ -148,7 +148,7 @@ export function AppModals(props: {
       onChoose={(yes) => {
         setClearPending(false);
         if (yes) performClear();
-        else notify("(已取消清空)");
+        else notify("已取消清空");
       }}
     />
   ) : null}

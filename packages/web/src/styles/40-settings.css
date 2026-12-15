@@ -89,7 +89,7 @@
        tabs — kept for the M64-visual/plugin-tab DOM pins) are restyled here;
        the new .set-* and .ctl names appear nowhere else in the sheet, so the
        seam reads them unambiguously in both directions. --- */
-.settings-page { flex: 1; min-height: 0; display: flex; position: relative; } /* iter4: relative — the .settings-toasts anchor */
+.settings-page { flex: 1; min-height: 0; display: flex; position: relative; } /* iter4: relative — the in-page toast stack's original anchor（144 P3 后栈体 fixed 钉视口，锚保留无害） */
 /* 0.3.31 ③ (用户:glm 的模型配置卡片没占满容器,url 太短撑不起来): .set is a
    flex ITEM of .settings-page with no grow — shrink-to-fit left the whole
    settings column at the detail pane's max-content width, so a short-URL
@@ -112,7 +112,7 @@
 .settings-head h3 { margin: 0; font-size: var(--fs-title); } /* tokfinish: 1rem→16px 等值入档 */
 /* iter4: .settings-receipts is the WIZARD's lane now (Wizard.tsx renders its
    own inline strip under this shared class — the settings page retired it for
-   the .settings-toasts stack below); the rule stays for that shared use.
+   the floating toast stack below); the rule stays for that shared use.
    P2 §6.4：行级变体（warn/ok/info）——旧「整条一律 warn 琥珀」退役；基座
    色保留为 warn 兜底（未分类的遗留文本仍按警示读）。 */
 .settings-receipts { color: var(--warn); display: flex; flex-direction: column; gap: var(--sp-1); white-space: pre-wrap; }
@@ -133,13 +133,13 @@
    帽上）。scrollbar-gutter 随列走，滚动条贴列缘。 */
 .set-body { flex: 1; min-width: 0; overflow-y: auto; scrollbar-gutter: stable; padding: var(--sp-6) var(--sp-8); max-width: calc(var(--content-max) + var(--sp-8)); margin: 0 auto; }
 /* The page-level load error / env-key hint ride the top of EVERY tab panel
-   (iter4: the transient receipts moved to the floating .settings-toasts
+   (iter4: the transient receipts moved to the floating toast
    stack — only the persistent notices stay inline). */
 .set-body > .entry-error,
 .set-body > .hint { margin-bottom: var(--sp-4); }
 /* final-review F1: the pending permission-ask notice — the chat column (and
    its inline .permission-card) is REPLACED while the page is open, so the
-   parked ask needs an in-page indication. The .settings-toast card idiom in
+   parked ask needs an in-page indication. The toast-family card idiom in
    the --warn notice slot; PERSISTENT by design (never the toast lane — the
    ask outlives any 4000ms fuse) and informational (no buttons). */
 .settings-pending-ask {
@@ -152,60 +152,10 @@
   font-size: var(--fs-ui);
   line-height: var(--lh-ui);
 }
-/* --- iter4 (trial feedback): the settings receipts as TOASTS — the
-       .settings-toasts stack pins to the page's bottom-right (absolute
-       inside the now-relative .settings-page; the left nav stays clear),
-       each .settings-toast a flat surface card (radius-sm + elevation
-       中档 — 116 弧 A 的 --elev-2 浮面配方; a floating toast has no scrim
-       to sit on) carrying the text plus a
-       ghost 关闭. ⚠️-prefixed receipts ride
-       data-variant="error" (--danger edge + text, the red law's notice
-       slot); everything else stays --text-1. The slide/fade entry rides the
-       sheet's SINGLE reduced-motion block at the end (no new block, per the
-       round's rule); 4000ms auto-dismiss + click-to-dismiss + a 3-entry cap
-       live in SettingsPage.tsx. --- */
-.settings-toasts {
-  position: absolute;
-  right: var(--sp-4);
-  bottom: var(--sp-4);
-  z-index: var(--z-float);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  max-width: min(420px, calc(100% - var(--sp-8)));
-}
-.settings-toast {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  /* 116 弧 A：浮 toast 走 elevation 中档（描边入影），边框退役；error 变体
-     的语义由 danger 文字独自承担（红字律不变，红边让位）。 */
-  border: 0;
-  border-radius: var(--radius-lg); /* 119：浮层归 lg 12 档 */
-  /* P2 §2.12 层内玻璃（toast 挂玻璃，F9）：glass-fill + 双前缀 blur；
-     elev-2 描边入影保留。116 弧 A：浮 toast 走 elevation 中档（描边入影），
-     边框退役；变体的语义由文字独自承担（红字律不变）。 */
-  background: var(--glass-fill);
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  backdrop-filter: blur(var(--glass-blur));
-  box-shadow: var(--elev-2);
-  color: var(--text-1);
-  font-size: var(--fs-ui);
-  line-height: var(--lh-ui);
-  white-space: pre-wrap;
-  animation: toast-in var(--dur-med) var(--ease);
-}
-/* P2 §6.4 通知变体制：⚠️ 前缀渲染面识别→warn（琥珀 + 12px triangle-alert
-   细线字形）、✅→ok（绿 + IconCheck）、其余 info（中性无字形）；旧
-   error 档退役归 warn。字形槽 .ic 全局已 flex:none，margin-top 光学对齐
-   首行基线（13px×1.4 行盒）。 */
-.settings-toast[data-variant="warn"] { color: var(--warn); }
-.settings-toast[data-variant="ok"] { color: var(--ok); }
-.settings-toast .ic { flex: none; margin-top: calc(var(--sp-1) / 2); }
-.settings-toast-close { flex: none; border: none; background: none; padding: 0; font: inherit; font-size: var(--fs-ui); line-height: inherit; color: var(--text-3); cursor: pointer; }
-.settings-toast-close:hover { color: var(--text-1); }
-@keyframes toast-in { from { opacity: 0; transform: translateY(4px); } }
+/* --- iter4 (trial feedback) → 144 P3 §2：toast 栈升为全局共享层——样式随
+       组件外提 00-base.css 的 .app-toasts/.app-toast 面（设置页与主面同一
+       呈现层；本 sheet 只保留锚注：.settings-page 的 relative 锚不变，栈体
+       以 fixed 定位钉视口右下，与页内锚视觉等价）。 --- */
 /* The legacy card chrome is retired in place (the class stays for the
    shell-visual DOM pin): sections are open stacks now. */
 .settings-section { display: flex; flex-direction: column; gap: var(--sp-3); }
@@ -214,8 +164,10 @@
 /* The 28px control base (spec §1) — one geometry for input/select/button;
    font-family:inherit because form controls never inherit it natively (the
    button.wudao `font: inherit` idiom, kept for the controls that dropped
-   the wudao class onto this base). */
-.ctl { height: 28px; padding: 0 var(--sp-2); border: 1px solid var(--hair-1); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-1); font-family: inherit; font-size: var(--fs-ui); }
+   the wudao class onto this base).
+   144 P4 §3：高度入密度档 var(--ctl-h)（IDE 缺省 28；简洁/Buddy 的舒展
+   档 32——阅读面控件放大一档，蓝图 P4-1）。 */
+.ctl { height: var(--ctl-h); padding: 0 var(--sp-2); border: 1px solid var(--hair-1); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-1); font-family: inherit; font-size: var(--fs-ui); }
 .ctl:hover { border-color: var(--hair-2); }
 /* 2026-12-10 Task2：.ctl:disabled 退役——四态的 disabled 态由 00-base 的
    全局 .ctl:disabled 单一规则持有（opacity .45）。 */
@@ -247,7 +199,7 @@
   background: var(--surface-2);
 }
 .segctl-opt {
-  height: 28px;
+  height: var(--ctl-h); /* 144 P4 §3：密度档（同 .ctl 基座） */
   padding: 0 var(--sp-3);
   border: 0;
   border-radius: var(--radius-sm);
@@ -312,6 +264,10 @@ input.wudao-switch::before {
 }
 input.wudao-switch:checked { background: var(--accent); }
 input.wudao-switch:checked::before { transform: translateX(16px); background: var(--accent-ink); }
+/* 144 P2（控件四态查漏）：switch 的 hover 缺位——提亮一档（.send:hover 的
+   brightness(1.08) 同款滤波习语，零新色令牌）；:active 按压与 :disabled
+   由既有规则持有（label.setrow:active / :disabled opacity .45）。 */
+input.wudao-switch:not(:disabled):hover { filter: brightness(1.08); }
 input.wudao-switch:disabled { opacity: .45; cursor: default; }
 
 /* ③ 设置行：标题+说明左 / 控件右 / hairline 分隔。 */
@@ -385,8 +341,15 @@ label.setrow:active input.wudao-switch { filter: brightness(.96); }
 input.wudao-input.key-input {
   font-family: var(--mono); /* M64-visual §4: pasted API keys = code */
 }
-input.wudao-input.key-input:focus { border-color: var(--accent); }
-.test-result { font-size: var(--fs-ui); }
+/* 144 P2（表单族 focus 态完整）：打字面的 accent 边焦点态从 key-input 一处
+   扩到全部 .ctl 文本输入——此前 key-input 有边+环双指示而同名表单里的
+   名称/baseUrl/模型行输入只有全局环，同弹窗两种焦点语言。select 不在此列
+   （ω99-297 裁定：picker 非打字面，只走全局环）；composer 的对话 textarea
+   走 20-composer 的 hair-3 对话面习语，同样不在此列。 */
+input.wudao-input.ctl:focus { border-color: var(--accent); }
+/* 144 P2（校验错行高受控）：结论行与正文行同 lh-ui 档——长 URL/多行
+   verdict 换行时行距不跳档。 */
+.test-result { font-size: var(--fs-ui); line-height: var(--lh-ui); }
 .test-result.ok { color: var(--ok); }
 .test-result.fail { color: var(--danger); }
 .test-result.fail.network, .test-result.fail.no-endpoint { color: var(--warn); }

@@ -85,7 +85,7 @@ describe("ω99-276 ② buddy 新对话直通（源级缝收据）", () => {
     expect(block).toContain("稍后再开新对话");
     // performClear 的 fresh 叙事头/尾（fresh=false 显式 /clear 字面零漂移）
     expect(app).toContain('const head = fresh ? "已开启新会话" : "历史已清空";');
-    expect(app).toContain('const tail = fresh ? "原会话已保留在列表，随时点开切回" : "已保存的历史仍在磁盘，可 /resume 恢复";');
+    expect(app).toContain('const tail = fresh ? "原会话已保留在列表，随时点开切回" : "已保存的历史仍在磁盘，可从会话列表恢复";'); /* 144 P1：/resume 出清 */
   });
 
   it("② SessionSidebar 侧栏入口仍走 onNewChat（数据流不动——退役的只是确认环节）", () => {
@@ -98,7 +98,7 @@ describe("ω99-276 ③ 系统消息的代换清理（源级缝收据）", () => 
   it("③ LocalNote 盖视图代戳：接口有 epoch?；appendNotice 带参且折叠行继承出生代", () => {
     const app = readSrc("components/app-consts.tsx"); // ω99-327a：LocalNote/appendNotice 随常量族外提（App 门面 re-export）
     expect(app).toContain("readonly epoch?: number;");
-    expect(app).toContain("export function appendNotice(notes: readonly LocalNote[], text: string, after: number, epoch?: number): readonly LocalNote[] {");
+    expect(app).toContain("export function appendNotice(notes: readonly LocalNote[], text: string, after: number, epoch?: number, variant?: NoticeVariant): readonly LocalNote[] {"); /* 144 P1：variant 随行 */
     expect(app).toContain("epoch: last.epoch"); // 折叠行（×N）继承第一次落地的代，不是最近一次重复
   });
 
@@ -123,6 +123,6 @@ describe("ω99-276 ③ 系统消息的代换清理（源级缝收据）", () => 
     expect(app).toContain("viewsRef.current.stampNote(");
     expect(app).toContain("lane !== undefined ? lane.history.length : live.history.length");
     const laneView = readSrc("use-lane-view.ts");
-    expect(laneView).toContain("appendNotice(s.notes, text, after, epoch)");
+    expect(laneView).toContain("appendNotice(s.notes, text, after, epoch, variant)");
   });
 });

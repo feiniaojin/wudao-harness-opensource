@@ -18,6 +18,7 @@ import type { DriverStatus, UiClient } from "../protocol.js";
 import { modeLabel } from "../protocol.js";
 import { ShieldSelector, shieldValueOf } from "./ShieldSelector.js";
 import type { ShieldMode } from "./ShieldSelector.js";
+import type { NoticeVariant } from "../notice-variant.js";
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -29,7 +30,7 @@ export function PermissionsTab({
   client: UiClient;
   /** The settings page's receipts area (the defaultMode receipt and its
    *  failure line both ride it). */
-  notify: (text: string) => void;
+  notify: (text: string, variant?: NoticeVariant) => void;
   status: DriverStatus | null;
 }): React.JSX.Element {
   // 0.3.11: the PERSISTED default (never the live status.mode — the two
@@ -55,9 +56,9 @@ export function PermissionsTab({
       .settingsSet("permissions.defaultMode", mode)
       .then(() => {
         setDefaultMode(mode);
-        notify(`新会话默认权限档 → ${mode}(已持久化;本会话仍为 ${modeLabel(status?.mode ?? "workspace")})`);
+        notify(`新会话默认权限档 → ${mode}（已持久化；本会话仍为 ${modeLabel(status?.mode ?? "workspace")}）`);
       })
-      .catch((e: unknown) => notify(`⚠️ 设置默认权限档失败：${errText(e)}`)); // ω99-204: #8
+      .catch((e: unknown) => notify(`设置默认权限档失败：${errText(e)}`, "warn")); // ω99-204: #8
   };
 
   return (

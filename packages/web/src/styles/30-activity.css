@@ -26,7 +26,12 @@
 .act-file-icon { flex: none; user-select: none; color: var(--text-2); }
 .act-file-name { color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .act-file-size { color: var(--text-3); flex: none; }
-.act-file-reveal {
+/* 144 P1（借类名偿还）：ω99-129 弧曾让「打开」按钮借 .act-file-reveal 的
+   类名绕过弧白名单（ToolCallCard.tsx 自述「styles.css is OUTSIDE this
+   arc's whitelist」）——本弧在 CSS 面正式立 .act-file-open，两个动作各自
+   持正式类名，共享同一动作钮样式（144 审计 §1.2-1 的化石清偿）。 */
+.act-file-reveal,
+.act-file-open {
   margin-left: auto;
   flex: none;
   border: 1px solid var(--hair-1);
@@ -38,7 +43,8 @@
   padding: var(--sp-1) var(--sp-3);
   cursor: pointer;
 }
-.act-file-reveal:hover { border-color: var(--hair-2); color: var(--text-1); }
+.act-file-reveal:hover,
+.act-file-open:hover { border-color: var(--hair-2); color: var(--text-1); }
 /* (工具卡弧 T7: .act-body 与类型化体的 .block* 规则随旧卡退役——统一卡的
    出参体在 10-toolcards.css 的 .tc-out/.tc-diff；UI-4 C5 的展开淡入动画
    随旧家族一并退役（统一卡的展开是即时的，T1–T6 评审已过）。) */

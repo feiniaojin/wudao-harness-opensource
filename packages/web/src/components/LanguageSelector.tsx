@@ -106,7 +106,7 @@ export function LanguageSelector({
         disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
-        title={`回答:${replyLabel(v.reply)} 思考:${REASONING_ROWS.find((r) => r.mode === v.reasoning)?.label ?? "自动"} — 会话内切换,下一轮生效`}
+        title={`回答：${replyLabel(v.reply)} 思考：${REASONING_ROWS.find((r) => r.mode === v.reasoning)?.label ?? "自动"}——会话内切换，下一轮生效`}
         onClick={() => {
           setOpen(!open);
         }}
@@ -140,7 +140,7 @@ export function LanguageSelector({
               type="button"
               className="mf"
               data-persist="reply"
-              title="把当前回答语言存为全局默认(新会话起步值)"
+              title="把当前回答语言存为全局默认（新会话起步值）"
               onClick={() => {
                 onPersistDefault("reply");
                 close();
@@ -172,7 +172,7 @@ export function LanguageSelector({
               type="button"
               className="mf"
               data-persist="reasoning"
-              title="把当前思考语言存为全局默认(新会话起步值)"
+              title="把当前思考语言存为全局默认（新会话起步值）"
               onClick={() => {
                 onPersistDefault("reasoning");
                 close();

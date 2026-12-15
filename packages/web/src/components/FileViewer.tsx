@@ -340,7 +340,7 @@ export function FileViewer({ client, path, isDir, onOpenPath, onReadFailed, refr
                 </button>
               ) : null}
               {big ? (
-                <div className="viewer-truncated">{`截断:文件 ${r.totalBytes} bytes,仅显示前 ${MAX_LINES} 行`}</div>
+                <div className="viewer-truncated">{`截断：文件 ${r.totalBytes} bytes，仅显示前 ${MAX_LINES} 行`}</div>
               ) : null}
             </>
           )}

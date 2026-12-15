@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { HistoryEntry, UiClient } from "./protocol.js";
 import { historyKey } from "./components/HistoryList.js";
+import type { NotifyFn } from "./notice-variant.js";
 
 /** use-lane-view 的视图状态面（结构引用，避免环 import——只取本族用到的）。 */
 export interface BranchViewsSeam {
@@ -17,7 +18,7 @@ export interface BranchViewsSeam {
 
 export interface BranchFaceInput {
   readonly client: UiClient;
-  readonly notify: (text: string) => void;
+  readonly notify: NotifyFn;
   readonly views: BranchViewsSeam;
   /** useLaneView 的当值视图（key/sid/history/historyEpoch/viewingMain/busy）。 */
   readonly view: {
@@ -116,11 +117,11 @@ export function useBranchFace(input: BranchFaceInput) {
   const armFromTurn = useCallback(
     (n: number): void => {
       if (!view.viewingMain) {
-        notify("⚠️ 岔开仅支持主车道（当前在副车道视图）");
+        notify("岔开仅支持主车道（当前在副车道视图）", "warn");
         return;
       }
       if (view.busy) {
-        notify("⚠️ 运行中无法岔开（任务进行中）");
+        notify("运行中无法岔开（任务进行中）", "warn", { transient: true });
         return;
       }
       void client
@@ -133,7 +134,7 @@ export function useBranchFace(input: BranchFaceInput) {
           armTextIntoComposer(text);
           views.setArmedEdit(view.key, { n });
         })
-        .catch((e: unknown) => notify(`⚠️ 岔开失败：${e instanceof Error ? e.message : String(e)}`));
+        .catch((e: unknown) => notify(`岔开失败：${e instanceof Error ? e.message : String(e)}`, "warn"));
     },
     [view.viewingMain, view.busy, view.key, client, notify, armTextIntoComposer, views],
   );
@@ -155,7 +156,7 @@ export function useBranchFace(input: BranchFaceInput) {
         views.setArmedEdit(view.key, null);
       })
       .catch((e: unknown) => {
-        notify(`⚠️ 解除岔开失败：${e instanceof Error ? e.message : String(e)}——下次发送仍将${armed !== null ? `从第 ${armed.n} 轮` : ""}开分支`);
+        notify(`解除岔开失败：${e instanceof Error ? e.message : String(e)}——下次发送仍将${armed !== null ? `从第 ${armed.n} 轮` : ""}开分支`, "warn");
       });
   }, [client, notify, view.key, views]);
 

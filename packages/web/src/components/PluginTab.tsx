@@ -40,11 +40,14 @@ import type {
   SettingsStatus,
   UiClient,
 } from "../protocol.js";
+import type { NoticeVariant } from "../notice-variant.js";
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-/** A failure line for the receipts area: the busy-refusal family already
- *  carries 「⚠️ …」 — render verbatim; everything else gets the prefix. */
+/** A failure line for the receipts area — 144 P1 后的唯一 ⚠️ 源：引擎侧
+ *  r.warnings 是运行时外部串（可能自带前缀也可能不带），此处归一成
+ *  classifyNotice 可识别的形态（渲染面剥离转 warn 变体）。web 源码自身的
+ *  调用点已全部改走 notify 的显式 variant 参数（arc144 census 的合法残留）。 */
 const warnText = (msg: string): string => (msg.startsWith("⚠️") ? msg : `⚠️ ${msg}`);
 
 /** The old-server markers: a server that never routed the op group vs one
@@ -61,7 +64,7 @@ const detailText = (d: InstallDetailWire | null): string =>
   d === null ? "—" : `技能 ${d.skills} · 命令 ${d.commands} · Agents ${d.agents} · 钩子 ${d.hooks} · MCP ${d.mcp}`;
 
 const rescanText = (r: RescanReceiptWire | undefined): string =>
-  r === undefined ? "" : `;热重扫:技能 ${r.skills} · 插件 ${r.plugins} · 钩子 ${r.hooks}`;
+  r === undefined ? "" : `；热重扫：技能 ${r.skills} · 插件 ${r.plugins} · 钩子 ${r.hooks}`;
 
 /** The installed list's scope groups, in display order. adhoc rows are the
  *  session's --plugin mounts (always enabled, nothing to toggle). */
@@ -84,7 +87,7 @@ export function PluginTab({
   settings: SettingsStatus | null;
   /** The settings page's receipts area (success and failure lines both ride
    *  it — no async op fails silently). */
-  notify: (text: string) => void;
+  notify: (text: string, variant?: NoticeVariant) => void;
   /** ω99-236: the page-level re-fetch — a landed docSuite write re-reads
    *  settingsStatus so the toggle re-derives from the persisted truth (the
    *  PreferencesTab refresh seam). */
@@ -121,7 +124,7 @@ export function PluginTab({
         notify(`文档三件套已${on ? "开启" : "关闭"} —— 下会话生效`);
         refresh();
       })
-      .catch((e: unknown) => notify(`⚠️ ${errText(e)}`))
+      .catch((e: unknown) => notify(`${errText(e)}`, "warn"))
       .finally(() => setDocSuitePending(false));
   };
 
@@ -293,12 +296,12 @@ export function PluginTab({
           拒（人话错误直达这里）。 */}
       <div className="settings-section" data-plugin-spec-install>
         <div className="section-title">从来源安装</div>
-        <div className="hint">{"直接安装一个插件包:本地目录(./dir)、GitHub 简写(owner/repo)、git URL(#ref 可选)——纯代码包(无可映射的技能/命令)会被拒绝"}</div>
+        <div className="hint">{"直接安装一个插件包：本地目录（./dir）、GitHub 简写（owner/repo）、git URL（#ref 可选）——纯代码包（无可映射的技能/命令）会被拒绝"}</div>
         <div className="keyrow">
           <input
             type="text"
             className="wudao-input plugin-spec-input"
-            placeholder="插件来源(./本地目录、owner/repo 或 git URL)"
+            placeholder="插件来源（./本地目录、owner/repo 或 git URL）"
             aria-label="插件来源"
             value={specDraft}
             onChange={(e) => { setSpecDraft(e.target.value); setSpecPreview(null); }}
@@ -328,13 +331,13 @@ export function PluginTab({
       <div className="settings-section">
         <div className="section-title">市场</div>
         <div className="hint">
-          {"添加 CC 生态市场源:owner/repo · git URL(#ref)· 本地目录 · marketplace.json 路径——添加即克隆/复制到本机,不执行任何代码"}
+          {"添加 CC 生态市场源：owner/repo · git URL（#ref）· 本地目录 · marketplace.json 路径——添加即克隆/复制到本机，不执行任何代码"}
         </div>
         <div className="keyrow">
           <input
             type="text"
             className="wudao-input market-source-input"
-            placeholder="市场源(owner/repo、git URL、本地目录或 marketplace.json 路径)"
+            placeholder="市场源（owner/repo、git URL、本地目录或 marketplace.json 路径）"
             aria-label="市场源"
             value={sourceDraft}
             onChange={(e) => setSourceDraft(e.target.value)}
@@ -401,11 +404,11 @@ export function PluginTab({
             项目(本工作区)
           </button>
         </div>
-        <div className="hint">{"user = ~/.wudao/plugins(所有会话可用)· project = <工作区>/.wudao/plugins(仅本项目)"}</div>
+        <div className="hint">{"user = ~/.wudao/plugins（所有会话可用）· project = <工作区>/.wudao/plugins（仅本项目）"}</div>
         {discover === null ? (
           <div className="hint">选择一个市场后,这里列出它的插件(名称/描述/版本/「将安装」明细)</div>
         ) : discover.plugins.length === 0 ? (
-          <div className="hint">{"该市场没有可列出的插件——若目录被手动改动,试一次「更新」"}</div>
+          <div className="hint">{"该市场没有可列出的插件——若目录被手动改动，试一次「更新」"}</div>
         ) : (
           <div className="plugin-list">
             {discover.plugins.map((p) => (
@@ -466,7 +469,7 @@ export function PluginTab({
             </div>
           ))
         )}
-        <div className="hint">{"安装/启停/卸载后热重扫立即生效;停用保留安装记录(随时再启用),卸载删除目录"}</div>
+        <div className="hint">{"安装/启停/卸载后热重扫立即生效；停用保留安装记录（随时再启用），卸载删除目录"}</div>
       </div>
     </div>
   );

@@ -835,7 +835,7 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
             className="chip attach"
             onClick={() => fileInputRef.current?.click()}
             disabled={!connected}
-            title="添加图片(最多 9 张,总量 ≤ 20MiB;也可直接拖入)"
+            title="添加图片（最多 9 张，总量 ≤ 20MiB；也可直接拖入）"
             aria-label="添加图片"
           >
             <IconPaperclip size={13} />
@@ -847,7 +847,7 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
             className="chip attachfile"
             onClick={() => fileLaneInputRef.current?.click()}
             disabled={!connected}
-            title="添加文件(最多 9 个,总量 ≤ 50MiB;也可直接拖入)"
+            title="添加文件（最多 9 个，总量 ≤ 50MiB；也可直接拖入）"
             aria-label="添加文件"
           >
             <IconFile size={13} />

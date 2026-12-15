@@ -34,6 +34,7 @@ import type { LanguagePair } from "./LanguageSelector.js";
 // server = hide the face; a bare-array reply would hand React
 // Array.prototype.entries as a state updater and crash the tab).
 import { formatMemoryTime, memoryKindLabel, memoryScopeLabel, readMemoryEntries } from "./MemoryReviewCard.js";
+import type { NoticeVariant } from "../notice-variant.js";
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -82,7 +83,7 @@ export function PreferencesTab({
   settings: SettingsStatus | null;
   /** The settings page's receipts area (success and failure lines both ride
    *  it — no async op fails silently). */
-  notify: (text: string) => void;
+  notify: (text: string, variant?: NoticeVariant) => void;
   /** The page-level re-fetch: a landed write re-reads settingsStatus so the
    *  checkbox and chips re-derive from the persisted truth. */
   refresh: () => void;
@@ -119,7 +120,7 @@ export function PreferencesTab({
         }
         refresh();
       })
-      .catch((e: unknown) => notify(`⚠️ ${errText(e)}`))
+      .catch((e: unknown) => notify(`${errText(e)}`, "warn"))
       .finally(() => setPending(null));
   };
 
@@ -135,7 +136,7 @@ export function PreferencesTab({
         notify(`已设为默认:${knob === "reply" ? "回答" : "思考"} ${mode} —— 新会话生效`);
         refresh();
       })
-      .catch((e: unknown) => notify(`⚠️ 默认语言保存失败：${e instanceof Error ? e.message : String(e)}`))
+      .catch((e: unknown) => notify(`默认语言保存失败：${e instanceof Error ? e.message : String(e)}`, "warn"))
       .finally(() => setPending(null));
   };
 
@@ -212,7 +213,7 @@ export function PreferencesTab({
   // census's zero-evolution pin; the full-width colon lives in this string
   // alone).
   const memFail = (e: unknown): void => {
-    notify(`⚠️ 记忆操作失败：${e instanceof Error ? e.message : String(e)}`);
+    notify(`记忆操作失败：${e instanceof Error ? e.message : String(e)}`, "warn");
   };
   // 永续 v6 wave2（reef C1）：改进提案面——管理记忆旁的独立小节（记忆面板
   // 旁的姊妹面）。段内懒取同管理记忆（挂载时一取+每次决定后重取；老 server
@@ -230,7 +231,7 @@ export function PreferencesTab({
   }, [client]);
   useEffect(() => { loadImprove(); }, [loadImprove]);
   const impFail = (e: unknown): void => {
-    notify(`⚠️ 改进提案操作失败：${e instanceof Error ? e.message : String(e)}`);
+    notify(`改进提案操作失败：${e instanceof Error ? e.message : String(e)}`, "warn");
   };
   const impDecide = (id: string, action: "consent" | "ignore" | "activate" | "reject" | "undo"): void => {
     setImpBusyId(id);
@@ -348,8 +349,10 @@ export function PreferencesTab({
         <span className="setrow-main">
           <span className="setrow-title">默认界面</span>
           {/* M63 §D: null (never written) highlights 高级 — the same
-              effective default the app opens with. */}
-          <span className="setrow-note">下次打开应用进入的界面；立即切换,重载后完全生效</span>
+              effective default the app opens with.
+              144 P4 §1：换面已就地带状态保序（草稿/滚动位/输入历史），
+              说明行不再教「重载后完全生效」（审计 144 根因 1 化石句）。 */}
+          <span className="setrow-note">下次打开应用进入的界面；点按后当前窗口立即切换</span>
         </span>
         <div className="segctl" role="radiogroup" aria-label="默认界面">
           {(["simple", "buddy", "advanced"] as const).map((mode) => (
@@ -361,7 +364,7 @@ export function PreferencesTab({
               data-default-mode={mode}
               className={`segctl-opt${(settings?.settings.uiDefaultMode ?? "advanced") === mode ? " on" : ""}`}
               disabled={pending === "set:ui.defaultMode"}
-              onClick={() => setPref("ui.defaultMode", mode, `默认界面 → ${MODE_LABELS[mode]} —— 已切换,重载后完全生效`)}
+              onClick={() => setPref("ui.defaultMode", mode, `默认界面 → ${MODE_LABELS[mode]} —— 已切换`)}
             >
               {MODE_LABELS[mode]}
             </button>

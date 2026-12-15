@@ -51,9 +51,9 @@ describe("工具卡弧 — settled 三行结构", () => {
     const c2 = mount(<ToolCallCard entry={{ kind: "tool", name: "grep", summary: "foo", resultPreview: "x", durationMs: 50 }} />);
     expect(c2.querySelector(".head .dur")?.textContent).toBe("· <0.1s");
   });
-  it("入参空 → (无参数摘要)；出参 ok 空 → 出参行整体省略", () => {
+  it("入参空 → （无参数摘要）；出参 ok 空 → 出参行整体省略", () => {
     const c = mount(<ToolCallCard entry={{ kind: "tool", name: "list_tools", summary: "", resultPreview: "" }} />);
-    expect(c.querySelector(".tc-in .tc-val")?.textContent).toBe("(无参数摘要)");
+    expect(c.querySelector(".tc-in .tc-val")?.textContent).toBe("（无参数摘要）");
     expect(c.querySelector(".tc-out")).toBeNull();
   });
   it("err：✕ + .err 壳 + 出参标签『出错』+ 首行文案；无耗时", () => {
@@ -72,7 +72,7 @@ describe("工具卡弧 — settled 三行结构", () => {
     const c = mount(<ToolCallCard entry={{ kind: "tool", name: "grep", summary: "foo", resultPreview: long }} />);
     expect(c.querySelector(".tc-out")!.getAttribute("data-truncated")).toBe("true");
     expect(c.querySelector(".tc-out .tc-text")!.textContent!.split("\n").length).toBe(CARD_LINE_CAP);
-    expect(c.querySelector(".activity-toggle")?.textContent).toBe("展开 ▾ (37 行)");
+    expect(c.querySelector(".activity-toggle")?.textContent).toBe("展开 ▾ （37 行）");
     act(() => { (c.querySelector(".activity-toggle") as HTMLElement).click(); });
     expect(c.querySelector(".tc-out .tc-text")!.textContent!.split("\n").length).toBe(37);
     expect(c.querySelector(".activity-toggle")?.textContent).toBe("收起 ▴");
@@ -295,7 +295,7 @@ describe("工具卡弧 T7 — edit 出参体的 #455 平衡折叠（自退役活
     expect(c.textContent).toContain("⋯ 再 -9 行 ⋯");
     expect(c.textContent).toContain("⋯ 再 +9 行 ⋯");
     const toggle = c.querySelector(".tc-out .activity-toggle") as HTMLButtonElement;
-    expect(toggle.textContent).toBe("展开 ▾ (24 行)");
+    expect(toggle.textContent).toBe("展开 ▾ （24 行）");
     await act(async () => {
       toggle.click();
     });
@@ -314,7 +314,7 @@ describe("工具卡弧 T7 — edit 出参体的 #455 平衡折叠（自退役活
     expect(c.textContent).not.toContain("old 6");
     expect((c.querySelector(".tc-out .tc-diff") as HTMLElement).style.maxHeight).toBe("132px");
     const toggle = c.querySelector(".tc-out .activity-toggle") as HTMLButtonElement;
-    expect(toggle.textContent).toBe("展开 ▾ (15 行)");
+    expect(toggle.textContent).toBe("展开 ▾ （15 行）");
     await act(async () => {
       toggle.click();
     });

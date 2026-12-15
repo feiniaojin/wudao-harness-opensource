@@ -198,7 +198,7 @@ describe("ModelSelector (the composer's 模型 chip — 联动两栏 dropdown)",
     // onPick 的 (model, provider) 对不变)。
     expect(c.querySelector(".menu")?.textContent).not.toContain("端点");
     const glmRow = c.querySelector<HTMLElement>('.mpane .mi[data-provider="glm"]');
-    expect(glmRow?.getAttribute("title")).toContain("/provider glm");
+    expect(glmRow?.getAttribute("title")).toContain("跨供应商切换为 glm"); /* 144 P1：/provider 出清，title 说人话 */
     act(() => {
       c.querySelector<HTMLButtonElement>(".mi[data-model=\"glm-5\"]")!.click();
     });

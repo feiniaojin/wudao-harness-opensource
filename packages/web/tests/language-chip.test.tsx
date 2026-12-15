@@ -297,7 +297,7 @@ describe("S5 — the chip's mount (ω99-234: composer → settings 偏好)", () 
     );
     expect(c.querySelector(".composer-tools .chip.lang")).toBeNull(); // the retirement pin
     expect(c.querySelector(".composer-tools .chip.model")).not.toBeNull(); // 不误伤
-    expect(c.querySelector(".composer-tools button.chip[title='推理强度(会话内,下一轮生效)']")).not.toBeNull();
+    expect(c.querySelector(".composer-tools button.chip[title='推理强度（会话内，下一轮生效）']")).not.toBeNull();
   });
 
   it("PreferencesTab mounts the SAME chip when language non-null; absent when null; a row pick pins the default", async () => {

@@ -5,10 +5,11 @@
 import { useCallback, useEffect, useState } from "react";
 import type { UiClient } from "./protocol.js";
 import { formatSidePromoteMessage, type SideQa } from "./components/SideQaLane.js";
+import type { NoticeVariant } from "./notice-variant.js";
 
 export interface SideLaneInput {
   readonly client: UiClient;
-  readonly notify: (text: string) => void;
+  readonly notify: (text: string, variant?: NoticeVariant) => void;
   /** 正在看的会话（op 自带 sessionId——车道视图下问该车道的会话，不串主车道）。 */
   readonly sessionId: string | undefined;
   readonly onSubmit: (text: string) => void;
@@ -28,7 +29,7 @@ export function useSideLane(input: SideLaneInput) {
   const askSideQuestion = useCallback(
     (text: string): void => {
       if (sessionId === undefined || sessionId === "") {
-        notify("⚠️ 旁问需要已连接的会话");
+        notify("旁问需要已连接的会话", "warn");
         return;
       }
       const id = `sq-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -43,7 +44,7 @@ export function useSideLane(input: SideLaneInput) {
           // notify stream: the question stays visible with its failure).
           setSideQas((qas) => [
             ...qas,
-            { id, question: text, answer: `⚠️ 旁问失败：${e instanceof Error ? e.message : String(e)}`, rounds: 0 },
+            { id, question: text, answer: `旁问失败：${e instanceof Error ? e.message : String(e)}`, rounds: 0 }, /* 144 P1：SideQaLane 直渲染纯文本（不经变体面），去前缀即净 */
           ]);
         });
     },

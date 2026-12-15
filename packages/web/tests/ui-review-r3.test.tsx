@@ -550,15 +550,17 @@ describe("ui-review-r3 I7 — notices fold and cap", () => {
     expect((notes[notes.length - 1] as { text: string }).text).toBe(`n${MAX_LOCAL_NOTICES + 9}`); // newest kept
   });
 
-  it("App-level: three identical refusals in a row render as ONE ×3 notice row", async () => {
+  it("App-level: three identical refusals in a row render as ONE ×3 row (144 P4 §4 重录：拒绝族 toast-only——fold 律随迁 toast 层)", async () => {
     const h = await connectedApp();
     sendState(h, { busy: true });
     for (let i = 0; i < 3; i++) {
       click(h.container.querySelector(".topbar .new-chat"));
     }
-    const rows = [...h.container.querySelectorAll(".entry-notice")];
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.textContent).toContain("×3");
+    // toast 单通道：一条 ×3 折叠行；持久转录零行（拒绝不是会话事实）。
+    const toasts = [...h.container.querySelectorAll(".app-toast")];
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0]?.textContent).toContain("×3");
+    expect(h.container.querySelectorAll(".entry-notice")).toHaveLength(0);
   });
 });
 
@@ -589,8 +591,13 @@ describe("notice in-flow placement (0.3.4 反馈)", () => {
 
   it("App-level: a notice renders where it happened — a message arriving after it lands BELOW it in the flow", async () => {
     const h = await connectedApp();
-    sendState(h, { busy: true });
-    click(h.container.querySelector(".topbar .new-chat")); // the ⚠️ 运行中 notice lands at the current tail
+    // 144 P4 §4 重录：拒绝族（+ 钮的 busy 拒答）已 toast-only——流内钉改用
+    // 持久 note 的在职样本（/help 的说明行，info 语义仍走持久转录）。
+    const ta = h.container.querySelector("textarea.wudao-input") as HTMLTextAreaElement;
+    await act(async () => {
+      type(ta, "/help");
+      ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
     // A user message arrives AFTER the notice → renders below it, not above.
     await act(async () => {
       h.server.socket.serverSend({ t: "history", entries: [{ kind: "user", text: "后来者" }], reset: false });

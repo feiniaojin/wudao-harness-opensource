@@ -8,9 +8,13 @@ import { truncateSafe, truncateTailSafe } from "../text-truncate.js";
 // nested `properties` rides the wire for provider-side shaping only; core's
 // validation/normalization stay top-level (v1), deep shape stays in execute.
 export type ToolParameterType = "string" | "number" | "boolean" | "array" | "object";
+/** 调研 143 #4：参数类型联合（JSON-schema `type: ["string","array"]` 形）——
+ *  校验任一命中即过；诊断渲染 join(" or ")。单字面量仍是常态，联合只给
+ *  刻意宽容的参数（computer 面 expect 的 text_present/text_absent）。 */
+export type ToolParameterTypeSpec = ToolParameterType | readonly ToolParameterType[];
 
 export interface ToolParameter {
-  readonly type: ToolParameterType;
+  readonly type: ToolParameterTypeSpec;
   readonly description?: string;
   /** JSON-schema `items` for array parameters — serialized on the wire for
    *  provider-side argument shaping; not re-validated in core. */
@@ -334,7 +338,7 @@ export type ValidationResult =
 export type ToolArgumentError =
   | { kind: "missing"; toolName?: string; name: string; param: ToolParameter }
   | { kind: "unparsed"; toolName?: string; raw: string }
-  | { kind: "type"; name: string; expected: ToolParameterType; value: unknown }
+  | { kind: "type"; name: string; expected: ToolParameterTypeSpec; value: unknown }
   | { kind: "unknown"; toolName?: string; name: string; known: readonly string[] }
   | { kind: "not-object"; toolName?: string; received: unknown };
 
@@ -351,11 +355,12 @@ export function formatToolError(error: ToolArgumentError): string {
     case "missing": {
       const where = error.toolName !== undefined ? ` for ${error.toolName}` : "";
       const hint = error.param.description !== undefined ? ` — ${error.param.description}` : "";
-      return `missing required argument "${error.name}"${where} (expected: ${error.param.type}${hint})`;
+      return `missing required argument "${error.name}"${where} (expected: ${Array.isArray(error.param.type) ? error.param.type.join(" or ") : error.param.type}${hint})`;
     }
     case "type": {
-      const article = error.expected === "array" ? "an" : "a";
-      return `argument "${error.name}" must be ${article} ${error.expected} (got ${displayValue(error.value)}) — got: ${typeName(error.value)}`;
+      const spec = Array.isArray(error.expected) ? error.expected.join(" or ") : error.expected;
+      const article = spec === "array" || spec === "object" ? "an" : "a";
+      return `argument "${error.name}" must be ${article} ${spec} (got ${displayValue(error.value)}) — got: ${typeName(error.value)}`;
     }
     case "unknown": {
       const where = error.toolName !== undefined ? ` for ${error.toolName}` : "";
@@ -540,7 +545,13 @@ export function validateToolArguments(
   return { valid: true, args };
 }
 
-function matchesType(value: unknown, type: ToolParameterType): boolean {
+function matchesType(value: unknown, type: ToolParameterTypeSpec): boolean {
+  // 调研 143 #4：联合形任一命中即过（单字面量零行为变化）。
+  const ones: readonly ToolParameterType[] = typeof type === "string" ? [type] : type;
+  return ones.some((one) => matchesSingleType(value, one));
+}
+
+function matchesSingleType(value: unknown, type: ToolParameterType): boolean {
   switch (type) {
     case "string":
       return typeof value === "string";

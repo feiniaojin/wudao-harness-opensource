@@ -14,7 +14,7 @@ import type { ComposerImageDraft, ComposerFileDraft, SubmitWithImages } from "..
 import type { InputHistory } from "../input-state.js";
 // ui-review-r5 I3: the shared jump seam (the advanced column's ↓ button,
 // extracted so the simple shell rides the same rule).
-import { JumpBottomButton, useJumpBottom } from "../use-jump-bottom.js";
+import { JumpBottomButton, useJumpBottom, type ChatScrollSeed } from "../use-jump-bottom.js";
 // 133 #9 — 长史 resume 渲染水合（尾窗+哨兵 IO+点击兜底）。
 import { useHistoryTailWindow, historyHydrateLabel } from "../use-history-hydration.js";
 import { HistoryItem, historyKey, QueuedBubbles } from "./HistoryList.js";
@@ -38,6 +38,7 @@ import { AgentRootCard } from "./AgentRootCard.js";
 import { pathName } from "./app-consts.js";
 import { WorkspaceChip } from "./WorkspaceChip.js";
 import type { FileOpsClient } from "../file-ops.js";
+import type { NoticeVariant } from "../notice-variant.js";
 
 export interface SimpleModeProps {
   readonly status: DriverStatus | null;
@@ -75,7 +76,7 @@ export interface SimpleModeProps {
   readonly onShield: (mode: ShieldMode) => void;
   /** View-local notice channel (the vanished-ask receipt, the answer-failure
    *  line). */
-  readonly notify: (text: string) => void;
+  readonly notify: (text: string, variant?: NoticeVariant) => void;
   /** Clears the armed draft once the composer applied it. */
   readonly onDraftApplied: () => void;
   /** The external buffer-replacement seam (/edit arming; ω99-167: the hero
@@ -142,6 +143,15 @@ export interface SimpleModeProps {
    *  ask/modal 接管 composer 重挂载后历史不丢）。 */
   readonly inputHistory?: InputHistory;
   readonly onInputHistory?: (h: InputHistory) => void;
+  /** 144 P4 §1（模式切换去重载）— the scroll-mirror report: the simple
+   *  face's chat rides the SAME App-held mirror the shared column does, so
+   *  a mode swap armed while this shell is unmounted (the settings page
+   *  takes the surface) still restores its last reading position. Absent →
+   *  no report, byte-identical for every other consumer. */
+  readonly onScrollReport?: (top: number) => void;
+  /** The cross-shell scroll restore seed (use-jump-bottom's ChatScrollSeed;
+   *  absent → no seed, the hook's historical behavior). */
+  readonly scrollSeed?: ChatScrollSeed | null;
 }
 
 /** Does the conversation have real content? Notices/dividers/boards alone
@@ -151,7 +161,7 @@ export function isConversationEmpty(history: readonly HistoryEntry[]): boolean {
 }
 
 export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
-  const { status, history, connected, commands, onSubmit, onInterrupt, onCycleMode, onAnswerPermission, onRecallSteer, onSteerNow, onDetachTool, pendingAsk, onAnswerAskUser, onShield, notify, onDraftApplied, draft, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault, workspaceRoot, bootRoot, onSwitchWorkspace, onOpenOtherWorkspace, rootCard, onAgentRootSwitch, onAgentRootKeep, fileOpsClient, onSideAsk, sideQas, onPromoteSideQa, onOpenFile, inputHistory, onInputHistory } = props;
+  const { status, history, connected, commands, onSubmit, onInterrupt, onCycleMode, onAnswerPermission, onRecallSteer, onSteerNow, onDetachTool, pendingAsk, onAnswerAskUser, onShield, notify, onDraftApplied, draft, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault, workspaceRoot, bootRoot, onSwitchWorkspace, onOpenOtherWorkspace, rootCard, onAgentRootSwitch, onAgentRootKeep, fileOpsClient, onSideAsk, sideQas, onPromoteSideQa, onOpenFile, inputHistory, onInputHistory, onScrollReport, scrollSeed } = props;
   const busy = status?.busy ?? false;
   const ask = status?.pendingPermission ?? null;
   const chatRef = useRef<HTMLDivElement>(null);
@@ -181,7 +191,7 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
           if (accepted) answeredRef.current = true;
         })
         .catch((e: unknown) => {
-          notify(`⚠️ 回答未送达(${e instanceof Error ? e.message : String(e)})——请再选一次`);
+          notify(`回答未送达（${e instanceof Error ? e.message : String(e)}）——请再选一次`, "warn");
         })
         .finally(() => {
           answeringRef.current = false;
@@ -199,7 +209,7 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
   useEffect(() => {
     const prev = prevAskRef.current;
     if (prev !== null && ask === null && !answeredRef.current) {
-      notify("⚠️ 权限请求已结束(未被允许)——如需继续,请重新描述要做的事");
+      notify("权限请求已结束（未被允许）——如需继续，请重新描述要做的事", "warn");
     }
     if (ask !== null && prev === null) answeredRef.current = false;
     prevAskRef.current = ask;
@@ -213,11 +223,18 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
   // distance measured > 80, follow flipped off, next tick flipped it back on
   // = wobble). The seam's stickRef updates only on real scroll events, so a
   // stuck column stays glued to the bottom across ticks.
-  const { onScroll: onChatScroll, jump: jumpToBottom, show: showJumpBottom } = useJumpBottom(chatRef);
+  const { onScroll: onChatScroll, jump: jumpToBottom, show: showJumpBottom } = useJumpBottom(chatRef, scrollSeed);
+  // 144 P4 §1：滚动位镜像报告（App 持镜像——换面时壳若已卸载（设置页占面），
+  // seed 从镜像取值）。报告先行，jump 遥测随后，两者同一事件。
+  const onChatScrollSeamed = (): void => {
+    const chat = chatRef.current;
+    if (chat !== null && onScrollReport !== undefined) onScrollReport(chat.scrollTop);
+    onChatScroll();
+  };
 
   return (
     <div className="simple" data-mode="simple">
-      <div className="chat" ref={chatRef} onScroll={onChatScroll}>
+      <div className="chat" ref={chatRef} onScroll={onChatScrollSeamed}>
         {/* The hero rides ABOVE the history when the conversation is empty;
             the history list still renders — notices (receipts, errors) must
             stay visible behind the hero, or a submit failure on a fresh
@@ -372,7 +389,7 @@ export function SimpleHistoryList({ history, onSubmit, notify, busyTools = [], q
   /** 2026-12-10 会话流四修 Task3 评审修复（Important）: the bubble chain's
    * 复制 receipt — the App's stable notice callback threaded from this face
    * (开新线 stays ABSENT here: W5 pins the simple-face isolation). */
-  readonly notify?: (text: string) => void;
+  readonly notify?: (text: string, variant?: NoticeVariant) => void;
   readonly busyTools?: readonly LiveBusyTool[];
   /** 工具卡弧 Task 6: 统一卡的 onOpenFile 缝（CHIP_TOOLS 入参行的 fv-chip /
    *  edit diff 的 path chip——App 的 onHistoryOpenFile 线；缺席回落纯文本）。 */

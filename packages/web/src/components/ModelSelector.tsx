@@ -157,7 +157,7 @@ export function ModelSelector({
         disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
-        title={`${label} — 切换模型（选择即切，下一条消息起使用；跨供应商行经 /provider 切换端点，缓存全冷）`}
+        title={`${label} — 切换模型（选择即切，下一条消息起使用；跨供应商切换会更换服务端点，缓存全冷）`} /* 144 P1：/provider 出清 */
         onClick={() => {
           setFocus(null);
           setOpen(!open);
@@ -246,7 +246,7 @@ export function ModelSelector({
                           data-model={e.model}
                           data-provider={e.provider}
                           title={cross
-                            ? `submit /provider ${e.provider} ${e.model} — 切换端点,历史全量重处理(缓存全冷)`
+                            ? `跨供应商切换为 ${e.provider} ${e.model}——服务端点已换，历史全量重处理（缓存全冷）`
                             : `submit /model ${e.model}`}
                           onClick={() => {
                             onPick(e.model, e.provider);
@@ -275,7 +275,7 @@ export function ModelSelector({
                           data-model={c.model}
                           data-provider={c.provider}
                           title={cross
-                            ? `submit /provider ${c.provider} ${c.model} — 切换端点,历史全量重处理(缓存全冷)`
+                            ? `跨供应商切换为 ${c.provider} ${c.model}——服务端点已换，历史全量重处理（缓存全冷）`
                             : `submit /model ${c.model}`}
                           onClick={() => {
                             onPick(c.model, c.provider);

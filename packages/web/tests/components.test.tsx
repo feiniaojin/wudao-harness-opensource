@@ -444,7 +444,7 @@ describe("App controls", () => {
       });
     });
     expect(h.container.textContent).toContain("选择要恢复的会话");
-    expect(h.container.textContent).toContain("wudao-ol"); // id8
+    expect(h.container.textContent).toContain("fix bug"); /* 144 P3：行并轨标题三梯——firstUser 首行（16 字梯），id8 只剩双空兜底 */
     await act(async () => {
       (h.container.querySelector(".pickrow") as HTMLButtonElement).click();
     });
@@ -624,10 +624,10 @@ describe("standalone components", () => {
   // 0.3.6 反馈：系统通知以居中系统气泡呈现（.entry-notice 容器 +
   // .notice-bub 胶囊），不再是一条裸灰线；文本原样保留。
   it("HistoryItem notice: centered system bubble (0.3.6 反馈)", () => {
-    const c = mount(<HistoryItem entry={{ kind: "notice", text: "已切换到简洁模式 — 重载后完全生效" }} />);
+    const c = mount(<HistoryItem entry={{ kind: "notice", text: "已切换到简洁模式" }} />);
     const bub = c.querySelector(".entry-notice > .notice-bub");
     expect(bub).not.toBeNull();
-    expect(bub?.textContent).toBe("已切换到简洁模式 — 重载后完全生效");
+    expect(bub?.textContent).toBe("已切换到简洁模式");
     // 无 detail（短通知无信息丢失）→ 不渲染展开箭头。
     expect(c.querySelector(".notice-exp")).toBeNull();
     expect(c.querySelector(".notice-detail")).toBeNull();

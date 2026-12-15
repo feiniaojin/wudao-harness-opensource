@@ -276,7 +276,7 @@ describe("ModelSelector 最近使用虚拟组 (ω99-218)", () => {
     linkRecent(c);
     // 跨家行（当前 deepseek → glm 行）：title 带缓存全冷警示（超越点①）。
     const crossRow = c.querySelector<HTMLButtonElement>('.mpane .mi[data-model="glm-5"][data-provider="glm"]');
-    expect(crossRow?.getAttribute("title")).toContain("/provider glm");
+    expect(crossRow?.getAttribute("title")).toContain("跨供应商切换为 glm"); /* 144 P1 */
     expect(crossRow?.getAttribute("title")).toContain("缓存全冷");
     act(() => {
       crossRow!.click();

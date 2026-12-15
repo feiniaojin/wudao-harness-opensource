@@ -339,7 +339,7 @@ describe("M63 §D slice 2 — SimpleApprovalCard", () => {
     await act(async () => {
       sendState(h, { busy: false, pendingPermission: null });
     });
-    expect(h.container.textContent).toContain("权限请求已结束(未被允许)");
+    expect(h.container.textContent).toContain("权限请求已结束（未被允许）"); /* 144 P1 */
   });
 });
 

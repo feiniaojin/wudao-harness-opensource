@@ -103,11 +103,11 @@ export function admitFiles(
   for (const kind of ["type", "count", "budget"] as const) {
     const n = counts.get(kind);
     if (n === undefined) continue;
-    if (kind === "type") parts.push(`${n} 张不是图片(${firstType})—— 只能附加图片`);
-    else if (kind === "count") parts.push(`${n} 张超出数量上限(最多同时附加 ${MAX_COMPOSER_IMAGES} 张)`);
+    if (kind === "type") parts.push(`${n} 张不是图片（${firstType}）——只能附加图片`);
+    else if (kind === "count") parts.push(`${n} 张超出数量上限（最多同时附加 ${MAX_COMPOSER_IMAGES} 张）`);
     else parts.push(`${n} 张超过 20MiB 上限`);
   }
-  return { accepted, notice: `⚠️ ${parts.join(" · ")}` };
+  return { accepted, notice: parts.join(" · ") };
 }
 
 /** r5-P4: the human name for an attachmentSave admission failure. The wire
@@ -243,10 +243,10 @@ export function admitFileBatch(
   for (const kind of ["count", "budget"] as const) {
     const n = counts.get(kind);
     if (n === undefined) continue;
-    if (kind === "count") parts.push(`${n} 个超出数量上限(最多同时附加 ${MAX_COMPOSER_FILES} 个)`);
+    if (kind === "count") parts.push(`${n} 个超出数量上限（最多同时附加 ${MAX_COMPOSER_FILES} 个）`);
     else parts.push(`${n} 个超过 50MiB 上限`);
   }
-  return { accepted, notice: `⚠️ ${parts.join(" · ")}` };
+  return { accepted, notice: parts.join(" · ") };
 }
 
 /** One picked-but-unsent file. Browser-only state; NO blob URL — a file

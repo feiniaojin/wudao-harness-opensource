@@ -13,6 +13,7 @@ import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } fr
 import type { DriverStatus, HistoryEntry, UiSnapshot, LaneSnapshot } from "./protocol.js";
 import { mintLaneId } from "./protocol.js";
 import { appendNotice, type LocalNote } from "./components/app-consts.js";
+import type { NoticeVariant } from "./notice-variant.js";
 
 /** The lane the user is LOOKING at, as one derived value bag. `sid` is the
  *  routing key for write ops (null = the main lane — send no sid); `key` is
@@ -82,7 +83,7 @@ export interface SessionViews {
   /** appendNotice into the key's slot (the merge cursor + epoch stamp at the
    *  VIEWED lane's current values — App's notify reads them off the live
    *  snapshot). */
-  stampNote(key: string, text: string, after: number, epoch: number): void;
+  stampNote(key: string, text: string, after: number, epoch: number, variant?: NoticeVariant): void;
   /** The generation wipe (an epoch bump retired the old view generation). */
   filterNotes(key: string, keep: (n: LocalNote) => boolean): void;
   setArmedEdit(key: string, v: { readonly n: number } | null): void;
@@ -98,8 +99,8 @@ export function useSessionViews(): SessionViews {
   }, []);
   const slot = useCallback((key: string): SessionViewSlot => slots[key] ?? EMPTY_SLOT, [slots]);
   const stampNote = useCallback(
-    (key: string, text: string, after: number, epoch: number): void => {
-      mutate(key, (s) => ({ ...s, notes: appendNotice(s.notes, text, after, epoch) }));
+    (key: string, text: string, after: number, epoch: number, variant?: NoticeVariant): void => {
+      mutate(key, (s) => ({ ...s, notes: appendNotice(s.notes, text, after, epoch, variant) }));
     },
     [mutate],
   );

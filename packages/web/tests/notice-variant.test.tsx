@@ -26,9 +26,9 @@ describe("classifyNotice（纯函数：前缀识别 + 剥离）", () => {
   });
 
   it("纯文本原样返回 info；句中（非前导）的 ⚠️ 不动", () => {
-    expect(classifyNotice("已切换到简洁模式 — 重载后完全生效")).toEqual({
+    expect(classifyNotice("已切换到简洁模式")).toEqual({
       variant: "info",
-      text: "已切换到简洁模式 — 重载后完全生效",
+      text: "已切换到简洁模式",
     });
     expect(classifyNotice("句中 ⚠️ 不是前缀")).toEqual({ variant: "info", text: "句中 ⚠️ 不是前缀" });
   });
@@ -61,10 +61,10 @@ describe("会话流通知气泡（HistoryList NoticeBubble/NoticeGroup）", () =
   });
 
   it("纯文本通知不变：无前缀 → info、无字形、textContent 逐字保留（0.3.6 反馈契约不破）", () => {
-    const c = mount(<HistoryItem entry={{ kind: "notice", text: "已切换到简洁模式 — 重载后完全生效" }} />);
+    const c = mount(<HistoryItem entry={{ kind: "notice", text: "已切换到简洁模式" }} />);
     const bub = c.querySelector(".entry-notice > .notice-bub");
     expect(bub?.getAttribute("data-variant")).toBe("info");
-    expect(bub?.textContent).toBe("已切换到简洁模式 — 重载后完全生效");
+    expect(bub?.textContent).toBe("已切换到简洁模式");
     expect(bub?.querySelector("svg")).toBeNull();
   });
 
@@ -87,8 +87,8 @@ describe("变体 CSS 令牌消费（decl 钉 as-declared）", () => {
   it("通知气泡/toast/回执行三面：warn/ok 走语义色令牌", () => {
     expect(decl('.notice-bub[data-variant="warn"]', "color")).toBe("var(--warn)");
     expect(decl('.notice-bub[data-variant="ok"]', "color")).toBe("var(--ok)");
-    expect(decl('.settings-toast[data-variant="warn"]', "color")).toBe("var(--warn)");
-    expect(decl('.settings-toast[data-variant="ok"]', "color")).toBe("var(--ok)");
+    expect(decl('.app-toast[data-variant="warn"]', "color")).toBe("var(--warn)");
+    expect(decl('.app-toast[data-variant="ok"]', "color")).toBe("var(--ok)");
     expect(decl('.settings-receipts > div[data-variant="ok"]', "color")).toBe("var(--ok)");
     expect(decl('.settings-receipts > div[data-variant="info"]', "color")).toBe("var(--text-2)");
   });

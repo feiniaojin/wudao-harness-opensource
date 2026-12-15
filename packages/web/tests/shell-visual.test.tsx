@@ -143,7 +143,9 @@ describe("M64-visual §4 — topbar (34px shell)", () => {
 
   it("the topbar rides the tokens: 34px, transparent canvas (116 弧 B 去实底), hairline bottom; icobtn hover = surface (119 画布律 +1 档)", async () => {
     await mountedApp();
-    expect(decl(".topbar", "height")).toBe("34px");
+    // 144 P4 §3 重录：34px 入密度档 var(--topbar-h)（IDE 缺省 34——阅读面 38；
+    // token 声明钉在 arc144-p4）。断言语义不变：高级面（IDE 档）的条带高度。
+    expect(decl(".topbar", "height")).toBe("var(--topbar-h)");
     // 116 弧 B：实底 surface 带退役——条带透在窗口画布上，分隔只剩 hair-1
     // 底缘（.statusline 的「surface band is GONE」同律），为第三弧玻璃化铺路。
     expect(decl(".topbar", "background")).toBe("none");

@@ -10,7 +10,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { BranchLeaf, UiClient } from "../protocol.js";
 import { Icon } from "./Icon.js";
 import { IconCheck } from "./icons.js";
-import { classifyNotice } from "../notice-variant.js";
+import { classifyNotice, type NoticeVariant } from "../notice-variant.js";
 
 /** The armed-/edit banner — the branch point is picked, the original text is
  *  back in the composer (editable); a plain submit forks from there, the
@@ -38,7 +38,7 @@ export function ArmedBranchBanner({ n, onCancel }: { readonly n: number; readonl
 export function BranchBar({ client, refreshTick }: { readonly client: UiClient; readonly refreshTick: number }): React.JSX.Element | null {
   const [leaves, setLeaves] = useState<readonly BranchLeaf[] | null>(null);
   const [open, setOpen] = useState(false);
-  const [switchNote, setSwitchNote] = useState<string | null>(null);
+  const [switchNote, setSwitchNote] = useState<{ readonly text: string; readonly variant?: NoticeVariant } | null>(null);
 
   const load = useCallback((): void => {
     void client.branchLeaves()
@@ -64,8 +64,8 @@ export function BranchBar({ client, refreshTick }: { readonly client: UiClient; 
   const onSwitch = useCallback((leaf: BranchLeaf): void => {
     setSwitchNote(null);
     void client.switchBranch(leaf.n)
-      .then((text: string) => { setSwitchNote(text); load(); }) // the swap already landed driver-side — refetch flips isCurrent
-      .catch((e: unknown) => { setSwitchNote(`⚠️ 切换失败：${e instanceof Error ? e.message : String(e)}`); });
+      .then((text: string) => { setSwitchNote({ text }); load(); }) // the swap already landed driver-side — refetch flips isCurrent
+      .catch((e: unknown) => { setSwitchNote({ text: `切换失败：${e instanceof Error ? e.message : String(e)}`, variant: "warn" }); });
   }, [client, load]);
 
   if (leaves === null) return null;
@@ -95,7 +95,7 @@ export function BranchBar({ client, refreshTick }: { readonly client: UiClient; 
           {switchNote !== null ? (
             // P2 §6.4 通知变体制：面板 note 行同律——前缀渲染面剥离 + 变体色。
             (() => {
-              const n = classifyNotice(switchNote);
+              const n = switchNote.variant !== undefined ? { variant: switchNote.variant, text: switchNote.text } : classifyNotice(switchNote.text);
               return (
                 <div className="branch-note" data-variant={n.variant}>
                   {n.variant === "warn" ? <Icon name="triangle-alert" size={11} /> : n.variant === "ok" ? <IconCheck size={11} className="ic" /> : null}

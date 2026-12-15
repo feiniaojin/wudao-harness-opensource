@@ -8,9 +8,10 @@ import { admitFiles, createDraft, releaseDraft } from "./attachments.js";
 import type { ComposerFileDraft, ComposerImageDraft } from "./attachments.js";
 import { WUDAO_SCREENSHOT_EVENT, screenshotFileFromPayload } from "./screenshot-ask.js";
 import { tauriListenEvent } from "./tauri-invoke.js";
+import type { NoticeVariant } from "./notice-variant.js";
 
 export interface ComposerDraftsInput {
-  readonly notify: (text: string) => void;
+  readonly notify: (text: string, variant?: NoticeVariant) => void;
   /** 输入面被 ask/picker/confirm/settings 遮蔽（App 处算好传入）。 */
   readonly inputHidden: boolean;
   readonly uiMode: "simple" | "buddy" | "advanced";
@@ -78,7 +79,7 @@ export function useComposerDrafts(input: ComposerDraftsInput) {
       const file = screenshotFileFromPayload(p);
       if (file === null) return; // Esc 取消/畸形载荷——零草稿零报错
       const { accepted, notice } = admitFiles([file], parkedImagesRef.current);
-      if (notice !== null) notify(notice);
+      if (notice !== null) notify(notice, "warn"); /* 144 P1：拒收串无前缀后 warn 走显式参数 */
       if (accepted.length === 0) return;
       const merged = [...parkedImagesRef.current, ...accepted.map((f) => createDraft(f))];
       parkedImagesRef.current = merged;

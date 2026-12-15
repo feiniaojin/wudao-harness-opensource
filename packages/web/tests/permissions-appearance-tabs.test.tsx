@@ -147,7 +147,7 @@ describe("PermissionsTab", () => {
     });
     expect(opsOf(server).some((o) => o.op.op === "setMode")).toBe(false);
     await reply(server, "settingsSet", { ok: { key: "permissions.defaultMode", saved: true } });
-    expect(notify).toHaveBeenCalledWith("新会话默认权限档 → auto(已持久化;本会话仍为 accept)");
+    expect(notify).toHaveBeenCalledWith("新会话默认权限档 → auto（已持久化；本会话仍为 accept）"); /* 144 P1：括注全角 */
     expect(shieldChip(c).dataset.mode).toBe("auto"); // local state lands immediately
   });
 
@@ -165,7 +165,7 @@ describe("PermissionsTab", () => {
     });
     expect(opsOf(server).find((o) => o.op.op === "settingsSet")?.op).toMatchObject({ key: "permissions.defaultMode", value: "ask" });
     await reply(server, "settingsSet", { err: "driver busy" });
-    expect(notify).toHaveBeenCalledWith("⚠️ 设置默认权限档失败：driver busy");
+    expect(notify).toHaveBeenCalledWith("设置默认权限档失败：driver busy", "warn");
   });
 });
 
@@ -217,6 +217,6 @@ describe("AppearanceTab", () => {
     expect(readTheme()).toBe("light"); // applied first
     await reply(server, "settingsSet", { err: "disk full" });
     expect(readTheme()).toBe("dark"); // reverted
-    expect(notify).toHaveBeenCalledWith("⚠️ 主题未保存：disk full");
+    expect(notify).toHaveBeenCalledWith("主题未保存：disk full", "warn");
   });
 });

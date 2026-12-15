@@ -525,8 +525,8 @@ button.wudao:disabled { opacity: .45; cursor: default; }
 .picker { display: flex; flex-direction: column; gap: var(--sp-1); max-height: 50vh; overflow-y: auto; }
 .pickrow {
   display: flex;
-  gap: var(--sp-2);
-  align-items: baseline;
+  flex-direction: column; /* 144 P4 §4：主行+预览行两行（侧栏/📋 同密度证据） */
+  gap: calc(var(--sp-1) / 2); /* 2px token 合成（4 倍数门不放行裸 2px） */
   text-align: left;
   font-family: var(--mono); /* M64-visual §4: session rows = data rows */
   color: var(--text-1);
@@ -543,6 +543,20 @@ button.wudao:disabled { opacity: .45; cursor: default; }
 .pickrow .rank { color: var(--text-2); } /* 116 弧 A：序号去品牌色（数据不是状态） */
 .pickrow .meta { color: var(--text-2); }
 .pickrow:disabled { cursor: not-allowed; opacity: .55; }
+/* --- 144 P3 §1（会话列表双形收敛）：/resume 弹框并轨共享词源后的增量面
+       ——主行 .pick-title（flex:1 单行省略，session-title 同语义）、就地
+       过滤行（.picker-search：IconSearch + .ctl 标准基座）、空态
+       （.tree-empty 侧栏同 class，弹框域内衬居中）。组头/空态词表与类名
+       由 session-vocab.tsx 的共享组件持有（.sb-g 全局规则直接生效）。
+       144 P4 §4：行升两行——主行（rank/标题/计数/时间）进 .pick-main
+       （原单行布局原样内移），预览行 .pick-preview（caption 档 text-2 单
+       行省略，侧栏预览同语）。--- */
+.pickrow .pick-main { display: flex; gap: var(--sp-2); align-items: baseline; min-width: 0; }
+.pickrow .pick-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-1); }
+.pickrow .pick-preview { color: var(--text-2); font-size: var(--fs-caption); line-height: var(--lh-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-search { display: flex; align-items: center; gap: var(--sp-1); color: var(--text-3); margin-bottom: var(--sp-1); }
+.picker-search .ctl { flex: 1; min-width: 0; }
+.picker .tree-empty { color: var(--text-3); padding: var(--sp-2) var(--sp-1); text-align: center; }
 
 /* --- 墨线 T14 (spec §2 弹层家族): the overlay family, one shell for every
        popup — .scrim (fullscreen dim + fade entry) > .modal-card (surface +

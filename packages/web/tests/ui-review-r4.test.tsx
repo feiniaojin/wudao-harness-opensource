@@ -369,7 +369,7 @@ describe("ui-review-r4 P2 — error tone + paren standard", () => {
     const h = await connectedApp();
     sendState(h, { busy: true });
     await submitLine(h, "/clear");
-    expect(h.container.textContent).toContain("⚠️ 运行中无法 /clear（任务进行中）");
+    expect(h.container.textContent).toContain("运行中无法清空对话（任务进行中）"); /* 144 P1：slash 出清 + ⚠️ 清退（变体走 variant 参数） */
     expect(h.container.textContent).not.toContain("cannot /clear");
   });
 
@@ -377,12 +377,12 @@ describe("ui-review-r4 P2 — error tone + paren standard", () => {
     const h = await connectedApp();
     sendState(h, { busy: true });
     click(h.container.querySelector(".topbar button[aria-label='会话列表']"));
-    expect(h.container.textContent).toContain("⚠️ 运行中无法 切换会话（任务进行中）");
+    expect(h.container.textContent).toContain("运行中无法 切换会话（任务进行中）");
   });
 
   it("touched CJK-adjacent parens carry no surrounding spaces (the dominant standard)", async () => {
     const h = await connectedApp();
-    expect(h.container.querySelector(".topbar .new-chat")?.getAttribute("title")).toBe("新对话(清空当前会话)");
+    expect(h.container.querySelector(".topbar .new-chat")?.getAttribute("title")).toBe("新对话（清空当前会话）");
   });
 });
 

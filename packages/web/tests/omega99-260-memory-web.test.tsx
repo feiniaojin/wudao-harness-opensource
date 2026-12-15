@@ -635,7 +635,7 @@ describe("ω99-264 R4 — 行内改写（面五扩展）", () => {
     await until(() => frames().some((f) => f.op.op === "memoryEdit"), "the edit op");
     replyAll("memoryEdit", "err");
     await until(() => notify.mock.calls.some((a) => String(a[0]).includes("记忆操作失败")), "the failure receipt");
-    expect(notify.mock.calls.find((a) => String(a[0]).includes("记忆操作失败"))?.[0]).toContain("⚠️ 记忆操作失败：");
+    expect(notify.mock.calls.find((a) => String(a[0]).includes("记忆操作失败"))?.[0]).toContain("记忆操作失败：");
     // the editor stays open with the draft — a retry is one click away
     const ta2 = row.querySelector(".mem-edit textarea") as HTMLTextAreaElement;
     expect(ta2.value).toBe("改动会失败");

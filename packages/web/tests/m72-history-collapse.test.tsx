@@ -175,7 +175,7 @@ describe("M72 §3 HistoryList collapse (advanced tool stream)", () => {
     expect(result().textContent).toContain("L8");
     expect(result().textContent).not.toContain("L9");
     expect(result().getAttribute("data-truncated")).toBe("true");
-    expect(toggle()?.textContent).toBe("展开 ▾ (20 行)");
+    expect(toggle()?.textContent).toBe("展开 ▾ （20 行）");
     act(() => {
       toggle()?.click();
     });
@@ -187,7 +187,7 @@ describe("M72 §3 HistoryList collapse (advanced tool stream)", () => {
     });
     // Collapsed again.
     expect(result().textContent).not.toContain("L9");
-    expect(toggle()?.textContent).toBe("展开 ▾ (20 行)");
+    expect(toggle()?.textContent).toBe("展开 ▾ （20 行）");
   });
 
   it("M76-ux2 §2: a short result renders whole — no toggle, no truncation flag", () => {

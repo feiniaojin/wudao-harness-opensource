@@ -134,13 +134,14 @@ describe("PreferencesTab (direct mount)", () => {
     }
     expect(h.lastOp("settingsSet")).toMatchObject({ op: "settingsSet", key: "ui.defaultMode", value: "simple" });
     await h.replyTo("settingsSet", { key: "ui.defaultMode", saved: true });
-    expect(h.notify).toHaveBeenCalledWith("默认界面 → 简洁模式 —— 已切换,重载后完全生效");
+    // 144 P4 §1：换面已就地（重载句退役），回执只报已切换。
+    expect(h.notify).toHaveBeenCalledWith("默认界面 → 简洁模式 —— 已切换");
     expect(h.onModeApplied).toHaveBeenCalledWith("simple");
     expect(h.refresh).toHaveBeenCalled();
     expect(modeChip(h.container, "simple").disabled).toBe(false); // settled
   });
 
-  it("a failed write lands in notify with the ⚠️ prefix and never fires onModeApplied", async () => {
+  it("a failed write lands in notify as an explicit warn variant and never fires onModeApplied (144 P1)", async () => {
     const h = await mountedTab();
     await act(async () => {
       modeChip(h.container, "simple").click();
@@ -150,7 +151,7 @@ describe("PreferencesTab (direct mount)", () => {
       const op = [...frames].reverse().find((o) => o.op.op === "settingsSet");
       h.server.socket.serverSend({ t: "result", id: op?.id, err: "写入失败" });
     });
-    expect(h.notify).toHaveBeenCalledWith("⚠️ 写入失败");
+    expect(h.notify).toHaveBeenCalledWith("写入失败", "warn");
     expect(h.onModeApplied).not.toHaveBeenCalled();
     expect(h.refresh).not.toHaveBeenCalled();
     expect(modeChip(h.container, "simple").disabled).toBe(false); // pending cleared in finally

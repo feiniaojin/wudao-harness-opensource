@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { MemoryEntry, UiClient } from "../protocol.js";
 import { Icon } from "./Icon.js";
 import { IconCheck } from "./icons.js";
-import { classifyNotice } from "../notice-variant.js";
+import { classifyNotice, type NoticeVariant } from "../notice-variant.js";
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -87,7 +87,7 @@ export function MemoryReviewCard({ client, memorySignature }: { readonly client:
   const [blocked, setBlocked] = useState(0);
   const [dismissed, setDismissed] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<{ readonly text: string; readonly variant?: NoticeVariant } | null>(null);
 
   const load = useCallback((): void => {
     void client.memoryList()
@@ -136,7 +136,7 @@ export function MemoryReviewCard({ client, memorySignature }: { readonly client:
     setNote(null);
     void client.memoryDecide(id, action)
       .then(() => load()) // the post-decide refetch flips the card (v1: snapshot, no subscription)
-      .catch((e: unknown) => { setNote(`⚠️ 记忆操作失败：${errText(e)}`); })
+      .catch((e: unknown) => { setNote({ text: `记忆操作失败：${errText(e)}`, variant: "warn" }); })
       .finally(() => setBusyId(null));
   };
 
@@ -171,7 +171,7 @@ export function MemoryReviewCard({ client, memorySignature }: { readonly client:
       {note !== null ? (
         // P2 §6.4 通知变体制：面板 note 行同律——前缀渲染面剥离 + 变体色。
         (() => {
-          const n = classifyNotice(note);
+          const n = note.variant !== undefined ? { variant: note.variant, text: note.text } : classifyNotice(note.text);
           return (
             <div className="mem-note" data-variant={n.variant}>
               {n.variant === "warn" ? <Icon name="triangle-alert" size={11} /> : n.variant === "ok" ? <IconCheck size={11} className="ic" /> : null}

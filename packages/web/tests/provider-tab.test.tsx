@@ -186,7 +186,7 @@ describe("the provider-row matrix", () => {
     // Round 6: 使用 sits ON the read row (the round-5 expand card is gone).
     const use = [...detailPanel(reg.container).querySelectorAll("button.model-use")] as HTMLButtonElement[];
     expect(use.length).toBe(1);
-    expect(use[0]?.title).toContain("/provider my-gateway");
+    expect(use[0]?.title).toContain("切换到 my-gateway"); /* 144 P1：/provider 出清 */
     expect(use[0]?.disabled).toBe(false);
   });
 });
@@ -195,10 +195,10 @@ describe("the envKey hint (moved in from page level, spec §2)", () => {
   it("renders above the first section when settings.envKey === true; absent otherwise", () => {
     const on = mountedTab({ ...STATUS, envKey: true });
     const hint = [...on.container.querySelectorAll(".hint")].find((n) =>
-      (n.textContent ?? "").includes("检测到环境变量 Key(WUDAO_API_KEY)"),
+      (n.textContent ?? "").includes("检测到环境变量 Key（WUDAO_API_KEY）"),
     );
     expect(hint?.textContent).toBe(
-      "检测到环境变量 Key(WUDAO_API_KEY)——环境变量优先于凭据文件;保存到文件的 Key 只在没有环境变量时生效",
+      "检测到环境变量 Key（WUDAO_API_KEY）——环境变量优先于凭据文件；保存到文件的 Key 只在没有环境变量时生效",
     );
     // ABOVE the first section — the hint comes before anything else in the tab.
     const firstSection = on.container.querySelector(".settings-section") as HTMLElement;
@@ -236,7 +236,7 @@ describe("key management", () => {
     // 2026-12-01 §2: the form stays open, but the paste box is emptied on
     // success (nothing retains the key client-side).
     expect((detailPanel(h.container).querySelector("input.key-input") as HTMLInputElement).value).toBe("");
-    expect(h.notify).toHaveBeenCalledWith("已保存 deepseek 的 Key(凭据文件现有 2 个)· 连接验证通过");
+    expect(h.notify).toHaveBeenCalledWith("已保存 deepseek 的 Key（凭据文件现有 2 个）· 连接验证通过"); /* 144 P1 */
     expect(h.refresh).toHaveBeenCalled();
   });
 });
@@ -1363,7 +1363,7 @@ describe("§3.3 预设行", () => {
     const h = mountedTab(KEYLESS_CLOUD);
     await clickRow(btnByText(h.container.querySelector(".provider-presets") as HTMLElement, "＋ Ollama"));
     await replyTo(h.server, "settingsCreatePreset", { ok: false, error: "registry locked" });
-    expect(h.notify).toHaveBeenCalledWith("⚠️ 创建失败：registry locked");
+    expect(h.notify).toHaveBeenCalledWith("创建失败：registry locked", "warn"); /* 144 P1 */
     expect(h.refresh).not.toHaveBeenCalled();
     expect(h.container.querySelector("[role='dialog']")).toBeNull();
   });

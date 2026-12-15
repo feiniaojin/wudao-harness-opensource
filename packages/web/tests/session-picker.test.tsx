@@ -185,8 +185,8 @@ describe("session picker (M76-ux2 §3)", () => {
     expect(items[0]?.getAttribute("data-id")).toBe("aaaaaaaa-1111-2222-3333-444444444444");
     expect(items[0]?.textContent).toContain(LONG_PREVIEW.slice(0, 16)); // ω99-178: 钉随源演进——主行=可读标题（firstUser 前 16 字梯），id8 降位
     expect(items[0]?.textContent).not.toContain("aaaaaaaa");
-    expect(items[0]?.textContent).toContain(LONG_PREVIEW.slice(0, 50));
-    expect(items[0]?.textContent).not.toContain(LONG_PREVIEW.slice(0, 51));
+    expect(items[0]?.textContent).toContain(LONG_PREVIEW.slice(0, 40)); /* 144 P3：预览帽并轨共享词源 40（旧 picker 私有 50 退役） */
+    expect(items[0]?.textContent).not.toContain(LONG_PREVIEW.slice(0, 41));
     expect(items[0]?.textContent).toContain("5分钟前");
     expect(items[1]?.textContent).toContain("bbbbbbbb"); // ω99-178: 钉随源演进——第二 fixture 行 name/firstUser 双空，断的是空会话兜底 id8（三梯末位）
     expect(items[1]?.textContent).toContain("2小时前");

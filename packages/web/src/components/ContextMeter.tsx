@@ -38,7 +38,7 @@ export function ContextMeter({ ctx }: { ctx: DriverStatus["ctxTokens"] }): React
         className="ctx-btn"
         aria-label="上下文用量"
         aria-expanded={open}
-        title="上下文用量(点击查看)"
+        title="上下文用量（点击查看）"
         onClick={() => setOpen(!open)}
       >
         <svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden={true}>
@@ -61,7 +61,7 @@ export function ContextMeter({ ctx }: { ctx: DriverStatus["ctxTokens"] }): React
           {/* P8: the click-away sits UNDER the legend (z 19 vs 20). */}
           <span className="ctxmeter-backdrop" onClick={() => setOpen(false)} />
           <span className="ctxmeter-legend" role="note">
-          <span className="row">{ctx.used === null ? "已用 …(本轮未回报)" : `已用 ${formatTokensK(ctx.used)}`}</span>
+          <span className="row">{ctx.used === null ? "已用 …（本轮未回报）" : `已用 ${formatTokensK(ctx.used)}`}</span>
           <span className="row">{`窗口 ${formatTokensK(ctx.window)}`}</span>
           <span className="row">{ctx.used === null ? "占比 …" : `占比 ${Math.round(frac * 100)}%`}</span>
           {ctx.nearLimit ? <span className="row warn"><Icon name="triangle-alert" size={11} /> 接近上限——过长时历史会自动压缩</span> : null}

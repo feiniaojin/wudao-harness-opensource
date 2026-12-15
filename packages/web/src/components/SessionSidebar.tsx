@@ -30,6 +30,32 @@ import { imeEnd, imeStart, imeSwallows, type ImeGuardState } from "./ime-guard.j
 // 既有 sessions 轮询，零网络零 op）；mark 更新只有一个写点=该会话成为
 // activeSessionId（打开/切换即清零），渲染路径零 storage 写。
 import { MAX_UNREAD_MARKS, readMarks, writeMarks } from "../unread-store.js";
+// 144 P3 §1（会话列表双形收敛）：标题三梯/相对时间/预览/日期分组/未读差值
+// 纯函数迁 session-vocab.tsx（与 ResumePicker 单一词源）；本文件 re-export
+// 保既有 import 面（App/app-panels/14 个测试文件）零改。
+import {
+  MAX_SESSION_ROWS,
+  SESSION_NAME_MAX_CHARS,
+  SessionGroupHead,
+  SessionListEmpty,
+  relativeTime,
+  sessionGroup,
+  sessionTitle,
+  sessionTitleTip,
+  sessionPreview,
+  unreadCount,
+} from "./session-vocab.js";
+export {
+  MAX_SESSION_ROWS,
+  PREVIEW_CAP,
+  SESSION_NAME_MAX_CHARS,
+  relativeTime,
+  sessionTitle,
+  sessionTitleTip,
+  sessionPreview,
+  sessionGroup,
+  unreadCount,
+} from "./session-vocab.js";
 
 /** The structural slice of UiClient this panel consumes. */
 export interface SessionsClient {
@@ -38,114 +64,6 @@ export interface SessionsClient {
    *  席/失败 → 标记隐藏（旧 server 降级 + 测试 mock 零改动——awaitingIds
    *  同款 undefined 先例）。 */
   schedulesList?(): Promise<readonly ScheduleListRow[]>;
-}
-
-/** Spec §2: at most 50 rows in the list. */
-export const MAX_SESSION_ROWS = 50;
-
-/** Spec §2: the preview truncates at 40 chars (+ the ellipsis). */
-export const PREVIEW_CAP = 40;
-
-/* ω99-150: the rename pre-flight bound — the SAME 48 as cli's
-   SESSION_NAME_MAX_CHARS (packages/cli/src/commands/rename.ts). Web
-   hardcodes the value (the cli package is import-frozen across the package
-   seam); the two stay in lockstep via this cross-pointer comment. */
-export const SESSION_NAME_MAX_CHARS = 48;
-
-const MINUTE = 60_000;
-const HOUR = 3_600_000;
-const DAY = 86_400_000;
-
-/** Spec §2: the relative time — 刚刚 / N分钟前 / N小时前 / 昨天 / N天前,
- *  then the plain date once a week out. An unparseable mtime renders ""
- *  (the row keeps its title/preview; the time cell just stays empty). */
-export function relativeTime(iso: string, now: number = Date.now()): string {
-  const t = new Date(iso).getTime();
-  if (Number.isNaN(t)) return "";
-  const ago = now - t;
-  if (ago < MINUTE) return "刚刚";
-  if (ago < HOUR) return `${Math.floor(ago / MINUTE)}分钟前`;
-  if (ago < DAY) return `${Math.floor(ago / HOUR)}小时前`;
-  if (ago < 2 * DAY) return "昨天";
-  if (ago < 7 * DAY) return `${Math.floor(ago / DAY)}天前`;
-  return new Date(t).toISOString().slice(0, 10);
-}
-
-/** The first user message's first line, whitespace-collapsed and trimmed —
- *  the middle tier of both title ladders below (a blank line folds away). */
-// ω99-147: 会话可读标题——id8 是不可读的兜底，不是默认。
-function firstUserLine(r: SessionRow): string {
-  return ((r.firstUser.split("\n")[0] ?? "").replace(/\s+/g, " ")).trim();
-}
-
-/** The row's title, three tiers (ω99-147): the session name → the first
- *  user message's first line capped at 16 chars (+…) → the id's first 8
- *  chars (the same id8 shorthand the statusbar and the /resume picker use —
- *  now the double-empty fallback, not the default). */
-export function sessionTitle(r: SessionRow): string {
-  // ω99-235: #8 — the pet lane's row short-circuits the whole ladder — the
-  // badge name 小精灵 replaces the title display (pet.jsonl never carries a
-  // name entry; the display layer owns the fixed name). The row's click
-  // refuses to resume and toasts instead (the lane is live in the sprite
-  // window) — see the onClick branch + .sb-toast below.
-  if (r.lane === "pet") return "小精灵";
-  const name = (r.name ?? "").trim();
-  if (name !== "") return name;
-  const line = firstUserLine(r);
-  if (line !== "") {
-    const chars = Array.from(line);
-    return chars.length > 16 ? `${chars.slice(0, 16).join("")}…` : line;
-  }
-  return r.id.slice(0, 8);
-}
-
-/** The row's tooltip: the FULL first line (whitespace-collapsed, capped at
- *  120 chars +…) — the 16-char cap above clips only the visible row text,
- *  the hover carries the sentence the user actually wrote. */
-// ω99-147: tooltip 用完整首行（截 120），悬停可读回被截断的部分。
-export function sessionTitleTip(r: SessionRow): string {
-  const name = (r.name ?? "").trim();
-  if (name !== "") return name;
-  const line = firstUserLine(r);
-  if (line !== "") {
-    const chars = Array.from(line);
-    return chars.length > 120 ? `${chars.slice(0, 120).join("")}…` : line;
-  }
-  return r.id.slice(0, 8);
-}
-
-/** The row's preview: the first user message capped at 40 chars (the
- *  sessions op carries no last-message digest — firstUser is the stand-in,
- *  the same field the resume picker shows). */
-export function sessionPreview(r: SessionRow): string {
-  const text = r.firstUser.trim();
-  if (text === "") return "(新会话)";
-  return text.length > PREVIEW_CAP ? `${text.slice(0, PREVIEW_CAP)}…` : text;
-}
-
-/** ω99-215: the unread diff — 「N 新」= the row's CURRENT messages minus
- *  the viewer's mark (the count last SEEN here). A missing mark reads 0
- *  (first sight = already read; the seed effect below establishes the
- *  baseline once, so the count has something to diff against as it
- *  grows). Negative (a session that shrank) clamps to 0 — never a
- *  nonsense badge. */
-export function unreadCount(r: SessionRow, marks: Readonly<Record<string, number>>): number {
-  const m = marks[r.id];
-  if (m === undefined) return 0;
-  const d = r.messages - m;
-  return d > 0 ? d : 0;
-}
-
-/** T8 墨线 §3: the date bucket a row groups under — relativeTime's ladder
- *  collapsed to four steps (今天/昨天/7 天内/更早). An unparseable mtime
- *  lands in 更早 (its relative time renders "", the row keeps its title). */
-export function sessionGroup(iso: string, now: number = Date.now()): string {
-  const t = new Date(iso).getTime();
-  const ago = Number.isNaN(t) ? Infinity : now - t;
-  if (ago < DAY) return "今天";
-  if (ago < 2 * DAY) return "昨天";
-  if (ago < 7 * DAY) return "7 天内";
-  return "更早";
 }
 
 export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, onOpenSearch, onRenameSession, sessionsEpoch, awaitingIds, busySessionIds, onFollowUp }: {
@@ -426,12 +344,14 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
               加载失败 · 点击重试
             </div>
           ) : (
-            <div className="tree-empty" role="status">暂无会话</div>
+            /* 144 P3 §1：空态/组头走共享层（SessionListEmpty/SessionGroupHead——
+               与 ResumePicker 同控件同 class 同词）。 */
+            <SessionListEmpty />
           )
         ) : (
           groups.map((g) => (
             <Fragment key={g.label}>
-              <div className="sb-g" role="presentation">{g.label}</div>
+              <SessionGroupHead label={g.label} />
               {g.rows.map((r) => {
                 /* ω99-297 (I4): 行激活统一入口 —— 行容器 onClick 与 .sb-main
                    的 Enter/Space 共用一份逻辑（提取自按钮时代的行 onClick

@@ -249,7 +249,7 @@ describe("M78-buddy §2 — SessionSidebar", () => {
     expect(sessionTitleTip({ id: "x", name: "命名", firstUser: "首句", messages: 0, model: "m", mtime: "" })).toBe("命名");
     expect(sessionPreview({ id: "x", name: "n", firstUser: "y".repeat(45), messages: 0, model: "m", mtime: "" })).toBe(`${"y".repeat(40)}…`);
     expect(sessionPreview({ id: "x", firstUser: "短的", messages: 0, model: "m", mtime: "" })).toBe("短的");
-    expect(sessionPreview({ id: "x", firstUser: "", messages: 0, model: "m", mtime: "" })).toBe("(新会话)");
+    expect(sessionPreview({ id: "x", firstUser: "", messages: 0, model: "m", mtime: "" })).toBe("（空会话）"); /* 144 P3：空档随共享词源并轨（M2 既定改名） */
   });
 
   // ui-review-r1 I5: 0 sessions and a FAILED load get their own centered
@@ -549,7 +549,7 @@ describe("M78-buddy §1/§3 — the App's buddy branch", () => {
     });
     expect(h.container.querySelector(".modal-card")).toBeNull();
     expect(opFrames(h).find((o) => o.op.op === "submit" && o.op.text === "/clear")).toBeUndefined();
-    expect(h.container.textContent).toContain("⚠️ 任务进行中，稍后再开新对话");
+    expect(h.container.textContent).toContain("任务进行中，稍后再开新对话"); /* 144 P1：渲染文本零 ⚠️（warn 走 variant） */
   });
 
   // ω99-276（续，标记见上）③ — 系统消息的代换清理（用户令 09-11「系统消息

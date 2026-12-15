@@ -38,13 +38,13 @@ describe("工具卡弧 — run 态", () => {
     const c2 = mount(<RunToolCallCard tool={{ name: "grep", summary: "foo" }} />);
     expect(c2.querySelector(".tc-out")).toBeNull();
   });
-  it("gating → 检查中；detach 需 callId+handler；入参空 → (无参数摘要)", () => {
+  it("gating → 检查中；detach 需 callId+handler；入参空 → （无参数摘要）", () => {
     const detaches: string[] = [];
     const c = mount(<RunToolCallCard tool={{ name: "shell", summary: "", gating: true, callId: "c1" }} onDetach={(id) => { detaches.push(id); }} />);
     expect(c.querySelector(".head .dur.gating")?.textContent).toContain("检查中");
     act(() => { (c.querySelector(".head .detach") as HTMLElement).click(); });
     expect(detaches).toEqual(["c1"]);
-    expect(c.querySelector(".tc-in .tc-val")?.textContent).toBe("(无参数摘要)");
+    expect(c.querySelector(".tc-in .tc-val")?.textContent).toBe("（无参数摘要）");
     const c2 = mount(<RunToolCallCard tool={{ name: "shell", summary: "x", callId: "c2" }} />);
     expect(c2.querySelector(".head .detach")).toBeNull(); // 无 handler 不渲染
   });

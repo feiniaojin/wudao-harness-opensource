@@ -46,13 +46,13 @@ const distFailedTails = (): number => {
 describe("ω99-202 — A 正向：App error 尾中文形在场（源钉法；ω99-234 后八面）", () => {
   // ω99-258: #13 — /edit 门并入 armFromTurn 统一缝：①词面随迁（岔开失败/解除岔开失败），②16→17。
   it("① 八新串全在场：六独一词面 + submit×2 / /effort×2 计数 ≥2（token 原样、⚠️ 前缀与 e instanceof Error 插值同锁；/language 面 ω99-234 随迁退役；ω99-258 随源演进：/edit 门并入 armFromTurn 统一缝，词面随迁 岔开失败/解除岔开失败 两面）", () => {
-    expect(appSrc).toContain("`⚠️ /resume 失败：${e instanceof Error");
-    expect(appSrc).toContain("`⚠️ 岔开失败：${e instanceof Error");
-    expect(appSrc).toContain("`⚠️ 解除岔开失败：${e instanceof Error");
-    expect(appSrc).toContain("`⚠️ setMode 失败：${e instanceof Error");
-    expect(appSrc).toContain("`⚠️ resume 失败：${e instanceof Error");
-    expect(countOf(appSrc, "`⚠️ submit 失败：${e instanceof Error")).toBeGreaterThanOrEqual(2);
-    expect(countOf(appSrc, "`⚠️ /effort 失败：${e instanceof Error")).toBeGreaterThanOrEqual(2);
+    expect(appSrc).toContain("`恢复会话失败：${e instanceof Error"); /* 144 P1：/resume 出清 */
+    expect(appSrc).toContain("`岔开失败：${e instanceof Error");
+    expect(appSrc).toContain("`解除岔开失败：${e instanceof Error");
+    expect(appSrc).toContain("`setMode 失败：${e instanceof Error");
+    expect(appSrc).toContain("`恢复会话失败：${e instanceof Error");
+    expect(countOf(appSrc, "`submit 失败：${e instanceof Error")).toBeGreaterThanOrEqual(2);
+    expect(countOf(appSrc, "`/effort 失败：${e instanceof Error")).toBeGreaterThanOrEqual(2);
   });
 
   // ω99-204 随源演进：App warn 族 8 面并入同插值形，10 → 18（面零交、计数聚钉必演进）。

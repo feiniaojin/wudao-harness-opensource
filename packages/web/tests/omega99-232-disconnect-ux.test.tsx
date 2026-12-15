@@ -123,7 +123,7 @@ describe("ω99-232 断线 UX — gave-up 终态的形态诚实处方", () => {
       timers[timers.length - 1]?.(); // 点火 → 拨一只新 socket……
       server.socket.serverClose(1006, ""); // ……新 socket 也死 → 第 2 次重连
     });
-    expect(container.textContent).toContain(`(第 2/${MAX_RECONNECT_ATTEMPTS} 次)`);
+    expect(container.textContent).toContain(`（第 2/${MAX_RECONNECT_ATTEMPTS} 次）`); /* 144 P1：括注全角 */
     expect(container.textContent).toContain("连接断开(close 1006) — 正在重连");
   });
 
