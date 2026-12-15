@@ -150,7 +150,10 @@ describe("ω99-232 断线 UX — gave-up 终态的形态诚实处方", () => {
     expect(msg.textContent).not.toContain("sidecar");
     expect(msg.textContent).not.toContain("server");
     // close code token 保留（ui-review-r4 P1 的中文一致性 + token 纪律）。
-    expect(card.querySelector(".connect-meta")?.textContent).toBe("wudao ui · closed · close 1006");
+    // 146 弧 B：mono 串收进 <details>——summary=级别词「连接失败」，token
+    // 移入 .connect-meta-diag 展开位（默认不直出页脚）。
+    expect(card.querySelector(".connect-meta summary")?.textContent).toBe("连接失败");
+    expect(card.querySelector(".connect-meta .connect-meta-diag")?.textContent).toBe("wudao ui · closed · close 1006");
   });
 
   it("connecting 卡：新句逐字（去实现术语），标题与 meta token 保留", () => {
@@ -164,6 +167,6 @@ describe("ω99-232 断线 UX — gave-up 终态的形态诚实处方", () => {
     expect(msg.textContent).not.toContain("sidecar"); // 旧句「检查 wudao 服务（sidecar）是否已启动」退役
     expect(msg.textContent).not.toContain("server");
     expect(card.textContent).toContain("正在连接 wudao 服务…"); // 标题保留（state-cover 同钉）
-    expect(card.querySelector(".connect-meta")?.textContent).toBe("wudao ui · connecting"); // token 保留
+    expect(card.querySelector(".connect-meta .connect-meta-diag")?.textContent).toBe("wudao ui · connecting"); // token 保留（146 弧 B 收进 details 展开位）
   });
 });

@@ -143,7 +143,7 @@ describe("new-chat button (M75-ux3 §10)", () => {
     expect(topbar[3]?.getAttribute("aria-label")).toBe("审查专注");
     expect(topbar[3]?.getAttribute("aria-pressed")).toBe("false");
     expect(topbar[4]?.getAttribute("aria-label")).toBe("切换主题");
-    expect(topbar[5]?.getAttribute("aria-label")).toBe("监控");
+    expect(topbar[5]?.getAttribute("aria-label")).toBe("用量监控"); // 146 弧 C：监控钮可达名写实际内容
     expect(topbar[6]?.getAttribute("aria-label")).toBe("设置");
 
     // The confirm dialog — the round's wording + 确认/取消.

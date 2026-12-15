@@ -59,11 +59,11 @@ describe("ω99-178 A — 弹框可读性", () => {
     expect(item?.getAttribute("title")).toBe(line);
   });
 
-  it("空会话兜底 id8（name/firstUser 双空——id8 唯一残留位）", () => {
+  it("空会话兜底（name/firstUser 双空——146 弧 B：裸 id8 退役，落「新对话 · 」+ id 前 4 位弱标识）", () => {
     const c = mount(<SessionPicker rows={[row({ id: "cafe1234-0000-0000-0000-000000000000" })]} onPick={vi.fn()} onClose={vi.fn()} onSearch={vi.fn(async () => [])} />);
     const item = c.querySelector<HTMLElement>(".session-item");
-    expect(item?.querySelector(".session-title")?.textContent).toBe("cafe1234");
-    expect(item?.getAttribute("title")).toBe("cafe1234");
+    expect(item?.querySelector(".session-title")?.textContent).toBe("新对话"); // 146 弧 C：弱标识后缀退役
+    expect(item?.getAttribute("title")).toBe("新对话");
   });
 
   it("日期分组头按序 今天/昨天/7 天内/更早（线序 ASC，picker 自排倒序）；分组头不带行类", () => {

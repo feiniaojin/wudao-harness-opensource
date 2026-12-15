@@ -12,7 +12,7 @@
 // (the lazy-mount economy — plugin ops stay off the wire until 插件 opens).
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DriverStatus, SettingsStatus, UiClient } from "../protocol.js";
-import { useFocusReturn } from "../use-focus-return.js";
+import { useFocusTrap } from "../use-focus-trap.js";
 import { AppearanceTab } from "./AppearanceTab.js";
 import { McpTab } from "./McpTab.js";
 import { PermissionsTab } from "./PermissionsTab.js";
@@ -134,10 +134,10 @@ export function SettingsPage({
   // 泡到页根一处吃全；组合期 Esc 是取消候选词，不是关设置页（关页=丢表
   // 单稿）。卡内自身的 Esc（pvd/MCM）会 stopPropagation，先于页根。
   const imeRef = useRef<ImeGuardState>({ composing: false, endedAt: 0 });
-  useFocusReturn();
-  useEffect(() => {
-    pageRef.current?.focus();
-  }, []);
+  // ui-review-r3 P7 + 145 下弧 focus trap：页根持焦（⚙/Cmd+, 触发位关出
+  // 还焦）；初始焦点钉页根（整页覆盖=层首），Tab 困页——顶栏 chrome 键盘
+  // 不可达（Esc 返回会话后恢复），模态语义与遮罩家族同律。
+  useFocusTrap(pageRef, { initialFocus: "container" });
 
   // iter4: notify = push onto the shared stack（144 P3 §2：机制外提
   // ToastStack.tsx，此处只剩一行接线）。

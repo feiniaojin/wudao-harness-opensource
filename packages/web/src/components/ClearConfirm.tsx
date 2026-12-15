@@ -7,19 +7,16 @@
 // ui-review-r2 I3: Enter maps to KEEP (the safe action) and no button is
 // autofocused — the dialog owns focus, so a reflex Enter/Space cannot
 // destroy the conversation.
-import { useEffect, useRef } from "react";
-import { useFocusReturn } from "../use-focus-return.js";
+import { useRef } from "react";
+import { useFocusTrap } from "../use-focus-trap.js";
 import { Icon } from "./Icon.js";
 
 export function ClearConfirm({ onChoose }: { onChoose: (yes: boolean) => void }): React.JSX.Element {
   const resolved = useRef(false);
   const ref = useRef<HTMLDivElement>(null);
-  // UI-5 INFO-2: the focus-return sweep — whatever opened the confirm (the
-  // typed /clear or the + lane) gets its focus back on resolution.
-  useFocusReturn();
-  useEffect(() => {
-    ref.current?.focus();
-  }, []);
+  // UI-5 INFO-2 + 145 下弧 focus trap：捕获 /clear 触发位、初始焦点钉层卡
+  // （危险层 fail-closed——反射 Enter/Space 不落主钮）、Tab 困层、关出还焦。
+  useFocusTrap(ref, { initialFocus: "container" });
   const choose = (yes: boolean): void => {
     if (resolved.current) return;
     resolved.current = true;

@@ -306,13 +306,18 @@ describe("119 ③ — the radius census (one scale, every consumer classified)",
       ".approval .cmd, .permission-card .cmd",
       ".armed-branch",
       ".ask-card",
+      // 146 走查弧 A：摘要条（BootSummaryBar）的折叠头/明细面板——安静的
+      // 附着卡（无 elevation），归卡片族 md 档。
+      ".bootbar-detail",
+      ".bootbar-head",
       ".branch-panel",
       ".cap-run",
       ".chat",
       ".chg-detail",
       ".chg-run",
       ".composer",
-      ".composer .send", // 2026-12-10 Task3（D 语言）：34px 正圆（50%）→ 30px 方圆归 md 档
+      // 146 走查弧 A：.composer .send 归 sm 档（与主 CTA .hero-act 同族
+      // radius-sm + accent——「同屏两个主操作」收口），不在本 md 清单。
       ".dash-banner",
       ".dash-chart",
       ".dash-kpi",

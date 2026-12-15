@@ -137,7 +137,11 @@ export function ShieldSelector({
         disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
-        title="权限档（四档可选）"
+        // 146 弧 C（复走查 7）：收起态的档名直出（ask/accept/auto/plan 是
+        // 0.3.13 既定的 CC 词汇，保留）——title/aria 补当前档的人话，悬停/
+        // 读屏可知「auto=全自动：全部放行，不再询问」这类语义。
+        aria-label={`权限档（当前 ${current.label}）`}
+        title={`权限档：${current.hint}`}
         onClick={() => {
           setConfirming(false); // every open starts un-armed
           setOpen(!open);

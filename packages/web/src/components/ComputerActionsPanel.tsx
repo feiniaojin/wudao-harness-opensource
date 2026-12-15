@@ -9,9 +9,10 @@
 // 老会话 summary 为空串：兜底行=工具名 + resultPreview 单行（诚实降级，
 // 不猜动作内容）。纯展示组件——聚合纯函数 export 供 App 的 chip 与测试
 // 共用；只读 UI 历史渲染，永不写 state.messages/system prompt（M24 零影响）。
-import React, { useEffect, useRef } from "react";
+import React, { useRef } from "react";
 import type { HistoryEntry } from "../protocol.js";
 import { formatDur } from "../protocol.js";
+import { useFocusTrap } from "../use-focus-trap.js";
 
 /** 电脑操作十工具（212 六名 + 220 两名：scroll/drag + 247 观察员：
  *  screen.observe + 250 等待员：computer.wait——名集是本面板唯一的演进缝，
@@ -153,9 +154,9 @@ export function ComputerActionsPanel({ agg, onClose }: {
   onClose(): void;
 }): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.focus();
-  }, []);
+  // 145 下弧 focus trap：chip 触发位捕获/还焦；初始焦点钉层卡（信息层=
+  // 层首），Tab 困层。
+  useFocusTrap(ref, { initialFocus: "container" });
   return (
     <div className="scrim">
       <div

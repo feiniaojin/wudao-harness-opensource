@@ -26,6 +26,7 @@
 // styles.css's persona section (persona-row / persona-wire-tabs /
 // persona-form / persona-delete-confirm).
 import { useEffect, useRef, useState } from "react";
+import { useFocusTrap } from "../use-focus-trap.js";
 import type {
   PersonaDefinition,
   PersonaProtocolId,
@@ -325,17 +326,14 @@ export function PersonaPanel({
   // a row → opens; ✕/scrim/Esc close. selectedId survives a close so the row
   // keeps its aria-current; reopening re-opens the modal.
   const [detailOpen, setDetailOpen] = useState(false);
-  // ω99-305: the family focus-pull — the pvd card's Esc rides an element-level
+  // ω99-305: the family focus-pull（145 下弧 focus trap 续）— the pvd card's Esc rides an element-level
   // onKeyDown, which only fires while focus is INSIDE the dialog. Opening from
   // a row click leaves focus under the scrim (a programmatic click moves
   // nothing), so the card takes focus on open, exactly like the rest of the
-  // .scrim > .modal-card family. Deps are [detailOpen] only: `dialog` is an
-  // inline object rebuilt every render — keying on it would re-pull focus on
-  // every keystroke inside the form.
+  // .scrim > .modal-card family. 状态门控 trap（激活位=dialogUp，在 dialog
+  // 推导之后声明）：开卡捕获行钮/抢焦/困 Tab，关卡还焦回行；门随渲染守卫
+  // 双腿（detailOpen && dialog）。
   const dialogRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (detailOpen) dialogRef.current?.focus();
-  }, [detailOpen]);
   // ω99-309: pvd 详情卡内输入的组合态（composition 冒泡到卡级一处吃全）——
   // 组合期 Esc 是取消候选词，不是关卡（关卡=丢掉打到一半的表单稿）。
   const imeRef = useRef<ImeGuardState>({ composing: false, endedAt: 0 });
@@ -811,6 +809,7 @@ export function PersonaPanel({
                   ? renderForm(viewEditor)
                   : <div className="muted">读取中…</div>,
             };
+  useFocusTrap(dialogRef, { active: detailOpen && dialog !== null, initialFocus: "container" });
 
   return (
     <div className="settings-section set-sec" data-persona-tab>

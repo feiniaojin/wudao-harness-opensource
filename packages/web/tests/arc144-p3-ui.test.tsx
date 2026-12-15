@@ -89,7 +89,7 @@ describe("144 P3 ① — 会话列表双形收敛（SessionSidebar ↔ ResumePic
     expect(rows[0]?.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
     expect(rows[0]?.textContent).toContain("7 条消息"); // 弹框刻意保留的计数
     expect(rows[0]?.querySelector(".rank")?.textContent).toBe("1)"); // 数字拣选契约保留
-    expect(rows[1]?.textContent).toContain("bbbbbbbb"); // 三梯末位 id8 兜底
+    expect(rows[1]?.textContent).toContain("新对话"); // 146 弧 B：三梯末位换形（裸 id8 退役）；弧 C：弱标识后缀退役
   });
 
   it("空态/组头同控件同 class：弹框空行集渲染 .tree-empty「暂无会话」；日期分组渲染 .sb-g 四词", () => {

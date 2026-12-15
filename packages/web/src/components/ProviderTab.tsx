@@ -37,6 +37,7 @@
 // old card DOM (provider-row-special), the minority cases outside the grid.
 import { useEffect, useRef, useState } from "react";
 import type { DriverStatus, ProviderCard, SettingsStatus, UiClient } from "../protocol.js";
+import { useFocusTrap } from "../use-focus-trap.js";
 import { ProviderDetail } from "./ProviderDetail.js";
 import { imeEnd, imeStart, imeSwallows, type ImeGuardState } from "./ime-guard.js";
 import type { NoticeVariant } from "../notice-variant.js";
@@ -134,16 +135,14 @@ export function ProviderTab({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draftNew, setDraftNew] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
-  // ω99-305: the family focus-pull — the pvd card's Esc rides an element-level
+  // ω99-305: the family focus-pull（145 下弧 focus trap 续）— the pvd card's Esc rides an element-level
   // onKeyDown, which only fires while focus is INSIDE the dialog. Opening from
   // a card click leaves focus under the scrim, so the card takes focus on
-  // open, exactly like the rest of the .scrim > .modal-card family. Deps are
-  // [detailOpen] only: `dialog` is an inline object rebuilt every render —
-  // keying on it would re-pull focus on every keystroke inside the form.
+  // open, exactly like the rest of the .scrim > .modal-card family. 状态门控
+  // trap（active=dialogUp）：开卡捕获行钮/抢焦/困 Tab，关卡还焦回行；门随
+  // 渲染守卫的双腿（detailOpen && dialog），消失卡腿同样正确退栈。声明位
+  // 在 dialog 推导之后（dialogUp 才是激活位）。
   const dialogRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (detailOpen) dialogRef.current?.focus();
-  }, [detailOpen]);
   // 2026-12-03 §1 页面滚动锁 lives BELOW the `dialog` derivation — the lock
   // keys on the DIALOG being up, not the boolean (fix-round-1 F2: the
   // vanishing-card leg leaves detailOpen true with no modal on screen).
@@ -298,6 +297,7 @@ export function ProviderTab({
   // (.set-body stays overflow:hidden under no modal). dialogUp is the render
   // guard's own leg, so the lock releases exactly when the scrim disappears.
   const dialogUp = detailOpen && dialog !== null;
+  useFocusTrap(dialogRef, { active: dialogUp, initialFocus: "container" });
   useEffect(() => {
     if (!dialogUp) return;
     document.body.classList.add("pvd-open");

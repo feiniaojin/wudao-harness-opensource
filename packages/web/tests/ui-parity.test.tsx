@@ -263,11 +263,12 @@ describe("ui-parity B — shell chrome", () => {
     expect(decl(".composer", "border-radius")).toBe("var(--radius-md)");
     expect(decl(".composer", "box-shadow")).toBe("var(--elev-2)");
     expect(decl(".composer", "border")).toBe("0");
-    // 2026-12-10 Task3（D 语言 .composer .send）：34px 正圆 → 30px 方圆
-    //（md 档）主题色箭头图标钮；顶光投影退役。
+    // 2026-12-10 Task3（D 语言 .composer .send）→ 146 走查弧 A：34px 正圆 →
+    // 30px 方圆主题色箭头图标钮，圆角对齐主 CTA（radius-sm 同族 + accent
+    // 同色）；顶光投影退役。
     expect(decl(".send", "width")).toBe("30px");
     expect(decl(".send", "height")).toBe("30px");
-    expect(decl(".send", "border-radius")).toBe("var(--radius-md)");
+    expect(decl(".send", "border-radius")).toBe("var(--radius-sm)");
     // the tokens themselves: the 119 scale + BOTH theme shadows (inkline-tokens re-pin).
     expect(prop("--radius-md")).toBe("10px") /* 2026-12-10 Task1 */;
   });

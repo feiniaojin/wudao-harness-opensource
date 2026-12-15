@@ -219,7 +219,7 @@ describe("ω99-243 S2 — sidebar failed load is actionable", () => {
     await act(async () => {
       (c.querySelector(".sb-list .tree-err") as HTMLElement).click();
     });
-    expect(c.querySelector(".sb-i")?.textContent).toContain("hi");
+    expect(c.querySelector(".sb-i")?.textContent).toContain("短会话"); // 146 弧 C：问候级首句（hi）换时间语义命名——行恢复的钉
     expect(c.querySelector(".tree-err")).toBeNull();
   });
 });

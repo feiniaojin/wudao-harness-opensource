@@ -171,7 +171,7 @@ describe("session picker (M76-ux2 §3)", () => {
     // §3 placement: between the + new-chat and the ◐/⚙ pair (P3: named by
     // aria-label — the glyphs are SVG now).
     const topbar = [...h.container.querySelectorAll(".topbar > *")];
-    expect(topbar.map((t) => t.getAttribute("aria-label") ?? "")).toEqual(["", "新对话", "会话列表", "审查专注", "切换主题", "监控", "设置"]); // 139：+监控
+    expect(topbar.map((t) => t.getAttribute("aria-label") ?? "")).toEqual(["", "新对话", "会话列表", "审查专注", "切换主题", "用量监控", "设置"]); // 146 弧 C：监控钮可达名写实际内容 // 139：+监控
 
     click(btn);
     await drain(h, {});
@@ -188,7 +188,7 @@ describe("session picker (M76-ux2 §3)", () => {
     expect(items[0]?.textContent).toContain(LONG_PREVIEW.slice(0, 40)); /* 144 P3：预览帽并轨共享词源 40（旧 picker 私有 50 退役） */
     expect(items[0]?.textContent).not.toContain(LONG_PREVIEW.slice(0, 41));
     expect(items[0]?.textContent).toContain("5分钟前");
-    expect(items[1]?.textContent).toContain("bbbbbbbb"); // ω99-178: 钉随源演进——第二 fixture 行 name/firstUser 双空，断的是空会话兜底 id8（三梯末位）
+    expect(items[1]?.textContent).toContain("新对话"); // 146 弧 B/C 钉随源演进——双空兜底「新对话」（弧 C 弱标识后缀退役）
     expect(items[1]?.textContent).toContain("2小时前");
     // The first row starts selected.
     expect(items[0]?.classList.contains("sel")).toBe(true);

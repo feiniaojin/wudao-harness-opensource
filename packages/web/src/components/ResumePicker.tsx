@@ -17,9 +17,9 @@
 // 皆两行：侧栏 .sb-i 主行+预览、📋 的 .session-item 两行；P4 密度分层后
 // /resume 服务阅读面，单行是密度孤例）+ 功能证据（就地过滤本就匹配
 // sessionPreview——命中的词此前不可见，「过滤了但看不出为何」）。
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { SessionRow } from "../protocol.js";
-import { useFocusReturn } from "../use-focus-return.js";
+import { useFocusTrap } from "../use-focus-trap.js";
 import { IconSearch } from "./icons.js";
 import { SessionGroupHead, SessionListEmpty, relativeTime, sessionGroup, sessionPreview, sessionTitle, sessionTitleTip } from "./session-vocab.js";
 
@@ -38,12 +38,10 @@ export function ResumePicker({ rows, onPick, onCancel, intent = "resume" }: {
   // 子串）；空查询=全量分组视图，非空=扁平命中视图（组头退场——过滤的
   // 结果跨组穿插时分组头反而是噪声）。
   const [q, setQ] = useState("");
-  // UI-5 INFO-2: the focus-return sweep — the composer the /resume command
-  // came from gets its focus back on pick/cancel.
-  useFocusReturn();
-  useEffect(() => {
-    ref.current?.focus();
-  }, []);
+  // UI-5 INFO-2 + 145 下弧 focus trap：/resume 触发位（输入框）捕获/还焦；
+  // 初始焦点钉层卡（信息层=层首；行拣选走 1..N 键约，过滤框在 Tab 序内），
+  // Tab 困层。
+  useFocusTrap(ref, { initialFocus: "container" });
   const query = q.trim().toLowerCase();
   const filtered = query === ""
     ? rows

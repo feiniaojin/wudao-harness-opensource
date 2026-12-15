@@ -201,6 +201,9 @@
 .sb-i {
   display: flex;
   align-items: center;
+  /* 146 走查弧 B（问题 4 右缘秩序）：行本体升定位锚——.sb-ops 右缘浮层
+     （✎/追问/归档的宿主）按行定位。 */
+  position: relative;
   height: var(--sb-row-h); /* // ω99-178: #10: 行高松绑 28→32px（height 非间距门辖属性）。144 P4 §3：入密度档（IDE 缺省 32；Buddy 阅读面 36） */
   padding: 0 var(--sp-2);
   border: 0;
@@ -238,6 +241,32 @@
   min-width: 0;
 }
 
+/* 146 走查弧 B（问题 4 右缘秩序）— 行内动作簇 .sb-ops：✎/追问/归档三钮
+   的宿主浮层。旧布局三钮 opacity:0 仍占横排宽度（追问+归档两枚文本钮
+   ≈70px），时间戳被顶得停在固定列、永不贴右。现三钮收进右缘绝对定位
+   浮层（叠在时间戳/徽标之上），静息时整簇退场（opacity 0 + pointer-events
+   none——不留不可见死区），行 hover / 集内 focus（键盘 Tab 到 ✎）显影。
+   浮层底色跟行走（普通行 hover=surface；选中行恒 accent-weak——.on 的
+   选择器特异性更高，hover 与静息都对齐）。
+   146 弧 B（选中项收 hover）：.sb-i.on 不再常显 ✎/追问（旧「无 hover 的
+   输入面也有入口」退役——选中行的常驻横排正是走查钉的三密度问题；
+   键盘入口由 focus-within 保留）。归档钮本就 hover-only，零改。 */
+.sb-i .sb-ops {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: var(--sp-1);
+  display: flex;
+  align-items: center;
+  padding-left: var(--sp-2); /* 左侧留一档遮渐距（盖过时间戳时不贴字） */
+  background: var(--surface); /* 行 hover 底——与 .sb-i:hover 同面 */
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.sb-i.on .sb-ops { background: var(--accent-weak); } /* 选中行底恒 accent-weak（.sb-i.on 同款） */
+.sb-i:hover .sb-ops, .sb-i .sb-ops:focus-within { opacity: 1; pointer-events: auto; }
+
 /* ω99-150: 行内重命名 — hover ✎（quiet：text-3 淡显，:hover
    或选中行常显——无 hover 的输入面也有入口）；编辑态 input 顶替标题位（同
    sb-t 的字号/字体位），焦点走 accent 边（不另设焦点环——行内高度装不下
@@ -255,8 +284,10 @@
   cursor: pointer;
   transition: opacity var(--dur-fast) var(--ease);
 }
-/* M1: 键盘聚焦同显影——at-btn/tclose 同款可达性硬要求（hover 不是唯一入口）。 */
-.sb-i:hover .sb-rename, .sb-i.on .sb-rename, .sb-i .sb-rename:focus-visible { opacity: 1; }
+/* M1: 键盘聚焦同显影——at-btn/tclose 同款可达性硬要求（hover 不是唯一入口）。
+   146 弧 B：.sb-i.on 常显退役（选中项的 ✎ 收进 hover 显隐——.sb-ops 浮层
+   管 shown/hidden，per-钮 opacity 保留给 focus-visible 自身显影）。 */
+.sb-i:hover .sb-rename, .sb-i .sb-rename:focus-visible { opacity: 1; }
 .sb-i .sb-rename:hover { color: var(--text-1); }
 .sb-i input.sb-rename-in {
   flex: 1;
@@ -314,7 +345,7 @@
   cursor: pointer;
   transition: opacity var(--dur-fast) var(--ease);
 }
-.sb-i:hover .sb-follow, .sb-i.on .sb-follow, .sb-i .sb-follow:focus-visible { opacity: 1; }
+.sb-i:hover .sb-follow, .sb-i .sb-follow:focus-visible { opacity: 1; } /* 146 弧 B：.sb-i.on 常显退役（✎ 同款收 hover） */
 .sb-i .sb-follow:hover { color: var(--text-1); background: var(--surface-2); }
 .sb-arch {
   flex: none;

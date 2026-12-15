@@ -37,10 +37,10 @@
 // asks a confirm before the skip (first-run — an accidental key must not
 // lose progress), and focus returns to whatever opened it (去配置's banner
 // button; body on the cold first mount).
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { DriverStatus, ProviderCard, SettingsStatus, UiClient } from "../protocol.js";
 import { WIZARD_COPY_VERSION } from "../wizard.js";
-import { useFocusReturn } from "../use-focus-return.js";
+import { useFocusTrap } from "../use-focus-trap.js";
 import { cardModels } from "./ProviderTab.js";
 import { Icon } from "./Icon.js";
 import { IconCheck } from "./icons.js";
@@ -110,6 +110,7 @@ export function Wizard({
   // progress; the confirm rides the SAME skip semantics as 跳过,先逛逛).
   const [escConfirm, setEscConfirm] = useState(false);
   const overlayRef = useRef<HTMLDivElement>(null);
+  const escConfirmRef = useRef<HTMLDivElement>(null);
   // ω99-309: overlay 级组合态——③ 的 Key 粘贴输入（及未来任何卡内输入）的
   // composition 冒泡到 overlay 一处吃全；组合期 Esc 是取消候选词，不是退
   // 出向导（r3 P7 的 confirm 卡本就防误触，组合期误 arm 同样是误触）。
@@ -136,14 +137,15 @@ export function Wizard({
   const dispCounter = `${String(dispStep).padStart(2, "0")}/${String(dispTotal).padStart(2, "0")}`;
   const dispWidth = `${Math.min(100, Math.round((dispStep / dispTotal) * 100))}%`;
 
-  // r3 P7: the dialog owns focus on open (the 去配置 banner click, or body on
-  // the cold first mount, gets it back on close — the r1 useFocusReturn
-  // idiom). Effect order: BEFORE the focus effect below, same rule as the
-  // palette's trigger capture.
-  useFocusReturn();
-  useEffect(() => {
-    overlayRef.current?.focus();
-  }, []);
+  // r3 P7 + 145 下弧 focus trap：the dialog owns focus on open（去配置 横幅
+  // 钮，冷首挂=body，关出还焦——useFocusReturn 的泛化实现）；初始焦点钉
+  // 覆盖层根（整页接管=层首），Tab 困层；退出确认弹框自持嵌套 trap。
+  useFocusTrap(overlayRef, { initialFocus: "container" });
+  // 退出确认弹框（状态门控嵌套层）：武装时抢焦+困 Tab；取消还焦回向导内
+  // 原焦点位。此前焦点留在遮罩后方的向导层——确认卡的 Esc 元素级句柄够
+  // 不着，Esc 空转再武装；trap 抢焦后 Esc 走卡内句柄=取消（既有语义本就
+  // 如此设计，焦点到位才真正可达）。
+  useFocusTrap(escConfirmRef, { active: escConfirm, initialFocus: "container" });
 
   const notify = (text: string, variant?: NoticeVariant): void => {
     setReceipts((rows) => [...rows.slice(-4), { text, variant }]);
@@ -559,6 +561,7 @@ export function Wizard({
             className="modal-card pop-in"
             role="dialog"
             aria-label="退出向导"
+            ref={escConfirmRef}
             tabIndex={-1}
             onKeyDown={(e) => {
               if (e.key === "Escape") {

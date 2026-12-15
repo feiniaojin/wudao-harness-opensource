@@ -437,7 +437,12 @@ details.reasoning[open] .body { max-height: 220px; overflow-y: auto; }
   gap: var(--sp-2);
   flex: 1;
   text-align: center;
-  padding: calc(var(--sp-8) + var(--sp-2)) var(--sp-4); /* tokfinish: 2.5rem/1rem=40/16px 精确保留（40 无档，token 合成） */
+  /* 146 走查弧 A（问题 5——垂直构图）：问候块下沉到视觉中心线附近。旧值
+     上下对称 40px 把问候钉在会话区几何中心（高于整窗视觉中心——底部还有
+     摘要条+输入卡约 100px）。改上 16 / 下 64 的不对称内边距：flex 居中的
+     锚点整体下移一档，整屏动线收成「问候→CTA→输入」一条线，CTA 与输入
+     区之间的真空由居中排布吸收。间距走 4px 栅格。 */
+  padding: var(--sp-4) var(--sp-4) calc(var(--sp-8) * 2);
   color: var(--text-1);
 }
 /* 墨玉 §C2 → Task1 五档字阶后：hero 标题恒用 display 档（Task1 收敛后

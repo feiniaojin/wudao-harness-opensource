@@ -39,7 +39,7 @@ import {
   releaseDraft,
 } from "../attachments.js";
 import type { ComposerImageDraft, ComposerImageInput, ComposerFileDraft, ComposerFileInput, SubmitWithImages } from "../attachments.js";
-import { IconArrowUp, IconClose, IconFile, IconPaperclip, IconSlash } from "./icons.js";
+import { IconArrowUp, IconClose, IconPaperclip, IconSlash } from "./icons.js";
 import { Icon } from "./Icon.js";
 
 /** 2026-12-12 真机修复×4：JS rAF 呼吸星，大幅振幅版。macOS Reduce Motion
@@ -201,6 +201,17 @@ export interface InputBoxProps {
    *  registry binding pin; absent = no footer). */
   readonly effortProviderLabel?: string;
   readonly onPersistEffortDefault?: () => void;
+  /** 146 走查弧 A（问题 3）——工具行收敛：true 时本组件不再内联权限档
+   *  chip 与「顺便问」chip（提交路由不变——sideAsk 的 armed 态经下面的
+   *  受控对继续生效）；次级控件由装配面收进「⋯ 更多」弹出
+   *  （ComposerMore，SimpleComposer 的 controlsPrefix 槽）。缺席 = 旧行为
+   *  字节同形（高级面/bare 挂载零变化）。 */
+  readonly toolbarCompact?: boolean;
+  /** 146 走查弧 A：「顺便问」armed 态的受控对（history/onHistoryChange 同款
+   *  纪律——armed 态上移到装配面后，ComposerMore 的 toggle 与本组件的
+   *  submit 路由读同一真值）。缺席 = 本组件自持（bare 挂载旧行为）。 */
+  readonly sideAskArmed?: boolean;
+  readonly onSideAskArmedChange?: (armed: boolean) => void;
 }
 
 interface SuggestState {
@@ -252,7 +263,7 @@ function mentionToken(line: string): string | undefined {
 }
 
 export function InputBox(props: InputBoxProps): React.JSX.Element {
-  const { busy, mode, commands, connected, onSubmit, onInterrupt, onShield, onCycleMode, draft, onDraftApplied, mention, onMentionApplied, history, onHistoryChange, idlePlaceholder, busyPlaceholder, controlsLead, controlsPrefix, controlsSuffix, slashChip, onSideAsk, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault } = props;
+  const { busy, mode, commands, connected, onSubmit, onInterrupt, onShield, onCycleMode, draft, onDraftApplied, mention, onMentionApplied, history, onHistoryChange, idlePlaceholder, busyPlaceholder, controlsLead, controlsPrefix, controlsSuffix, slashChip, onSideAsk, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault, toolbarCompact, sideAskArmed, onSideAskArmedChange } = props;
   const [value, setValue] = useState("");
   // doc-138: the controlled pair — the App-held history wins when given
   // (it survives this composer's unmounts); the local state is the
@@ -266,7 +277,14 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
   const [suggest, setSuggest] = useState<SuggestState>(SUGGEST_CLOSED);
   // ω99-316 (/btw 侧问): the「顺便问」chip's armed flag — the NEXT text
   // submit routes to onSideAsk, then it self-resets (one shot per arm).
-  const [sideArmed, setSideArmed] = useState(false);
+  // 146 走查弧 A：armed 态开放受控对（装配面收进「⋯ 更多」弹出后，toggle
+  // 与 submit 读同一真值）；缺席时本组件自持（bare 挂载旧行为）。
+  const [sideArmedLocal, setSideArmedLocal] = useState(false);
+  const sideArmed = sideAskArmed ?? sideArmedLocal;
+  const updateSideArmed = (next: boolean): void => {
+    setSideArmedLocal(next);
+    onSideAskArmedChange?.(next);
+  };
   const ref = useRef<HTMLTextAreaElement>(null);
   // ω99-151: IME 组合态——textarea 自持（ω99-203: 吩咐加颗小框一份随行退役）。
   const imeRef = useRef<ImeGuardState>({ composing: false, endedAt: 0 });
@@ -302,7 +320,6 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
     setFileDrafts(next);
     onFilesChange?.(next);
   };
-  const fileLaneInputRef = useRef<HTMLInputElement>(null);
   /** True while the submit-with-images handshake is in flight (Enter and the
    *  send button both stand down — a double send would double-upload). */
   const [sending, setSending] = useState(false);
@@ -329,16 +346,19 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
   }, [fileSeed?.nonce]);
 
   /** ω99-55: add files to the FILE lane (the picker and the drop both land
-   *  here; images never route in — they keep their own rail). */
-  const addGenericFiles = (list: readonly File[] | FileList | null): void => {
-    if (sendingRef.current) return;
+   *  here; images never route in — they keep their own rail). Returns the
+   *  lane's refusal notice (null = clean) — the 146 merged picker joins the
+   *  two lanes' notices instead of letting the second clear the first. */
+  const addGenericFiles = (list: readonly File[] | FileList | null): string | null => {
+    if (sendingRef.current) return null;
     const files = list === null ? [] : [...list];
-    if (files.length === 0) return;
+    if (files.length === 0) return null;
     const { accepted, notice } = admitFileBatch(files, fileDraftsRef.current);
     if (accepted.length > 0) {
       putFileDrafts([...fileDraftsRef.current, ...accepted.map((f) => createFileDraft(f))]);
     }
     setImgNotice(notice);
+    return notice;
   };
 
   const removeFileDraftAt = (index: number): void => {
@@ -348,15 +368,15 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
     setImgNotice(null);
   };
 
-  const addFiles = (list: readonly File[] | FileList | null): void => {
+  const addFiles = (list: readonly File[] | FileList | null): string | null => {
     // m79b-review LOW: a pick/drop landing mid-handshake would join imagesRef
     // AFTER the lease snapshotted its drafts — the success path then runs
     // putImages([]) and silently discards the newcomer (blob URL leaked).
     // Adding stands down while a submit lease is in flight, like the × and
     // the send button already do.
-    if (sendingRef.current) return;
+    if (sendingRef.current) return null;
     const files = list === null ? [] : [...list];
-    if (files.length === 0) return;
+    if (files.length === 0) return null;
     // Pre-flight the whole batch against the store's numbers (max 9,
     // cumulative base64 ≤ 20MiB): refuse BEFORE minting anything — nothing
     // rejected is added, nothing is sent. r5-P3: the notice names EVERY
@@ -367,6 +387,7 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
       putImages([...imagesRef.current, ...accepted.map((f) => createDraft(f))]);
     }
     setImgNotice(notice);
+    return notice;
   };
 
   const removeImageAt = (index: number): void => {
@@ -469,10 +490,10 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
       setSuggest(SUGGEST_CLOSED);
       onSideAsk(text.trim());
       setHistoryState(submitToHistory(historyState, text));
-      setSideArmed(false);
+      updateSideArmed(false);
       return;
     }
-    if (sideArmed) setSideArmed(false); // an armed empty/attachments-only send falls back to the main lane
+    if (sideArmed) updateSideArmed(false); // an armed empty/attachments-only send falls back to the main lane
     if (imagesRef.current.length === 0 && fileDraftsRef.current.length === 0) {
       // The text-only path keeps the historical synchronous handshake.
       applyValue("");
@@ -662,8 +683,12 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
     const dropped = [...(e.dataTransfer?.files ?? [])];
     const images = dropped.filter((f) => f.type.startsWith("image/"));
     const generic = dropped.filter((f) => !f.type.startsWith("image/"));
-    if (images.length > 0) addFiles(images);
-    if (generic.length > 0) addGenericFiles(generic);
+    // 146：拖放与合一 picker 同一条合并提示纪律（后设不清前设）。
+    const notices = [
+      ...(images.length > 0 ? [addFiles(images)] : []),
+      ...(generic.length > 0 ? [addGenericFiles(generic)] : []),
+    ].filter((n): n is string => n !== null);
+    if (notices.length > 0) setImgNotice(notices.join(" · "));
   };
 
   return (
@@ -805,28 +830,26 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
         />
         <div className="composer-tools">
           {controlsLead}
-          {/* M79b: the 📎 chip is LIVE — it opens the image picker (max 9,
-              cumulative ≤ 20MiB, pre-flighted client-side); the count rides
-              the chip while drafts are mounted. */}
+          {/* 146 走查弧 A（问题 3）：附件双钮合一——一个「附件」chip 开一个
+              不限类型的 picker，按类型分道（图片→图片轨，其余→文件轨；与
+              拖放 onDrop 同一路由），计数 = 两轨之和。旧 accept=image/* 专道
+              退役（真机走查实见两个回形针并排无人分得清）。 */}
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
             multiple
             hidden
             onChange={(e) => {
-              addFiles(e.target.files);
-              e.target.value = ""; // re-picking the same file re-fires change
-            }}
-          />
-          <input
-            ref={fileLaneInputRef}
-            type="file"
-            data-lane="file"
-            multiple
-            hidden
-            onChange={(e) => {
-              addGenericFiles(e.target.files);
+              const picked = [...(e.target.files ?? [])];
+              const imgs = picked.filter((f) => f.type.startsWith("image/"));
+              const generic = picked.filter((f) => !f.type.startsWith("image/"));
+              // 两轨各自的拒收提示合并（后设不清前设——混合批次两边的
+              // 超限都可见，r5-P3 的 per-kind tally 纪律在合一 picker 上保形）。
+              const notices = [
+                ...(imgs.length > 0 ? [addFiles(imgs)] : []),
+                ...(generic.length > 0 ? [addGenericFiles(generic)] : []),
+              ].filter((n): n is string => n !== null);
+              if (notices.length > 0) setImgNotice(notices.join(" · "));
               e.target.value = ""; // re-picking the same file re-fires change
             }}
           />
@@ -835,23 +858,13 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
             className="chip attach"
             onClick={() => fileInputRef.current?.click()}
             disabled={!connected}
-            title="添加图片（最多 9 张，总量 ≤ 20MiB；也可直接拖入）"
-            aria-label="添加图片"
+            title="添加附件（图片或文件，最多各 9 张/个；也可直接拖入）"
+            aria-label="添加附件"
           >
             <IconPaperclip size={13} />
-            {images.length > 0 ? <span className="n">{images.length}</span> : null}
-          </button>
-          {/* ω99-55: the file lane's chip — any file kind, name+size cards. */}
-          <button
-            type="button"
-            className="chip attachfile"
-            onClick={() => fileLaneInputRef.current?.click()}
-            disabled={!connected}
-            title="添加文件（最多 9 个，总量 ≤ 50MiB；也可直接拖入）"
-            aria-label="添加文件"
-          >
-            <IconFile size={13} />
-            {fileDrafts.length > 0 ? <span className="n">{fileDrafts.length}</span> : null}
+            {images.length + fileDrafts.length > 0 ? (
+              <span className="n">{images.length + fileDrafts.length}</span>
+            ) : null}
           </button>
           {controlsPrefix}
           {slashChip === true ? (
@@ -862,13 +875,15 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
           {/* ω99-316:「顺便问」chip — /btw 侧问的双态入口。armed 后下一条
               文本 submit 走 onSideAsk（旁路：忙时不打断主 run、闲时问一句
               不留痕），发完自动复位。busy/idle 同一入口——旁路的全部意义就
-              是不打断。absent keeps the toolbar byte-identical。 */}
-          {onSideAsk !== undefined ? (
+              是不打断。absent keeps the toolbar byte-identical。
+              146 走查弧 A：toolbarCompact 时本 chip 退役（收进「⋯ 更多」
+              弹出，armed 态经受控对继续生效）。 */}
+          {onSideAsk !== undefined && toolbarCompact !== true ? (
             <button
               type="button"
               className={`chip sideqa${sideArmed ? " on" : ""}`}
               onClick={() => {
-                setSideArmed((v) => !v);
+                updateSideArmed(!sideArmed);
                 ref.current?.focus();
               }}
               aria-pressed={sideArmed}
@@ -880,13 +895,18 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
           {/* 0.3.13: the ONE mode switcher — the ShieldSelector dropdown
               replaces the retired modechip cycle button (two switchers doing
               the same thing was the user's report). shift+tab still cycles
-              (the keyboard path lives in the textarea keydown). */}
-          <ShieldSelector value={shieldValueOf(mode)} onChange={onShield} disabled={!connected} />
+              (the keyboard path lives in the textarea keydown).
+              146 走查弧 A：toolbarCompact 时本 chip 退役（权限档收进
+              「⋯ 更多」弹出——ComposerMore 的 SHIELD_TIERS 平铺行）。 */}
+          {toolbarCompact !== true ? (
+            <ShieldSelector value={shieldValueOf(mode)} onChange={onShield} disabled={!connected} />
+          ) : null}
           {/* 输入框下方模型/强度 chips（spec 2026-08-28 §2.1 + 用户反馈
               *  2026-08-28 不要弹窗）：shield 之后。模型 chip 弹
               *  ModelSelector 下拉（强度/模式同款机械）——busy 可切，下一轮
-              *  生效，不影响运行中任务。 */}
-          {modelLabel != null && modelChoices != null ? (
+              *  生效，不影响运行中任务。146 走查弧 A：toolbarCompact 时
+              *  收进「⋯ 更多」（ComposerMore 平铺行）。 */}
+          {toolbarCompact !== true && modelLabel != null && modelChoices != null ? (
             <ModelSelector
               label={modelLabel}
               provider={modelProvider}
@@ -897,7 +917,7 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
               onPersistDefault={onPersistModelDefault}
             />
           ) : null}
-          {efforts != null && efforts.length > 0 ? (
+          {toolbarCompact !== true && efforts != null && efforts.length > 0 ? (
             <EffortSelector
               efforts={efforts}
               current={effort ?? null}

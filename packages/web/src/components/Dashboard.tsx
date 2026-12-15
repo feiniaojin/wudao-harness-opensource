@@ -7,9 +7,10 @@
 // 聚合在组件内做：模型调用（次数/均延时/token 三量）、工具表（按名聚合
 // 次数/均耗时/错误）、回合（次数/均时长/思考与正文字符）、60s 速率
 // sparkline。渲染节流 250ms 一拍（事件高频，不逐条重渲）。
-import React from "react";
+import React, { useRef } from "react";
 import type { UiClient } from "../protocol.js";
 import type { DriverStatus } from "../protocol.js";
+import { useFocusTrap } from "../use-focus-trap.js";
 import { IconClose, IconRefresh } from "./icons.js";
 
 /** 140 — 会话解剖（SessionAnatomyResult.messages 的行读取面）。 */
@@ -205,8 +206,14 @@ export function Dashboard({ client, status, connected, onClose }: {
     }).catch(() => { /* 老 server 拒答：保持提示 */ });
   };
 
+  // 145 下弧 focus trap：整页覆盖面（settings 同位）此前零焦点治理——焦点
+  // 留在覆盖面下方的壳层，键盘 Tab 打到被盖住的内容。初始焦点钉页根、Tab
+  // 困页、chip 触发位关出还焦。Esc 不在本弧（无既有键道，不添新语义）。
+  const dashRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dashRef, { initialFocus: "container" });
+
   return (
-    <div className="dash" data-testid="dash">
+    <div className="dash" data-testid="dash" ref={dashRef} tabIndex={-1}>
       <div className="dash-head">
         <h2>监控</h2>
         <span className="k" style={{ color: "var(--text-2)" }}>

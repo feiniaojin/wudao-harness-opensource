@@ -103,7 +103,9 @@ describe("ω99-313 — ⏰ 标记 join 面", () => {
   });
 
   it("能力缺席（无 schedulesList）与读取失败 → 标记整体隐藏，会话行照常渲染", async () => {
-    const rows = [row("sess-a"), row("sess-b")];
+    // 146 弧 B：两行改带 firstUser（空会话去重以「新对话 · 」+ id 前 4 位为键，
+    // sess-a/sess-b 同前缀 sess 会被并成一行——本测断「会话行照常渲染 ≥2」）。
+    const rows = [row("sess-a"), row("sess-b")].map((r, i) => ({ ...r, firstUser: `占位会话 ${String.fromCharCode(97 + i)}` }));
     const plain = { sessions: () => Promise.resolve(rows) };
     const el = mount(
       <SessionSidebar client={plain} activeSessionId={null} onResume={() => {}} onNewChat={() => {}} onOpenSearch={() => {}} />,

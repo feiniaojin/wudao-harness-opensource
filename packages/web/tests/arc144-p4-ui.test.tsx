@@ -285,7 +285,7 @@ describe("144 P4 ② — 顶栏声明式 chrome（面矩阵）", () => {
     expect(live).toEqual({ ...TOPBAR_CHROME.advanced });
     // 全勤族在场（无面际差异——不在表内是刻意的）。
     expect(h.container.querySelector(".topbar button[aria-label='切换主题']")).not.toBeNull();
-    expect(h.container.querySelector(".topbar button[aria-label='监控']")).not.toBeNull();
+    expect(h.container.querySelector(".topbar button[aria-label='用量监控']")).not.toBeNull(); // 146 弧 C：监控钮可达名写实际内容
     expect(h.container.querySelector(".topbar button[aria-label='设置']")).not.toBeNull();
   });
 

@@ -245,8 +245,10 @@ export function TopBar(props: {
       <button type="button" className="icobtn" aria-label="切换主题" title="切换主题（浅色/暗色）" onClick={onToggleTheme}>
         <IconTheme />
       </button>
-      {/* 139：探针仪表盘（默认可观测面）——settings 同款整页覆盖。 */}
-      <button type="button" className="icobtn" aria-label="监控" title="监控（探针仪表盘）" onClick={() => setDashboardOpen(true)}>
+      {/* 139：探针仪表盘（默认可观测面）——settings 同款整页覆盖。146 弧 C
+          （复走查 8）：tooltip 写实际内容（模型调用量/工具耗时/回合统计——
+          走查猜「用量统计？」的准确回答），「探针」内部词出清。 */}
+      <button type="button" className="icobtn" aria-label="用量监控" title="用量监控：模型调用 · 工具耗时 · 回合统计" onClick={() => setDashboardOpen(true)}>
         <IconChart />
       </button>
       <button type="button" className="icobtn" aria-label="设置" title="设置" onClick={() => setSettingsOpen(true)}>

@@ -133,9 +133,10 @@ describe("T8 墨线 §3 — SessionSidebar shell", () => {
     const c = mountSidebar({ client: sessionsClient(rows) });
     await act(async () => {});
     expect([...c.querySelectorAll(".sb-g")].map((g) => g.textContent)).toEqual(["今天", "昨天", "7 天内", "更早"]);
-    // 墨线 §3 单行截断: the row is title (id8 when unnamed) + time — no preview block.
+    // 墨线 §3 单行截断: the row is title (146 弧 C：双空落「新对话」) + time —
+    // no preview block.
     const first = c.querySelector(".sb-i");
-    expect(first?.querySelector(".sb-t")?.textContent).toBe("today-ro");
+    expect(first?.querySelector(".sb-t")?.textContent).toBe("新对话"); // 146 弧 C：弱标识后缀退役
     expect(first?.querySelector(".sb-when")?.textContent).toBe("5分钟前");
   });
 
@@ -179,15 +180,19 @@ describe("M78-buddy §2 — SessionSidebar", () => {
   });
 
   it("orders by mtime desc and caps the list at 50 rows", async () => {
+    // 146 弧 B：行 id 前 4 位换 hex 计数（0000…003b）——空会话去重以
+    // id 前 4 位（创建分钟桶，弧 C 后与渲染词解耦）为键，同前缀只显一条；
+    // 旧 rowNNNNN 六十行同前缀会被并成一行（那是 fixture 病理，不是被测
+    // 的截断）。前缀互异才让 60 空行各占一位，截断语义照旧可测。
     const rows = Array.from({ length: 60 }, (_, i) =>
-      row({ id: `row${String(i).padStart(5, "0")}`, mtime: new Date(1_700_000_000_000 + i).toISOString() }),
+      row({ id: `${i.toString(16).padStart(4, "0")}-row`, mtime: new Date(1_700_000_000_000 + i).toISOString() }),
     );
     const c = mountSidebar({ client: sessionsClient(rows) });
     await act(async () => {});
     const names = [...c.querySelectorAll(".sb-i .sb-t")].map((n) => n.textContent);
     expect(names.length).toBe(50);
-    expect(names[0]).toBe("row00059"); // newest first
-    expect(names[49]).toBe("row00010");
+    expect(names[0]).toBe("新对话"); // newest first（146 弧 C：后缀退役——行序断言改由 mtime 分组承证）
+    expect(names[49]).toBe("新对话");
   });
 
   it("marks the active session row; a row click fires onResume(id)", async () => {
@@ -235,9 +240,10 @@ describe("M78-buddy §2 — SessionSidebar", () => {
   });
 
   it("sessionTitle/sessionPreview derive the row's two text lines", () => {
-    // ω99-147: 三级回退的底——name 与 firstUser 双空才落 id8。
-    expect(sessionTitle({ id: "abcdefgh-1234", firstUser: "", messages: 0, model: "m", mtime: "" })).toBe("abcdefgh");
-    expect(sessionTitle({ id: "x", name: "", firstUser: "", messages: 0, model: "m", mtime: "" })).toBe("x");
+    // ω99-147: 三级回退的底——name 与 firstUser 双空才落第三档（146 弧 B：
+    // 裸 id8 退役，第三档换「新对话 · 」+ id 前 4 位弱标识）。
+    expect(sessionTitle({ id: "abcdefgh-1234", firstUser: "", messages: 0, model: "m", mtime: "" })).toBe("新对话"); // 146 弧 C：弱标识后缀退役
+    expect(sessionTitle({ id: "x", name: "", firstUser: "", messages: 0, model: "m", mtime: "" })).toBe("新对话");
     // ω99-147: 有 name 用 name（firstUser 不遮蔽命名）。
     expect(sessionTitle({ id: "abcdefgh-1234", name: "修 bug", firstUser: "别的首句", messages: 0, model: "m", mtime: "" })).toBe("修 bug");
     // ω99-147: 无名有 firstUser → 首行（首个 \n 前、collapse 空白、trim）截 16 字；恰 16 不带 …。

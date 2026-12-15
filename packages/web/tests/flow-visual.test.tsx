@@ -250,6 +250,36 @@ describe("M64-visual §3 — EmptyHero", () => {
 });
 
 // ---------------------------------------------------------------------------
+// 146 真机走查弧 A（问题 5——主区垂直构图）：欢迎屏动线「问候→CTA→输入」
+// 一条线。问候块下沉到视觉中心线附近（hero 不对称内边距，下重上轻）；
+// 摘要条贴输入框（.simple-composer 纵列）；发送钮与主 CTA 同族
+// （radius-sm + accent——「同屏两个主操作」收口）。 receipts 详钉在
+// walkthrough-146-arc-a.test.tsx；本节是布局家族的构图面钉。
+// ---------------------------------------------------------------------------
+describe("146 走查弧 A — 欢迎屏垂直构图（问题 5）", () => {
+  it("问候块下沉：hero 上轻下重的不对称内边距（flex 居中锚点整体下移）", () => {
+    expect(decl(".hero", "padding")).toBe("var(--sp-4) var(--sp-4) calc(var(--sp-8) * 2)");
+    expect(decl(".hero", "display")).toBe("flex");
+    expect(decl(".hero", "flex")).toBe("1");
+  });
+
+  it("摘要条贴输入框：.simple-composer 纵列（sp-1 收束），输入卡自带顶距退役", () => {
+    expect(decl(".simple .simple-composer", "display")).toBe("flex");
+    expect(decl(".simple .simple-composer", "flex-direction")).toBe("column");
+    expect(decl(".simple .simple-composer", "gap")).toBe("var(--sp-1)");
+    expect(decl(".simple .simple-composer .composer", "margin-top")).toBe("0");
+  });
+
+  it("发送钮与主 CTA 同族：同 radius 档 + 同 accent 底（双 CTA 形保持清单不坏）", () => {
+    expect(decl(".composer .send", "border-radius")).toBe(decl(".hero .hero-act", "border-radius"));
+    expect(decl(".composer .send", "background")).toBe(decl(".hero .hero-act:first-child", "background"));
+    // 保持清单·主次双 CTA：主 accent 实底、次描边——对立面原样。
+    expect(decl(".hero .hero-act:first-child", "background")).toBe("var(--accent)");
+    expect(decl(".hero .hero-act", "border")).toBe("1px solid var(--hair-2)");
+  });
+});
+
+// ---------------------------------------------------------------------------
 // §3.6 — Task 1's deferred raw-color migration: styles.css carries NO raw
 // hex/rgba (everything is token-derived — channel-token alpha forms included), the syntax
 // palette + overlay live as per-theme tokens, and the red-discipline sweep

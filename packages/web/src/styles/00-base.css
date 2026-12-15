@@ -380,6 +380,18 @@ summary:active, [role="button"]:active {
   width: 40px;
   background-image: url("/pet/skin-power.png");
 }
+/* 146 走查弧 B（错误终态面问题 3 + 问题 5 红绿撞色）：错误卡上的精灵帧
+   降权——不动资产文件，纯 CSS filter（去饱和到 30% + 轻降不透明 + 缩小
+   一档）。走查钉的实况：高饱和笑脸是错误卡里最大最亮的元素，抢了红色
+   错误的焦点，且与错误红构成红绿撞色。降权后错误信息独占注意力（这即
+   撞色缓解的主手段——做完即评估为足，不再另调红/绿色值）。等待面
+   （connecting/authenticating，无 .err-face）精灵保持原亮——那里它是
+   主角，情绪是对的。 */
+.connect-card.err-face .logo {
+  filter: saturate(.3);
+  opacity: .7;
+  transform: scale(.8);
+}
 /* 助手回复正文容器（2026-08-26 spec §3.1 → 116 弧 B 去框化）：surface 底 +
    1px 边线 + radius-md 的卡壳退役——assistant 回复平铺裸底（dsh「90% 面积
    无框」，116 报告廉价感来源 #1 的对话面），只承排版职责（fs-body/1.55/

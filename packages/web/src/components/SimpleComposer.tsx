@@ -8,8 +8,16 @@
 // composer card's toolbar row through InputBox's controlsPrefix; the context
 // ring keeps its controlsSuffix slot beside the send button.
 // inkline Task 7 (spec §2): ContextMeter renders the inline `.ctx` there.
+//
+// 146 真机走查弧 A（问题 2+3）：本组件多两个透传面——
+//   · summaryBar：欢迎面的可折叠系统状态摘要条（BootSummaryBar），渲染在
+//     输入卡正上方（贴输入框——问题 5 的构图收束）；SimpleMode 只在会话
+//     为空时装配，非空面零渲染。
+//   · controlsMore + sideAskArmed 受控对：工具行收敛（toolbarCompact）后
+//     次级控件收进「⋯ 更多」弹出（ComposerMore——SimpleMode 装配，经
+//     controlsPrefix 槽入列）；「顺便问」的 armed 态由 SimpleMode 持有，
+//     本组件纯透传给 InputBox 的受控对（submit 路由与弹出 toggle 同源）。
 import type { DriverStatus, Mode } from "../protocol.js";
-import type { RecentModel } from "../recent-models-store.js";
 import type { SlashCommandInfo } from "../slash.js";
 import type { ComposerImageDraft, ComposerFileDraft, SubmitWithImages } from "../attachments.js";
 import type { InputHistory } from "../input-state.js";
@@ -44,28 +52,21 @@ export function SimpleComposer(props: {
   readonly onFilesChange?: (drafts: readonly ComposerFileDraft[]) => void;
   readonly fileSeed?: { readonly drafts: readonly ComposerFileDraft[]; readonly nonce: number };
   readonly onFileSeedApplied?: () => void;
-  /** 输入框下方模型/强度 chips（spec 2026-08-28 §2.6）：纯透传给 InputBox。
-   *  onPickModel 携带 (model, provider)——同端点走 /model、跨端点走 /provider。 */
-  readonly modelLabel?: string | null;
-  readonly modelProvider?: string;
-  readonly modelChoices?: readonly { readonly provider: string; readonly model: string; readonly source: string }[] | null;
-  /** (ω99-218 #3 续) 最近使用对，纯透传给 InputBox 的 ModelSelector（零喂
-   *  = 旧行为）。 */
-  readonly modelRecent?: readonly RecentModel[] | null;
-  readonly onPickModel?: (model: string, provider: string) => void;
-  readonly onPersistModelDefault?: () => void;
-  readonly effort?: string | null;
-  readonly efforts?: readonly string[];
-  readonly onPickEffort?: (level: string) => void;
-  /** 推理档 chip 的持久化脚 (S5)：EffortSelector 的 {provider} footer——同
-   *  effort 款纯透传给 InputBox（ω99-234: 语言三件 prop 退役——迁设置页）。 */
-  readonly effortProviderLabel?: string;
-  readonly onPersistEffortDefault?: () => void;
-  /** 极简工作空间切换（spec §3.1）：InputBox 的 LEAD 槽透传——SimpleMode
-   *  塞 WorkspaceChip 进来（📎 左边首位）。 */
-  readonly controlsLead?: React.ReactNode;
+  /** 146 走查弧 A（问题 3）：模型/思考强度/权限档/工作区/顺便问全部收进
+   *  「⋯ 更多」弹出（ComposerMore——SimpleMode 装配后经 controlsMore 传入；
+   *  本组件不再向 InputBox 内联线程化模型/强度 props——行内只留附件+发送）。 */
+  /** 146 走查弧 A（问题 2+5）：欢迎面摘要条（BootSummaryBar）——渲染在
+   *  输入卡正上方（.simple-composer 首位）；缺席零渲染。 */
+  readonly summaryBar?: React.ReactNode;
+  /** 146 走查弧 A（问题 3）：「⋯ 更多」弹出（ComposerMore）——经
+   *  controlsPrefix 槽入工具行（附件之后）；缺席零渲染。 */
+  readonly controlsMore?: React.ReactNode;
+  /** 146 走查弧 A：「顺便问」armed 态受控对（InputBox 的受控对纯透传——
+   *  SimpleMode 持有，ComposerMore 的 toggle 与 submit 路由同源）。 */
+  readonly sideAskArmed?: boolean;
+  readonly onSideAskArmedChange?: (armed: boolean) => void;
   /** ω99-316 (/btw 侧问): the「顺便问」chip's submit lane (InputBox's prop,
-   *  forwarded the same way — busy/idle the side lane bypasses 排队/注入
+   *  forwarded the same way; busy/idle the side lane bypasses 排队/注入
    *  routing). Absent keeps the composer byte-identical. */
   readonly onSideAsk?: (text: string) => void;
   /** doc-138 — the App-held submitted-prompt history (InputBox's controlled
@@ -74,9 +75,10 @@ export function SimpleComposer(props: {
   readonly history?: InputHistory;
   readonly onHistoryChange?: (h: InputHistory) => void;
 }): React.JSX.Element {
-  const { busy, mode, commands, connected, ctx, onSubmit, onSideAsk, onInterrupt, onCycleMode, onShield, onDraftApplied, draft, history, onHistoryChange, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault, controlsLead } = props;
+  const { busy, mode, commands, connected, ctx, onSubmit, onSideAsk, onInterrupt, onCycleMode, onShield, onDraftApplied, draft, history, onHistoryChange, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, summaryBar, controlsMore, sideAskArmed, onSideAskArmedChange } = props;
   return (
     <div className="simple-composer">
+      {summaryBar}
       <InputBox
         busy={busy}
         mode={mode}
@@ -92,7 +94,8 @@ export function SimpleComposer(props: {
         // busy-submit default) — the lane toggle that used to live here
         // retired with the local parked queue.
         busyPlaceholder="排队发送 —— 当前任务结束后处理"
-        controlsLead={controlsLead}
+        toolbarCompact={true}
+        controlsPrefix={controlsMore}
         controlsSuffix={<ContextMeter ctx={ctx} />}
         onDraftApplied={onDraftApplied}
         onBufferChange={onBufferChange}
@@ -100,17 +103,8 @@ export function SimpleComposer(props: {
         onImageSeedApplied={onImageSeedApplied}
         onFilesChange={onFilesChange}
         onFileSeedApplied={onFileSeedApplied}
-        modelLabel={modelLabel}
-        modelProvider={modelProvider}
-        modelChoices={modelChoices}
-        modelRecent={modelRecent}
-        onPickModel={onPickModel}
-        onPersistModelDefault={onPersistModelDefault}
-        effort={effort}
-        efforts={efforts}
-        onPickEffort={onPickEffort}
-        {...(effortProviderLabel !== undefined ? { effortProviderLabel } : {})}
-        {...(onPersistEffortDefault !== undefined ? { onPersistEffortDefault } : {})}
+        {...(sideAskArmed !== undefined ? { sideAskArmed } : {})}
+        {...(onSideAskArmedChange !== undefined ? { onSideAskArmedChange } : {})}
         {...(imageSeed !== undefined ? { imageSeed } : {})}
         {...(fileSeed !== undefined ? { fileSeed } : {})}
         {...(draft !== undefined ? { draft } : {})}

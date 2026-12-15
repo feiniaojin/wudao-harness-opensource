@@ -153,17 +153,20 @@
   color: var(--danger);
 }
 
-/* 2026-12-10 Task3（D 语言 .composer .send）：发送钮=右下角主题色箭头
-   图标钮——30px 方圆（md 档）accent 实底 + accent-ink，margin-left:auto
-   右贴；旧形 34px 正圆（50%）与顶光投影 --edge-hi 退役（见删除清单）。
-   图标本就是 IconArrowUp（aria-label=发送，无文字）。Task8 忙碌态：图标换
-   sparkle 呼吸星，aria 双分流（排队发送/正在处理），`.off` 只在闲空时上。 */
+/* 2026-12-10 Task3（D 语言 .composer .send）→ 146 走查弧 A（问题 3）：
+   发送钮=右下角主题色箭头图标钮——30px 方圆 accent 实底 + accent-ink，
+   margin-left:auto 右贴；旧形 34px 正圆（50%）与顶光投影 --edge-hi 退役
+   （见删除清单）。146：圆角对齐主 CTA 语言（.hero-act:first-child 同族
+   ——radius-sm + accent 同色；走查实见「全圆浅绿 vs 圆角深绿=同屏两个
+   主操作」）。图标本就是 IconArrowUp（aria-label=发送，无文字）。
+   Task8 忙碌态：图标换 sparkle 呼吸星，aria 双分流（排队发送/正在处理），
+   `.off` 只在闲空时上。 */
 .composer .send {
   margin-left: auto;
   width: 30px;
   height: 30px;
   flex: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   border: 0;
   background: var(--accent);
   color: var(--accent-ink);
@@ -535,9 +538,60 @@ textarea.wudao-input:focus { border-color: var(--hair-3); }
 .connect-card .connect-title { color: var(--text-1); font-size: var(--fs-display); }
 .connect-card .connect-row { display: flex; align-items: center; gap: var(--sp-2); }
 .connect-card .connect-row .breathe { color: var(--text-2); flex: none; } /* 116 弧 A：连接等待态中性化（Task8 呼吸星；live 态的 accent 留给会话内 run 标记） */
-.connect-card .connect-msg { color: var(--text-2); font-size: var(--fs-ui); }
+/* 146 走查弧 B（错误终态面问题 1）：connect-msg 收 text-wrap:balance——
+   长句换行不再孤字独占一行（「…完成认」+「证」的根治半）。 */
+.connect-card .connect-msg {
+  color: var(--text-2);
+  font-size: var(--fs-ui);
+  text-wrap: balance;
+}
 .connect-card .connect-msg.err { color: var(--danger); }
-.connect-card .connect-meta { color: var(--text-3); font-family: var(--mono); font-size: var(--fs-caption); }
+/* 146 弧 B：auth-failed 的「原因/办法」两段纵列（拆段是孤字换行的另一半
+   根治——两段各自短，平衡换行有得选）。 */
+.connect-card .connect-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  max-width: 320px; /* 卡 max-width 400 − 侧 padding 的正文可读宽（非间距门辖属性） */
+}
+/* 146 弧 B（错误终态面问题 2）：出路钮行——主钮「重新连接」走 wudao 按钮
+   族（closed 的「刷新页面重连」同族），次级「复制诊断」是静文本钮
+   （无边框、text-3、hover 回 text-1——次级语义不与主钮争形）。 */
+.connect-card .connect-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.connect-card .connect-diag {
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font-family: inherit;
+  font-size: var(--fs-ui);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.connect-card .connect-diag:hover { color: var(--text-1); }
+.connect-card .connect-diag:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 146 弧 B（错误终态面问题 3）：页脚调试串收进可折叠详情——<details> 原生
+   折叠语义（零 JS 态）；summary=级别一词（连接失败/连接中，text-3 安静
+   小词），展开位 .connect-meta-diag 保原 mono 令牌串（close code 仍可达
+   ——只是不再默认直出）。 */
+.connect-card details.connect-meta { color: var(--text-3); font-size: var(--fs-caption); }
+.connect-card details.connect-meta summary {
+  cursor: pointer;
+  list-style: none; /* 自绘提示符（ disclosure 三角）走 ::after，原生 marker 字形各异 */
+  user-select: none;
+}
+.connect-card details.connect-meta summary::-webkit-details-marker { display: none; }
+.connect-card details.connect-meta summary::after { content: "▸"; margin-left: var(--sp-1); }
+.connect-card details.connect-meta[open] summary::after { content: "▾"; }
+.connect-card details.connect-meta summary:hover { color: var(--text-2); }
+.connect-card details.connect-meta .connect-meta-diag {
+  font-family: var(--mono);
+  padding-top: var(--sp-1);
+}
 
 /* M65-space §1: the 简洁/高级 pill (.mode-toggle) is GONE with the topbar
    redesign — the settings page's 偏好 section owns the ui.defaultMode pick. */
@@ -570,4 +624,129 @@ textarea.wudao-input:focus { border-color: var(--hair-3); }
    jump-bottom 按钮承担"你不在底部"的提示职责。 */
 .simple .chat { scrollbar-width: none; }
 .simple .chat::-webkit-scrollbar { display: none; }
+
+/* --- 146 走查弧 A（问题 2+5）——简洁面输入区：摘要条贴输入框 ------------
+   .simple-composer 从纯包装升为「摘要条 + 输入卡」的纵列：会话为空时
+   BootSummaryBar 挂在输入卡正上方（gap sp-1 收束——不再是悬浮在会话区的
+   孤卡），与输入卡的间距档从这里走（旧 .simple .composer 的 margin-top
+   sp-3 上移到本层，零摘要条时视觉不变）。 */
+.simple .simple-composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-top: var(--sp-3);
+}
+.simple .simple-composer .composer { margin-top: 0; }
+
+/* 摘要条（BootSummaryBar）：贴输入框的一条可折叠系统状态。动效挂 P3 toast
+   语言——入场一档 toast-in（dur-med + 单一 ease，transform/opacity 两属性），
+   明细展开骑 .pop 家族的 pop keyframe；reduced-motion 由全局塌缩块灭灯。
+   色彩纪律（保持清单·克制三色系）：warn 只给图标（triangle-alert 琥珀），
+   正文恒 text 系——一条安静的系统行，不是警示墙。 */
+.bootbar {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  animation: toast-in var(--dur-med) var(--ease);
+}
+.bootbar-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: var(--sp-1) var(--sp-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  cursor: pointer;
+  text-align: left;
+}
+.bootbar-head:hover { color: var(--text-1); }
+.bootbar-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bootbar[data-variant="warn"] .ic { color: var(--warn); flex: none; }
+.bootbar-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bootbar-caret { margin-left: auto; flex: none; color: var(--text-3); font-size: var(--fs-caption); }
+/* 明细面板：安静 surface 卡（无 elevation——它不浮起，贴着输入框）；
+   pop 入场与 .pop .menu 同档。 */
+.bootbar-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  animation: pop var(--dur-fast) var(--ease);
+}
+.bootbar-item { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.bootbar-item .ic { color: var(--warn); flex: none; margin-top: calc(var(--sp-1) / 2); }
+.bootbar-item-body { display: flex; flex-direction: column; gap: calc(var(--sp-1) / 2); min-width: 0; }
+.bootbar-item-line { color: var(--text-1); font-size: var(--fs-ui); line-height: var(--lh-ui); }
+.bootbar-item-note { color: var(--text-2); font-size: var(--fs-caption); line-height: 1.5; white-space: normal; }
+/* 146 弧 C（复走查 2）：警告与信息分权重——warn 行文字琥珀成色（图标已有
+   琥珀，文字同随），信息行保持原灰。注解（.bootbar-item-note）不分档，
+   两档都灰——主句分层已足。 */
+.bootbar-item[data-variant="warn"] .bootbar-item-line { color: var(--warn); }
+/* 146 弧 C（复走查 1）：trust 警告族的行动入口——[去信任] 小钮（warn 描边
+   透明底，与 .hero-act 次级行同族的克制形；hover 走 .mi:hover 的
+   surface-2 底——引擎红线零 color-mix）。 */
+.bootbar-act {
+  align-self: flex-start;
+  margin-top: calc(var(--sp-1) / 2);
+  border: 1px solid var(--warn);
+  color: var(--warn);
+  background: transparent;
+  border-radius: var(--radius-sm);
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-caption);
+  line-height: 1.6;
+  cursor: pointer;
+}
+.bootbar-act:hover { background: var(--surface-2); }
+.bootbar-act:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
+/* 工具名清单（146 问题 2）：弃用树形字符改缩进列表；mcp__ 桥名收进等宽
+   小字（mono + caption 档）不抢行——机器语不与人话同行。 */
+.bootbar-tools {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  padding-left: var(--sp-3); /* 缩进代替树形字符 */
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+.bootbar-tool {
+  font-family: var(--mono);
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--sp-1);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- 146 走查弧 A（问题 3）——「⋯ 更多」弹出（ComposerMore） ------------
+   一个 .pop .menu 承载全部次级控件（工作区/权限/模型/强度/顺便问）：
+   分节头 .lang-head + 行 .mi（.pop .mi.on 同族）——三个下拉各自为政的
+   时代退役。分节多，纵向内滚（bottom 锚定不溢出屏）。 */
+.pop .menu.composer-more {
+  min-width: 280px;
+  max-height: min(28rem, 70vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pop .menu.composer-more .lang-head {
+  border-top: 1px solid var(--hair-1);
+  margin-top: var(--sp-1);
+  padding-top: var(--sp-2);
+  white-space: normal;
+}
+.pop .menu.composer-more .lang-head:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
 

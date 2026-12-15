@@ -38,6 +38,7 @@ import {
   SESSION_NAME_MAX_CHARS,
   SessionGroupHead,
   SessionListEmpty,
+  dedupeEmptySessions,
   relativeTime,
   sessionGroup,
   sessionTitle,
@@ -49,6 +50,8 @@ export {
   MAX_SESSION_ROWS,
   PREVIEW_CAP,
   SESSION_NAME_MAX_CHARS,
+  dedupeEmptySessions,
+  isEmptySessionRow,
   relativeTime,
   sessionTitle,
   sessionTitleTip,
@@ -235,9 +238,17 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
 
   /* ω99-214: #2 — 归档只是活跃列表的过滤器：先滤后取 50（归档腾出的位置
      由更早会话自然回补，活跃列表常净），归档行改在底部折叠组渲染；时间
-     分组 ladder 零改。零归档时与旧序列化 byte 等价。 */
+     分组 ladder 零改。零归档时与旧序列化 byte 等价。
+     146 弧 B（问题 1 重复半）：滤归档后、截 50 前插一道空会话去重——同
+     弱标识（id 前 4 位=渲染词形）的空会话只显最新一条（activeSessionId
+     命中的那条优先保留，选中态永不悬空）；去重腾出的行数同样由更早
+     会话自然回补（与归档同款先滤后截语义）。取证与判据见
+     session-vocab.tsx 的 dedupeEmptySessions 注释。 */
   const archSet = new Set(archivedIds);
-  const active = sorted.filter((r) => !archSet.has(r.id)).slice(0, MAX_SESSION_ROWS);
+  const active = dedupeEmptySessions(
+    sorted.filter((r) => !archSet.has(r.id)),
+    activeSessionId,
+  ).slice(0, MAX_SESSION_ROWS);
   const archivedRows = sorted.filter((r) => archSet.has(r.id));
 
   /* ω99-215: marks 的写点合一（渲染路径零写，单次 setMarks 单次落盘）：
@@ -473,56 +484,67 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
                         <span className="sb-unread">{unreadCount(r, marks) > 99 ? "99+" : unreadCount(r, marks)} 新</span>
                       ) : null}
                     </div>
-                    {/* ω99-150: hover ✎ — the quiet rename affordance (rendered
-                        only when the lane is wired; the click never resumes). */}
-                    {onRenameSession !== undefined ? (
-                      <button
-                        type="button"
-                        className="sb-rename"
-                        title="重命名"
-                        onClick={(e) => {
-                          e.stopPropagation(); // ✎ 不顺带 resume
-                          setEditingId(r.id);
-                          setRenameDraft((r.name ?? "").trim());
-                        }}
-                      >
-                        <IconPencil size={11} />
-                      </button>
-                    ) : null}
-                    {/* 小精灵会话弧 — hover「追问」（.sb-follow，.sb-act 的同款
-                        quiet hover 语义但独立类名——214 归档弧把 .sb-act 钉成
-                        归档专属；点击不顺带 resume）：fork 该会话进副本继续问，
-                        原会话不动。活跃行也有（对自己岔一条线是合法动作——归
-                        档才是 v1 禁自指的那个）；pet 行永不。 */}
-                    {onFollowUp !== undefined && r.lane !== "pet" ? (
-                      <button
-                        type="button"
-                        className="sb-follow"
-                        title="基于这段对话开一份副本继续问，原对话保持不变"
-                        onClick={(e) => {
-                          e.stopPropagation(); // 追问不顺带 resume
-                          onFollowUp(r.id);
-                        }}
-                      >
-                        追问
-                      </button>
-                    ) : null}
-                    {/* ω99-214: #2 — hover 归档（quiet，✎ 同款；点击不顺带
-                        resume）。活跃会话行无此动作：v1 不许归档自己正在看
-                        的会话（避免「归档了自己正在看的会话」的悬空态）。 */}
-                    {r.id === activeSessionId ? null : (
-                      <button
-                        type="button"
-                        className="sb-act"
-                        title="归档"
-                        onClick={(e) => {
-                          e.stopPropagation(); // 归档不顺带 resume
-                          setArchivedIds(toggleArchive(r.id));
-                        }}
-                      >
-                        归档
-                      </button>
-                    )}
+                    {/* 146 走查弧 B（问题 4 右缘秩序）：三个行内动作（✎ 重命名
+                        /追问/归档）收进 .sb-ops 右缘浮层——绝对定位叠在行
+                        右缘之上（CSS 显隐：行 hover / 集内 focus 显），不再
+                        常驻占据布局位。此前三钮 opacity:0 仍占横排宽度，
+                        时间戳被顶得离右缘 ~70px；「追问」文本钮换图标钮
+                        （corner-down-left 回信箭头，✎ 同族同尺寸 11），
+                        可达名走 aria-label。DOM 改动逐条记档于弧 B 报告。 */}
+                    <div className="sb-ops">
+                      {/* ω99-150: hover ✎ — the quiet rename affordance (rendered
+                          only when the lane is wired; the click never resumes). */}
+                      {onRenameSession !== undefined ? (
+                        <button
+                          type="button"
+                          className="sb-rename"
+                          title="重命名"
+                          onClick={(e) => {
+                            e.stopPropagation(); // ✎ 不顺带 resume
+                            setEditingId(r.id);
+                            setRenameDraft((r.name ?? "").trim());
+                          }}
+                        >
+                          <IconPencil size={11} />
+                        </button>
+                      ) : null}
+                      {/* 小精灵会话弧 — hover「追问」（.sb-follow，.sb-act 的同款
+                          quiet hover 语义但独立类名——214 归档弧把 .sb-act 钉成
+                          归档专属；点击不顺带 resume）：fork 该会话进副本继续问，
+                          原会话不动。活跃行也有（对自己岔一条线是合法动作——归
+                          档才是 v1 禁自指的那个）；pet 行永不。146 弧 B：文本
+                          「追问」换图标（aria-label 保可达名，title 保悬停释义）。 */}
+                      {onFollowUp !== undefined && r.lane !== "pet" ? (
+                        <button
+                          type="button"
+                          className="sb-follow"
+                          title="基于这段对话开一份副本继续问，原对话保持不变"
+                          aria-label="追问"
+                          onClick={(e) => {
+                            e.stopPropagation(); // 追问不顺带 resume
+                            onFollowUp(r.id);
+                          }}
+                        >
+                          <Icon name="corner-down-left" size={11} />
+                        </button>
+                      ) : null}
+                      {/* ω99-214: #2 — hover 归档（quiet，✎ 同款；点击不顺带
+                          resume）。活跃会话行无此动作：v1 不许归档自己正在看
+                          的会话（避免「归档了自己正在看的会话」的悬空态）。 */}
+                      {r.id === activeSessionId ? null : (
+                        <button
+                          type="button"
+                          className="sb-act"
+                          title="归档"
+                          onClick={(e) => {
+                            e.stopPropagation(); // 归档不顺带 resume
+                            setArchivedIds(toggleArchive(r.id));
+                          }}
+                        >
+                          归档
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ));
               })}

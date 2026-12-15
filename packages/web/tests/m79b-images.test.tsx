@@ -199,28 +199,31 @@ describe("M79b §1 — the composer image rail", () => {
     expect((c.querySelector(".img-notice") as HTMLElement).textContent).toContain("1 张超过 20MiB 上限");
   });
 
-  it("a non-image file is refused outright", async () => {
+  // 146 走查弧 A：附件双钮合一——picker 不再拒非图片，按类型分道（图片→
+  // 图片轨，其余→文件轨；与拖放同一路由）。旧的「只能附加图片」拒收是
+  // image 专道 picker 的行为，随专道退役。
+  it("a non-image pick lands on the FILE rail (146 merged attach routes by type, like the drop)", async () => {
     const c = mount(<InputBox {...BOX_PROPS} onSubmit={vi.fn()} />);
     const txt = new File([new Uint8Array([1])], "notes.txt", { type: "text/plain" });
     await pick(c, [txt]);
     expect(thumbs(c).length).toBe(0);
-    expect((c.querySelector(".img-notice") as HTMLElement).textContent).toContain("只能附加图片");
+    expect(c.querySelectorAll(".composer .file-rail .file-card").length).toBe(1);
+    expect(c.querySelector(".img-notice")).toBeNull(); // 分道不是拒收——零提示
   });
 
-  // r5-P3: the batch notice lists EVERY rejection kind with its count — a
-  // mixed pick (a non-image + a second over-budget image) used to surface
-  // only whichever refusal came first.
-  it("a MIXED batch surfaces every rejection kind with counts, not just the first", async () => {
+  // r5-P3 → 146 重录：the batch notice lists EVERY rejection kind with its
+  // count — the IMAGE lane's refusals (budget/cap) still tally per kind; the
+  // non-image member now rides the file lane instead of a type refusal.
+  it("a MIXED batch: image-side refusals tally per kind; the non-image rides the file rail", async () => {
     const c = mount(<InputBox {...BOX_PROPS} onSubmit={vi.fn()} />);
     const txt = new File([new Uint8Array([1])], "notes.txt", { type: "text/plain" });
     const twelve = 12 * 1024 * 1024;
-    // txt → type; big1 fits (16MiB ≤ 20MiB); big2 pushes past → budget.
+    // txt → file rail; big1 fits (16MiB ≤ 20MiB); big2 pushes past → budget.
     await pick(c, [txt, png("big1.png", new Uint8Array([1]), twelve), png("big2.png", new Uint8Array([1]), twelve)]);
-    expect(thumbs(c).length).toBe(1); // big1 only — rejects added nothing
+    expect(thumbs(c).length).toBe(1); // big1 only — the budget reject added nothing
+    expect(c.querySelectorAll(".composer .file-rail .file-card").length).toBe(1); // txt rode its lane
     const notice = (c.querySelector(".img-notice") as HTMLElement).textContent ?? "";
-    expect(notice).toContain("1 张不是图片（text/plain）——只能附加图片"); /* 144 P1 */
     expect(notice).toContain("1 张超过 20MiB 上限");
-    expect(notice).toContain(" · "); // the kinds join on one line
   });
 
   it("the count tally counts: a 12-file pick reports 3 over the cap, not 1", async () => {

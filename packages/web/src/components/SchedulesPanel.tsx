@@ -10,8 +10,9 @@
 // 借鉴弧 ε：触发大类两分——calendar（看钟，下次格=日期）与 event（盯
 // 信号，下次格=「等信号到达」，不带「下次」前缀）。triggerKind 加性缺省
 // calendar，老 server 行零变化。
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import type { ScheduleListRow, SessionRow } from "../protocol.js";
+import { useFocusTrap } from "../use-focus-trap.js";
 
 /** One row as the panel renders it（聚合纯函数的输出形状）。 */
 export interface SchedulePanelRow {
@@ -122,9 +123,9 @@ function RemoveConfirm({ promptText, onChoose }: {
 }): React.JSX.Element {
   const resolved = useRef(false);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.focus();
-  }, []);
+  // 145 下弧 focus trap（嵌套层）：初始焦点钉层卡（危险层 fail-closed）；
+  // Tab 困层；关出还焦——捕获位=面板内点开确认的按钮（关出焦点不坠 body）。
+  useFocusTrap(ref, { initialFocus: "container" });
   const choose = (yes: boolean): void => {
     if (resolved.current) return;
     resolved.current = true;
@@ -174,9 +175,9 @@ function RunBreakerConfirm({ failures, promptText, onChoose }: {
 }): React.JSX.Element {
   const resolved = useRef(false);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.focus();
-  }, []);
+  // 145 下弧 focus trap（嵌套层）：RemoveConfirm 同律（危险层 fail-closed +
+  // 关出还焦回面板）。
+  useFocusTrap(ref, { initialFocus: "container" });
   const choose = (yes: boolean): void => {
     if (resolved.current) return;
     resolved.current = true;
@@ -232,9 +233,9 @@ export function SchedulesPanel({ rows, onClose, onToggle, onRemove, onRun }: {
   const ref = useRef<HTMLDivElement>(null);
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
   const [pendingBreakerRun, setPendingBreakerRun] = useState<SchedulePanelRow | null>(null);
-  useEffect(() => {
-    ref.current?.focus();
-  }, []);
+  // 145 下弧 focus trap：chip 触发位捕获/还焦；初始焦点钉层卡（信息层=
+  // 层首），Tab 困层；嵌套双确认弹框自持 trap。
+  useFocusTrap(ref, { initialFocus: "container" });
   return (
     <>
       <div className="scrim">

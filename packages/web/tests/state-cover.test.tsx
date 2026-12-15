@@ -63,8 +63,10 @@ describe("statecover A4 — connection screen", () => {
     // The waiting glyph: the sparkle breathing star (Task8 — 全应用唯一工作符号).
     const spinner = card?.querySelector("svg.breathe");
     expect(spinner).not.toBeNull();
-    // The mono detail line keeps the state token reachable.
-    expect(card?.querySelector(".connect-meta")?.textContent).toBe("wudao ui · connecting");
+    // 146 弧 B：mono 明细串收进 <details>——默认只显级别一词「连接中」，
+    // state token 移入展开位（.connect-meta-diag），不再直出页脚。
+    expect(card?.querySelector(".connect-meta summary")?.textContent).toBe("连接中");
+    expect(card?.querySelector(".connect-meta .connect-meta-diag")?.textContent).toBe("wudao ui · connecting");
     // No stale English remains on the old strip.
     expect(c.querySelector(".connect")).toBeNull();
     expect(card?.textContent).not.toContain("connecting…");
@@ -81,7 +83,7 @@ describe("statecover A4 — connection screen", () => {
     const card = c.querySelector(".connect-card") as HTMLElement;
     expect(card.textContent).toContain("正在连接 wudao 服务…");
     expect(card.querySelector("svg.breathe")).not.toBeNull();
-    expect(card.querySelector(".connect-meta")?.textContent).toBe("wudao ui · authenticating");
+    expect(card.querySelector(".connect-meta .connect-meta-diag")?.textContent).toBe("wudao ui · authenticating");
   });
 
   it("auth-failed: error copy with the actionable URL guidance; role=alert; close code reachable", () => {
@@ -98,10 +100,17 @@ describe("statecover A4 — connection screen", () => {
     const card = c.querySelector(".connect-card") as HTMLElement;
     expect(card.getAttribute("role")).toBe("alert");
     expect(card.textContent).toContain("认证失败");
-    expect(card.textContent).toContain("Token 无效或已过期 —— 请重新打开启动时打印的 URL 完成认证");
+    // 146 弧 B：原因/办法两段拆（旧单句「…—— 请重新打开…完成认证」孤字换行）。
+    expect(card.querySelector(".connect-copy .connect-msg.err")?.textContent).toBe("Token 无效或已过期。");
+    expect(card.querySelector(".connect-copy .connect-msg:not(.err)")?.textContent).toBe("请重新打开启动时打印的连接地址，完成认证。");
+    // 146 弧 B：错误态出路——主钮「重新连接」（既有重连缝）+ 次级「复制诊断」。
+    expect([...card.querySelectorAll("button")].some((b) => b.textContent === "重新连接")).toBe(true);
+    expect([...card.querySelectorAll("button")].some((b) => b.textContent === "复制诊断")).toBe(true);
     expect(card.querySelector("svg.breathe")).toBeNull(); // a settled failure does not breathe
-    // The mono detail line keeps the close code.
-    expect(card.querySelector(".connect-meta")?.textContent).toBe("wudao ui · auth-failed · close 4401");
+    // The mono detail line keeps the close code — 146 弧 B：收进 <details>
+    // 展开位（默认只显「连接失败」级别一词）。
+    expect(card.querySelector(".connect-meta summary")?.textContent).toBe("连接失败");
+    expect(card.querySelector(".connect-meta .connect-meta-diag")?.textContent).toBe("wudao ui · auth-failed · close 4401");
   });
 
   it("closed: the reload escape button exists and clicking it reloads the page", () => {
@@ -529,7 +538,7 @@ describe("statecover E — ResumePicker row copy", () => {
     const rows = [...c.querySelectorAll(".pickrow")] as HTMLElement[];
     expect(rows[0]?.textContent).toContain("4 条消息");
     expect(rows[0]?.textContent).not.toContain("4 msg");
-    expect(rows[1]?.textContent).toContain("wudao-b-"); /* 三梯末位 id8（id 截 8 字；144 P4 补预览行——空档「（空会话）」同侧栏词源） */
+    expect(rows[1]?.textContent).toContain("新对话"); /* 146 弧 B：三梯末位换形（裸 id8 退役，「新对话 · 」+ id 前 4 位弱标识；144 P4 补预览行——空档「（空会话）」同侧栏词源） */
     expect(rows[1]?.textContent).not.toContain("暂无会话"); /* 旧行级 fallback 退役 */
     expect(rows[1]?.textContent).toContain("2026-08-15"); /* 相对时间梯：一周外落 ISO 日期（144 P3 并轨） */
     expect([...c.querySelectorAll(".btnrow button")].some((b) => b.textContent === "取消 (Esc)")).toBe(true);

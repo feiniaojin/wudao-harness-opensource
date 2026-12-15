@@ -13,6 +13,7 @@
 // precedent: no scrim, conversation stays visible, composer stays alive).
 import { useEffect, useRef, useState } from "react";
 import { useFocusReturn } from "../use-focus-return.js";
+import { useFocusTrap } from "../use-focus-trap.js";
 import { imeEnd, imeStart, imeSwallows, type ImeGuardState } from "./ime-guard.js";
 import { Icon } from "./Icon.js";
 
@@ -58,6 +59,11 @@ export function AskUserCards({ question, options, onAnswer, onDismiss, inline = 
     if (hasOptions) cardRef.current?.focus();
     else inputRef.current?.focus();
   }, []);
+  // 145 下弧 focus trap：模态形态（.scrim 家族）困 Tab；inline 形态刻意不困
+  // ——借鉴弧 α1 的内联卡无遮罩、对话列活着，Tab 到对话是合法交互面（同
+  // ToastStack 的非模态边界）。初始焦点归上面的双形态 effect（选项=卡、
+  // 自由文本=输入框），trap 只接管 Tab 环绕。
+  useFocusTrap(cardRef, { active: !inline });
   const card = (
       <div
         className={inline ? "ask-card" : "modal-card pop-in"}

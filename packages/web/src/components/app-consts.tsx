@@ -4,7 +4,7 @@
 // conversation column (history + local notes + plan review + live area,
 // tail-followed), the input area (steering-capable), the status bar, and
 // the modal layer (permission ask, /resume picker, /clear confirm).
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useId, useMemo, useRef, useState } from "react";
 import type { HistoryEntry, SessionRow, SessionSearchHit, SettingsStatus, UiClient, ImageAttachmentRefWire, FileBlockWire, ScheduleListRow } from "../protocol.js";
 import { cycleMode, modeLabel, MAX_RECONNECT_ATTEMPTS, modelPickCommand, providerEffortSavePayload } from "../protocol.js";
 // M64-visual §4: the theme/accent channel — applyTheme/readTheme (Task 1) +
@@ -79,9 +79,9 @@ import { ComputerActionsPanel, aggregateComputerActions } from "./ComputerAction
 // SchedulesPanel（面板是纯展示层——动作 op 与回执在 App 缝）。数据源是
 // .wudao 调度存储的读面 op——只读渲染，与模型上下文无关。
 import { SchedulesPanel, schedulesPanelModel } from "./SchedulesPanel.js";
-// ui-review-r1: I1 focus return, I5 the shared empty hero, P3 the topbar /
-// tab-strip icon glyphs.
-import { useFocusReturn } from "../use-focus-return.js";
+// ui-review-r1: I1 focus return（145 下弧：FileSearch 走 useFocusTrap 的泛化
+// 实现）, I5 the shared empty hero, P3 the topbar / tab-strip icon glyphs.
+import { useFocusTrap } from "../use-focus-trap.js";
 import { EmptyHero } from "./EmptyHero.js";
 import { WorkspaceChip } from "./WorkspaceChip.js";
 import { isConversationEmpty } from "./SimpleMode.js";
@@ -403,7 +403,7 @@ export function FileSearch({ getAllKnownPaths, onOpenPath, onClose }: {
 }): React.JSX.Element {
   const [query, setQuery] = useState("");
   const [sel, setSel] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
   // ω99-151: IME 组合态——组合期搜索框的 ↑↓/Enter/Esc 让位给候选条。
   const imeRef = useRef<ImeGuardState>({ composing: false, endedAt: 0 });
   // 夜移 019: the palette's path index — built ASYNC over the tree's loaded
@@ -438,14 +438,9 @@ export function FileSearch({ getAllKnownPaths, onOpenPath, onClose }: {
   // ↑/↓ moves; the input keeps DOM focus). useId scopes to the palette
   // instance, so no collision with the session picker's rows.
   const listId = useId();
-  // ui-review-r1 I1: capture the trigger BEFORE this component's own focus
-  // effect runs (hooks fire in declaration order — declared after, it would
-  // capture the palette's own input). Esc / scrim / pick land focus back on
-  // the trigger; the palette never strands keyboard users at <body>.
-  useFocusReturn();
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
+  // ui-review-r1 I1 + 145 下弧 focus trap：触发位捕获/还焦；初始焦点=卡内
+  // 首个正 tab 位（搜索框——拣选器输入优先），Tab 困层。
+  useFocusTrap(popRef, { initialFocus: "first" });
   const results = useMemo(() => {
     const q = query.trim();
     if (q === "") {
@@ -466,12 +461,11 @@ export function FileSearch({ getAllKnownPaths, onOpenPath, onClose }: {
   };
   return (
     <div className="search-scrim" onClick={onClose}>
-      <div className="search-pop" role="dialog" aria-label="文件搜索" onClick={(e) => e.stopPropagation()}>
+      <div className="search-pop" role="dialog" aria-label="文件搜索" ref={popRef} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         {/* ui-review-r4 I4: the SessionPicker header idiom — the palette's
             ↑↓/Enter/Esc contract was invisible until you already knew it. */}
         <div className="session-head">文件搜索 — ↑↓ 选择 · Enter 打开 · Esc 关闭</div>
         <input
-          ref={inputRef}
           className="search-input"
           type="text"
           placeholder="搜索文件…"

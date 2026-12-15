@@ -70,9 +70,10 @@ const pdf = (name: string, bytes = new Uint8Array([1, 2, 3]), sizeOverride?: num
   return f;
 };
 
-/** Put files on the FILE lane's hidden picker input and fire its change. */
+/** Put files on the (146 合一的) picker input and fire its change — non-image
+ *  MIME routes to the FILE lane inside InputBox (the merged-attach contract). */
 const pickFiles = async (c: HTMLElement, files: readonly File[]): Promise<void> => {
-  const input = c.querySelector("input[type=file][data-lane=file]") as HTMLInputElement;
+  const input = c.querySelector("input[type=file]") as HTMLInputElement;
   expect(input).not.toBeNull();
   await act(async () => {
     Object.defineProperty(input, "files", { configurable: true, value: [...files] });

@@ -413,8 +413,10 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
 
   // P5 T5.3 续（F2）外提：连接早退卡在 ConnectScreen.tsx（纯搬家，行为零变
   //——statecover A4 的 token 语言重设计面原样，props 线程化 state/lastClose）。
+  // 146 弧 B：onReconnect 线程化既有重连缝（client.reconnect()——gave-up
+  // 横幅重连钮的同一条路），auth-failed 的主钮「重新连接」由此进。
   if (snap.connection !== "connected" && snap.connection !== "reconnecting" && snap.connection !== "gave-up") {
-    return <ConnectScreen state={snap.connection} lastClose={snap.lastClose} />;
+    return <ConnectScreen state={snap.connection} lastClose={snap.lastClose} onReconnect={() => client.reconnect()} />;
   }
 
   const ask = status?.pendingPermission ?? null;

@@ -7,24 +7,71 @@
 // Presentation only: the F5 theme/reconnect interplay is untouched (the
 // settingsStatus effect in App requires "connected"; the theme button lives
 // in the topbar this branch never renders).
+//
+// 146 走查弧 B（错误终态面三件，docs/research/146-visual-walkthrough-1.md）：
+//   ① 孤字换行根治——auth-failed 的长单句拆「原因/办法」两段（.connect-copy
+//      纵列 + text-wrap:balance），不再「…完成认」+「证」独占一行；
+//   ② 错误态给出路——主钮「重新连接」（App 接既有重连缝 client.reconnect()，
+//      gave-up 横幅同款）+ 次级「复制诊断」（copyToClipboard 收诊断串，
+//      瞬态「已复制」回落）；
+//   ③ 页脚调试串收进 <details> 可折叠详情——默认只显级别一词（连接失败/
+//      连接中），`wudao ui · state · close N` 收进展开位（内部状态不再直出）；
+//   吉祥物降权——错误卡（auth-failed/closed）加 .err-face：精灵帧纯 CSS
+//      降饱和+缩小（不动资产文件），红绿撞色缓解的主手段（走查问题 3/5）。
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon.js";
+import { copyToClipboard } from "./ContextMenu.js";
 import type { UiSnapshot } from "../protocol.js";
 
-/** The pre-app connection screen（state ∈ auth-failed | closed | connecting…）. */
+/** The pre-app connection screen（state ∈ auth-failed | closed | connecting…）。 */
 export function ConnectScreen(props: {
   readonly state: Exclude<UiSnapshot["connection"], "connected" | "reconnecting" | "gave-up">;
   readonly lastClose: { readonly code: number } | null;
+  /** 146 弧 B — 主钮「重新连接」的既有重连缝（App 线程化 client.reconnect()，
+   *  gave-up 横幅的重连钮同一条路）。 */
+  readonly onReconnect: () => void;
 }): React.JSX.Element {
-  const { state, lastClose } = props;
+  const { state, lastClose, onReconnect } = props;
+  // 146 弧 B：复制诊断的瞬态回执（「已复制」2s 回落；unmount 清理计时器）。
+  const [diagCopied, setDiagCopied] = useState(false);
+  const diagTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (diagTimer.current !== null) clearTimeout(diagTimer.current);
+  }, []);
+  const diagLine = `wudao ui · ${state}${lastClose !== null ? ` · close ${lastClose.code}` : ""}`;
+  const copyDiag = (): void => {
+    void copyToClipboard(`${diagLine}\n${window.location.href}`).then((ok) => {
+      if (!ok) return;
+      setDiagCopied(true);
+      if (diagTimer.current !== null) clearTimeout(diagTimer.current);
+      diagTimer.current = setTimeout(() => setDiagCopied(false), 2000);
+    });
+  };
+  const failed = state === "auth-failed" || state === "closed";
   return (
     <div className="app">
       <div className="connect-shell">
-        <div className="connect-card" role={state === "auth-failed" ? "alert" : "status"}>
+        <div className={`connect-card${failed ? " err-face" : ""}`} role={state === "auth-failed" ? "alert" : "status"}>
           <div className="logo" aria-hidden={true} />
           {state === "auth-failed" ? (
             <>
               <div className="connect-title">认证失败</div>
-              <div className="connect-msg err">Token 无效或已过期 —— 请重新打开启动时打印的 URL 完成认证</div>
+              {/* 146 弧 B：原因/办法两段拆（.connect-msg.err=原因，普通段=办法）。
+                  旧单句「…—— 请重新打开…完成认证」在卡宽下孤字换行。 */}
+              <div className="connect-copy">
+                <p className="connect-msg err">Token 无效或已过期。</p>
+                <p className="connect-msg">请重新打开启动时打印的连接地址，完成认证。</p>
+              </div>
+              {/* 146 弧 B：错误态出路——主钮走既有重连缝，次级复制诊断串
+                  （含当前地址，报障时一键带上）。 */}
+              <div className="connect-actions">
+                <button type="button" className="wudao action" onClick={onReconnect}>
+                  重新连接
+                </button>
+                <button type="button" className="connect-diag" aria-live="polite" onClick={copyDiag}>
+                  {diagCopied ? "已复制" : "复制诊断"}
+                </button>
+              </div>
             </>
           ) : state === "closed" ? (
             <>
@@ -51,7 +98,13 @@ export function ConnectScreen(props: {
               <div className="connect-msg">若长时间停留在此，请重新打开 wudao 桌面应用。</div>
             </>
           )}
-          <div className="connect-meta">{`wudao ui · ${state}${lastClose !== null ? ` · close ${lastClose.code}` : ""}`}</div>
+          {/* 146 弧 B：页脚调试串收进可折叠详情——默认只显级别一词（连接失败/
+              连接中），`wudao ui · state · close N` 的内部状态串进展开位，
+              不再直出在错误面页脚（走查问题 2 的「调试泄漏」半）。 */}
+          <details className="connect-meta">
+            <summary>{failed ? "连接失败" : "连接中"}</summary>
+            <div className="connect-meta-diag">{diagLine}</div>
+          </details>
         </div>
       </div>
     </div>

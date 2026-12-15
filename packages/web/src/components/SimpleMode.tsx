@@ -36,7 +36,9 @@ import { EmptyHero } from "./EmptyHero.js";
 import type { ShieldMode } from "./ShieldSelector.js";
 import { AgentRootCard } from "./AgentRootCard.js";
 import { pathName } from "./app-consts.js";
-import { WorkspaceChip } from "./WorkspaceChip.js";
+// 146 走查弧 A：欢迎面摘要条 + 「⋯ 更多」工具行收口。
+import { BootSummaryBar } from "./BootSummaryBar.js";
+import { ComposerMore } from "./ComposerMore.js";
 import type { FileOpsClient } from "../file-ops.js";
 import type { NoticeVariant } from "../notice-variant.js";
 
@@ -138,6 +140,10 @@ export interface SimpleModeProps {
    *  App 的 onHistoryOpenFile 同源线，与 ChatColumn 的 advanced 装配同缝；
    *  缺席 → 卡内路径渲染纯文本，fv-chip 不渲染）。 */
   readonly onOpenFile?: (path: string) => void;
+  /** 146 弧 C（复走查 1）：欢迎面摘要条 trust 警告族的 [去信任] 行动入口
+   *  （BootSummaryBar 的 onTrustAction——SimpleShell 预填 /trust 进输入框）。
+   *  缺席时明细退指路文案（老挂载点/测试双不破）。 */
+  readonly onTrustAction?: () => void;
   /** doc-138 — the App-held submitted-prompt history（SimpleMode →
    *  SimpleComposer → InputBox 穿层，onShield 同款；App 持有使
    *  ask/modal 接管 composer 重挂载后历史不丢）。 */
@@ -161,7 +167,7 @@ export function isConversationEmpty(history: readonly HistoryEntry[]): boolean {
 }
 
 export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
-  const { status, history, connected, commands, onSubmit, onInterrupt, onCycleMode, onAnswerPermission, onRecallSteer, onSteerNow, onDetachTool, pendingAsk, onAnswerAskUser, onShield, notify, onDraftApplied, draft, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault, workspaceRoot, bootRoot, onSwitchWorkspace, onOpenOtherWorkspace, rootCard, onAgentRootSwitch, onAgentRootKeep, fileOpsClient, onSideAsk, sideQas, onPromoteSideQa, onOpenFile, inputHistory, onInputHistory, onScrollReport, scrollSeed } = props;
+  const { status, history, connected, commands, onSubmit, onInterrupt, onCycleMode, onAnswerPermission, onRecallSteer, onSteerNow, onDetachTool, pendingAsk, onAnswerAskUser, onShield, notify, onDraftApplied, draft, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault, workspaceRoot, bootRoot, onSwitchWorkspace, onOpenOtherWorkspace, rootCard, onAgentRootSwitch, onAgentRootKeep, fileOpsClient, onSideAsk, sideQas, onPromoteSideQa, onOpenFile, onTrustAction, inputHistory, onInputHistory, onScrollReport, scrollSeed } = props;
   const busy = status?.busy ?? false;
   const ask = status?.pendingPermission ?? null;
   const chatRef = useRef<HTMLDivElement>(null);
@@ -224,6 +230,53 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
   // = wobble). The seam's stickRef updates only on real scroll events, so a
   // stuck column stays glued to the bottom across ticks.
   const { onScroll: onChatScroll, jump: jumpToBottom, show: showJumpBottom } = useJumpBottom(chatRef, scrollSeed);
+
+  // 146 走查弧 A（问题 3）：「顺便问」armed 态由本面持有——ComposerMore 的
+  // toggle 与 InputBox 的 submit 路由读同一真值（经 SimpleComposer 的受控对
+  // 线程化下去）。
+  const [sideAskArmed, setSideAskArmed] = useState(false);
+
+  // 146 走查弧 A（问题 2）：欢迎面（会话为空）的普通系统通知收进输入框上
+  // 方的可折叠摘要条——不再以工程原文挤在欢迎屏史区成悬浮大卡。card:true
+  // 的注入卡是内容不是系统状态，照旧在史区渲染。非空面零改（通知照旧走
+  // 会话流的胶囊族）。
+  const empty = isConversationEmpty(history);
+  const bootNotices = empty
+    ? history.filter((e) => e.kind === "notice" && e.card !== true).map((e) => (e as { kind: "notice"; text: string }).text)
+    : [];
+
+  // 146 走查弧 A（问题 3）：「⋯ 更多」——次级控件（工作区/权限/模型/强度/
+  // 顺便问）的收口；常驻工具行只留「附件 + 发送」（+右缘上下文环与忙时
+  // 停止）。
+  const morePanel = (
+    <ComposerMore
+      connected={connected}
+      client={fileOpsClient}
+      root={workspaceRoot}
+      bootRoot={bootRoot}
+      onPickWorkspace={onSwitchWorkspace}
+      onOpenOtherWorkspace={onOpenOtherWorkspace}
+      labelName={rootCard !== null && rootCard.agentRoot !== "" ? pathName(rootCard.agentRoot) : undefined}
+      labelPath={rootCard !== null && rootCard.agentRoot !== "" ? rootCard.agentRoot : undefined}
+      mode={status?.mode ?? "workspace"}
+      onShield={onShield}
+      modelLabel={modelLabel}
+      modelProvider={modelProvider}
+      modelChoices={modelChoices}
+      modelRecent={modelRecent}
+      onPickModel={onPickModel}
+      onPersistModelDefault={onPersistModelDefault}
+      effort={effort}
+      efforts={efforts}
+      onPickEffort={onPickEffort}
+      effortProviderLabel={effortProviderLabel}
+      onPersistEffortDefault={onPersistEffortDefault}
+      sideAskArmed={sideAskArmed}
+      onToggleSideAsk={() => setSideAskArmed((v) => !v)}
+      sideAskAvailable={onSideAsk !== undefined}
+    />
+  );
+
   // 144 P4 §1：滚动位镜像报告（App 持镜像——换面时壳若已卸载（设置页占面），
   // seed 从镜像取值）。报告先行，jump 遥测随后，两者同一事件。
   const onChatScrollSeamed = (): void => {
@@ -238,9 +291,11 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
         {/* The hero rides ABOVE the history when the conversation is empty;
             the history list still renders — notices (receipts, errors) must
             stay visible behind the hero, or a submit failure on a fresh
-            session would be invisible. */}
-        {isConversationEmpty(history) ? <EmptyHero /> : null}
-        <SimpleHistoryList history={history} onSubmit={onSubmit} notify={notify} busyTools={status?.live.busyTools ?? []} queued={status?.queued} onSteerNow={onSteerNow} onRecallSteer={onRecallSteer} onOpenFile={onOpenFile} />
+            session would be invisible. 146 走查弧 A（问题 2）：欢迎面的普通
+            通知改走输入框上方的摘要条（SimpleHistoryList 的 hidePlainNotices
+            门）——可见性义务由摘要条接手，不再是史区一叠悬浮卡。 */}
+        {empty ? <EmptyHero /> : null}
+        <SimpleHistoryList history={history} onSubmit={onSubmit} notify={notify} busyTools={status?.live.busyTools ?? []} queued={status?.queued} onSteerNow={onSteerNow} onRecallSteer={onRecallSteer} onOpenFile={onOpenFile} hidePlainNotices={empty} />
         {status?.planBoard != null ? (
           <PlanReview plan={status.planBoard} busy={busy} onSubmit={onSubmit} />
         ) : null}
@@ -321,6 +376,8 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
           ctx={status?.ctxTokens ?? null}
           onSubmit={onSubmit}
           onSideAsk={onSideAsk}
+          sideAskArmed={sideAskArmed}
+          onSideAskArmedChange={setSideAskArmed}
           onInterrupt={onInterrupt}
           onCycleMode={onCycleMode}
           onShield={onShield}
@@ -331,29 +388,8 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
           onImageSeedApplied={onImageSeedApplied}
           onFilesChange={onFilesChange}
           onFileSeedApplied={onFileSeedApplied}
-          modelLabel={modelLabel}
-          modelProvider={modelProvider}
-          modelChoices={modelChoices}
-          modelRecent={modelRecent}
-          onPickModel={onPickModel}
-          onPersistModelDefault={onPersistModelDefault}
-          effort={effort}
-          efforts={efforts}
-          onPickEffort={onPickEffort}
-          {...(effortProviderLabel !== undefined ? { effortProviderLabel } : {})}
-          {...(onPersistEffortDefault !== undefined ? { onPersistEffortDefault } : {})}
-          controlsLead={
-            <WorkspaceChip
-              client={fileOpsClient}
-              root={workspaceRoot}
-              bootRoot={bootRoot}
-              connected={connected}
-              onPick={onSwitchWorkspace}
-              onOpenOther={onOpenOtherWorkspace}
-              labelName={rootCard !== null && rootCard.agentRoot !== "" ? pathName(rootCard.agentRoot) : undefined}
-              labelPath={rootCard !== null && rootCard.agentRoot !== "" ? rootCard.agentRoot : undefined}
-            />
-          }
+          controlsMore={morePanel}
+          summaryBar={empty && bootNotices.length > 0 ? <BootSummaryBar notices={bootNotices} {...(onTrustAction !== undefined ? { onTrustAction } : {})} /> : undefined}
           {...(imageSeed !== undefined ? { imageSeed } : {})}
           {...(fileSeed !== undefined ? { fileSeed } : {})}
           {...(draft !== undefined ? { draft } : {})}
@@ -383,7 +419,7 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
  *  an edit entry whose write is still running renders ◐ (isEditRunning);
  *  absent = settled (✓), which keeps card-level tests and the
  *  resumed-session replay honest. */
-export function SimpleHistoryList({ history, onSubmit, notify, busyTools = [], queued, onSteerNow, onRecallSteer, onOpenFile }: {
+export function SimpleHistoryList({ history, onSubmit, notify, busyTools = [], queued, onSteerNow, onRecallSteer, onOpenFile, hidePlainNotices = false }: {
   readonly history: readonly HistoryEntry[];
   readonly onSubmit: (text: string) => void;
   /** 2026-12-10 会话流四修 Task3 评审修复（Important）: the bubble chain's
@@ -405,10 +441,19 @@ export function SimpleHistoryList({ history, onSubmit, notify, busyTools = [], q
   readonly onSteerNow?: (index: number, text: string) => void;
   /** The queued bubble's 撤销 — the EXISTING recallSteer CAS seam. */
   readonly onRecallSteer?: (index: number, text: string) => void;
+  /** 146 走查弧 A（问题 2）：true 时普通通知（card:true 的注入卡除外）不在
+   *  本列表渲染——欢迎面的系统状态改走输入框上方的 BootSummaryBar（可见性
+   *  义务随迁：折叠行计数 + 明细都在摘要条里，非空面零改）。缺省 false =
+   *  旧行为。 */
+  readonly hidePlainNotices?: boolean;
 }): React.JSX.Element {
   // 133 #9（deepagents 8ea734a80 形）— 长史 resume 只挂尾窗（简洁面的单元
-  // =entry），向上滚/点击哨兵补水合。
-  const tail = useHistoryTailWindow(history.length);
+  // =entry），向上滚/点击哨兵补水合。146 走查弧 A：hidePlainNotices 在切片
+  // 之前滤（欢迎面的普通通知去摘要条，注入卡保留）。
+  const visibleHistory = hidePlainNotices
+    ? history.filter((e) => e.kind !== "notice" || e.card === true)
+    : history;
+  const tail = useHistoryTailWindow(visibleHistory.length);
   const tailStart = tail.hidden;
   return (
     <>
@@ -426,7 +471,7 @@ export function SimpleHistoryList({ history, onSubmit, notify, busyTools = [], q
           {historyHydrateLabel(tailStart)}
         </div>
       ) : null}
-      {history.slice(tailStart).map((entry, vi) => {
+      {visibleHistory.slice(tailStart).map((entry, vi) => {
         const i = tailStart + vi; // 全量索引——键用全局位（切片不改变键稳定性）
         return (
           // ui-review-r5 I4: the stable composite key (r2-P4's fix in the

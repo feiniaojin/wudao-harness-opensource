@@ -13,6 +13,8 @@ import { act } from "react";
 import { InputBox } from "../src/components/InputBox.js";
 import { SimpleComposer } from "../src/components/SimpleComposer.js";
 import { SimpleApprovalCard } from "../src/components/SimpleApprovalCard.js";
+import { ComposerMore } from "../src/components/ComposerMore.js";
+import type { FileOpsClient } from "../src/file-ops.js";
 // F9: the shared visual-suite seams (mount/unmount).
 import { mount, unmount } from "./css-test-utils.js";
 
@@ -165,20 +167,21 @@ describe("M64-visual §2 → inkline — InputBox: the composer card", () => {
     expect(c.querySelector(".composer-tools .composer-right button.send")).not.toBeNull();
   });
 
-  // Final-review F2 → M79b: the paperclip is LIVE now — it opens the image
-  // picker (the hidden input's click), disabled only while offline. The
-  // mounted-drafts count rides the chip (asserted in m79b-images).
-  it("the attach chip opens the image picker (M79b); offline it stands down", () => {
+  // Final-review F2 → M79b → 146 走查弧 A：附件双钮合一——一个「附件」chip
+  // 开一个不限类型的 picker，按 MIME 分道（图片→图片轨，其余→文件轨；拖放
+  // 同一路由）。disabled only while offline。计数 = 两轨之和（m79b/ω99-55 钉）。
+  it("the merged attach chip opens one type-free picker (146); offline it stands down", () => {
     const c = mount(<InputBox {...INPUT_PROPS} />);
     const clip = c.querySelector(".composer-tools button.chip.attach") as HTMLButtonElement;
     expect(clip).not.toBeNull();
     expect(clip.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true"); // P5: decorative
     expect(clip.disabled).toBe(false);
-    expect(clip.title).toContain("添加图片");
+    expect(clip.title).toContain("添加附件");
     const input = c.querySelector(".composer input[type=file]") as HTMLInputElement;
     expect(input).not.toBeNull();
-    expect(input.getAttribute("accept")).toBe("image/*");
+    expect(input.hasAttribute("accept")).toBe(false); // 不限类型——按 MIME 分道
     expect(input.hasAttribute("multiple")).toBe(true);
+    expect(c.querySelector(".composer-tools button.chip.attachfile")).toBeNull(); // 双钮退役
     const offline = mount(<InputBox {...INPUT_PROPS} connected={false} />);
     expect((offline.querySelector("button.chip.attach") as HTMLButtonElement).disabled).toBe(true);
   });
@@ -249,7 +252,7 @@ describe("M65-space §2 — InputBox: no standing hint below the composer", () =
   });
 });
 
-describe("inkline Task 7 — SimpleComposer: the chip toolbar + the inline .ctx", () => {
+describe("inkline Task 7 → 146 走查弧 A — SimpleComposer: the chip toolbar + the inline .ctx", () => {
   const COMPOSER_PROPS = {
     busy: false,
     mode: "workspace" as const,
@@ -263,24 +266,40 @@ describe("inkline Task 7 — SimpleComposer: the chip toolbar + the inline .ctx"
     onDraftApplied: vi.fn(),
   };
 
-  it("renders NO `.shield-row`; the permission entry is a `.chip` inside the card's tools row", () => {
+  it("renders NO `.shield-row`; 146 toolbarCompact — the inline permission chip is gone, the ⋯ (controlsMore) owns it", () => {
     const c = mount(<SimpleComposer {...COMPOSER_PROPS} />);
     expect(c.querySelector(".shield-row")).toBeNull();
-    expect(c.querySelector(".composer-tools .pop > button.chip")).not.toBeNull();
+    // 146：简洁面工具行不再内联权限 chip（收进「⋯ 更多」）。
+    expect(c.querySelector(".composer-tools .pop > button.chip")).toBeNull();
+    expect(c.querySelector(".composer-tools button.chip.attach")).not.toBeNull();
   });
 
-  it("the chip opens the `.pop .menu` with the three tiers; auto carries the 需确认 badge", async () => {
-    const c = mount(<SimpleComposer {...COMPOSER_PROPS} />);
-    // The shield trigger (not the 📎 chip that now leads the row).
-    const chip = c.querySelector(".composer-tools .pop > button.chip") as HTMLButtonElement;
+  it("the ⋯ popup (controlsMore) opens the four tiers flat; auto carries the 需确认 badge", async () => {
+    const more = (
+      <ComposerMore
+        connected={true}
+        client={{ fileTree: async () => ({ entries: [] }), fileRead: async () => ({ content: "", truncated: false, totalBytes: 0, lines: 0, language: "ts" }) } as FileOpsClient}
+        root="/w"
+        onPickWorkspace={() => {}}
+        onOpenOtherWorkspace={() => {}}
+        mode="workspace"
+        onShield={() => {}}
+        sideAskArmed={false}
+        onToggleSideAsk={() => {}}
+        sideAskAvailable={false}
+      />
+    );
+    const c = mount(<SimpleComposer {...COMPOSER_PROPS} controlsMore={more} />);
+    const trigger = c.querySelector(".composer-tools .pop.more-pop > button.chip.more") as HTMLButtonElement;
+    expect(trigger).not.toBeNull();
     await act(async () => {
-      chip.click();
+      trigger.click();
     });
-    const menu = c.querySelector(".pop .menu") as HTMLElement;
+    const menu = c.querySelector(".pop .menu.composer-more") as HTMLElement;
     expect(menu).not.toBeNull();
-    const items = [...c.querySelectorAll(".pop .mi")] as HTMLButtonElement[];
+    const items = [...c.querySelectorAll(".composer-more .mi[data-mode]")] as HTMLButtonElement[];
     expect(items.map((m) => m.getAttribute("data-mode"))).toEqual(["ask", "workspace", "auto", "plan"]);
-    expect(c.querySelector(".pop .mi .warned")?.textContent).toContain("需确认");
+    expect(c.querySelector('.composer-more .mi[data-mode="auto"] .warned')?.textContent).toContain("需确认");
   });
 
   it("the context readout is the inline `.ctx` beside send: 12px ring + mono ▲N.Nk", () => {

@@ -5,6 +5,7 @@
 // 组件内解构」：actions/drafts/sideLane/modelDefaults/roots 五个整对象 +
 // 独标量缝——App 的同名变量原样喂入，JSX 逐字节同形（145 M5/蓝图 P3-5）。
 import type { Dispatch, SetStateAction } from "react";
+import { useCallback } from "react";
 import type { DriverStatus, HistoryEntry, SettingsStatus, SlashCommandInfo, UiClient } from "../protocol.js";
 import type { ComposerView } from "@wudao-org/engine/viewmodel";
 import type { LaneView } from "../use-lane-view.js";
@@ -50,7 +51,7 @@ export function SimpleShell(props: {
 }): React.JSX.Element {
   const { client, status, view, history, connected, commands, actions, notify, drafts, editDraft, sideLane, modelDefaults, roots, composerVM, viewModel, gateStatus, refreshGateStatus, inputHistory, setInputHistory, onHistoryOpenFile, armFaceSwap, setUiMode, scrollSeed, onScrollReport } = props;
   const { onSubmit, onInterrupt, onCycleMode, onAnswerPermission, onRecallSteer, onSteerNow, onDetachTool, onAnswerAskUser, onShield, onDraftApplied } = actions;
-  const { onBufferChange, onImagesChange, onImageSeedApplied, onFilesChange, onFileSeedApplied, seedDraft, imageSeed, fileSeed } = drafts;
+  const { onBufferChange, onImagesChange, onImageSeedApplied, onFilesChange, onFileSeedApplied, seedDraft, setSeedDraft, draftRef, imageSeed, fileSeed } = drafts;
   const { sideQas, askSideQuestion, promoteSideQa } = sideLane;
   const { pickModel, persistModelDefault, recentModels, persistEffortProviderDefault } = modelDefaults;
   const { panelRoot, bootRoot, switchPanelRoot, onOpenOtherWorkspace, rootCard, onAgentRootSwitch, onAgentRootKeep } = roots;
@@ -69,6 +70,16 @@ export function SimpleShell(props: {
   // the modal).
   // 144 P4 §1（模式切换去重载）：scrollSeed/滚动位镜像报告穿层进
   // 简洁面——与共享列同一镜像，换面时 armFaceSwap 读到它的现值。
+  // 146 弧 C（复走查 1）：摘要条 [去信任] 的行动入口——预填 /trust 进输入框
+  // （既有 seedDraft 缝，/edit 同路；用户可见可改再发送——信任是重大动作，
+  // 预填不代发）。泊车草稿非空时不覆盖，改 toast 指路。
+  const onTrustAction = useCallback((): void => {
+    if (draftRef.current.trim() !== "") {
+      notify("输入框有未发送的内容，未替你填入——清空后点「去信任」，或直接输入 /trust", "info");
+      return;
+    }
+    setSeedDraft((cur) => ({ text: "/trust", nonce: (cur?.nonce ?? 0) + 1 }));
+  }, [draftRef, notify, setSeedDraft]);
   return (
     <SimpleMode
       status={simpleStatus}
@@ -139,6 +150,7 @@ export function SimpleShell(props: {
       onAgentRootSwitch={onAgentRootSwitch}
       onAgentRootKeep={onAgentRootKeep}
       fileOpsClient={client}
+      onTrustAction={onTrustAction}
       inputHistory={inputHistory} onInputHistory={setInputHistory}
       {...(editDraft !== null ? { draft: editDraft } : seedDraft !== null ? { draft: seedDraft } : {})}
       {...(imageSeed !== null ? { imageSeed } : {})}

@@ -538,16 +538,19 @@ describe("WorkspaceChip + controlsLead（极简工作空间切换）", () => {
 describe("simple-mode workspace switch（App wiring）", () => {
   const RECENTS = [{ path: "/w/proj-b", lastUsed: "2026-08-26T00:00:00Z" }];
 
-  it("极简模式：chip 在 .composer-tools 内 📎 之前，标签=当前根 basename；选 recents → 两根一起切（137：无确认卡）", async () => {
+  it("极简模式：工作区收进「⋯ 更多」弹出（146 弧 A 工具行收敛），分节头带当前根 basename；选 recents → 两根一起切（137：无确认卡）", async () => {
     const h = await connectedSimpleApp(RECENTS);
-    const chip = h.container.querySelector(".composer-tools button.chip.work") as HTMLButtonElement;
-    expect(chip).not.toBeNull();
-    expect(chip.textContent).toContain("wudao-harness"); // agentRootStatus 回的 ROOT basename
-    const attach = h.container.querySelector(".composer-tools button.attach") as HTMLElement;
-    expect(chip.compareDocumentPosition(attach) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    click(chip);
-    await drain(h, RECENTS, "simple"); // 菜单打开 → recentWorkspaces 应答
-    click(h.container.querySelector(".ws-menu .ws-item"));
+    // 146 走查弧 A：WorkspaceChip 退役，工作区切换是「⋯ 更多」弹出的分节。
+    const more = h.container.querySelector(".composer-tools button.chip.more") as HTMLButtonElement;
+    expect(more).not.toBeNull();
+    click(more);
+    await drain(h, RECENTS, "simple"); // 弹出打开 → recentWorkspaces 应答
+    const head = h.container.querySelector(".composer-more .lang-head[data-section='workspace']") as HTMLElement;
+    expect(head?.textContent).toContain("wudao-harness"); // agentRootStatus 回的 ROOT basename
+    const row = [...h.container.querySelectorAll(".composer-more .mi")]
+      .find((mi) => mi.getAttribute("title") === "/w/proj-b") as HTMLButtonElement;
+    expect(row).not.toBeUndefined();
+    click(row);
     // 137 两跳链：panelRootSet 回执后 agentRootSwitch 才出线——逐轮排空。
     for (let i = 0; i < 4 && opFrames(h).some((f) => !h.answered.has(f.id)); i += 1) {
       await drain(h, [], "simple");

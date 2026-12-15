@@ -95,11 +95,14 @@ describe("ω99-305 — the overlay family owns focus (source census)", () => {
     expect(gaps, `modal-cards without tabIndex:\n${gaps.join("\n")}`).toEqual([]);
   });
 
-  it("every modal-card's file has a focus mechanism (.focus() on open)", () => {
+  it("every modal-card's file has a focus mechanism (.focus() on open, or 145 下弧 useFocusTrap)", () => {
     const filesWithCards = [...new Set(cards.map((c) => c.file))];
     const silent = filesWithCards.filter((name) => {
       const f = files.find((x) => x.endsWith(`/${name}`)) as string;
-      return !/\.focus\(\)/.test(contents.get(f) as string);
+      // 145 下弧 focus trap：家族焦点治理收编 useFocusTrap（初始焦点+还焦+
+      // Tab 困层一体，容器/首钮策略由 options 声明）——钉随契约演进：直书
+      // .focus() 的旧机制与 hook 新机制都算数，删掉两者才红。
+      return !/\.focus\(\)/.test(contents.get(f) as string) && !/useFocusTrap\(/.test(contents.get(f) as string);
     });
     expect(silent, `dialog files with no focus pull:\n${silent.join("\n")}`).toEqual([]);
   });

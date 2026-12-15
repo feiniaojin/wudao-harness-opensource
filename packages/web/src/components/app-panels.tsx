@@ -78,9 +78,9 @@ import { ComputerActionsPanel, aggregateComputerActions } from "./ComputerAction
 // SchedulesPanel（面板是纯展示层——动作 op 与回执在 App 缝）。数据源是
 // .wudao 调度存储的读面 op——只读渲染，与模型上下文无关。
 import { SchedulesPanel, schedulesPanelModel } from "./SchedulesPanel.js";
-// ui-review-r1: I1 focus return, I5 the shared empty hero, P3 the topbar /
-// tab-strip icon glyphs.
-import { useFocusReturn } from "../use-focus-return.js";
+// ui-review-r1: I1 focus return（145 下弧：会话拣选器/新对话确认走 useFocusTrap
+// 的泛化实现）, I5 the shared empty hero, P3 the topbar / tab-strip icon glyphs.
+import { useFocusTrap } from "../use-focus-trap.js";
 import { EmptyHero } from "./EmptyHero.js";
 import { WorkspaceChip } from "./WorkspaceChip.js";
 import { isConversationEmpty } from "./SimpleMode.js";
@@ -164,7 +164,7 @@ export function SessionPicker({ rows, onPick, onClose, onSearch, activeId = null
   const [hits, setHits] = useState<readonly SessionSearchHit[] | null>(null);
   // stale 守卫：本地递增 seq，慢应答迟到（seq 已旧）即丢。
   const searchSeq = useRef(0);
-  const qRef = useRef<HTMLInputElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
   // ω99-151: IME 组合态——组合期列表的 ↑↓/Enter/Esc 让位，查询也不发
   // （拼音打到一半不搜；组合完 onCompositionEnd 补发一次）。
   const imeRef = useRef<ImeGuardState>({ composing: false, endedAt: 0 });
@@ -182,12 +182,9 @@ export function SessionPicker({ rows, onPick, onClose, onSearch, activeId = null
   // UI-5 C9 姊妹: the rows' id namespace for aria-activedescendant (the pop
   // keeps DOM focus; SRs follow the pointed row). Scoped by useId.
   const listId = useId();
-  // ui-review-r1 I1: BEFORE the pop's focus effect (same declaration-order
-  // rule as FileSearch) — the 📋 trigger gets its focus back on close.
-  useFocusReturn();
-  useEffect(() => {
-    qRef.current?.focus();
-  }, []);
+  // ui-review-r1 I1 + 145 下弧 focus trap：📋 触发位捕获/还焦；初始焦点=
+  // 卡内首个正 tab 位（查询框——拣选器输入优先），Tab 困层。
+  useFocusTrap(popRef, { initialFocus: "first" });
   useEffect(() => {
     setSel(0); // every (re)load of the rows resets the cursor to the top row
   }, [rows]);
@@ -359,6 +356,7 @@ export function SessionPicker({ rows, onPick, onClose, onSearch, activeId = null
         role="dialog"
         aria-label="会话列表"
         tabIndex={-1}
+        ref={popRef}
         onClick={(e) => e.stopPropagation()}
         // ω99-151: 组合起止落进守卫状态（组合事件从输入框冒泡可达）。
         onCompositionStart={() => { imeRef.current = imeStart(imeRef.current); }}
@@ -376,7 +374,6 @@ export function SessionPicker({ rows, onPick, onClose, onSearch, activeId = null
         {/* ω99-283（续，标记见上）：回收站视图藏搜索框（搜索是主列表的面）。 */}
         {!trashView ? (
           <input
-            ref={qRef}
             className="session-q"
             type="text"
             placeholder="搜索所有会话内容…"
@@ -695,13 +692,9 @@ export const providerCardLabel = (gate: SettingsStatus | null, provider: string 
 export function NewChatConfirm({ onChoose }: { onChoose: (yes: boolean) => void }): React.JSX.Element {
   const resolved = useRef(false);
   const ref = useRef<HTMLDivElement>(null);
-  // UI-5 INFO-2: the focus-return sweep — the + trigger gets its focus back
-  // when the confirm resolves (declared BEFORE the steal effect, per the
-  // FileSearch declaration-order rule).
-  useFocusReturn();
-  useEffect(() => {
-    ref.current?.focus();
-  }, []);
+  // UI-5 INFO-2 + 145 下弧 focus trap：+ 触发位捕获/还焦，初始焦点钉层卡
+  // （危险层 fail-closed——ClearConfirm 同律），Tab 困层。
+  useFocusTrap(ref, { initialFocus: "container" });
   const choose = (yes: boolean): void => {
     if (resolved.current) return;
     resolved.current = true;

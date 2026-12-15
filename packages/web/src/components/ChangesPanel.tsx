@@ -9,6 +9,7 @@
 // 数据）。纯展示组件——聚合纯函数 export 供 App 的 chip 与测试共用。
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { HistoryChange, HistoryEntry } from "../protocol.js";
+import { useFocusTrap } from "../use-focus-trap.js";
 import { IconChevronDown, IconChevronRight } from "./icons.js";
 // ω99-288: #2 — 改动明细精读面：detail 从等宽原文字墙升为分色渲染
 // （DiffText，纯排版——数据仍走结构化 changes，216 裁定不变）；文件行徽标
@@ -131,9 +132,10 @@ function RevertConfirm({ path, onChoose }: {
 }): React.JSX.Element {
   const resolved = useRef(false);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.focus();
-  }, []);
+  // 145 下弧 focus trap（嵌套层）：初始焦点钉层卡（危险层 fail-closed）；
+  // Tab 困层；关出还焦——捕获位=面板内点开确认的按钮（此前关出焦点坠
+  // body，面板 Esc 元素级句柄随之失活）。
+  useFocusTrap(ref, { initialFocus: "container" });
   const choose = (yes: boolean): void => {
     if (resolved.current) return;
     resolved.current = true;
@@ -184,9 +186,9 @@ function GroupRevertConfirm({ count, onChoose }: {
 }): React.JSX.Element {
   const resolved = useRef(false);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.focus();
-  }, []);
+  // 145 下弧 focus trap（嵌套层）：RevertConfirm 同律（危险层 fail-closed +
+  // 关出还焦回面板）。
+  useFocusTrap(ref, { initialFocus: "container" });
   const choose = (yes: boolean): void => {
     if (resolved.current) return;
     resolved.current = true;
@@ -405,9 +407,9 @@ export function ChangesPanel({ agg, onClose, onRevert }: {
   const ref = useRef<HTMLDivElement>(null);
   // ω99-314: 待确认的恢复请求（null = 无弹框）。
   const [pendingRevert, setPendingRevert] = useState<{ readonly path: string; readonly sha: string } | null>(null);
-  useEffect(() => {
-    ref.current?.focus();
-  }, []);
+  // 145 下弧 focus trap：chip 触发位捕获/还焦（此前面板关出焦点坠 body）；
+  // 初始焦点钉层卡（信息层=层首），Tab 困层；嵌套确认弹框自持 trap。
+  useFocusTrap(ref, { initialFocus: "container" });
   return (
     <>
     <div className="scrim">

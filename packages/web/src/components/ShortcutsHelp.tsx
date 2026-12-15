@@ -4,11 +4,11 @@
 // z 走 var(--z-modal)），内容渲染 shortcut-registry.ts 的单一数据源——
 // 帮助层不自带任何键位文案，改表即改面。? 的全局监听（useShortcutsHelpKey）
 // 与 InputBox 的 Esc 守卫同一套纪律：输入焦点在输入框（含 IME 组合）不
-// 触发、已有弹层开着不抢键；Esc / 点遮罩关闭，关出焦点经 useFocusReturn
-// 归还触发元素。密度档零自有 CSS——尺寸全部 var(--*) token，简洁/Buddy
+// 触发、已有弹层开着不抢键；Esc / 点遮罩关闭，关出焦点经 useFocusTrap
+// （useFocusReturn 的泛化）归还触发元素。密度档零自有 CSS——尺寸全部 var(--*) token，简洁/Buddy
 // 舒展档与 IDE 档同一张表自动换档（144 P4 §3 的既定纪律）。
 import React, { useEffect, useRef } from "react";
-import { useFocusReturn } from "../use-focus-return.js";
+import { useFocusTrap } from "../use-focus-trap.js";
 import { SHORTCUT_SECTIONS } from "./shortcut-registry.js";
 
 /** ？ 键唤起的守卫判定（A 层纯函数，测试直驱）：裸 ？（无修饰键）才唤起；
@@ -57,11 +57,9 @@ export function ShortcutsHelp({ onClose }: {
   readonly onClose: () => void;
 }): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
-  // 先捕获触发元素再自己抢焦点（ContextMenu 的声明序纪律）。
-  useFocusReturn();
-  useEffect(() => {
-    ref.current?.focus();
-  }, []);
+  // 145 下弧 focus trap：捕获 ？ 触发位、初始焦点钉层卡（信息层=层首；卡内
+  // 无正 tab 位，Tab 由 trap 钉在卡上不落遮罩后方）、关出还焦。
+  useFocusTrap(ref, { initialFocus: "container" });
   // Esc 在 window 收（ContextMenu 同款：焦点落在面板内任意处都可关），
   // defaultPrevented 让路——设置页等页面级 Esc 先处理过的不二次消费。
   useEffect(() => {

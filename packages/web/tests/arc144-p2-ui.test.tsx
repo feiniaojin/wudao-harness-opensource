@@ -69,18 +69,21 @@ function type(ta: HTMLTextAreaElement, text: string): void {
 }
 
 describe("144 P2 ① — 双 composer 共享控件层（同一控件两面同 class）", () => {
-  it("共享控件族：两面渲染同一批控件且 class 逐一同名（附件双钮/工具行/发送键/输入面）", () => {
+  it("共享控件族：两面渲染同一批控件且 class 逐一同名（附件钮/工具行/发送键/输入面）——146 附件双钮合一", () => {
     const adv = mount(<InputBox {...ADVANCED} />);
     const simple = mount(<SimpleComposer {...SIMPLE} />);
     // The shared control set — same selector, same className, both faces.
+    // 146 走查弧 A：附件 image/file 双钮合一为单个「附件」chip（两面同改）。
     const pick = (c: HTMLElement, sel: string): string => (c.querySelector(sel) as HTMLElement).className;
-    for (const sel of [".composer-ta", ".chip.attach", ".chip.attachfile", ".composer-right .send"]) {
+    for (const sel of [".composer-ta", ".chip.attach", ".composer-right .send"]) {
       const a = adv.querySelector(sel);
       const s = simple.querySelector(sel);
       expect(a, `advanced missing ${sel}`).not.toBeNull();
       expect(s, `simple missing ${sel}`).not.toBeNull();
       expect(pick(adv, sel), `${sel} class diverges between faces`).toBe(pick(simple, sel));
     }
+    expect(adv.querySelectorAll(".composer input[type=file]").length).toBe(1);
+    expect(simple.querySelectorAll(".composer input[type=file]").length).toBe(1);
     // The card shell itself is one vocabulary.
     expect(adv.querySelector(".inputarea > .composer")).not.toBeNull();
     expect(simple.querySelector(".inputarea > .composer")).not.toBeNull();
@@ -111,7 +114,6 @@ describe("144 P2 ① — 双 composer 共享控件层（同一控件两面同 cl
     for (const c of [adv, simple]) {
       expect(c.querySelector(".chip.interrupt")).not.toBeNull();
       expect((c.querySelector(".chip.attach") as HTMLButtonElement).disabled).toBe(true);
-      expect((c.querySelector(".chip.attachfile") as HTMLButtonElement).disabled).toBe(true);
     }
   });
 
@@ -299,7 +301,8 @@ describe("144 P2 ④ — placeholder/title/aria 括注全角归一（census + �
     expect(srcOf("components/EffortSelector.tsx")).toContain('title="推理强度（会话内，下一轮生效）"');
     expect(srcOf("components/TopBar.tsx")).toContain('title="新对话（清空当前会话）"');
     expect(srcOf("components/ProviderDetail.tsx")).toContain('placeholder="id（字母开头，如 my-gateway）"');
-    expect(srcOf("components/InputBox.tsx")).toContain('title="添加图片（最多 9 张，总量 ≤ 20MiB；也可直接拖入）"');
+    // 146 走查弧 A：附件双钮合一——全角括注归一的形随新文案钉。
+    expect(srcOf("components/InputBox.tsx")).toContain('title="添加附件（图片或文件，最多各 9 张/个；也可直接拖入）"');
     expect(srcOf("components/ToolCallCard.tsx")).toContain('"（无参数摘要）"');
     expect(srcOf("components/ToolCallCard.tsx")).toContain('"（无输出）"');
   });
