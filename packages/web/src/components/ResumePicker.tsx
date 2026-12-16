@@ -21,7 +21,7 @@ import { useRef, useState } from "react";
 import type { SessionRow } from "../protocol.js";
 import { useFocusTrap } from "../use-focus-trap.js";
 import { IconSearch } from "./icons.js";
-import { SessionGroupHead, SessionListEmpty, relativeTime, sessionGroup, sessionPreview, sessionTitle, sessionTitleTip } from "./session-vocab.js";
+import { SessionGroupHead, SessionListEmpty, groupedRowTime, relativeTime, sessionGroup, sessionPreview, sessionTitle, sessionTitleTip } from "./session-vocab.js";
 
 export function ResumePicker({ rows, onPick, onCancel, intent = "resume" }: {
   rows: readonly SessionRow[];
@@ -136,7 +136,10 @@ export function ResumePicker({ rows, onPick, onCancel, intent = "resume" }: {
                       <span className="rank">{`${g.start + i + 1})`}</span>
                       <span className="pick-title">{sessionTitle(r)}</span>
                       <span className="meta">{`${r.messages} 条消息`}</span>
-                      <span className="meta">{relativeTime(r.mtime)}</span>
+                      {/* 146 弧 D（时间语义去重）：分组行走 groupedRowTime
+                          （今天组 HH:mm / 非今天组不显——天语义归组头）；上方
+                          搜索平铺无组头，relativeTime 照旧。 */}
+                      <span className="meta">{groupedRowTime(r.mtime)}</span>
                     </span>
                     <span className="pick-preview">{sessionPreview(r)}</span>
                   </button>

@@ -540,7 +540,10 @@ describe("statecover E — ResumePicker row copy", () => {
     expect(rows[0]?.textContent).not.toContain("4 msg");
     expect(rows[1]?.textContent).toContain("新对话"); /* 146 弧 B：三梯末位换形（裸 id8 退役，「新对话 · 」+ id 前 4 位弱标识；144 P4 补预览行——空档「（空会话）」同侧栏词源） */
     expect(rows[1]?.textContent).not.toContain("暂无会话"); /* 旧行级 fallback 退役 */
-    expect(rows[1]?.textContent).toContain("2026-08-15"); /* 相对时间梯：一周外落 ISO 日期（144 P3 并轨） */
+    /* 146 弧 D 收据重录：分组行（2026-08-15 落「更早」组）不再显行内时间——
+       天语义归组头；一周外 ISO 日期只在无组头语境可见（relativeTime 梯本体
+       ——归档箱行/搜索平铺，弧 D 套件钉）。 */
+    expect(rows[1]?.textContent).not.toContain("2026-08-15");
     expect([...c.querySelectorAll(".btnrow button")].some((b) => b.textContent === "取消 (Esc)")).toBe(true);
   });
 });

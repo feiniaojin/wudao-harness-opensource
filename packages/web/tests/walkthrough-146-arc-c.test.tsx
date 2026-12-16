@@ -223,16 +223,16 @@ describe("146 弧 C ③：工具名人话点名", () => {
 // ---------------------------------------------------------------------------
 describe("146 弧 C ④：绝对路径不直出", () => {
   it("humanizeAbsPath：/Users/… 段换 basename，全路径摘出（title 悬停用）", () => {
-    const out = humanizeAbsPath("已加载 ~/xdev/github/wudao-harness/packages/web 的规则");
+    const out = humanizeAbsPath("已加载 /Users/tester/xdev/github/wudao-harness/packages/web 的规则");
     expect(out.text).toBe("已加载 web 的规则");
-    expect(out.paths).toEqual(["~/xdev/github/wudao-harness/packages/web"]);
+    expect(out.paths).toEqual(["/Users/tester/xdev/github/wudao-harness/packages/web"]);
     const home = humanizeAbsPath("规则来自 /home/dev/project/.wudao/rules/x.md 生效");
     expect(home.text).toContain("x.md");
     expect(home.text).not.toContain("/home/dev");
   });
 
   it("未知通知带绝对路径（兜底族）：summary 压缩 + titleText 存原句；渲染面 title 悬停全路径", () => {
-    const raw = "已加载 ~/.wudao/rules/pin.md";
+    const raw = "已加载 /Users/tester/.wudao/rules/pin.md";
     const d = digestNoticeText(raw);
     expect(d.summary).toBe("已加载 pin.md");
     expect(d.titleText).toBe(raw);

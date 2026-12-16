@@ -211,3 +211,49 @@ export function digestCollapsedLine(d: BootDigest): string | null {
   }
   return parts.join(" · ");
 }
+
+// ---------------------------------------------------------------------------
+// 146 走查弧 D — 旧史条渲染期人话（终审验证说明的后续）
+// ---------------------------------------------------------------------------
+
+/**
+ * 历史通知条的展示形（146 弧 D）。复用判定记档：digestNoticeText 的词典
+ * 函数（trust 族全译/工具汇总/推理配置/绝对路径压缩）**可直接复用**为翻
+ * 译引擎；不能直接复用的是其 NoticeDigest 出形——那是折叠摘要条形
+ * （action/detailTools 服务 BootSummaryBar 的展开明细与行动钮），历史
+ * 胶囊是单行事实记录。故写本窄适配：只取 text（人话主句）、detailText
+ * （补充句，entry 无自带明细时进展开块）、title（原句——悬停可达，弧 C
+ * 「全路径悬停可达」同款诚实门）；action 不带（[去信任] 是 boot 当下的
+ * 行动，历史条是已发生的事实）；detailTools 不带（title 原句里工具清单
+ * 全量可达，不在胶囊里复刻明细列表）。
+ *
+ * 盘上纪律：append-only——旧 JSONL 原文一字不动，本函数只活在渲染路径
+ * （HistoryList 的 NoticeBubble/NoticeGroup）。未知族原样透传（不认识的
+ * 系统消息不假装翻译过——弧 A 同律），且不带 title（未翻译不制造悬停
+ * 噪音，弧 C「无路径通知不带 title 属性」同律）。
+ */
+export interface HistoryNoticeFace {
+  /** 人话主句（未知族 = 前缀剥离后的原文透传）。 */
+  readonly text: string;
+  /** 人话补充句（trust 族等；缺席 = summary 已说全）。 */
+  readonly detailText?: string;
+  /** 原句（做过翻译的条目才带——悬停可达持久化原文）。 */
+  readonly title?: string;
+}
+
+/**
+ * 单条历史通知文本 → 渲染期人话形。纯函数；判定「翻译过」= summary 与
+ * 剥前缀原文不同、或携带 detailText/titleText（词典家族的出形标记）。
+ */
+export function humanizeHistoryNotice(text: string): HistoryNoticeFace {
+  const classified = classifyNotice(text);
+  const d = digestNoticeText(text);
+  const translated =
+    d.summary !== classified.text || d.detailText !== undefined || d.titleText !== undefined;
+  if (!translated) return { text: d.summary };
+  return {
+    text: d.summary,
+    ...(d.detailText !== undefined ? { detailText: d.detailText } : {}),
+    title: classified.text,
+  };
+}

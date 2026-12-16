@@ -153,6 +153,19 @@ export function sessionGroup(iso: string, now: number = Date.now()): string {
   return "更早";
 }
 
+/** 146 走查弧 D（终审记档二：时间语义去重）——分组行的行内时间单元格。
+ *  分区头（今天/昨天/7 天内/更早）已承担天语义，行内再写「昨天/2 天前」
+ *  是语义复读；今天组显 HH:mm 钟点（组头管天、行管点），非今天组不显
+ *  （天语义全归组头）。只用于带日期分区头的渲染语境；未分组语境（归档
+ *  箱平铺/搜索结果平铺——那边 relativeTime 是唯一时间信号）不适用照旧。
+ *  不可解析 mtime → ""（relativeTime 同款诚实降级）。 */
+export function groupedRowTime(iso: string, now: number = Date.now()): string {
+  if (sessionGroup(iso, now) !== "今天") return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
 /** 144 P3 §1: the shared empty state — the tree-empty idiom (FileTree/
  *  sidebar 先例) rendered by BOTH the sidebar and the /resume picker:
  *  same control, same class, same word. */

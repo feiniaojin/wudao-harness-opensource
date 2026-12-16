@@ -39,6 +39,7 @@ import {
   SessionGroupHead,
   SessionListEmpty,
   dedupeEmptySessions,
+  groupedRowTime,
   relativeTime,
   sessionGroup,
   sessionTitle,
@@ -51,6 +52,7 @@ export {
   PREVIEW_CAP,
   SESSION_NAME_MAX_CHARS,
   dedupeEmptySessions,
+  groupedRowTime,
   isEmptySessionRow,
   relativeTime,
   sessionTitle,
@@ -467,7 +469,10 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
                       {schedIds !== undefined && schedIds.has(r.id) && r.lane !== "pet" ? (
                         <span className="sb-sched" title="这个会话有定时任务或提醒"><Icon name="clock" size={11} /></span>
                       ) : null}
-                      <span className="sb-when">{relativeTime(r.mtime)}</span>
+                      {/* 146 走查弧 D（终审记档二）：分组行的时间单元格换
+                          groupedRowTime——今天组显 HH:mm、非今天组不显（天
+                          语义归分区头，行内「昨天/2 天前」复读退役）。 */}
+                      <span className="sb-when">{groupedRowTime(r.mtime)}</span>
                       {/* ω99-251 — 等待授权徽标（「等你授权」）：行上恰一枚
                           状态徽标——等待压过未读（点回去应答一句，新进展自会看
                           见；248 晨间行压过 242 对账行的同款裁决）。pet 行永不
@@ -560,8 +565,10 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
       ) : null}
       {/* ω99-214: #2 — 侧栏底部「已归档 N」常驻折叠组（默认收起；计数为
           零时整组不渲染——空归档箱不出占位）。归档永不删数据：展开行同
-          sessionTitle/relativeTime 渲染，行点击=恢复，回活跃列表原时间
-          分组（分组逻辑零改，归档只是过滤器）。 */}
+          sessionTitle 渲染，行点击=恢复，回活跃列表原时间分组（分组逻辑
+          零改，归档只是过滤器）。146 弧 D：归档箱时间保持 relativeTime
+          梯——它无日期分区头可依（groupedRowTime 的分组语境缺席），
+          相对时间是行内唯一时间信号。 */}
       {archivedRows.length > 0 ? (
         <div className="sb-arch">
           <button

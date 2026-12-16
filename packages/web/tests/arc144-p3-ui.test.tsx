@@ -77,7 +77,7 @@ describe("144 P3 ① — 会话列表双形收敛（SessionSidebar ↔ ResumePic
     expect(srcOf("components/app-panels.tsx")).not.toMatch(/export function sessionPreview\(/);
   });
 
-  it("弹框行并轨词源：标题三梯 + 相对时间（ISO formatMtime 退役）；rank/消息计数保留（刻意差异）", () => {
+  it("弹框行并轨词源：标题三梯 + 分组时间单元格（ISO formatMtime 退役；146 弧 D：非今天组不显行内时间）；rank/消息计数保留（刻意差异）", () => {
     const named = row({ name: "修 bug 计划", mtime: new Date(Date.now() - 3 * 86_400_000).toISOString() });
     const c = mount(
       <ResumePicker rows={[named, row({ name: undefined, firstUser: "", id: "bbbbbbbb-0000" })]} onPick={() => {}} onCancel={() => {}} />,
@@ -85,7 +85,9 @@ describe("144 P3 ① — 会话列表双形收敛（SessionSidebar ↔ ResumePic
     const rows = [...c.querySelectorAll(".pickrow")];
     expect(rows).toHaveLength(2);
     expect(rows[0]?.textContent).toContain("修 bug 计划");
-    expect(rows[0]?.textContent).toContain("3天前"); // 相对时间梯（旧 ISO 串退役）
+    /* 146 弧 D（时间语义去重）收据重录：3 天前行落「7 天内」组——行内
+       「3天前」复读退役（天语义归组头 .sb-g），旧 ISO 串同样不直出。 */
+    expect(rows[0]?.textContent).not.toContain("3天前");
     expect(rows[0]?.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
     expect(rows[0]?.textContent).toContain("7 条消息"); // 弹框刻意保留的计数
     expect(rows[0]?.querySelector(".rank")?.textContent).toBe("1)"); // 数字拣选契约保留

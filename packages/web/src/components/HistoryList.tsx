@@ -31,6 +31,9 @@ import { firstLine } from "../log.js";
 import { IconChevronDown, IconChevronRight, IconCheck } from "./icons.js";
 import { Icon } from "./Icon.js";
 import { classifyNotice, type ClassifiedNotice, type NoticeVariant } from "../notice-variant.js";
+// 146 走查弧 D：旧史条渲染期人话——0.5.84 时代持久化的英文 boot 史条在
+// 胶囊渲染时过 boot-digest 词典（盘上 JSONL 原文不动，title 悬停可达）。
+import { humanizeHistoryNotice } from "../boot-digest.js";
 import type { StampedNotice } from "./app-consts.js";
 // M76-ux2 §2: the long-output cap + its 展开/收起 toggle — the SAME contract
 // the unified tool card renders (one cap module, two shells).
@@ -289,7 +292,18 @@ const noticeOf = (entry: NoticeEntry): ClassifiedNotice => {
 
 function NoticeBubble({ entry }: { readonly entry: NoticeEntry }): React.JSX.Element {
   const [open, setOpen] = useState(false);
-  const hasDetail = entry.detail !== undefined && entry.detail.length > 0;
+  // 146 走查弧 D（终审验证说明的后续）：渲染期人话——旧英文 boot 史条过
+  // boot-digest 词典换人话形（append-only：盘上原文不动，原句经 title 悬停
+  // 可达）；未知族原样透传（face.text === notice.text，零变化）。
+  const face = humanizeHistoryNotice(entry.text);
+  // 人的补充句只填 entry 自带明细的空位（boot 族史条本就单行无 detail；
+  // 两者并存时 entry.detail 是持久化的完整事实，优先）。
+  const humanDetail =
+    face.detailText !== undefined && (entry.detail === undefined || entry.detail.length === 0)
+      ? face.detailText
+      : undefined;
+  const hasDetail =
+    (entry.detail !== undefined && entry.detail.length > 0) || humanDetail !== undefined;
   // ω99-288（续，标记见上）: the diff form's data gate — ONLY a receipt
   // carrying structured changes takes the colored renderer (its detail is
   // the driver's own diff dialect by construction); every other detail
@@ -300,7 +314,8 @@ function NoticeBubble({ entry }: { readonly entry: NoticeEntry }): React.JSX.Ele
   // 前缀（见 src/notice-variant.ts）。
   // 144 P1（⚠️ 前缀清退）：本地戳入的通知带显式 variant（app-consts
   // StampedNotice），优先读；classifyNotice 退为兜底（wire 侧历史条目
-  // 与运行时拼串仍可带前缀）。
+  // 与运行时拼串仍可带前缀）。变体读点不随弧 D 人话化改动（stamped 优先
+  // 契约保持——词典只管文本）。
   const notice = noticeOf(entry);
   return (
     <div className="entry-notice">
@@ -309,9 +324,11 @@ function NoticeBubble({ entry }: { readonly entry: NoticeEntry }): React.JSX.Ele
         data-variant={notice.variant}
         data-multiline={notice.text.includes("\n") ? "" : undefined}
         data-receipt={isReceiptNotice(notice.text) ? "" : undefined}
+        // 146 弧 D：翻译过的条目带原句悬停（持久化原文一悬即达）。
+        {...(face.title !== undefined ? { title: face.title } : {})}
       >
         {notice.variant === "warn" ? <Icon name="triangle-alert" size={11} /> : notice.variant === "ok" ? <IconCheck size={11} className="ic" /> : null}
-        {notice.text}
+        {face.text}
         {hasDetail ? (
           <button type="button" className="notice-exp" aria-expanded={open} aria-label={open ? "收起通知全文" : "展开通知全文"} onClick={() => setOpen(!open)}>
             {open ? <IconChevronDown size={11} /> : <IconChevronRight size={11} />}
@@ -322,7 +339,7 @@ function NoticeBubble({ entry }: { readonly entry: NoticeEntry }): React.JSX.Ele
         isDiffDetail ? (
           <DiffText detail={entry.detail ?? ""} className="notice-detail" />
         ) : (
-          <div className="notice-detail">{entry.detail}</div>
+          <div className="notice-detail">{humanDetail ?? entry.detail ?? ""}</div>
         )
       ) : null}
     </div>
@@ -479,11 +496,14 @@ function NoticeGroup({ text, entries }: { readonly text: string; readonly entrie
   // 折叠串在头行就带警示语气，不必展开逐条看）。
   // 144 P1：折叠头取首条的显式 variant（同文折叠 ⇒ 同语气）。
   const notice = entries.length > 0 ? noticeOf(entries[0] as NoticeEntry) : classifyNotice(text);
+  // 146 弧 D：折叠头同过渲染期人话（同文折叠 ⇒ 同翻译；组键仍按盘上原文
+  // 归组——groupToolRuns 的 e.text 比较不受展示层影响）。
+  const face = humanizeHistoryNotice(text);
   return (
     <div className="noticegroup" data-open={open}>
       <button type="button" className="grp-head" data-variant={notice.variant} aria-expanded={open} onClick={() => setOpen(!open)}>
         {notice.variant === "warn" ? <Icon name="triangle-alert" size={11} /> : notice.variant === "ok" ? <IconCheck size={11} className="ic" /> : null}
-        <span className="text">{notice.text}</span>
+        <span className="text" {...(face.title !== undefined ? { title: face.title } : {})}>{face.text}</span>
         <span className="count">{` ×${entries.length}`}</span>
         <span className="exp">{open ? <IconChevronDown size={11} /> : <IconChevronRight size={11} />}</span>
       </button>

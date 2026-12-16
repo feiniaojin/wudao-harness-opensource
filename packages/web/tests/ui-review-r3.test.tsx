@@ -615,7 +615,11 @@ describe("notice in-flow placement (0.3.4 反馈)", () => {
 // P1 — the sidebar's relative-time tick.
 // ---------------------------------------------------------------------------
 describe("ui-review-r3 P1 — stale relative times", () => {
-  it("a 61s fake-timer advance re-renders 2分钟前 → 3分钟前 (one interval, no refetch)", async () => {
+  it("a 61s fake-timer advance re-renders 短会话 · 2分钟前 → 3分钟前 (one interval, no refetch)", async () => {
+    // 146 弧 D 收据重录：时间单元格换 groupedRowTime（今天组显 mtime 的
+    // HH:mm——恒定值，不随 tick 变）；tick 的可观察面挪到问候级行标题
+    // 「短会话 · <相对时间>」（sessionTitle 内嵌 relativeTime，仍是
+    // render-time 读 Date.now()——不 tick 就冻结的 P1 病灶不变）。
     vi.useFakeTimers();
     const sessions = vi.fn(() =>
       Promise.resolve([
@@ -633,11 +637,11 @@ describe("ui-review-r3 P1 — stale relative times", () => {
       // ω99-147: modelLabel prop retired with the footer's ModelSelector
     );
     await act(async () => {}); // the mount load resolves
-    expect(c.querySelector(".sb-when")?.textContent).toBe("2分钟前");
+    expect(c.querySelector(".sb-t")?.textContent).toBe("短会话 · 2分钟前");
     act(() => {
       vi.advanceTimersByTime(61_000);
     });
-    expect(c.querySelector(".sb-when")?.textContent).toBe("3分钟前");
+    expect(c.querySelector(".sb-t")?.textContent).toBe("短会话 · 3分钟前");
     expect(sessions).toHaveBeenCalledTimes(1); // a re-render, not a refetch
   });
 });

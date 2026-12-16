@@ -198,6 +198,17 @@
 .buddy .chat::-webkit-scrollbar { width: 6px; }
 .buddy .chat::-webkit-scrollbar-thumb { background: var(--hair-3); border-radius: var(--radius-sm); } /* 119：同上 */
 .buddy .chat::-webkit-scrollbar-track { background: transparent; }
+/* 146 走查弧 D（终审记档一：底缘硬裁半行）——列表底缘渐隐遮罩。滚动视口
+   高度非行高整倍数时，底缘最后一行被硬裁成半行（走查观感=渲染事故）；遮罩
+   把硬裁线换成 8px 渐隐（深度=既有底 padding --sp-2：滚到底时渐隐只落在
+   padding 上、末行文字不受淡）。mask 固定于滚动视口底缘、内容从其下滚过
+   ——零布局参与、滚动语义零改；排在 ω99-178 首Match 锚（原 .sb-list 规则）
+   之后，同 ω99-201 排布纪律。渐隐锚色借 var(--bg)：mask 只读 alpha（token
+   必不透明），色值无观感意义——hex 门下不写裸黑色字面量。 */
+.buddy .sb-list {
+  -webkit-mask-image: linear-gradient(to bottom, var(--bg) calc(100% - 8px), transparent);
+  mask-image: linear-gradient(to bottom, var(--bg) calc(100% - 8px), transparent);
+}
 .sb-i {
   display: flex;
   align-items: center;

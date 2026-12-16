@@ -123,21 +123,35 @@ describe("T8 墨线 §3 — SessionSidebar shell", () => {
     expect([...c.querySelectorAll(".sb-i")].map((i) => i.className)).toEqual(["sb-i on", "sb-i"]);
   });
 
-  it("rows fold under date-group headers 今天 → 昨天 → 7 天内 → 更早; rows are single-line title + relative time", async () => {
-    const rows = [
-      row({ id: "today-row-001", mtime: new Date(Date.now() - 5 * 60_000).toISOString() }),
-      row({ id: "yesterday-002", mtime: new Date(Date.now() - 30 * 3_600_000).toISOString() }),
-      row({ id: "week-row-0003", mtime: new Date(Date.now() - 3 * 86_400_000).toISOString() }),
-      row({ id: "old-row-00004", mtime: new Date(Date.now() - 30 * 86_400_000).toISOString() }),
-    ];
-    const c = mountSidebar({ client: sessionsClient(rows) });
-    await act(async () => {});
-    expect([...c.querySelectorAll(".sb-g")].map((g) => g.textContent)).toEqual(["今天", "昨天", "7 天内", "更早"]);
-    // 墨线 §3 单行截断: the row is title (146 弧 C：双空落「新对话」) + time —
-    // no preview block.
-    const first = c.querySelector(".sb-i");
-    expect(first?.querySelector(".sb-t")?.textContent).toBe("新对话"); // 146 弧 C：弱标识后缀退役
-    expect(first?.querySelector(".sb-when")?.textContent).toBe("5分钟前");
+  it("rows fold under date-group headers 今天 → 昨天 → 7 天内 → 更早; rows are single-line title + time cell (146 弧 D：今天组 HH:mm / 非今天组不显)", async () => {
+    // 146 弧 D（时间语义去重）收据重录：分组行时间单元格换 groupedRowTime
+    // ——fake 系统时间钉正午，绕开真机午夜窗（00:0x 跑测时 5 分钟前行落
+    // 昨天组的天然抖动）。
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 16, 12, 0, 0));
+    try {
+      const rows = [
+        row({ id: "today-row-001", mtime: new Date(Date.now() - 5 * 60_000).toISOString() }),
+        row({ id: "yesterday-002", mtime: new Date(Date.now() - 30 * 3_600_000).toISOString() }),
+        row({ id: "week-row-0003", mtime: new Date(Date.now() - 3 * 86_400_000).toISOString() }),
+        row({ id: "old-row-00004", mtime: new Date(Date.now() - 30 * 86_400_000).toISOString() }),
+      ];
+      const c = mountSidebar({ client: sessionsClient(rows) });
+      await act(async () => {});
+      expect([...c.querySelectorAll(".sb-g")].map((g) => g.textContent)).toEqual(["今天", "昨天", "7 天内", "更早"]);
+      // 墨线 §3 单行截断: the row is title (146 弧 C：双空落「新对话」) + time —
+      // no preview block.
+      const first = c.querySelector(".sb-i");
+      expect(first?.querySelector(".sb-t")?.textContent).toBe("新对话"); // 146 弧 C：弱标识后缀退役
+      expect(first?.querySelector(".sb-when")?.textContent).toBe("11:55"); // 今天组显钟点（组头管天、行管点）
+      // 非今天组（昨天/7 天内/更早）：行内不显——天语义归组头，「昨天/3天前」复读退役。
+      const items = [...c.querySelectorAll(".sb-i")];
+      expect(items[1]?.querySelector(".sb-when")?.textContent).toBe("");
+      expect(items[2]?.querySelector(".sb-when")?.textContent).toBe("");
+      expect(items[3]?.querySelector(".sb-when")?.textContent).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("the search row (click AND Enter) fires onOpenSearch; the footer renders NO model picker even with model props gone", async () => {
@@ -162,21 +176,29 @@ describe("T8 墨线 §3 — SessionSidebar shell", () => {
 });
 
 describe("M78-buddy §2 — SessionSidebar", () => {
-  it("loads rows from client.sessions() on mount: name-or-id8 title + relative time", async () => {
-    const rows = [
-      row({ id: "aaaaaaaa-bbbb", name: "修 bug", firstUser: "x".repeat(60), mtime: new Date(Date.now() - 5 * 60_000).toISOString() }),
-      row({ id: "ccccdddd-eeee", firstUser: "解释一下这段代码", mtime: new Date(Date.now() - 3 * 3_600_000).toISOString() }),
-    ];
-    const c = mountSidebar({ client: sessionsClient(rows) });
-    await act(async () => {});
-    const items = [...c.querySelectorAll(".sb-i")] as HTMLElement[];
-    expect(items.length).toBe(2);
-    expect(items[0]?.querySelector(".sb-t")?.textContent).toBe("修 bug");
-    expect(items[0]?.querySelector(".sb-when")?.textContent).toBe("5分钟前");
-    // ω99-147: 无名 → firstUser 首行顶上（「解释一下这段代码」恰 8 字不截）；
-    // id8 只剩双空回退，会话列表不再满列会话 ID。
-    expect(items[1]?.querySelector(".sb-t")?.textContent).toBe("解释一下这段代码");
-    expect(items[1]?.querySelector(".sb-when")?.textContent).toBe("3小时前");
+  it("loads rows from client.sessions() on mount: name-or-id8 title + time cell (146 弧 D：今天组 HH:mm)", async () => {
+    // 146 弧 D 收据重录：两行都在今天组（5 分钟前/3 小时前）——fake 正午钉
+    // 确定性（真机 00-03 点跑测时 3 小时前行落昨天组的天然抖动绕开）。
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 16, 12, 0, 0));
+    try {
+      const rows = [
+        row({ id: "aaaaaaaa-bbbb", name: "修 bug", firstUser: "x".repeat(60), mtime: new Date(Date.now() - 5 * 60_000).toISOString() }),
+        row({ id: "ccccdddd-eeee", firstUser: "解释一下这段代码", mtime: new Date(Date.now() - 3 * 3_600_000).toISOString() }),
+      ];
+      const c = mountSidebar({ client: sessionsClient(rows) });
+      await act(async () => {});
+      const items = [...c.querySelectorAll(".sb-i")] as HTMLElement[];
+      expect(items.length).toBe(2);
+      expect(items[0]?.querySelector(".sb-t")?.textContent).toBe("修 bug");
+      expect(items[0]?.querySelector(".sb-when")?.textContent).toBe("11:55");
+      // ω99-147: 无名 → firstUser 首行顶上（「解释一下这段代码」恰 8 字不截）；
+      // id8 只剩双空回退，会话列表不再满列会话 ID。
+      expect(items[1]?.querySelector(".sb-t")?.textContent).toBe("解释一下这段代码");
+      expect(items[1]?.querySelector(".sb-when")?.textContent).toBe("09:00");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("orders by mtime desc and caps the list at 50 rows", async () => {
