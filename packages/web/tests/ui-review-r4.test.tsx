@@ -297,10 +297,20 @@ describe("ui-review-r4 I3 — tree + viewer refetch on reconnect", () => {
     const socket1 = h.server.socket;
     expect(opFrames(h).some((o) => o.op.op === "fileTree" && o.op.path === "")).toBe(true);
     // Drop and reconnect: banner in Chinese, then a full replay (reset → epoch).
-    act(() => {
-      socket1.serverClose(1006, "");
-    });
-    expect(h.container.textContent).toContain("连接断开(close 1006) — 正在重连");
+    // 2026-12-16 迟滞门：横幅持续 reconnecting ≥1.5s 才亮（用户实报闪烁修）
+    // ——fake timers 在 close 前开（effect 注册门计时器时必须已被接管）。
+    vi.useFakeTimers();
+    try {
+      act(() => {
+        socket1.serverClose(1006, "");
+      });
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
+      expect(h.container.textContent).toContain("连接断开(close 1006) — 正在重连");
+    } finally {
+      vi.useRealTimers();
+    }
     await act(async () => {
       h.timers[0]?.();
       h.server.socket.serverOpen();

@@ -205,10 +205,21 @@ describe("statecover A2 — statusline stale marker", () => {
     });
     const strip = () => c.querySelector(".statusline") as HTMLElement;
     expect(strip().hasAttribute("data-stale")).toBe(false); // connected: fresh
-    act(() => {
-      server.socket.serverClose(1006, "");
-    });
-    expect(c.textContent).toContain("正在重连"); // the quiet banner is up
+    // 2026-12-16 迟滞门：quiet 横幅持续 reconnecting ≥1.5s 才亮（用户实报
+    // 闪烁修）——fake timers 在 close 前开再走满门宽；stale 标记吃裸状态
+    // 保持即时（它是暗淡指示，非横幅）。
+    vi.useFakeTimers();
+    try {
+      act(() => {
+        server.socket.serverClose(1006, "");
+      });
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
+      expect(c.textContent).toContain("正在重连"); // the quiet banner is up
+    } finally {
+      vi.useRealTimers();
+    }
     expect(strip().hasAttribute("data-stale")).toBe(true); // the row is marked
     await act(async () => {
       timers[0]?.();

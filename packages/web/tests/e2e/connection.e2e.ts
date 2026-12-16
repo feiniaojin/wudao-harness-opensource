@@ -37,7 +37,9 @@ describe("@e2e @slow 断连重连（SSE 语义）：server 死→横幅→server
     await page.expectText(".entry", "断连前的回复", 15_000);
 
     // ② 杀 server：SSE 连接被终结 → error+CONNECTING（浏览器原生自动重连
-    //    进行中）→ 「连接断开 — 正在重连」横幅立即在场。
+    //    进行中）→ 「连接断开 — 正在重连」横幅在 1.5s 迟滞门后在场（2026-12-16
+    //    用户实报闪烁修：瞬断不闪屏，持续断线才亮；expectVisible 的 10s 窗
+    //    覆盖门宽）。
     await page.expectGone(".banner.quiet", 1_000).catch(() => {});
     const kill = fx as E2EFixture;
     await kill.server.close();

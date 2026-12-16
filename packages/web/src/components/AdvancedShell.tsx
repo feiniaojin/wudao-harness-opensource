@@ -3,6 +3,10 @@
 // chatColumn 经 children 位线程化）。Props 走「hook 结果整传 + 组件内解构」：
 // layout（use-panel-layout 全量）/roots（use-workspace-roots）/modified
 //（use-agent-modified）三整对象——JSX 逐字节同形。
+// 147 走查弧 E（问题 2）：新增中央空态「最近打开」的持有与接线（recent
+// -files-store 读写 + activeTab touch 效应）——F2 的「纯搬家」章就此止步，
+// 本文件自此有自己的状态（仅此一件）。
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { UiClient } from "../protocol.js";
 import type { LaneView } from "../use-lane-view.js";
@@ -13,6 +17,13 @@ import { FileTree } from "./FileTree.js";
 import { FileViewer } from "./FileViewer.js";
 import { IconFolder, IconFileText, IconClose } from "./icons.js";
 import { PANEL_W_MIN, panelWMax } from "./app-consts.js";
+// 147 走查弧 E（问题 2）：中央空态「最近打开」的持久层（读写 + 按根过滤）。
+import {
+  readRecentFiles,
+  recentFilesOfRoot,
+  touchRecentFile,
+  writeRecentFiles,
+} from "../recent-files-store.js";
 
 /** The advanced shell — the Cursor-style three-panel grid (M74-ide §3). */
 export function AdvancedShell(props: {
@@ -34,6 +45,25 @@ export function AdvancedShell(props: {
   } = layout;
   const { panelRoot, bootRoot, onOpenOtherWorkspace, switchPanelRoot: onSwitchWorkspace } = roots;
   const { agentModifiedRef, agentModifiedKey, onClearAgentModified } = modified;
+  // 147 走查弧 E（问题 2）：中央空态「最近打开」——(根, 相对路径) 对的
+  // per-viewer 持久层（recent-models-store 范式）。写点 = 激活 tab 的文件
+  // （打开与切换都 touch——最近在前）；面板根切换重读（条目按根过滤，跨根
+  // 垃圾永不入场）。磁盘↔内存镜像走 writeRecentFiles 的 as-persisted 返回。
+  const [recentFiles, setRecentFiles] = useState(() => recentFilesOfRoot(readRecentFiles(), panelRoot));
+  useEffect(() => {
+    setRecentFiles(recentFilesOfRoot(readRecentFiles(), panelRoot));
+  }, [panelRoot]);
+  const activeTabPath = activeTab?.path;
+  const activeTabIsDir = activeTab?.isDir ?? false;
+  useEffect(() => {
+    if (activeTabPath === undefined || activeTabIsDir) return; // 文件才记（目录 tab 是导航不是内容）
+    setRecentFiles(
+      recentFilesOfRoot(
+        writeRecentFiles(touchRecentFile(readRecentFiles(), panelRoot, activeTabPath)),
+        panelRoot,
+      ),
+    );
+  }, [activeTabPath, activeTabIsDir, panelRoot]);
   return (
     <>
       {/* M74-ide §3: the advanced shell is a Cursor-style three-panel grid
@@ -155,6 +185,8 @@ export function AdvancedShell(props: {
             refreshEpoch={view.historyEpoch} /* ui-review-r4 I3: a reset replay refetches the open tab（弧 C：被看车道的重放） */
             onClose={closeActiveTab} /* 墨线 T11: the head's × rides the SAME closeTab the tabbar's × does */
             onPrefill={onPrefill} /* ω99-148: the viewer's「改这段」chip rides the /edit draft seam (M63 §D) */
+            recentFiles={recentFiles} /* 147 弧 E：空态最近打开行（按当前面板根过滤） */
+            onOpenRecent={(p) => openTab(p, false)} /* 与树行/调色板同一开页缝 */
           />
         </div>
         <div className="ide-cell ide-right">

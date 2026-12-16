@@ -170,8 +170,10 @@ describe("session picker (M76-ux2 §3)", () => {
     expect(btn?.getAttribute("aria-label")).toBe("会话列表");
     // §3 placement: between the + new-chat and the ◐/⚙ pair (P3: named by
     // aria-label — the glyphs are SVG now).
+    // 147 弧 E（receipts 重录）：顶栏图标分组细分隔进场——空串位 = aria-hidden
+    // 的 .tb-sep（会话组|视图组|应用组两条边界）。
     const topbar = [...h.container.querySelectorAll(".topbar > *")];
-    expect(topbar.map((t) => t.getAttribute("aria-label") ?? "")).toEqual(["", "新对话", "会话列表", "审查专注", "切换主题", "用量监控", "设置"]); // 146 弧 C：监控钮可达名写实际内容 // 139：+监控
+    expect(topbar.map((t) => t.getAttribute("aria-label") ?? "")).toEqual(["", "新对话", "会话列表", "", "审查专注", "", "切换主题", "用量监控", "设置"]); // 146 弧 C：监控钮可达名写实际内容 // 139：+监控
 
     click(btn);
     await drain(h, {});

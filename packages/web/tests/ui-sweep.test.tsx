@@ -103,7 +103,9 @@ describe("ui-sweep B/N2 — hover excludes the selected state (.on/.sel)", () =>
 
   it("an UNSELECTED composer chip still gets its hover band (the affordance survives the fix)", () => {
     expect(decl(".composer .chip:hover:not(:disabled):not(.on):not(.sel)", "background")).toBe("var(--surface-2)");
-    expect(decl(".composer .chip:hover:not(:disabled):not(.on):not(.sel)", "border-color")).toBe("transparent");
+    // 147 走查弧 E（chip 三形归一）：hover 边升 hair-2（旧 transparent 是
+    // 「胶囊帽」语言的残留——receipts 重录）。
+    expect(decl(".composer .chip:hover:not(:disabled):not(.on):not(.sel)", "border-color")).toBe("var(--hair-2)");
   });
 
   it("the selected chip keeps its NEUTRAL fill + hairline edge (what hover must not eat; 116 弧 A)", () => {

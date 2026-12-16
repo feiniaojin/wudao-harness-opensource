@@ -567,7 +567,7 @@ export function QueuedBubbles({ queued, onSteerNow, onRecallSteer }: {
   );
 }
 
-export const HistoryList = React.memo(function HistoryList({ history, onAction, onOpenFile, onForkTurn, notify, forkBadgeKeys, runningEditPaths, queued, onSteerNow, onRecallSteer }: {
+export const HistoryList = React.memo(function HistoryList({ history, onAction, onOpenFile, onForkTurn, notify, forkBadgeKeys, runningEditPaths, queued, onSteerNow, onRecallSteer, hidePlainNotices = false }: {
   history: readonly HistoryEntry[];
   /** statecover B1 — threaded to the ERROR entries' recovery button (the
    *  App's stable submit seam); see HistoryItem.onAction. */
@@ -606,18 +606,30 @@ export const HistoryList = React.memo(function HistoryList({ history, onAction, 
   /** The queued bubble's 「撤销」 — the EXISTING recallSteer CAS seam,
    *  migrated into the bubble's action chain（LiveArea 的 ⏳ 行 ↩ 同缝）. */
   onRecallSteer?: (index: number, text: string) => void;
+  /** 147 走查弧 E（问题 1）：true 时普通通知（card:true 的注入卡除外）不在
+   *  本列表渲染——高级面欢迎态的系统状态改走输入框上方的 BootSummaryBar
+   *  （可见性义务随迁；简洁面 SimpleHistoryList 146 弧 A 同款门）。缺省
+   *  false = 旧行为。 */
+  hidePlainNotices?: boolean;
 }): React.JSX.Element {
+  // 147 走查弧 E：hidePlainNotices 在分组/尾窗之前滤（与 SimpleHistoryList
+  // 同位）——欢迎面的普通通知去摘要条，注入卡保留。本组件内一切下游消费
+  // （分组/首答署名/岔开序号/键序）统一走滤后列表，键相对同一投影稳定。
+  const visible = useMemo(
+    () => (hidePlainNotices ? history.filter((e) => e.kind !== "notice" || e.card === true) : history),
+    [history, hidePlainNotices],
+  );
   // M72 §3 (research 38 §1, CC's transform/render split): the grouping is an
   // O(n) transform memoized on the history identity (App memoizes the concat
   // it passes down), kept APART from the render map — a streaming status
   // frame that changes no history re-renders zero rows instead of rebuilding
   // the pipeline per delta.
-  const rows = useMemo(() => groupToolRuns(history), [history]);
+  const rows = useMemo(() => groupToolRuns(visible), [visible]);
   // 墨玉 §D6：会话首回合的 assistant historyKey——只有那一轮显示署名名。
   const firstAssistantKey = useMemo(() => {
-    const first = history.findIndex((e) => e.kind === "assistant");
-    return first < 0 ? null : historyKey(history[first]!, first);
-  }, [history]);
+    const first = visible.findIndex((e) => e.kind === "assistant");
+    return first < 0 ? null : historyKey(visible[first]!, first);
+  }, [visible]);
   // ω99-258: grouped rows consume ≥1 history entries each — the user rows'
   // editTargetAt needs the HISTORY index, so carry a per-row offset (computed
   // on the rows identity, zero extra passes on streaming frames).
@@ -691,7 +703,7 @@ export const HistoryList = React.memo(function HistoryList({ history, onAction, 
                       showSigName={key === firstAssistantKey}
                       /* ω99-258: the fork face rides plain entry rows only — a
                        * group is tool/notice traffic, never a user turn. */
-                      forkN={onForkTurn !== undefined && row.entry.kind === "user" ? editTargetAt(history, rowOffsets[i] ?? i) : null}
+                      forkN={onForkTurn !== undefined && row.entry.kind === "user" ? editTargetAt(visible, rowOffsets[i] ?? i) : null}
                       fork={
                         forkBadgeKeys !== undefined && row.entry.kind === "user"
                           ? forkBadgeKeys.has(historyKey(row.entry, rowOffsets[i] ?? i))

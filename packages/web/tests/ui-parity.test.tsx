@@ -314,6 +314,11 @@ describe("ui-parity B — shell chrome", () => {
       await act(async () => {
         server.socket.serverClose(1006, "");
       });
+      // 2026-12-16 迟滞门：quiet 条持续 reconnecting ≥1.5s 才亮（瞬断不闪
+      // ——用户实报闪烁修；offline-notice-hysteresis.test.tsx 锁两界）。
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
       const quiet = container.querySelector(".banner.quiet");
       expect(quiet?.textContent).toContain("正在重连");
     } finally {

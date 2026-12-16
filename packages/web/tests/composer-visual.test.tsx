@@ -246,9 +246,19 @@ describe("M65-space §2 — InputBox: no standing hint below the composer", () =
     expect(c.querySelector(".inputarea > .hint")).toBeNull();
   });
 
-  it("offline: the offline notice rides the .hint line", () => {
-    const c = mount(<InputBox {...INPUT_PROPS} connected={false} />);
-    expect(c.querySelector(".inputarea > .hint")?.textContent).toContain("离线——正在等待服务恢复；草稿已保留");
+  it("offline: the offline notice rides the .hint line (2026-12-16 迟滞门：持续 ≥1.5s 才亮)", () => {
+    // 用户实报闪烁修：notice 走 useOfflineNotice 迟滞——mount 即断言会假红，
+    // 先走满门宽再钉（瞬断不亮由 offline-notice-hysteresis.test.tsx 锁）。
+    vi.useFakeTimers();
+    try {
+      const c = mount(<InputBox {...INPUT_PROPS} connected={false} />);
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
+      expect(c.querySelector(".inputarea > .hint")?.textContent).toContain("离线——正在等待服务恢复；草稿已保留");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

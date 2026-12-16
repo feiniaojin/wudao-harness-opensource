@@ -5,6 +5,10 @@
 import { MAX_RECONNECT_ATTEMPTS } from "../protocol.js";
 import { matrixReady } from "../wizard.js";
 import type { SettingsStatus, UiClient } from "../protocol.js";
+// 2026-12-16 用户实报闪烁修（同律加固）：reconnecting 次级条与输入框下的
+// 离线横幅同吃一个迟滞门——瞬断不亮，持续断线 ≥1.5s 才亮；gave-up 是终态
+// （不自翻回）保持即时。连接态裸真不动。
+import { useOfflineNotice } from "../use-offline-notice.js";
 
 export function AppBanners(props: {
   /** "checking" until the first settingsStatus reply resolves the gate. */
@@ -18,6 +22,8 @@ export function AppBanners(props: {
   readonly client: UiClient;
 }): React.JSX.Element | null {
   const { wizardGate, gateStatus, setWizardGate, connection, lastClose, reconnectAttempt, client } = props;
+  // 迟滞门只管「亮不亮」：闪断期（<1.5s）不亮；计数/文案仍随裸状态渲染。
+  const reconnectingShown = useOfflineNotice(connection === "reconnecting");
   return (
     <>
       {/* M63 §C: the browse-only banner — the wizard was skipped (or its key
@@ -31,7 +37,7 @@ export function AppBanners(props: {
           </button>
         </div>
       ) : null}
-      {connection === "reconnecting" ? (
+      {reconnectingShown ? (
         <div className="banner quiet" role="status">
           {/* ui-review-r4 P1: the reconnect banner joins the gave-up banner's
               Chinese (the two banners are one flow — an English/Chinese pair

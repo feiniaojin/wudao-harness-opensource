@@ -378,7 +378,9 @@ describe("ui-review-r2 I4 — the workspace pick (workspace-ux B1: panel re-root
     expect(hasOp(h, (o) => o.op === "agentRootSwitch" && o.path === "/w/proj-b")).toBe(true);
     // Still busy — nothing was interrupted（本 harness 答 applied:true → 成功
     // 文案；排队文案由 agent-root-card.test.tsx 的 busy 用例钉）。
-    expect(h.container.querySelector(".chat")?.textContent).toContain("工作区已切换（agent 工作目录已跟随）→ /w/proj-b");
+    // 147 弧 E（receipts 重录）：高级面欢迎态通知进摘要条明细。
+    click(h.container.querySelector(".bootbar-head"));
+    expect(h.container.querySelector(".bootbar-detail")?.textContent).toContain("工作区已切换（agent 工作目录已跟随）→ /w/proj-b");
   });
 
   it("an unsent draft survives a pick (no navigate anymore); the label follows the receipt", async () => {

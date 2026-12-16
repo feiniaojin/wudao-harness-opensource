@@ -160,6 +160,14 @@ async function pickOther(h: Harness, script: Script = {}): Promise<void> {
 
 const card = (h: Harness): Element | null => h.container.querySelector(".approval.agent-root");
 
+/** 147 弧 E（receipts 重录）：高级面欢迎态普通通知收进输入框上方摘要条
+ *  （简洁面 146 弧 A 同款语义）——「通知在场」的断言面从史区胶囊改为
+ *  展开后的摘要条明细。 */
+const noticeText = (h: Harness): string => {
+  click(h.container.querySelector(".bootbar-head"));
+  return h.container.querySelector(".bootbar-detail")?.textContent ?? "";
+};
+
 describe("137 — 选目录一次切换两个根（workspace-ux B3 确认卡退役）", () => {
   it("idle pick → panelRootSet 与 agentRootSwitch 先后出线、同一路径；无确认卡；成功通知在场", async () => {
     const h = await connectedApp({}, [{ path: PICK, lastUsed: "t" }]);
@@ -170,7 +178,7 @@ describe("137 — 选目录一次切换两个根（workspace-ux B3 确认卡退�
     expect(panel?.op.path).toBe(PICK);
     expect(agent?.op.path).toBe(PICK); // 同一路径跟随，agent 根不再留在旧目录
     expect(card(h)).toBeNull(); // 两步确认卡不再 arm
-    expect(h.container.querySelector(".chat")?.textContent).toContain("工作区已切换（agent 工作目录已跟随）");
+    expect(noticeText(h)).toContain("工作区已切换（agent 工作目录已跟随）");
     // 旧流程维持退役。
     expect(opFrames(h).some((f) => f.op.op === "switchWorkspace")).toBe(false);
   });
@@ -182,7 +190,7 @@ describe("137 — 选目录一次切换两个根（workspace-ux B3 确认卡退�
     await pickOther(h, { switchResult: { applied: false, queued: true } });
     expect(opFrames(h).some((f) => f.op.op === "agentRootSwitch" && f.op.path === PICK)).toBe(true);
     expect(card(h)).toBeNull();
-    expect(h.container.querySelector(".chat")?.textContent).toContain("工作区切换已排队——当前任务结束后生效");
+    expect(noticeText(h)).toContain("工作区切换已排队——当前任务结束后生效");
     expect(opFrames(h).some((f) => f.op.op === "switchWorkspace")).toBe(false);
   });
 
@@ -208,8 +216,9 @@ describe("137 — 选目录一次切换两个根（workspace-ux B3 确认卡退�
     }
     await flush();
     expect(card(h)).toBeNull();
-    expect(h.container.querySelector(".chat")?.textContent).toContain("agent 工作目录切换失败");
-    expect(h.container.querySelector(".chat")?.textContent).toContain("文件面板已切到 /w/proj-b");
+    const text = noticeText(h); // 一次展开（helper 是 toggle，二次调用会收起）
+    expect(text).toContain("agent 工作目录切换失败");
+    expect(text).toContain("文件面板已切到 /w/proj-b");
   });
 
   it("panelRootSet 失败 → 原失败通知，agentRootSwitch 不出线", async () => {
@@ -232,6 +241,6 @@ describe("137 — 选目录一次切换两个根（workspace-ux B3 确认卡退�
     }
     await flush();
     expect(opFrames(h).some((f) => f.op.op === "agentRootSwitch")).toBe(false);
-    expect(h.container.querySelector(".chat")?.textContent).toContain("切换失败");
+    expect(noticeText(h)).toContain("切换失败");
   });
 });

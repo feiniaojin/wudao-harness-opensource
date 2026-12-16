@@ -601,10 +601,21 @@ describe("App controls", () => {
     await act(async () => {
       authOk(server.socket, {}, [{ kind: "user", text: "before" }]);
     });
-    act(() => {
-      server.socket.serverClose(1006, "");
-    });
-    expect(container.textContent).toContain("连接断开(close 1006) — 正在重连");
+    // 2026-12-16 迟滞门：reconnecting 横幅持续 ≥1.5s 才亮（用户实报闪烁修；
+    // client 的重连计时器是注入收集器，fake timers 不影响其手动点火）。fake
+    // timers 必须在 close 前开——effect 注册门计时器时须已被接管。
+    vi.useFakeTimers();
+    try {
+      act(() => {
+        server.socket.serverClose(1006, "");
+      });
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
+      expect(container.textContent).toContain("连接断开(close 1006) — 正在重连");
+    } finally {
+      vi.useRealTimers();
+    }
     await act(async () => {
       timers[0]?.();
       server.socket.serverOpen();

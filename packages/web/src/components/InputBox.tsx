@@ -82,6 +82,9 @@ import { ModelSelector } from "./ModelSelector.js";
 import { EffortSelector } from "./EffortSelector.js";
 // ω99-151: IME 组合期键盘守卫的 A 层（纯函数）——两个 onKeyDown 的顶置接线。
 import { imeEnd, imeStart, imeSwallows, type ImeGuardState } from "./ime-guard.js";
+// 用户实报 2026-12-16：离线横幅随 SSE 瞬断高频闪烁——呈现走迟滞门（行为门
+// （submit disabled）仍吃裸 connected）。
+import { useOfflineNotice } from "../use-offline-notice.js";
 
 export interface InputBoxProps {
   readonly busy: boolean;
@@ -265,6 +268,8 @@ function mentionToken(line: string): string | undefined {
 export function InputBox(props: InputBoxProps): React.JSX.Element {
   const { busy, mode, commands, connected, onSubmit, onInterrupt, onShield, onCycleMode, draft, onDraftApplied, mention, onMentionApplied, history, onHistoryChange, idlePlaceholder, busyPlaceholder, controlsLead, controlsPrefix, controlsSuffix, slashChip, onSideAsk, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault, toolbarCompact, sideAskArmed, onSideAskArmedChange } = props;
   const [value, setValue] = useState("");
+  // 离线横幅迟滞（见文件头 import 注）：呈现门，不影响下方任何行为门。
+  const offlineNotice = useOfflineNotice(!connected);
   // doc-138: the controlled pair — the App-held history wins when given
   // (it survives this composer's unmounts); the local state is the
   // standalone-mount fallback (the TUI TextInput pattern).
@@ -967,8 +972,9 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
       {/* M65-space §2: the standing keys hint is gone — the line under the
           composer exists only in its two conditional states (the @-mention
           hint above, and the offline notice below, rendered only while
-          disconnected). */}
-      {!connected ? (
+          disconnected). 2026-12-16 闪烁修：notice 走迟滞门（≥1.5s 才亮），
+          connected 裸状态只喂行为门（send disabled）。 */}
+      {offlineNotice ? (
         <span className="hint">离线——正在等待服务恢复；草稿已保留</span>
       ) : null}
     </div>

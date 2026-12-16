@@ -395,7 +395,9 @@ describe("App wiring (M75-ux1 §1/§2)", () => {
         }
       });
     }
-    expect(h.container.querySelector(".chat")?.textContent).toContain("工作区已切换（agent 工作目录已跟随）→ /w/proj-b");
+    expect(h.container.querySelector(".chat")?.textContent).not.toContain("工作区已切换"); // 147 弧 E：欢迎态通知进摘要条
+    click(h.container.querySelector(".bootbar-head")); // 147 弧 E（receipts 重录）：展开摘要条明细
+    expect(h.container.querySelector(".bootbar-detail")?.textContent).toContain("工作区已切换（agent 工作目录已跟随）→ /w/proj-b");
     // The switcher follows the receipt: basename label, full-path tooltip.
     expect(h.container.querySelector(".ws-switcher .tree-root")?.textContent).toContain("proj-b");
     expect(h.container.querySelector(".ws-switcher")?.getAttribute("title")).toBe("/w/proj-b");
@@ -422,7 +424,10 @@ describe("App wiring (M75-ux1 §1/§2)", () => {
     await drain(h);
     click(h.container.querySelector(".ws-menu .ws-open-other"));
     await flush();
-    expect(h.container.querySelector(".chat")?.textContent).toContain("浏览器模式无法选择目录");
+    // 147 弧 E（receipts 重录）：高级面欢迎态（会话为空）的普通通知收进
+    // 输入框上方摘要条——简洁面 146 弧 A 同款语义。明细展开后可见原句。
+    click(h.container.querySelector(".bootbar-head"));
+    expect(h.container.querySelector(".bootbar-detail")?.textContent).toContain("浏览器模式无法选择目录");
     // Nothing was written — the other-dir path adds no recents row in v1.
     expect(opFrames(h).some((f) => f.op.op === "recentWorkspaces" && f.op.add !== undefined)).toBe(false);
   });

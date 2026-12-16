@@ -174,8 +174,14 @@ describe("改动面板「恢复到这里」(ω99-314)", () => {
       ( [...dialog.querySelectorAll("button")].find((b) => b.textContent === "恢复") as HTMLButtonElement)?.click();
     });
     await until(() => h.container.querySelector(".revert-confirm") === null, "dialog closed on refusal");
+    // 147 弧 E（receipts 重录）：高级面欢迎态通知进摘要条——拒答回执在展开
+    // 后的明细里可见（toast/notice 的可见性判据不变，落点随语言变更）。
+    await until(() => h.container.querySelector(".bootbar") !== null, "bootbar carries the refusal");
+    act(() => {
+      (h.container.querySelector<HTMLButtonElement>(".bootbar-head"))?.click();
+    });
     await until(
-      () => [...h.container.querySelectorAll(".notice-bub")].some((n) => (n.textContent ?? "").includes("等它停下来")),
+      () => (h.container.querySelector(".bootbar-detail")?.textContent ?? "").includes("等它停下来"),
       "refusal receipt visible",
     );
   });

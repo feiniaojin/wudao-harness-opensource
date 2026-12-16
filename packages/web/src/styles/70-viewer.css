@@ -90,14 +90,70 @@
   cursor: pointer;
 }
 /* The empty state (spec §3: centered, --text-3). */
-/* 墨玉 §C1：查看器域是代码面（mono），但空态文案是人话——显式回比例栈。 */
+/* 墨玉 §C1：查看器域是代码面（mono），但空态文案是人话——显式回比例栈。
+   147 走查弧 E（问题 2）：单行灰字升为三段构图——图标位 + 引导句 +
+   最近打开列表 + Ctrl+P 提示行（kbd 键帽）。列表行是路径（机器语）→
+   mono + 省略号 + title 全文；行宽上限让长路径不撑场。 */
 .fileviewer .viewer-empty {
   flex: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: var(--sp-2);
   color: var(--text-3);
   font-family: var(--font);
+  padding: var(--sp-4);
+}
+.fileviewer .viewer-empty-ic { color: var(--text-3); opacity: .7; }
+.fileviewer .viewer-empty-line { margin: 0; color: var(--text-2); font-size: var(--fs-body); }
+.fileviewer .viewer-recent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  max-width: min(32rem, 90%);
+}
+.fileviewer .viewer-recent-head {
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+  letter-spacing: .3px;
+}
+.fileviewer .viewer-recent-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--sp-1) / 2);
+}
+.fileviewer .viewer-recent-open {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: var(--fs-ui);
+  text-align: left;
+  padding: var(--sp-1) var(--sp-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.fileviewer button.viewer-recent-open:hover { background: var(--surface); color: var(--text-1); } /* 119：画布律 hover=+1 档 */
+.fileviewer .viewer-empty-hint { margin: var(--sp-2) 0 0; color: var(--text-3); font-size: var(--fs-ui); }
+.fileviewer .viewer-empty-hint kbd {
+  font-family: var(--mono);
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+  border: 1px solid var(--hair-1);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  padding: 0 var(--sp-1);
+  margin-right: var(--sp-1);
 }
 /* The binary placeholder card (spec §3). */
 .fileviewer .viewer-binary {

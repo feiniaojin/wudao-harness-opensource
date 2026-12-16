@@ -226,21 +226,32 @@ export function TopBar(props: {
           <IconSessions />
         </button>
       ) : null}
-      {/* 2026-08-26 §3.3: 审查专注 — advanced-only transient geometry (the
-          keyboard twin is Ctrl+Shift+\). aria-pressed carries the on/off
-          state; the snapshot-restore semantics live in toggleReviewFocus.
-          144 P4 §2：条件入面矩阵（chrome.reviewFocus）。 */}
+      {/* 147 走查弧 E（侧栏排版）：顶栏图标按功能分组加细分隔——会话组
+          （＋ 新对话 / 📋 会话列表）· 视图组（审查专注）· 应用组（主题 /
+          用量监控 / 设置）。分隔条只在「两组都各有一钮在场」的边界渲染
+          （buddy 面无会话/视图钮 → 零分隔；简洁面会话组|应用组一分隔；
+          高级面两分隔——走查实见 6 图标无分组）。 */}
       {chrome.reviewFocus ? (
-        <button
-          type="button"
-          className="icobtn"
-          aria-pressed={reviewFocus}
-          aria-label="审查专注"
-          title={reviewFocus ? "退出审查专注 (Ctrl+Shift+\\)" : "审查专注 (Ctrl+Shift+\\)"}
-          onClick={toggleReviewFocus}
-        >
-          <IconPanelLeft />
-        </button>
+        <>
+          <span className="tb-sep" aria-hidden={true} />
+          {/* 2026-08-26 §3.3: 审查专注 — advanced-only transient geometry (the
+              keyboard twin is Ctrl+Shift+\). aria-pressed carries the on/off
+              state; the snapshot-restore semantics live in toggleReviewFocus.
+              144 P4 §2：条件入面矩阵（chrome.reviewFocus）。 */}
+          <button
+            type="button"
+            className="icobtn"
+            aria-pressed={reviewFocus}
+            aria-label="审查专注"
+            title={reviewFocus ? "退出审查专注 (Ctrl+Shift+\\)" : "审查专注 (Ctrl+Shift+\\)"}
+            onClick={toggleReviewFocus}
+          >
+            <IconPanelLeft />
+          </button>
+        </>
+      ) : null}
+      {chrome.newChat || chrome.sessionPicker || chrome.reviewFocus ? (
+        <span className="tb-sep" aria-hidden={true} />
       ) : null}
       <button type="button" className="icobtn" aria-label="切换主题" title="切换主题（浅色/暗色）" onClick={onToggleTheme}>
         <IconTheme />

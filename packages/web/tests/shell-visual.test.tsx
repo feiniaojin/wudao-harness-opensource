@@ -242,11 +242,12 @@ describe("T9 墨线 — topbar session name + run badge", () => {
     });
     const bar = h.container.querySelector(".topbar") as HTMLElement;
     // The frozen child order the new-chat/session-picker/workspace-switcher
-    // suites pin: [sp, +, sessions, theme, settings] — the T9 content nests
-    // INSIDE .sp, never a new direct child.
+    // suites pin: [sp, +, sessions, sep, review, sep, theme, chart, settings]
+    // — the T9 content nests INSIDE .sp, never a new direct child. 147 弧 E
+    //（receipts 重录）：.tb-sep 细分隔进场（会话组|视图组|应用组两条边界）。
     expect(
       [...bar.children].map((c) => (c instanceof HTMLButtonElement ? c.getAttribute("aria-label") : c.className)),
-    ).toEqual(["sp", "新对话", "会话列表", "审查专注", "切换主题", "用量监控", "设置"]);
+    ).toEqual(["sp", "新对话", "会话列表", "tb-sep", "审查专注", "tb-sep", "切换主题", "用量监控", "设置"]);
     expect(bar.querySelector(".sp > .tb-name")).not.toBeNull();
     expect(bar.querySelector(".sp > .tb-run")).not.toBeNull();
     // The name/badge ARE the drag surface now (Tauri v2 checks the mousedown

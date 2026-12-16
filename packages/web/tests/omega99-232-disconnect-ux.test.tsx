@@ -105,6 +105,10 @@ describe("ω99-232 断线 UX — gave-up 终态的形态诚实处方", () => {
   it("reconnecting 横幅不回归：close token + 自动回放提示 + `(第 2/8 次)` 计数", async () => {
     const server = fakeServer();
     const { client, timers } = cappedClient(server);
+    // 2026-12-16 迟滞门：横幅持续 reconnecting ≥1.5s 才亮——fake timers 走满
+    // 门宽再钉（client 的手动重连计时器是注入收集器，不受影响）。
+    vi.useFakeTimers();
+    try {
     const container = mount(<App client={client} />);
     act(() => {
       client.connect();
@@ -116,6 +120,9 @@ describe("ω99-232 断线 UX — gave-up 终态的形态诚实处方", () => {
     act(() => {
       server.socket.serverClose(1006, "");
     });
+    act(() => {
+      vi.advanceTimersByTime(1500);
+    });
     // 第 1 次重连：quiet 横幅（计数自第 2 次起显示）+ 自动回放承诺。
     expect(container.textContent).toContain("连接断开(close 1006) — 正在重连");
     expect(container.textContent).toContain("重连后自动回放历史");
@@ -125,6 +132,9 @@ describe("ω99-232 断线 UX — gave-up 终态的形态诚实处方", () => {
     });
     expect(container.textContent).toContain(`（第 2/${MAX_RECONNECT_ATTEMPTS} 次）`); /* 144 P1：括注全角 */
     expect(container.textContent).toContain("连接断开(close 1006) — 正在重连");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("closed 卡：标题与「刷新页面重连」按钮保留 + 新出路句逐字 + close token", () => {

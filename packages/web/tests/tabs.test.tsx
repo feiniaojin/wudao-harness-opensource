@@ -339,9 +339,12 @@ describe("App center-panel tabs (M75-ux2 §3)", () => {
       await drain(h);
     }
     expect(tabPaths(h)).toEqual(listing[""]!.map((e) => e.name).slice(1)); // f00 (non-active) evicted
-    const bubs = [...h.container.querySelectorAll(".notice-bub")];
-    expect(bubs.length).toBeGreaterThan(0);
-    expect(bubs[bubs.length - 1]?.textContent).toBe("标签已满（10 个）：已关闭「f00.ts」");
+    // 147 弧 E（receipts 重录）：高级面欢迎态通知进摘要条——展开明细后
+    // 逐出回执点名被关的标签。
+    click(h.container.querySelector(".bootbar-head"));
+    const detail = [...h.container.querySelectorAll(".bootbar-detail .bootbar-item-line")];
+    expect(detail.length).toBeGreaterThan(0);
+    expect(detail[detail.length - 1]?.textContent).toContain("已关闭「f00.ts」");
   });
 
   it("Ctrl+W closes the active tab; Ctrl+Tab / Ctrl+Shift+Tab cycle with wrap; Ctrl+1~9 jump; with no tabs the keys are inert", async () => {

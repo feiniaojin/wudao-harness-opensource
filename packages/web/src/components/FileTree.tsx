@@ -461,12 +461,15 @@ export function FileTree({ client, workspaceRoot, bootRoot, selectedPath, onSele
         ) : null}
       </div>
       {/* M75-ux3 §7: the live filter — hides non-matching LOADED nodes while
-          typing; dirs survive on their own name or any matching descendant. */}
+          typing; dirs survive on their own name or any matching descendant.
+          147 走查弧 E（侧栏排版）：占位符说全话（旧「过滤…」被走查读成
+          截断句）——宽度以 box-sizing:border-box + width:100% 的不截断契约为
+          钉（70-viewer.css 的 .tree-filter input）。 */}
       <div className="tree-filter">
         <input
           type="text"
           value={filter}
-          placeholder="过滤…"
+          placeholder="按名称过滤文件…"
           aria-label="过滤文件树"
           onChange={(e) => setFilter(e.target.value)}
         />

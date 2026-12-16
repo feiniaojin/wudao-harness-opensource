@@ -486,9 +486,17 @@ details.reasoning[open] .body { max-height: 220px; overflow-y: auto; }
 .hero .hero-actions {
   margin-top: var(--sp-4);
   display: flex;
+  /* 147 走查弧 E（问题 3）：主/次 CTA 同排基线统一——行轴显式居中，
+     双钮高度/内边距/行高走同一声明块（下方 .hero-act），主钮只改色不改
+     几何（:first-child 零几何覆写——尺寸一致性由「唯一声明块」保证）。 */
+  align-items: center;
   gap: var(--sp-2);
 }
 .hero .hero-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: var(--lh-ui);
   padding: var(--sp-1) var(--sp-3);
   border: 1px solid var(--hair-2);
   background: transparent;

@@ -120,19 +120,22 @@
 /* 墨玉 §C1：model id 是机器语——chip 标签走 mono 栈（人话 chip 走 --font）。 */
 .chip.model .chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
 .chip.model .caret { flex: none; }
-/* ui-parity B: inside the composer card the chips speak the mockup's quiet
-   pill language — borderless and transparent at rest (the card IS their
-   container), surface-2 on hover; the global .chip keeps its bordered tool
-   look everywhere else (settings pickers, the wizard). NOTE: this scoped
+/* 147 走查弧 E（问题 4）——chip 三形归一：composer 内的控件 chip（附件 /
+   / 命令 / 顺便问 / 权限档 / 模型名 / 强度）与全站 .chip 说同一种描边语
+   言——静息 = 透明底 + 全局 hair-1 描边（旧「胶囊帽」把边也透明掉，走查
+   实见三形：顺便问裸文本、选中档描边、模型名另一形）。本作用域只保留
+   「底透进卡面」一条（边交给上方全局 .chip 的 hair-1），hover/sel 均在
+   本族四态内（P2 四态：静息/hover/on·sel/disabled）。NOTE: this scoped
    base is (0,2,0) and sits AFTER the global `.chip.on/.sel` — the scoped
    re-declaration below carries the selected state; the block sits BEFORE
    the interrupt rules so the decl() first-match seam reads the base here. */
-.composer .chip { background: transparent; border-color: transparent; } /* 119：胶囊帽覆写退役——chip 角随全局 .chip 的 sm 档 */
+.composer .chip { background: transparent; } /* 底透进输入卡；描边走全局 .chip 的 hair-1（弧 E 归一） */
 /* N2 (UI-1 defer): the exclusion — NOT a specificity bump on the selected
    rule — because a selected chip keeps its neutral selected identity while
    the pointer is over it; only an unselected chip advertises its
-   clickability with the surface-2 hover band. */
-.composer .chip:hover:not(:disabled):not(.on):not(.sel) { background: var(--surface-2); border-color: transparent; color: var(--text-1); }
+   clickability. 147 弧 E：hover 底 surface-2（卡内嵌面 hover 档）+ hair-2
+   描边——与全局 .chip:hover 的边语言同拍，描边不再消失。 */
+.composer .chip:hover:not(:disabled):not(.on):not(.sel) { background: var(--surface-2); border-color: var(--hair-2); color: var(--text-1); }
 /* 墨玉 §D3：工作目录 chip 的根名可缩（标题挂全路径）。 */
 .composer-tools .chip.work { max-width: 12rem; }
 /* fix round 2 (review I1): the scoped quiet base above is (0,2,0) and LATER

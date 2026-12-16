@@ -53,7 +53,7 @@ function splitLines(content: string): string[] {
   return lines;
 }
 
-export function FileViewer({ client, path, isDir, onOpenPath, onReadFailed, refreshEpoch, onClose, onPrefill }: {
+export function FileViewer({ client, path, isDir, onOpenPath, onReadFailed, refreshEpoch, onClose, onPrefill, recentFiles, onOpenRecent }: {
   client: FileOpsClient;
   /** Workspace-relative path (null = nothing selected yet). */
   path: string | null;
@@ -81,6 +81,13 @@ export function FileViewer({ client, path, isDir, onOpenPath, onReadFailed, refr
    *  onPrefill → setEditDraft → InputBox applies + clears). Absent = the
    *  host declines the capability: selections stay chip-less, silently. */
   onPrefill?(text: string): void;
+  /** 147 走查弧 E（问题 2）：空态的「最近打开」行数据——工作区相对路径、
+   *  最近在前（宿主按当前面板根过滤喂入，recent-files-store 的读面）。
+   *  缺席/空数组 = 图标 + 引导句 + Ctrl+P 提示行照渲染，列表零行。 */
+  recentFiles?: readonly string[];
+  /** 一条最近文件的点击落点（宿主接 openTab(path, false)——与树/调色板同
+   *  一开页缝）。缺席 = 行渲染为纯文本（零崩溃门）。 */
+  onOpenRecent?(path: string): void;
 }): React.JSX.Element {
   const [state, setState] = useState<ViewState>({ s: "loading" });
   // M75-ux2 §11: the .md render mode — 预览 by default, re-armed per open
@@ -158,7 +165,46 @@ export function FileViewer({ client, path, isDir, onOpenPath, onReadFailed, refr
 
   let body: React.JSX.Element;
   if (path === null) {
-    body = <div className="viewer-empty">从左侧选择文件查看内容</div>;
+    // 147 走查弧 E（问题 2）：中央空态——图标位 + 最近打开列表（点击直达
+    // 开页缝）+ Ctrl+P 提示行；旧形单行灰字退役（走查判语「过弱」）。
+    // 「从左侧选择文件查看内容」原句保留为引导句（file-viewer 套件的钉）。
+    // 提示行写实际键位 Ctrl+P（use-panel-layout 的调色板和弦是 ctrl-only
+    // ——写 ⌘P 会指错路）。
+    const recents = recentFiles ?? [];
+    body = (
+      <div className="viewer-empty">
+        <span className="viewer-empty-ic" aria-hidden={true}>
+          <Icon name="file-text" size={16} />
+        </span>
+        <p className="viewer-empty-line">从左侧选择文件查看内容</p>
+        {recents.length > 0 ? (
+          <div className="viewer-recent">
+            <div className="viewer-recent-head">最近打开</div>
+            <ul className="viewer-recent-list">
+              {recents.map((p) => (
+                <li key={p} className="viewer-recent-item">
+                  {onOpenRecent !== undefined ? (
+                    <button
+                      type="button"
+                      className="viewer-recent-open"
+                      title={p}
+                      onClick={() => onOpenRecent(p)}
+                    >
+                      {p}
+                    </button>
+                  ) : (
+                    <span className="viewer-recent-open" title={p}>{p}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        <p className="viewer-empty-hint">
+          <kbd>Ctrl+P</kbd> 快速打开文件
+        </p>
+      </div>
+    );
   } else if (state.s === "loading") {
     body = <div className="viewer-empty">加载中…</div>;
   } else if (state.s === "error") {

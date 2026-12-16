@@ -105,10 +105,11 @@ describe("146 弧 D ①：侧栏列表底缘渐隐（硬裁半行退役）", () 
     expect(decl(".buddy .sb-list", "-webkit-mask-image")).toBe("linear-gradient(to bottom, var(--bg) calc(100% - 8px), transparent)");
   });
 
-  it("遮罩只挂列表不挂别处（渐隐深度与既有底 padding --sp-2 对齐的排布契约在源里记档）", () => {
+  it("遮罩落点账：sb-list 底缘渐隐（147 弧 E 起 + .ft-row 右缘渐隐；各 -webkit+标准双写）", () => {
     expect(STYLES).toMatch(/\.buddy \.sb-list \{\s*\n?\s*-webkit-mask-image: linear-gradient\(to bottom, var\(--bg\) calc\(100% - 8px\), transparent\);/);
-    // 唯一落点：mask 只出现在 sb-list 的底缘渐隐规则（别处零 mask 滥用）。
-    expect(STYLES.match(/mask-image:/g)?.length).toBe(2); // -webkit- 前缀 + 标准各一
+    // 落点账（147 弧 E receipts 重录）：sb-list 底缘渐隐（-webkit + 标准各一）
+    // + 弧 E 的 .ft-row .name 右缘渐隐（同双写）= 4。mask 语言仍只在这两处。
+    expect(STYLES.match(/mask-image:/g)?.length).toBe(4);
   });
 });
 

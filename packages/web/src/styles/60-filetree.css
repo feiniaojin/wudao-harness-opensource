@@ -176,7 +176,11 @@
   color: var(--text-1);
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  /* 147 走查弧 E（侧栏排版）：长名截断生硬 → 右缘 16px 渐隐（弧 D 侧栏
+     底缘同款 mask 语言；mask 只读 alpha，行 hover/选中底色照常透出）。
+     text-overflow 省略号退役——渐隐即截断指示；全文走行 title。 */
+  -webkit-mask-image: linear-gradient(to right, var(--bg) calc(100% - 16px), transparent);
+  mask-image: linear-gradient(to right, var(--bg) calc(100% - 16px), transparent);
 }
 .filetree .tree-node.file > .ft-row .name { font-weight: var(--fw-regular); }
 .filetree .tree-node.dir > .ft-row .name { font-weight: var(--fw-strong); }

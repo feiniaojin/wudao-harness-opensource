@@ -413,7 +413,10 @@ describe("144 P4 ④ — P3 遗留：拒绝族 toast-only（判据见弧报告 �
       }
     });
     expect(h.container.querySelector(".app-toast")?.textContent).toContain("主题切换未保存");
-    expect([...h.container.querySelectorAll(".notice-bub")].some((n) => n.textContent?.includes("主题切换未保存"))).toBe(true);
+    // 147 弧 E（receipts 重录）：高级面欢迎态通知进摘要条（note 面=展开后
+    // 的明细行）；toast 双呈现的判据不变。
+    click(h.container.querySelector(".bootbar-head"));
+    expect(h.container.querySelector(".bootbar-detail")?.textContent).toContain("主题切换未保存");
   });
 });
 

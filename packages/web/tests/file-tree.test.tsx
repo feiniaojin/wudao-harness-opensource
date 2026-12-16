@@ -308,7 +308,7 @@ describe("FileTree (M74-ide §2)", () => {
     const callsBefore = h.fileTree.mock.calls.length;
     const input = c.querySelector<HTMLInputElement>(".tree-filter input");
     expect(input).not.toBeNull();
-    expect(input?.placeholder).toBe("过滤…");
+    expect(input?.placeholder).toBe("按名称过滤文件…"); // 147 弧 E：占位符说全话（receipts 重录）
 
     type(input!, "app"); // case-insensitive name match on src/App.tsx
     expect(rootNames(c)).toEqual(["src"]); // src survives via its child…

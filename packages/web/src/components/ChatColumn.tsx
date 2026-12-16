@@ -34,6 +34,9 @@ import { PermissionModal } from "./PermissionModal.js";
 import { AskUserCards } from "./AskUserCards.js";
 import { SideQaLane } from "./SideQaLane.js";
 import { InputBox } from "./InputBox.js";
+// 147 走查弧 E（问题 1）：高级面欢迎态复用 146 弧 A 的可折叠摘要条——史区
+// 不再平铺工程原文通知（英文告警/绝对路径/MCP 全名）。
+import { BootSummaryBar } from "./BootSummaryBar.js";
 import type { InputHistory } from "../input-state.js";
 import { WorkspaceChip } from "./WorkspaceChip.js";
 import { isConversationEmpty } from "./SimpleMode.js";
@@ -116,6 +119,16 @@ export function ChatColumn(props: {
   const { pickModel, persistModelDefault, persistEffortProviderDefault, recentModels } = modelDefaults;
   const ask = status?.pendingPermission ?? null;
   const pendingAsk = status?.pendingAskUser ?? null;
+  // 147 走查弧 E（问题 1）：高级面欢迎态的摘要条门——与 146 弧 A 简洁面同款
+  // 语义（会话为空 + 普通 boot 通知在场），但只在高级面接线（147 走查对象是
+  // 高级面；buddy 面未被走查，本弧不越界改它的史区）。card:true 的注入卡是
+  // 内容不是系统状态，照旧在史区渲染。
+  const welcomeEmpty = isConversationEmpty(history);
+  const bootNotices =
+    uiMode === "advanced" && welcomeEmpty
+      ? history.filter((e) => e.kind === "notice" && e.card !== true).map((e) => (e as { kind: "notice"; text: string }).text)
+      : [];
+  const hidePlainNotices = uiMode === "advanced" && welcomeEmpty;
   return (
     <>
       <div className="chat" ref={chatRef} onScroll={onChatScroll}>
@@ -197,6 +210,9 @@ export function ChatColumn(props: {
           queued={viewingMain ? status?.queued : undefined}
           onSteerNow={onSteerNow}
           onRecallSteer={onRecallSteer}
+          /* 147 走查弧 E（问题 1）：高级面欢迎态普通通知去史区（可见性义务
+             随摘要条迁走——简洁面 146 弧 A 同款门）；非空面/buddy 面零改。 */
+          hidePlainNotices={hidePlainNotices}
         />
         {viewingMain && status?.planBoard != null ? (
           <PlanReview plan={status.planBoard} busy={busy} onSubmit={onSubmit} />
@@ -282,6 +298,10 @@ export function ChatColumn(props: {
         // 的同款接线，byte 级不重不漏。onPick/onOpenOther 复用 App 级既有缝：
         // pick 只动文件面板根，AgentRootCard 在同一列内问 agent 是否跟随。
         <>
+          {/* 147 走查弧 E（问题 1）：高级面欢迎态摘要条——贴输入框正上方
+              （简洁面 146 弧 A 同位；onTrustAction 缝本弧不接——明细退指路
+              文案兜底，简洁面 SimpleShell 的预填缝照旧）。零通知零渲染。 */}
+          {bootNotices.length > 0 ? <BootSummaryBar notices={bootNotices} /> : null}
           {/* ω99-316 (/btw 侧问): the advanced column's side-QA lane —
               ABOVE the composer, OUTSIDE its mount semantics (an ask
               takeover keeps the bubbles; they are not composer state). */}

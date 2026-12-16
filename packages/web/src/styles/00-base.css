@@ -205,6 +205,16 @@ summary:active, [role="button"]:active {
    收敛）。 */
 .icobtn:hover { background: var(--surface); color: var(--text-1); }
 
+/* 147 走查弧 E（侧栏排版）：顶栏图标分组细分隔——功能组之间一条 1px 发丝
+   短线（14px 高，垂直居中；不占交互——aria-hidden 的纯分隔条）。只在两组
+   边界渲染（TopBar 的条件挂载），buddy 面零分隔。 */
+.topbar .tb-sep {
+  flex: none;
+  width: 1px;
+  height: 14px;
+  background: var(--hair-1);
+}
+
 /* --- 116 弧 C「图标体系统一」：Icon（vendored lucide 细线集）的基线律 ---
    components/Icon.tsx 渲染的每个 <svg> 都带 .ic：文本流里 inline-block +
    -0.14em 光学居中（配 11~14px 字号，emoji 位直换后与文字同呼吸）；flex
