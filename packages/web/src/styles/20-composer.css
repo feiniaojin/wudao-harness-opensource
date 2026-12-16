@@ -648,10 +648,28 @@ textarea.wudao-input:focus { border-color: var(--hair-3); }
    正文恒 text 系——一条安静的系统行，不是警示墙。 */
 .bootbar {
   width: 100%;
+  /* 用户报障（12-16）：摘要条满宽顶到会话流两边——与 .chat/.composer 同律
+     限宽居中（高级/buddy 面它直接挂在列 flex 里，无限宽就独占满列）。 */
+  max-width: calc(var(--content-max) + var(--sp-8));
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
   animation: toast-in var(--dur-med) var(--ease);
+}
+/* 简洁面例外：那里 .composer 本就全宽（.simple .composer max-width:none），
+   摘要条随之全宽保持同宽。 */
+.simple .bootbar { max-width: none; }
+/* 展开态融合（用户报障 12-16「太丑」）：头行与明细不再是两个漂浮盒——
+   gap 归零、圆角相接成一张卡，发丝线做头/身分界（119 画布律：分界只靠
+   发丝线不靠色块）。 */
+.bootbar[data-open="true"] { gap: 0; }
+.bootbar[data-open="true"] .bootbar-head {
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+.bootbar[data-open="true"] .bootbar-detail {
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  border-top: 1px solid var(--hair-1);
 }
 .bootbar-head {
   display: flex;

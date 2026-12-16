@@ -179,6 +179,47 @@ describe("146 ① BootSummaryBar — 可折叠摘要条", () => {
     const c = mount(<BootSummaryBar notices={[]} />);
     expect(c.querySelector(".bootbar")).toBeNull();
   });
+
+  // 用户报障（12-16）：展开态头行与明细首条同句两现——展开时头行换中性
+  // 短题「系统状态」，折叠摘要句只在折叠态出现（明细首条仍是它的家）。
+  it("展开态头行换中性短题「系统状态」——不与明细首条重复", () => {
+    const c = mount(<BootSummaryBar notices={[TOOLS_NOTICE, TRUST_NOTICE, REASONING_NOTICE]} />);
+    const head = c.querySelector(".bootbar-head") as HTMLButtonElement;
+    const collapsedLine = c.querySelector(".bootbar-line")?.textContent ?? "";
+    expect(collapsedLine).toContain("已加载"); // 前置：折叠态是摘要句
+    click(head);
+    const openLine = c.querySelector(".bootbar-line")?.textContent ?? "";
+    expect(openLine).toBe("系统状态");
+    // 工具摘要段全树仅明细一处（头行已换短题，不再两现——用户报障形）。
+    const seg = "已加载 MiniMax 联网搜索等 3 个工具";
+    expect((c.textContent ?? "").split(seg).length - 1).toBe(1);
+    click(head);
+    expect(c.querySelector(".bootbar-line")?.textContent).toBe(collapsedLine); // 收起恢复摘要句
+  });
+
+  // 用户报障（12-16）：摘要条满宽顶到会话流两边——与 .chat/.composer 同律
+  // 限宽居中；简洁面 composer 本就全宽，摘要条随之全宽。
+  it("宽度同律：.bootbar 限宽 content-max+sp-8 居中；简洁面全宽", () => {
+    expect(decl(".bootbar", "max-width")).toBe("calc(var(--content-max) + var(--sp-8))");
+    expect(decl(".bootbar", "margin-left")).toBe("auto");
+    expect(decl(".simple .bootbar", "max-width")).toBe("none");
+  });
+
+  // 展开态构图：头行与明细融合为一张卡（圆角相接 + 发丝分界），不再是
+  // 两个漂浮盒。
+  it("展开态融合：gap 归零 + 头行只留上圆角 + 明细只留下圆角 + 发丝分界", () => {
+    expect(decl('.bootbar[data-open="true"]', "gap")).toBe("0");
+    expect(decl('.bootbar[data-open="true"] .bootbar-head', "border-radius")).toBe(
+      "var(--radius-md) var(--radius-md) 0 0",
+    );
+    expect(decl('.bootbar[data-open="true"] .bootbar-detail', "border-radius")).toBe(
+      "0 0 var(--radius-md) var(--radius-md)",
+    );
+    // css-test-utils 注：shorthand 在 CSSOM 不拆——border-top 钉整值。
+    expect(decl('.bootbar[data-open="true"] .bootbar-detail', "border-top")).toBe(
+      "1px solid var(--hair-1)",
+    );
+  });
 });
 
 // ---------------------------------------------------------------------------

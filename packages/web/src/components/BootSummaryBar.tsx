@@ -52,7 +52,9 @@ export function BootSummaryBar({ notices, onTrustAction }: {
         ) : (
           <IconCheck size={11} className="ic" />
         )}
-        <span className="bootbar-line">{line}</span>
+        {/* 用户报障（12-16）：展开态头行换中性短题——摘要句已在明细首条，
+            头行再出就是同句两现。收起恢复摘要句。 */}
+        <span className="bootbar-line">{open ? "系统状态" : line}</span>
         <span className="bootbar-caret" aria-hidden={true}>{open ? "▴" : "▾"}</span>
       </button>
       {open ? (
