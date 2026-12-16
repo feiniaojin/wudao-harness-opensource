@@ -158,6 +158,25 @@ export function nextComposerTip(): string {
   return tip;
 }
 
+// 148 走查弧 F（九件之 3/9）——推理档档名的人话层。走查实见：档位词是
+// 供应商协议原词（low/medium/high/max/auto）直出到 chip/菜单/设置分段，
+// 与全中文控件面（「简洁模式」）混排成「英文控件」。裁定（派工单：双显
+// low·低，轻实现记档）：**双显**——协议词保留（它是 wire 上的真值，回执
+// 与 tooltip 对得上）+ 中文档名补人话；未知档位原样透传（诚实优先，与
+// boot-digest 的词典兜底同律）。纯显示层翻译：op/设置键/回执数据面零改。
+const EFFORT_TIER_LABELS: Readonly<Record<string, string>> = {
+  auto: "自动",
+  low: "低",
+  medium: "中",
+  high: "高",
+  max: "最高",
+};
+/** 档位词 → 双显人话（`low` → `low · 低`；未知档位原样）。纯函数。 */
+export function effortTierLabel(level: string): string {
+  const zh = EFFORT_TIER_LABELS[level];
+  return zh === undefined ? level : `${level} · ${zh}`;
+}
+
 /** M78-buddy §1 (spec §1): the Buddy shell's own narrow threshold (<700px)
  *  starts the session sidebar auto-collapsed — the two-panel layout keeps
  *  the conversation the majority share at phone widths. */

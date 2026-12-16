@@ -71,7 +71,7 @@ describe("ω99-204 — A 正向：43 面全角在场（源钉法）", () => {
     expect(pd).toContain("`添加失败：${r.error}`");
     expect(pd).toContain("`删除失败：${errText(e)}`");
     const persona = srcOf("components/PersonaPanel.tsx");
-    expect(persona).toContain("`删除失败：仍被引用(");
+    expect(persona).toContain("`删除失败：仍被引用（"); // 148 弧 F：半角括号归全角（P1 归约面扩设置页）
     expect(persona).toContain("`读取失败：${errText(e)}`");
     expect(persona).toContain("`写入失败：${errText(e)}`");
     expect(srcOf("components/PermissionsTab.tsx")).toContain("`设置默认权限档失败：${errText(e)}`");

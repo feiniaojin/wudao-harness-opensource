@@ -269,7 +269,7 @@ export function ProviderTab({
             }
           : {
               aria: `供应商 ${selected!.label}`,
-              head: `供应商 · ${selected!.provider === "wudao" ? "兼容端点(wudao)" : selected!.label}`,
+              head: `供应商 · ${selected!.provider === "wudao" ? "兼容端点（wudao）" : selected!.label}`,
               body: (
                 <ProviderDetail
                   key={selected!.provider}
@@ -430,7 +430,7 @@ export function ProviderTab({
                           one word; 默认 and the model count live in the
                           tail. The whole row still opens the detail modal. */}
                       <span className={`dot ${c.status}`} title={DOT_TEXT[c.status]} />
-                      <span className="row-name">{c.provider === "wudao" ? "兼容端点(wudao)" : c.label}</span>
+                      <span className="row-name">{c.provider === "wudao" ? "兼容端点（wudao）" : c.label}</span>
                       <span className="row-kind">{rowKind(c)}</span>
                       <span className="row-endpoint" title={c.endpoint ?? undefined}>
                         {c.endpoint ?? "—"}

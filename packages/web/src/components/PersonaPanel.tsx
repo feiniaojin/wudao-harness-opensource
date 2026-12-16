@@ -488,7 +488,7 @@ export function PersonaPanel({
           loadList();
           refresh();
         } else {
-          notify(`删除失败：仍被引用(${r.references.providers.join(", ")})`, "warn");
+          notify(`删除失败：仍被引用（${r.references.providers.join("、")}）`, "warn");
         }
       })
       .catch((e: unknown) => notify(`删除失败：${errText(e)}`, "warn"))
@@ -728,7 +728,7 @@ export function PersonaPanel({
                   disabled={formDisabled}
                   onChange={(ev) => patchBodyRow(wire, i, { key: ev.target.value })}
                 >
-                  <option value="">(选择键)</option>
+                  <option value="">（选择键）</option>
                   {BODY_WHITELIST[wire].map((k) => (
                     <option key={k} value={k}>
                       {k}
@@ -779,7 +779,7 @@ export function PersonaPanel({
           <div className="hint">
             {advancedReadOnly
               ? "此 persona 含高级字段（快照/工具名映射/默认层/置信度），由手工编写，仅支持查看"
-              : `${definition?.source.kind === "external-research" ? "社区逆向指纹(external-research)" : "内置指纹(workspace-source)"} · 只读`}
+              : `${definition?.source.kind === "external-research" ? "社区逆向指纹（external-research）" : "内置指纹（workspace-source）"} · 只读`}
           </div>
         )}
       </div>
@@ -815,7 +815,7 @@ export function PersonaPanel({
     <div className="settings-section set-sec" data-persona-tab>
       <h3 className="section-title set-title">Persona</h3>
       <div className="hint">
-        persona = 三层请求指纹(headers / body / prompt)。内置指纹只读;全局 persona 在此新建与编辑;供应商绑定在各供应商详情处设置。
+        persona = 三层请求指纹(headers / body / prompt)。内置指纹只读；全局 persona 在此新建与编辑；供应商绑定在各供应商详情处设置。
       </div>
       <div className="prefrow persona-default">
         <span className="pref-label">全局默认:</span>
@@ -832,7 +832,7 @@ export function PersonaPanel({
             setGlobalDefault(next);
           }}
         >
-          <option value="">(未设置)</option>
+          <option value="">（未设置）</option>
           {(personas ?? []).map((p) => (
             <option key={p.id} value={p.id}>
               {p.displayName ?? p.id}

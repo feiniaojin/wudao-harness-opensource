@@ -40,8 +40,10 @@ import { BootSummaryBar } from "./BootSummaryBar.js";
 import type { InputHistory } from "../input-state.js";
 import { WorkspaceChip } from "./WorkspaceChip.js";
 import { isConversationEmpty } from "./SimpleMode.js";
+// 148 弧 F（九件之 3 收尾）：摘要条折叠门的回执形豁免（receipt-shape 枚举）。
+import { isReceiptNotice } from "../receipt-shape.js";
 import { providerCardLabel } from "./app-panels.js";
-import { pathName } from "./app-consts.js";
+import { effortTierLabel, pathName } from "./app-consts.js";
 import type { ComposerImageInput, ComposerFileInput } from "../attachments.js";
 import type { NoticeVariant } from "../notice-variant.js";
 
@@ -119,16 +121,24 @@ export function ChatColumn(props: {
   const { pickModel, persistModelDefault, persistEffortProviderDefault, recentModels } = modelDefaults;
   const ask = status?.pendingPermission ?? null;
   const pendingAsk = status?.pendingAskUser ?? null;
-  // 147 走查弧 E（问题 1）：高级面欢迎态的摘要条门——与 146 弧 A 简洁面同款
-  // 语义（会话为空 + 普通 boot 通知在场），但只在高级面接线（147 走查对象是
-  // 高级面；buddy 面未被走查，本弧不越界改它的史区）。card:true 的注入卡是
-  // 内容不是系统状态，照旧在史区渲染。
+  // 147 走查弧 E（问题 1）+ 148 走查弧 F（九件之 3/4/5）：高级面与 buddy
+  // 面欢迎态的摘要条门——与 146 弧 A 简洁面同款语义（会话为空 + 普通 boot
+  // 通知在场）。弧 E 只接高级面（147 走查对象）；弧 F 把 buddy 接上（148
+  // 走查实见：buddy 欢迎态的系统通知仍以工程原文平铺史区——状态卡与信任
+  // 警示混排灰卡首行；接线后工作目录行并入摘要条明细、warn 独立成色行）。
+  // card:true 的注入卡是内容不是系统状态，照旧在史区渲染。
   const welcomeEmpty = isConversationEmpty(history);
   const bootNotices =
-    uiMode === "advanced" && welcomeEmpty
-      ? history.filter((e) => e.kind === "notice" && e.card !== true).map((e) => (e as { kind: "notice"; text: string }).text)
+    (uiMode === "advanced" || uiMode === "buddy") && welcomeEmpty
+      ? history
+          .filter((e) => e.kind === "notice" && e.card !== true)
+          // 148 弧 F（九件之 3 收尾）：回执形不入摘要条（动作回执留史区
+          // 可见——即时反馈闭环保持项；HistoryList/SimpleHistoryList 的
+          // 折叠门同款豁免，三面同律）。
+          .filter((e) => !isReceiptNotice((e as { kind: "notice"; text: string }).text))
+          .map((e) => (e as { kind: "notice"; text: string }).text)
       : [];
-  const hidePlainNotices = uiMode === "advanced" && welcomeEmpty;
+  const hidePlainNotices = (uiMode === "advanced" || uiMode === "buddy") && welcomeEmpty;
   return (
     <>
       <div className="chat" ref={chatRef} onScroll={onChatScroll}>
@@ -210,8 +220,9 @@ export function ChatColumn(props: {
           queued={viewingMain ? status?.queued : undefined}
           onSteerNow={onSteerNow}
           onRecallSteer={onRecallSteer}
-          /* 147 走查弧 E（问题 1）：高级面欢迎态普通通知去史区（可见性义务
-             随摘要条迁走——简洁面 146 弧 A 同款门）；非空面/buddy 面零改。 */
+          /* 147 走查弧 E（问题 1）+ 148 弧 F：高级/buddy 面欢迎态普通通知去
+             史区（可见性义务随摘要条迁走——简洁面 146 弧 A 同款门）；非空面
+             零改。 */
           hidePlainNotices={hidePlainNotices}
         />
         {viewingMain && status?.planBoard != null ? (
@@ -298,9 +309,10 @@ export function ChatColumn(props: {
         // 的同款接线，byte 级不重不漏。onPick/onOpenOther 复用 App 级既有缝：
         // pick 只动文件面板根，AgentRootCard 在同一列内问 agent 是否跟随。
         <>
-          {/* 147 走查弧 E（问题 1）：高级面欢迎态摘要条——贴输入框正上方
-              （简洁面 146 弧 A 同位；onTrustAction 缝本弧不接——明细退指路
-              文案兜底，简洁面 SimpleShell 的预填缝照旧）。零通知零渲染。 */}
+          {/* 147 走查弧 E（问题 1）+ 148 弧 F（buddy 接线）：高级/buddy 面
+              欢迎态摘要条——贴输入框正上方（简洁面 146 弧 A 同位；
+              onTrustAction 缝不接——明细退指路文案兜底，简洁面 SimpleShell
+              的预填缝照旧）。零通知零渲染。 */}
           {bootNotices.length > 0 ? <BootSummaryBar notices={bootNotices} /> : null}
           {/* ω99-316 (/btw 侧问): the advanced column's side-QA lane —
               ABOVE the composer, OUTSIDE its mount semantics (an ask
@@ -341,7 +353,7 @@ export function ChatColumn(props: {
             void client
               .submit(`/effort ${level}`, view.sid === null ? undefined : { sid: view.sid })
               .then(() => {
-                notify(`effort → ${level} — 下一轮生效`);
+                notify(`强度 → ${effortTierLabel(level)} — 下一轮生效`); // 148 弧 F：档名双显人话
                 refreshGateStatus();
               })
               .catch((e: unknown) => notify(`/effort 失败：${e instanceof Error ? e.message : String(e)}`, "warn")); // ω99-202: #8

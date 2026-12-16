@@ -595,7 +595,7 @@ describe("T12 墨线 — the settings page shell (left nav + .ctl)", () => {
     // ride the strip under the toolbar (one section, no scrolling hunt).
     expect(titles()).toEqual(["供应商"]);
     await openTab(h.container, "permissions");
-    expect(titles()).toEqual(["权限档(新会话默认)"]);
+    expect(titles()).toEqual(["权限档（新会话默认）"]); // 148 弧 F：标点归一
     await openTab(h.container, "appearance");
     expect(titles()).toEqual(["外观"]);
     await openTab(h.container, "preferences");

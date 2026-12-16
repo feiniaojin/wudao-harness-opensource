@@ -35,6 +35,9 @@ import type { LanguagePair } from "./LanguageSelector.js";
 // Array.prototype.entries as a state updater and crash the tab).
 import { formatMemoryTime, memoryKindLabel, memoryScopeLabel, readMemoryEntries } from "./MemoryReviewCard.js";
 import type { NoticeVariant } from "../notice-variant.js";
+// 148 走查弧 F（九件之 9）：默认推理档分段的档名双显词源（app-consts 单一
+// 词源——设置分段/composer chip/菜单三面同词）。
+import { effortTierLabel } from "./app-consts.js";
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -378,8 +381,10 @@ export function PreferencesTab({
               model.defaultEffort — a NEW session's boot fold). The per-session
               pick lives on the composer's 强度 chip (/effort); the per-provider
               binding on the provider detail's 推理档绑定 row. null (never
-              written) highlights nothing — 跟随 env/会话内. */}
-          <span className="setrow-note">新会话生效;当前会话用输入框下方的强度 chip 切</span>
+              written) highlights nothing — 跟随 env/会话内.
+              148 走查弧 F（九件之 9）：句式补全（旧「…强度 chip 切」残句）
+              + 半角分号归全角（P1 标点规范扩到设置页）。 */}
+          <span className="setrow-note">新会话生效；当前会话用输入框下方的强度 chip 即时切换</span>
         </span>
         <div className="segctl" role="radiogroup" aria-label="默认推理档">
           {(settings?.efforts ?? []).map((level) => (
@@ -391,14 +396,14 @@ export function PreferencesTab({
               data-default-effort={level}
               className={`segctl-opt${settings?.defaultEffort === level ? " on" : ""}`}
               disabled={pending === "set:model.defaultEffort"}
-              onClick={() => setPref("model.defaultEffort", level, `默认推理档 → ${level} —— 新会话生效`)}
+              onClick={() => setPref("model.defaultEffort", level, `默认推理档 → ${effortTierLabel(level)} —— 新会话生效`)}
             >
-              {level}
+              {effortTierLabel(level)}
             </button>
           ))}
         </div>
       </div>
-      <div className="hint">写入全局设置(~/.wudao/settings.json)</div>
+      <div className="hint">写入全局设置（~/.wudao/settings.json）</div>
     </div>
     {/* ω99-260: 管理记忆 — the memory audit face, under the 记忆 row's own
         section (看得见/批得掉/删得动/被想起次数可视——the review gate's
@@ -598,9 +603,17 @@ export function PreferencesTab({
     {language != null ? (
       <div className="settings-section set-sec">
         <h3 className="section-title set-title">语言</h3>
-        <div className="prefrow">
-          {/* ω99-234: the SAME chip (component body untouched), its rows now
-              pin defaults through the tab's write lane; the menu's checkmarks
+        {/* 148 走查弧 F（九件之 8）——语言分节重做：脱离旧 .prefrow 的
+            左对齐孤 chip（走查读作原型感——⊕ 与 ▾ 叠用、当前值不可见），
+            并入行式设置范式（.setrow：标题+说明左 / 控件右）；chip 词面
+            恒显当前值（LanguageSelector 本弧改形，见其头注）。 */}
+        <div className="setrow">
+          <span className="setrow-main">
+            <span className="setrow-title">回答与思考语言</span>
+            <span className="setrow-note">点开右侧选择；新会话默认生效，当前会话临时切换可用 /language 命令</span>
+          </span>
+          {/* ω99-234: the SAME chip (component body), its rows now pin
+              defaults through the tab's write lane; the menu's checkmarks
               still read the SESSION-effective pair (the component's contract). */}
           <LanguageSelector
             value={language}
@@ -609,7 +622,6 @@ export function PreferencesTab({
             onPersistDefault={(knob) => setLanguageDefault(knob, language[knob])}
           />
         </div>
-        <div className="hint">回答与思考的语言偏好（新会话默认生效；当前会话临时切换可用 /language 命令）。</div>
       </div>
     ) : null}
     </>

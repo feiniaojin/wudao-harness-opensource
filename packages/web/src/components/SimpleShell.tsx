@@ -19,6 +19,8 @@ import type { InputHistory } from "../input-state.js";
 import type { NotifyFn } from "../notice-variant.js";
 import { SimpleMode } from "./SimpleMode.js";
 import { providerCardLabel } from "./app-panels.js";
+// 148 弧 F：强度回执的档名双显词源（app-consts 单一词源）。
+import { effortTierLabel } from "./app-consts.js";
 
 export type AppUiMode = "simple" | "buddy" | "advanced";
 
@@ -135,7 +137,7 @@ export function SimpleShell(props: {
         void client
           .submit(`/effort ${level}`, view.sid === null ? undefined : { sid: view.sid })
           .then(() => {
-            notify(`effort → ${level} — 下一轮生效`);
+            notify(`强度 → ${effortTierLabel(level)} — 下一轮生效`); // 148 弧 F：档名双显人话
             refreshGateStatus();
           })
           .catch((e: unknown) => notify(`/effort 失败：${e instanceof Error ? e.message : String(e)}`, "warn")); // ω99-202: #9

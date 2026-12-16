@@ -136,21 +136,21 @@ describe("S5 — providerEffortSavePayload (the FULL-echo rule)", () => {
 describe("S5 — LanguageSelector (the language chip)", () => {
   const VALUE = { reply: "auto" as const, reasoning: "auto" as const };
 
-  it("chip shows 语言 at auto/auto (no .sel); a deviating knob adds .sel and the label follows reply", () => {
+  it("148 弧 F：chip 恒显当前值（回答 · 思考）——auto 档不再是泛词「语言」，.sel/globe 退役", () => {
     const c1 = mount(<LanguageSelector value={VALUE} onPick={vi.fn()} onPersistDefault={vi.fn()} />);
     const chip1 = c1.querySelector<HTMLButtonElement>("button.chip.lang")!;
     expect(chip1).not.toBeNull();
-    expect(chip1.textContent).toContain("语言");
-    expect(chip1.classList.contains("sel")).toBe(false);
+    expect(chip1.textContent).toContain("自动 · 自动"); // 走查：当前值可见
+    expect(chip1.classList.contains("sel")).toBe(false); // .sel 描边态退役（选中语法收敛）
 
     const c2 = mount(<LanguageSelector value={{ reply: "on", reasoning: "auto" }} onPick={vi.fn()} onPersistDefault={vi.fn()} />);
     const chip2 = c2.querySelector<HTMLButtonElement>("button.chip.lang")!;
-    expect(chip2.textContent).toContain("中文");
-    expect(chip2.classList.contains("sel")).toBe(true);
+    expect(chip2.textContent).toContain("中文 · 自动"); // 双旋钮各显其值
+    expect(chip2.classList.contains("sel")).toBe(false);
 
-    // reply auto but reasoning deviates: label stays 语言, the chip is .sel
+    // reply auto but reasoning deviates: the label names BOTH knobs
     const c3 = mount(<LanguageSelector value={{ reply: "auto", reasoning: "zh" }} onPick={vi.fn()} onPersistDefault={vi.fn()} />);
-    expect(c3.querySelector("button.chip.lang")!.classList.contains("sel")).toBe(true);
+    expect(c3.querySelector("button.chip.lang")!.textContent).toContain("自动 · 中文");
   });
 
   it("opens on chip click: two groups (回答/思考) with the right rows, current values .on", () => {

@@ -497,7 +497,7 @@ export function ProviderDetail({
           <>
             <div className="detail-head-id">
               <span className={`dot ${card.status}`} title={DOT_TEXT[card.status]} />
-              <strong>{card.provider === "wudao" ? "兼容端点(wudao)" : card.label}</strong>
+              <strong>{card.provider === "wudao" ? "兼容端点（wudao）" : card.label}</strong>
             </div>
             <div className="detail-head-tags">
               <span className="meta mono-id">{card.provider}</span>

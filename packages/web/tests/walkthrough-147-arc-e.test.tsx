@@ -207,10 +207,10 @@ describe("147 弧 E ①：高级面欢迎态复用摘要条", () => {
     expect(c.querySelectorAll(".chat .notice-bub").length).toBe(3);
   });
 
-  it("buddy 面不受本弧接线影响（未被走查，史区照旧）", () => {
+  it("148 弧 F 后的 buddy 面：摘要条已接线（148 走查 #3 的九件之 3——本钉随弧 F 演进）", () => {
     const c = mount(<ChatColumn {...chatColumn({ history: bootHistory, uiMode: "buddy" })} />);
-    expect(c.querySelector(".bootbar")).toBeNull();
-    expect(c.querySelectorAll(".chat .notice-bub").length).toBe(3);
+    expect(c.querySelector(".bootbar")).not.toBeNull(); // 148 弧 F：buddy 欢迎态摘要条在场
+    expect(c.querySelectorAll(".chat .notice-bub").length).toBe(0); // 普通通知去史区（同高级面）
   });
 });
 

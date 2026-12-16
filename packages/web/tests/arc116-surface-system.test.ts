@@ -181,7 +181,9 @@ describe("116 弧 A — accent role spot pins", () => {
   it("selection keeps accent: the pop menu's .on row + the sidebar's .on row", () => {
     expect(decl(".pop .mi.on", "background")).toBe("var(--accent-weak)");
     expect(decl(".pop .mi.on", "color")).toBe("var(--accent)");
-    expect(decl(".sb-i.on", "background")).toBe("var(--accent-weak)");
+    // 148 弧 F：设置左导航改消费 selection token（40-settings 先序，decl 子串
+    // 首匹配会撞上它）——侧栏本规则的 accent-weak 由下方 raw-sheet 正则钉
+    // （同选择器同块，background/color/box-shadow 三位一体）。
     // 选中竖条 = 选中态语义（0.3.28 用户明示保留侧栏竖条）。decl() 的子串
     // 首匹配会先撞上设置页的豁免覆写（.settings-tabs .sb-i.on{box-shadow:
     // none}），故侧栏本规则钉原文（shell-visual 的 raw-sheet 先例）。

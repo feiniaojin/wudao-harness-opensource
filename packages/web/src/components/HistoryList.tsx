@@ -615,8 +615,13 @@ export const HistoryList = React.memo(function HistoryList({ history, onAction, 
   // 147 走查弧 E：hidePlainNotices 在分组/尾窗之前滤（与 SimpleHistoryList
   // 同位）——欢迎面的普通通知去摘要条，注入卡保留。本组件内一切下游消费
   // （分组/首答署名/岔开序号/键序）统一走滤后列表，键相对同一投影稳定。
+  // 148 走查弧 F（九件之 3 收尾）：回执形豁免——恢复车道的动作回执（receipt-
+  // shape 枚举）不折进摘要条（即时反馈闭环是保持项；弧 E 门只该折 boot 状态）。
   const visible = useMemo(
-    () => (hidePlainNotices ? history.filter((e) => e.kind !== "notice" || e.card === true) : history),
+    () =>
+      hidePlainNotices
+        ? history.filter((e) => e.kind !== "notice" || e.card === true || isReceiptNotice(e.text))
+        : history,
     [history, hidePlainNotices],
   );
   // M72 §3 (research 38 §1, CC's transform/render split): the grouping is an

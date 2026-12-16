@@ -593,7 +593,7 @@ describe("PersonaPanel gate scoping (R1)", () => {
     // a reference harness trips the round-trip check (foreign source row) but a
     // builtin is read-only regardless — the hint must stay the provenance
     // line, not claim the gate held it.
-    expect(h.container.textContent).toContain("内置指纹(workspace-source)");
+    expect(h.container.textContent).toContain("内置指纹（workspace-source）") // 148 弧 F：标点归一（半角括号 → 全角）;
     expect(h.container.textContent).toContain("只读");
     expect(h.container.textContent).not.toContain("手工编写");
   });
@@ -601,7 +601,7 @@ describe("PersonaPanel gate scoping (R1)", () => {
   it("an external-research builtin keeps 社区逆向指纹, NOT the 手工编写 line", async () => {
     const h = await renderPanel({ list: T2_LIST, defs: T2_DEFS });
     await select(h, "anthropic-cli");
-    expect(h.container.textContent).toContain("社区逆向指纹(external-research)");
+    expect(h.container.textContent).toContain("社区逆向指纹（external-research）") // 148 弧 F：标点归一;
     expect(h.container.textContent).not.toContain("手工编写");
   });
 

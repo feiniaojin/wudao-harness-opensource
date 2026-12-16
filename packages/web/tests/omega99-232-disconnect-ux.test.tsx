@@ -124,14 +124,16 @@ describe("ω99-232 断线 UX — gave-up 终态的形态诚实处方", () => {
       vi.advanceTimersByTime(1500);
     });
     // 第 1 次重连：quiet 横幅（计数自第 2 次起显示）+ 自动回放承诺。
-    expect(container.textContent).toContain("连接断开(close 1006) — 正在重连");
+    // 148 弧 F（九件之 6）：close code 走人话映射（1006=连接异常断开），
+    // 机器 token `(close N)` 退役（未知码才透传）。
+    expect(container.textContent).toContain("连接断开（连接异常断开） — 正在重连");
     expect(container.textContent).toContain("重连后自动回放历史");
     act(() => {
       timers[timers.length - 1]?.(); // 点火 → 拨一只新 socket……
       server.socket.serverClose(1006, ""); // ……新 socket 也死 → 第 2 次重连
     });
     expect(container.textContent).toContain(`（第 2/${MAX_RECONNECT_ATTEMPTS} 次）`); /* 144 P1：括注全角 */
-    expect(container.textContent).toContain("连接断开(close 1006) — 正在重连");
+    expect(container.textContent).toContain("连接断开（连接异常断开） — 正在重连");
     } finally {
       vi.useRealTimers();
     }

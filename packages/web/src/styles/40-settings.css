@@ -217,12 +217,15 @@
 }
 .segctl-opt:hover:not(:disabled):not(.on) { color: var(--text-1); }
 /* 选中态 = 浮起药丸：surface 实底 + elev-1 + 主文字 + 字重——形态区分，
-   任何主题/accent 下都不依赖色彩差。 */
+   任何主题/accent 下都不依赖色彩差。
+   148 走查弧 F（九件之 7）：此形入册 selection token（tokens.css 的
+   --sel-* 四件）——设置页两处控件选中（分段 + 左导航）同 token 同形，
+   「四套选中语法并存」收敛为「药丸 + toggle（平台惯例豁免）」两套。 */
 .segctl-opt.on {
-  background: var(--surface);
-  color: var(--text-1);
-  font-weight: var(--fw-strong);
-  box-shadow: var(--elev-2);
+  background: var(--sel-bg);
+  color: var(--sel-ink);
+  font-weight: var(--fw-strong); /* P2 字重门只认三档令牌（148 弧 F 记档） */
+  box-shadow: var(--sel-elev);
 }
 /* 键盘环走全局 :focus-visible（00-base 1px accent + input-pointer 门），
    不在此重画——全局环已覆盖 seg-opt 与 switch。 */
@@ -371,12 +374,13 @@ input.wudao-input.ctl:focus { border-color: var(--accent); }
        accent-weak + inset bar); the container just stacks them. The class
        stays (the plugin-tab suite's DOM pin) — only the strip chrome died. --- */
 .settings-tabs { display: flex; flex-direction: column; gap: var(--sp-1); }
-/* 品牌弧补丁（用户令「最左边不要那个深绿色，很难看」）：设置页选中行
-   保留 accent-weak 底+text-1 字，去掉借用的 .sb-i.on 左侧 inset 竖条
-   （侧栏会话行同款竖条是另一景，保留）。
-   120 弧「选择语言」补强：选中行加字重 600——底色区分被 116 中性化后，
-   字重是第二重信号（选中=重点，未选中=安静），与 .segctl-opt.on 同律。 */
-.settings-tabs .sb-i.on { box-shadow: none; font-weight: var(--fw-strong); }
+/* 品牌弧补丁（用户令「最左边不要那个深绿色，很难看」）+ 148 走查弧 F
+   （九件之 7）选中语法收敛：设置左导航选中行消费 selection token（浮起
+   药丸，与 .segctl-opt.on 同 token 同形）——**规则体排在 50-ide.css 的
+   .sb 族尾部**（ω99-178 的 CSS 钉文件内首 Match 锚纪律：decl() 子串读
+   `.sb`/`.sb-i` 的既有钉会先撞本文件先序的覆写——200 弧 F 实踩 4 钉）。
+   字重/字色不入 token（P2 字重门只认 --fw-* 三档；字色继承 .sb-i.on 的
+   text-1）。用户令的「不要深绿」不破——药丸是中性 surface 底 + 海拔。 */
 
 .plugin-tab { display: flex; flex-direction: column; gap: var(--sp-3); }
 /* ui-sweep A: the market-source input finally gets the .ctl box language

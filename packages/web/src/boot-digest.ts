@@ -144,6 +144,17 @@ export function digestNoticeText(text: string): NoticeDigest {
   if (body.startsWith("推理配置：")) {
     return { variant: "info", summary: humanizeReasoningLine(body) };
   }
+  // 148 走查弧 F（九件之 4）——工作目录切换通知的独立族。走查实见
+  // 「mengshuling-pro (mengshuling-pro)」：engine 的通知原文是
+  // `agent 工作目录已切换 → ${basename} (${path})`，兜底族 humanizeAbsPath
+  // 把括号里的绝对路径也压成 basename → 同词复读。本族在压缩前接管：
+  // 摘要只留一个目录名（title 悬停可达全路径原句），括号冗余根治。
+  if (body.startsWith("agent 工作目录已切换 → ")) {
+    const target = body.slice("agent 工作目录已切换 → ".length);
+    const m = /^([^（(]*)[（(](.*)[)）]\s*$/.exec(target);
+    const name = m !== null ? m[1]!.trim() : target.trim();
+    return { variant: "info", summary: `工作目录已切换 → ${name}`, titleText: body };
+  }
   if (body.startsWith("技能钩子已挂载")) {
     return { variant: "info", summary: "技能钩子已挂载（会话内生效）" };
   }

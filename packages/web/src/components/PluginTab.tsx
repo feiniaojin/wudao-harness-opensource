@@ -69,9 +69,9 @@ const rescanText = (r: RescanReceiptWire | undefined): string =>
 /** The installed list's scope groups, in display order. adhoc rows are the
  *  session's --plugin mounts (always enabled, nothing to toggle). */
 const SCOPE_GROUPS: readonly { readonly scope: InstalledPluginRowWire["scope"]; readonly title: string }[] = [
-  { scope: "user", title: "用户(user)——本机所有会话" },
-  { scope: "project", title: "项目(project)——当前工作区" },
-  { scope: "adhoc", title: "本会话挂载(adhoc)——随启动参数" },
+  { scope: "user", title: "用户（user）——本机所有会话" },
+  { scope: "project", title: "项目（project）——当前工作区" },
+  { scope: "adhoc", title: "本会话挂载（adhoc）——随启动参数" },
 ];
 
 export function PluginTab({
@@ -214,7 +214,7 @@ export function PluginTab({
   const updateMarket = (name: string): void => {
     run(`update:${name}`, async () => {
       const info = await client.pluginMarketUpdate(name);
-      notify(`市场 ${info.name} 已更新(${info.source})`);
+      notify(`市场 ${info.name} 已更新（${info.source}）`);
       await fetchBoth();
     });
   };
@@ -350,7 +350,7 @@ export function PluginTab({
         {markets === null && loadError === null ? <div className="muted">读取中…</div> : null}
         {loadError !== null ? <div className="entry-error">{`无法读取插件列表:${loadError}`}</div> : null}
         {markets !== null && marketRows.length === 0 ? (
-          <div className="hint">尚未添加市场——在上方粘贴源添加(如 superpowers-market 或本地目录)</div>
+          <div className="hint">尚未添加市场——在上方粘贴源添加（如 superpowers-market 或本地目录）</div>
         ) : null}
         <div className="market-list">
           {marketRows.map((m) => (
@@ -392,7 +392,7 @@ export function PluginTab({
             disabled={busy}
             onClick={() => setScope("user")}
           >
-            用户(本机)
+            用户（本机）
           </button>
           <button
             type="button"
@@ -401,12 +401,12 @@ export function PluginTab({
             disabled={busy}
             onClick={() => setScope("project")}
           >
-            项目(本工作区)
+            项目（本工作区）
           </button>
         </div>
         <div className="hint">{"user = ~/.wudao/plugins（所有会话可用）· project = <工作区>/.wudao/plugins（仅本项目）"}</div>
         {discover === null ? (
-          <div className="hint">选择一个市场后,这里列出它的插件(名称/描述/版本/「将安装」明细)</div>
+          <div className="hint">选择一个市场后，这里列出它的插件（名称/描述/版本/「将安装」明细）</div>
         ) : discover.plugins.length === 0 ? (
           <div className="hint">{"该市场没有可列出的插件——若目录被手动改动，试一次「更新」"}</div>
         ) : (

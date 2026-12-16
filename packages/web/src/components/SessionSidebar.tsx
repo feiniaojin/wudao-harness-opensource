@@ -116,6 +116,15 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
    * FileTree 同款「加载失败 · 点击重试」行（loadEpoch 自持重取——重取期间
    * 骨架回位，恢复/换会话等既有重取路径零改）。 */
   const [rows, setRows] = useState<readonly SessionRow[] | null>(null);
+  /* 148 走查弧 F（九件之 1）——骨架的载限。走查实见（148 问题 1）：侧栏
+   *  =三块空白矩形（骨架形），且骨架态无出路——sessions() 迟迟不落时灰块
+   *  无限坐着，无文字无动作。根因取证（本弧浏览器复走）：行渲染路径本身
+   *  健康（弧 B/C 词面全接，走查工作区真数据 24 行正常渲染）；「空白矩形」
+   *  即首载骨架被截在途。修：载限 15s——在途超时后骨架让位给既有「加载
+   *  失败 · 点击重试」行（重试=既有 epoch 重取通路，按钮语义已在）；底层
+   *  请求不动（落盘后照常收敛——超时行只是给了用户一条前进的路）。
+   *  计时随 loadEpoch 走（重取重臂），unmount/落盘双清。 */
+  const [loadTimedOut, setLoadTimedOut] = useState(false);
   /* ω99-313 — 定时标记的 join 集：schedulesList 行里绑定了本会话且仍在
      工作的（未暂停/未熔断）sessionId。undefined = 能力缺席或读取失败 →
      标记整体隐藏（awaitingIds 同款降级语义，绝不阻塞会话列表本身）。 */
@@ -127,6 +136,7 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
   const retry = (): void => {
     setRows(null); // 骨架回位（重取在途的诚实加载态）
     setFailed(false);
+    setLoadTimedOut(false); // 载限重臂（148 弧 F）
     setLoadEpoch((e) => e + 1);
   };
   /* ω99-150: the row being inline-renamed (null = none) + its draft. The
@@ -179,6 +189,7 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
         if (!cancelled) {
           setRows(r);
           setFailed(false);
+          setLoadTimedOut(false); // 148 弧 F：迟到也算落盘——载限行退役
         }
       })
       .catch(() => {
@@ -187,6 +198,7 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
            rows standing and only flips the flag off once a load lands. */
         if (!cancelled) {
           setFailed(true);
+          setLoadTimedOut(false); // 148 弧 F：失败面接管，载限位退役
           setRows((prev) => prev ?? []);
         }
       });
@@ -197,6 +209,16 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
        lands, so the list re-reads the store's new name (refreshEpoch 范式).
        ω99-243: loadEpoch joins too — the failed row's retry bumps it. */
   }, [client, activeSessionId, sessionsEpoch, loadEpoch]);
+
+  /* 148 走查弧 F（九件之 1）：载限计时——在途 15s 后 setLoadTimedOut；
+   * deps 只挂 loadEpoch（重取重臂）——rows 落盘后 timedOut 无渲染位
+   * （下行三岔的 null 分支不再走），重取时 retry() 已复位。 */
+  useEffect(() => {
+    const t = setTimeout((): void => {
+      setLoadTimedOut(true);
+    }, 15_000);
+    return () => clearTimeout(t);
+  }, [loadEpoch]);
 
   // ui-review-r3 P1: the relative times are render-time reads of Date.now()
   // — without a tick, "刚刚" sat frozen until some unrelated state change.
@@ -327,8 +349,11 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
       </div>
       <div className="sb-list" role="list">
         {/* ω99-243 S1: 首载在途 = 3 行 CSS 骨架（role=status 让读屏知道
-            在等；骨架行自身 aria-hidden）。不是「暂无会话」的谎言。 */}
-        {rows === null ? (
+            在等；骨架行自身 aria-hidden）。不是「暂无会话」的谎言。
+            148 弧 F：在途超 15s（loadTimedOut）→ 骨架让位「加载失败 ·
+            点击重试」（载限行——走查的「三块空白矩形无限坐」自此有出路；
+            重取走 retry() 既有通路）。 */}
+        {rows === null && !loadTimedOut ? (
           <div className="sb-skels" role="status">
             <span className="sr-only">正在加载会话列表…</span>
             <div className="sb-skeleton" aria-hidden={true} />
@@ -340,8 +365,10 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
              tree-empty idiom — instead of a blank column. ω99-243 S2: a
              FAILED load is no longer a bare wording — the FileTree retry
              idiom rides the same lane (Enter/Space too; the epoch re-fetch
-             puts the skeleton back while the retry is on the wire). */
-          failed ? (
+             puts the skeleton back while the retry is on the wire).
+             148 弧 F：载限超时（loadTimedOut）同走此行——15s 无落盘按
+             失败面供出出路。 */
+          failed || loadTimedOut ? (
             <div
               className="tree-err"
               role="button"

@@ -6,15 +6,16 @@
 // pick (the caller submits /language — next-turn effect, the S4 lane); each
 // group's 设为默认 footer persists that knob's session-effective value to
 // the global settings tier (settingsSet language.reply / language.reasoning —
-// the S3 lane, a NEW session's boot fold). The chip label follows 回答
-// (auto → the generic 语言); .sel marks ANY deviating knob.
+// the S3 lane, a NEW session's boot fold).
 // ω99-234: #4 — 复用宣言：the chip's home moved off the composer to the
 // settings page's 偏好 tab (频率分层归位——低频偏好进设置页，composer 只留
 // 高频旋钮)；the component body is reused VERBATIM (zero change) — in the
 // settings mount both the rows and the footer write the caller's lane.
+// 148 走查弧 F（九件之 7/8）——chip 词面重做：标签恒显当前值
+// 「回答 · 思考」（旧 auto 档显泛词「语言」）；globe 图标与 .sel 描边
+// 退役（⊕ 与 ▾ 叠用；第四套选中语法消失——选中语法收敛 selection token）。
 import { useEffect, useRef, useState } from "react";
 import type { LanguageKnob } from "../protocol.js";
-import { IconGlobe } from "./icons.js";
 
 type ReplyMode = "auto" | "on" | "off";
 type ReasoningMode = "auto" | "zh" | "en" | "off";
@@ -33,11 +34,13 @@ const REPLY_ROWS: readonly { readonly mode: ReplyMode; readonly label: string }[
 const REASONING_ROWS: readonly { readonly mode: ReasoningMode; readonly label: string }[] = [
   { mode: "auto", label: "自动" },
   { mode: "zh", label: "中文" },
-  { mode: "en", label: "EN" },
+  { mode: "en", label: "英文" }, // 148 弧 F：EN → 英文（档名中文化，chip 当前值词面同源）
   { mode: "off", label: "不限" },
 ];
 
 const replyLabel = (mode: ReplyMode): string => REPLY_ROWS.find((r) => r.mode === mode)?.label ?? "语言";
+
+const reasoningLabel = (mode: ReasoningMode): string => REASONING_ROWS.find((r) => r.mode === mode)?.label ?? "自动";
 
 export function LanguageSelector({
   value,
@@ -86,7 +89,12 @@ export function LanguageSelector({
   }, [open]);
 
   const v = value ?? { reply: "auto" as const, reasoning: "auto" as const };
-  const deviates = v.reply !== "auto" || v.reasoning !== "auto";
+
+  /* 148 走查弧 F（九件之 7/8）——chip 词面重做：标签**恒显当前值**
+   *  `回答 · 思考`（走查实见：auto 档显泛词「语言」，用户看不出现在的
+   *  值是什么）； globe 图标退役（13px 的球形 glyph 走查读作 ⊕，与 ▾
+   *  叠用成两个记号）；`.sel` 描边态退役（值已在词面上，第四套选中
+   *  语法随之消失——选中语法收敛到 selection token，148 问题 7）。 */
 
   return (
     <div
@@ -102,17 +110,16 @@ export function LanguageSelector({
       <button
         type="button"
         ref={chipRef}
-        className={`chip lang${deviates ? " sel" : ""}`}
+        className="chip lang"
         disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
-        title={`回答：${replyLabel(v.reply)} 思考：${REASONING_ROWS.find((r) => r.mode === v.reasoning)?.label ?? "自动"}——会话内切换，下一轮生效`}
+        title={`回答：${replyLabel(v.reply)} 思考：${reasoningLabel(v.reasoning)}——会话内切换，下一轮生效`}
         onClick={() => {
           setOpen(!open);
         }}
       >
-        <IconGlobe size={13} />
-        {v.reply === "auto" ? "语言" : replyLabel(v.reply)}
+        {`${replyLabel(v.reply)} · ${reasoningLabel(v.reasoning)}`}
         <span className="caret" aria-hidden={true}>▾</span>
       </button>
       {open ? (

@@ -161,6 +161,20 @@
      重定义任何令牌（conformance 门钉死）。 */
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --overlay: rgba(6, 10, 8, .72);
+  /* —— 148 走查弧 F（九件之 7）——选中语法 token（控件的「已选」形）。
+     走查实见四套选中语法并存（导航色块/分段白卡/toggle 绿/语言描边）。
+     收敛裁定：控件选中 = **浮起药丸**（分段白卡——形态区分而非色彩差，
+     任意主题/accent 下不依赖色觉；.segctl-opt.on 本就是此形，此处入册
+     成 token）。消费面：.segctl-opt.on（分段）与 .settings-tabs .sb-i.on
+     （设置左导航）；toggle 豁免（平台惯例的状态色）；列表行的当前位置
+     高亮（会话侧栏 .sb-i.on 的 accent-weak+左竖条）不在本族——那是
+     「你在哪」不是「你选了什么」。字重不入本 token（P2 字重门只认
+     --fw-* 三档——消费者直接 var(--fw-strong)）。别名语义令牌：两主题
+     各自解析到底层角色 token（浅色块继承暗色定义，对偶完整性
+     light⊆dark 语义同源）。 */
+  --sel-bg: var(--surface);
+  --sel-ink: var(--text-1);
+  --sel-elev: var(--elev-2);
 }
 [data-theme="light"] {
   /* 116 弧 A：浅色侧同迁冷灰（bg B−R=3、surface-2 B−R=5）；纯白 surface

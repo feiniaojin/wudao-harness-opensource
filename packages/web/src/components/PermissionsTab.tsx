@@ -63,9 +63,9 @@ export function PermissionsTab({
 
   return (
     <div className="settings-section set-sec">
-      <h3 className="section-title set-title">权限档(新会话默认)</h3>
+      <h3 className="section-title set-title">权限档（新会话默认）</h3>
       <ShieldSelector value={shieldValueOf(defaultMode)} onChange={onShield} direction="down" />
-      <div className="hint">新会话以此档起步(CLI 旗标优先);当前会话档 = {modeLabel(status?.mode ?? "workspace")},由输入框旁的档位 chip / shift+tab 实时切换</div>
+      <div className="hint">新会话以此档起步（CLI 旗标优先）；当前会话档 = {modeLabel(status?.mode ?? "workspace")},由输入框旁的档位 chip / shift+tab 实时切换</div>
     </div>
   );
 }

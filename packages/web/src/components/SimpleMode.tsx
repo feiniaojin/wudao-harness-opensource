@@ -18,6 +18,7 @@ import { JumpBottomButton, useJumpBottom, type ChatScrollSeed } from "../use-jum
 // 133 #9 — 长史 resume 渲染水合（尾窗+哨兵 IO+点击兜底）。
 import { useHistoryTailWindow, historyHydrateLabel } from "../use-history-hydration.js";
 import { HistoryItem, historyKey, QueuedBubbles } from "./HistoryList.js";
+import { isReceiptNotice } from "../receipt-shape.js";
 import { AskUserCards } from "./AskUserCards.js";
 import { LiveAnswer, ReasoningBlock } from "./LiveArea.js";
 import { PlanReview } from "./PlanReview.js";
@@ -450,8 +451,10 @@ export function SimpleHistoryList({ history, onSubmit, notify, busyTools = [], q
   // 133 #9（deepagents 8ea734a80 形）— 长史 resume 只挂尾窗（简洁面的单元
   // =entry），向上滚/点击哨兵补水合。146 走查弧 A：hidePlainNotices 在切片
   // 之前滤（欢迎面的普通通知去摘要条，注入卡保留）。
+  // 148 弧 F（九件之 3 收尾）：回执形豁免（HistoryList 同款——动作回执
+  // 不折进摘要条，即时反馈闭环）。
   const visibleHistory = hidePlainNotices
-    ? history.filter((e) => e.kind !== "notice" || e.card === true)
+    ? history.filter((e) => e.kind !== "notice" || e.card === true || isReceiptNotice(e.text))
     : history;
   const tail = useHistoryTailWindow(visibleHistory.length);
   const tailStart = tail.hidden;

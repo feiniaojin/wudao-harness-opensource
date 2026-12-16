@@ -10,6 +10,25 @@ import type { SettingsStatus, UiClient } from "../protocol.js";
 // （不自翻回）保持即时。连接态裸真不动。
 import { useOfflineNotice } from "../use-offline-notice.js";
 
+/** 148 走查弧 F（九件之 6）——close code 的人话映射（纯函数）。已知码给
+ *  中文语因（全角括注，P1 标点规范同源）；未知码保留 `close N` 机器形
+ *  透传（不编造语义——boot-digest 的未知族透传同律）。null（尚无关闭
+ *  帧）→ 空串（旧形同位）。 */
+const CLOSE_CODE_REASONS: Readonly<Record<number, string>> = {
+  0: "正常关闭",
+  1000: "正常关闭",
+  1001: "服务端关闭",
+  1005: "连接异常断开",
+  1006: "连接异常断开",
+  1011: "服务器内部错误",
+  4401: "认证失效",
+};
+export function closeCodeText(lastClose: { readonly code: number } | null): string {
+  if (lastClose === null) return "";
+  const reason = CLOSE_CODE_REASONS[lastClose.code];
+  return reason !== undefined ? `（${reason}）` : `(close ${lastClose.code})`;
+}
+
 export function AppBanners(props: {
   /** "checking" until the first settingsStatus reply resolves the gate. */
   readonly wizardGate: "checking" | "show" | "done";
@@ -41,12 +60,18 @@ export function AppBanners(props: {
         <div className="banner quiet" role="status">
           {/* ui-review-r4 P1: the reconnect banner joins the gave-up banner's
               Chinese (the two banners are one flow — an English/Chinese pair
-              read as two different systems). `close ${code}` stays a status
-              token. ui-parity B: the class gains .quiet — the transient
-              notice demotes to the secondary mono strip (the amber band stays
-              the gave-up banner's, which carries the manual action). */}
-          连接断开{lastClose !== null ? `(close ${lastClose.code})` : ""} — 正在重连
-          {reconnectAttempt > 1 ? `（第 ${reconnectAttempt}/${MAX_RECONNECT_ATTEMPTS} 次）` : ""}… 重连后自动回放历史
+              read as two different systems). 148 走查弧 F（九件之 6）：close
+              code 泄漏收口——`(close 0)` 对用户是零信息机器语，走映射表
+              （4401=认证失效 / 1006=连接异常断开 / 0·1000=正常关闭 …）；
+              未知码原样透传（诚实优先，不编造语义）。同条加「立即重试」
+              动作钮（gave-up 带的重连钮同一条 client.reconnect() 缝——
+              自动梯子照跑，用户不必等当前退避）。 */}
+          {`连接断开${closeCodeText(lastClose)} — 正在重连${
+            reconnectAttempt > 1 ? `（第 ${reconnectAttempt}/${MAX_RECONNECT_ATTEMPTS} 次）` : ""
+          }… 重连后自动回放历史`}
+          <button type="button" className="wudao action" onClick={() => client.reconnect()}>
+            立即重试
+          </button>
         </div>
       ) : null}
       {connection === "gave-up" ? (

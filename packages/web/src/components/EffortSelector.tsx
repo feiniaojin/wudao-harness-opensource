@@ -8,6 +8,9 @@
 // submission — session-scoped, takes effect next turn.
 import { useEffect, useRef, useState } from "react";
 import { IconBolt } from "./icons.js";
+// 148 走查弧 F（九件之 3/9）：档名双显（low · 低）——协议词保留 + 中文档名
+// 补人话；未知档位透传。词源在 app-consts（设置分段/chip/菜单三面同源）。
+import { effortTierLabel } from "./app-consts.js";
 
 export function EffortSelector({
   efforts,
@@ -86,7 +89,7 @@ export function EffortSelector({
         }}
       >
         <IconBolt size={13} />
-        {current ?? "强度"}
+        {current !== null ? effortTierLabel(current) : "强度"}
         <span className="caret" aria-hidden={true}>▾</span>
       </button>
       {open ? (
@@ -106,7 +109,7 @@ export function EffortSelector({
                   close();
                 }}
               >
-                <span className="mlabel">{level}</span>
+                <span className="mlabel">{effortTierLabel(level)}</span>
               </button>
             );
           })}

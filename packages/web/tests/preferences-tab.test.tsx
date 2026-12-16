@@ -106,7 +106,7 @@ describe("PreferencesTab (direct mount)", () => {
     expect(modeChip(h.container, "simple").className).not.toContain("on");
     expect((h.container.querySelector(".setrow input[type=checkbox]") as HTMLInputElement).checked).toBe(true);
     // 120 弧：hint 分行化——行说明各自随行，全局 hint 只留写入位置。
-    expect(h.container.textContent).toContain("写入全局设置(~/.wudao/settings.json)");
+    expect(h.container.textContent).toContain("写入全局设置（~/.wudao/settings.json）") // 148 弧 F：标点归一;
   });
 
   it("the memory checkbox writes memoryEnabled=false with its receipt, then refreshes", async () => {
@@ -199,12 +199,12 @@ describe("PreferencesTab 默认推理档 row (S5)", () => {
     return { container, server, notify, refresh, onModeApplied: vi.fn(), replyTo, lastOp };
   };
 
-  it("renders one chip per effort; the stored default is .on", async () => {
+  it("renders one chip per effort (148 弧 F：档名双显 low · 低); the stored default is .on", async () => {
     const h = await mountedEffortTab();
     const chips = [...h.container.querySelectorAll("button[data-default-effort]")] as HTMLButtonElement[];
-    expect(chips.map((b) => b.textContent)).toEqual(["low", "medium", "high", "max"]);
+    expect(chips.map((b) => b.textContent)).toEqual(["low · 低", "medium · 中", "high · 高", "max · 最高"]);
     const on = h.container.querySelector("button[data-default-effort].on") as HTMLButtonElement | null;
-    expect(on?.textContent).toBe("high");
+    expect(on?.textContent).toBe("high · 高");
   });
 
   it("a pick writes model.defaultEffort with the 新会话 receipt, then refreshes", async () => {
@@ -214,7 +214,7 @@ describe("PreferencesTab 默认推理档 row (S5)", () => {
     });
     expect(h.lastOp("settingsSet")).toMatchObject({ op: "settingsSet", key: "model.defaultEffort", value: "max" });
     await h.replyTo("settingsSet", { key: "model.defaultEffort", saved: true });
-    expect(h.notify).toHaveBeenCalledWith("默认推理档 → max —— 新会话生效");
+    expect(h.notify).toHaveBeenCalledWith("默认推理档 → max · 最高 —— 新会话生效"); // 148 弧 F：回执同双显
     expect(h.refresh).toHaveBeenCalled();
   });
 

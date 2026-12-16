@@ -506,3 +506,16 @@
 }
 
 
+
+/* 148 走查弧 F（九件之 7）——设置左导航选中行消费 selection token（浮起
+   药丸：surface 底 + 海拔，与 .segctl-opt.on 同 token 同形；用户令的
+   「不要深绿」不破——零 accent）。排在 .sb 族尾部（ω99-178 的 CSS 钉
+   文件内首 Match 锚纪律）：decl() 子串读 `.sb`/`.sb-i`/`.sb-i.on` 的既有
+   钉以本文件前序规则为锚，前置覆写会偷走它们的锚（弧 F 实踩 4 钉后
+   迁此）。字色/字重不入 token：字色继承 .sb-i.on 的 text-1；字重走 P2
+   三档（conformance 门只认 --fw-*）。 */
+.settings-tabs .sb-i.on {
+  background: var(--sel-bg);
+  font-weight: var(--fw-strong);
+  box-shadow: var(--sel-elev);
+}

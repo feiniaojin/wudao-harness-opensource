@@ -141,9 +141,13 @@ describe("ω99-234 (b/d) — 偏好 tab「语言」段", () => {
     const h = await pageWithLanguage({ reply: "on", reasoning: "zh" });
     await openTab(h.container, "preferences");
     expect(sectionTitles(h.container)).toEqual(["偏好", "语言"]);
-    expect(h.container.textContent).toContain("回答与思考的语言偏好（新会话默认生效；当前会话临时切换可用 /language 命令）。");
+    // 148 弧 F（九件之 8）：语言分节重做——行式设置范式（标题+说明左/控件
+    // 右），说明句随 .setrow-note 走；chip 恒显当前值（中文 · 中文）。
+    expect(h.container.textContent).toContain("回答与思考语言");
+    expect(h.container.textContent).toContain("点开右侧选择；新会话默认生效，当前会话临时切换可用 /language 命令");
     const chip = h.container.querySelector<HTMLButtonElement>(".settings-page button.chip.lang");
     expect(chip).not.toBeNull();
+    expect(chip!.textContent).toContain("中文 · 中文");
     await act(async () => {
       chip!.click();
     });
@@ -162,7 +166,7 @@ describe("ω99-234 (b/d) — 偏好 tab「语言」段", () => {
     await openTab(h.container, "preferences");
     expect(sectionTitles(h.container)).toEqual(["偏好"]);
     expect(h.container.querySelector(".settings-page .chip.lang")).toBeNull();
-    expect(h.container.textContent).not.toContain("回答与思考的语言偏好");
+    expect(h.container.textContent).not.toContain("回答与思考语言");
   });
 });
 

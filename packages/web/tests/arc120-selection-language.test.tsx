@@ -40,11 +40,14 @@ describe("120 ① — the segmented pick: recessed track + raised selected pill"
     expect(decl(".segctl-opt", "color")).toBe("var(--text-3)");
   });
 
-  it("the SELECTED option is a raised pill: surface + elev-2 + text-1 + weight 600", () => {
-    expect(decl(".segctl-opt.on", "background")).toBe("var(--surface)");
-    expect(decl(".segctl-opt.on", "box-shadow")).toBe("var(--elev-2)");
-    expect(decl(".segctl-opt.on", "color")).toBe("var(--text-1)");
-    expect(decl(".segctl-opt.on", "font-weight")).toBe("var(--fw-strong)"); // P2 §2.5 字重令牌化（600 同值）
+  it("the SELECTED option is a raised pill: selection token (surface + elev + text-1 + weight)", () => {
+    // 148 弧 F（九件之 7）：选中语法入册 selection token（tokens.css --sel-*
+    // 四件）——分段与设置左导航同 token 同形；值解析仍为 surface/elev-2/
+    // text-1/fw-strong（120 的药丸形零变化，只是词面走 token）。
+    expect(decl(".segctl-opt.on", "background")).toBe("var(--sel-bg)");
+    expect(decl(".segctl-opt.on", "box-shadow")).toBe("var(--sel-elev)");
+    expect(decl(".segctl-opt.on", "color")).toBe("var(--sel-ink)");
+    expect(decl(".segctl-opt.on", "font-weight")).toBe("var(--fw-strong)"); // P2 字重门（148 弧 F：字重不入 sel token）
   });
 
   it("hover advertises only the unselected option", () => {
@@ -97,7 +100,9 @@ describe("120 ④⑤ — settings rows and the selected nav tab", () => {
   });
 
   it("the selected settings tab carries the weight signal (600)", () => {
-    expect(decl(".settings-tabs .sb-i.on", "font-weight")).toBe("var(--fw-strong)"); // P2 §2.5 字重令牌化
+    // 148 弧 F：设置左导航选中改消费 selection token（与 .segctl-opt.on 同
+    // token 同形）。字重不入 sel token——P2 conformance 门只认 --fw-* 三档。
+    expect(decl(".settings-tabs .sb-i.on", "font-weight")).toBe("var(--fw-strong)");
   });
 });
 

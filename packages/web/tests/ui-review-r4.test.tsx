@@ -307,7 +307,7 @@ describe("ui-review-r4 I3 — tree + viewer refetch on reconnect", () => {
       act(() => {
         vi.advanceTimersByTime(1500);
       });
-      expect(h.container.textContent).toContain("连接断开(close 1006) — 正在重连");
+      expect(h.container.textContent).toContain("连接断开（连接异常断开） — 正在重连"); // 148 弧 F：close code 人话映射
     } finally {
       vi.useRealTimers();
     }
