@@ -600,10 +600,11 @@ describe("T12 墨线 — the settings page shell (left nav + .ctl)", () => {
     expect(btnByText(detailPanel(h.container), "测试连接").className).toContain("ctl");
     await openTab(h.container, "appearance");
     // 120 弧「选择语言」：三选芯片 → .seg 分段选择（凹槽+浮起药丸）——
-    // 选中的 LIVE pick 带 .on。
-    expect(h.container.querySelector("[data-appearance-theme='dark']")?.className).toContain("segctl-opt");
-    expect(h.container.querySelector("[data-appearance-theme='dark']")?.className).toContain("on");
-    expect(h.container.querySelector("[data-appearance-theme='light']")?.className).not.toContain("on");
+    // 选中的 LIVE pick 带 .on。弧 T1 用户裁定 12-17 官网视觉语言：出厂
+    // 缺省主题=浅色——live 选中随源落 light。
+    expect(h.container.querySelector("[data-appearance-theme='light']")?.className).toContain("segctl-opt");
+    expect(h.container.querySelector("[data-appearance-theme='light']")?.className).toContain("on");
+    expect(h.container.querySelector("[data-appearance-theme='dark']")?.className).not.toContain("on");
     expect(h.container.querySelector("[data-appearance-accent='green']")?.className).toContain("on");
     expect(h.container.querySelector("[data-appearance-accent='blue']")?.className).not.toContain("on");
   });

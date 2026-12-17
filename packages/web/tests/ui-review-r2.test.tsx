@@ -379,8 +379,8 @@ describe("ui-review-r2 I4 — the workspace pick (workspace-ux B1: panel re-root
     // Still busy — nothing was interrupted（本 harness 答 applied:true → 成功
     // 文案；排队文案由 agent-root-card.test.tsx 的 busy 用例钉）。
     // 147 弧 E（receipts 重录）：高级面欢迎态通知进摘要条明细。
-    click(h.container.querySelector(".bootbar-head"));
-    expect(h.container.querySelector(".bootbar-detail")?.textContent).toContain("工作区已切换（agent 工作目录已跟随）→ /w/proj-b");
+    // 12-18：系统通知行组去卡片化——通知文本行组直读。
+    expect(h.container.querySelector(".sysnotes")?.textContent).toContain("工作区已切换（agent 工作目录已跟随）→ /w/proj-b");
   });
 
   it("an unsent draft survives a pick (no navigate anymore); the label follows the receipt", async () => {
@@ -655,9 +655,11 @@ describe("ui-review-r2 — the desktop invoke bridge", () => {
     for (const c of calls) {
       if (c.cmd === "plugin:dialog|open") continue;
       // 环境发射只许是宠物主题广播（事件名+载荷形状都钉）。
+      // 弧 T1 用户裁定 12-17 官网视觉语言：工厂缺省主题=浅色——挂载期两发
+      // 广播（boot stamp + settings 重应用）的载荷随之 { theme: "light" }。
       expect(c.cmd).toBe("plugin:event|emit");
       expect((c.args as { event?: unknown })?.event).toBe("wudao-pet-theme");
-      expect((c.args as { payload?: unknown })?.payload).toEqual({ theme: "dark" });
+      expect((c.args as { payload?: unknown })?.payload).toEqual({ theme: "light" });
     }
     // The picked path re-roots the panel (workspace-ux B1: view root only —
     // no switchWorkspace, no navigate, nothing killed).

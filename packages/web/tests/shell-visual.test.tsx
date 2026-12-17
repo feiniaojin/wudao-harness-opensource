@@ -291,13 +291,15 @@ describe("T9 墨线 — topbar session name + run badge", () => {
 });
 
 // ---------------------------------------------------------------------------
-// §4.2 — the ui.theme channel: factory dark, payload tri-state applied, ◐
-// toggles optimistically + persists, reverts when the write fails.
+// §4.2 — the ui.theme channel: factory light（弧 T1 用户裁定 12-17 官网视觉
+// 语言——缺省主题 dark→light 翻面，本组钉随源换角色：dark↔light 互换，
+// 守卫/持久化/回滚语义不变）, payload tri-state applied, ◐ toggles
+// optimistically + persists, reverts when the write fails.
 // ---------------------------------------------------------------------------
 describe("M64-visual §4 — ui.theme channel", () => {
-  it("mount applies the factory dark default", async () => {
+  it("mount applies the factory light default（弧 T1）", async () => {
     await mountedApp(status());
-    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(document.documentElement.dataset.theme).toBe("light");
   });
 
   it("a persisted ui.theme=\"light\" applies on the settingsStatus reply", async () => {
@@ -306,31 +308,31 @@ describe("M64-visual §4 — ui.theme channel", () => {
   });
 
   it("◐ flips to the opposite theme and persists via settingsSet(\"ui.theme\")", async () => {
-    const h = await mountedApp(status()); // dark
+    const h = await mountedApp(status()); // light（弧 T1 出厂缺省）
     await act(async () => {
       themeBtn(h.container).click();
     });
-    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(document.documentElement.dataset.theme).toBe("dark");
     const ops = settingsSetOps(h.server);
-    expect(ops.find((o) => o.key === "ui.theme")).toMatchObject({ value: "light" });
+    expect(ops.find((o) => o.key === "ui.theme")).toMatchObject({ value: "dark" });
     await act(async () => {
       const op = ops.find((o) => o.key === "ui.theme");
       if (op !== undefined) h.server.socket.serverSend({ t: "result", id: op.id, ok: { key: "ui.theme", saved: true } });
     });
-    expect(document.documentElement.dataset.theme).toBe("light"); // persisted — stays
+    expect(document.documentElement.dataset.theme).toBe("dark"); // persisted — stays
   });
 
   it("a failed ◐ write reverts the flip (the ui.defaultMode toggle's pattern)", async () => {
-    const h = await mountedApp(status()); // dark
+    const h = await mountedApp(status()); // light（弧 T1 出厂缺省）
     await act(async () => {
       themeBtn(h.container).click();
     });
-    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(document.documentElement.dataset.theme).toBe("dark");
     await act(async () => {
       const op = settingsSetOps(h.server).find((o) => o.key === "ui.theme");
       if (op !== undefined) h.server.socket.serverSend({ t: "result", id: op.id, err: "disk full" });
     });
-    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(document.documentElement.dataset.theme).toBe("light");
   });
 
   // Final-review F5: the uiModeTouched guard's theme twin — a ◐ flip inside
@@ -353,13 +355,13 @@ describe("M64-visual §4 — ui.theme channel", () => {
     await act(async () => {
       themeBtn(container).click(); // ◐ inside the first-fetch window
     });
-    expect(document.documentElement.dataset.theme).toBe("light");
-    // The stale reply (persisted dark) lands now — the flip must survive it.
+    expect(document.documentElement.dataset.theme).toBe("dark"); // 弧 T1 出厂 light，翻面=dark
+    // The stale reply (persisted light) lands now — the flip must survive it.
     await act(async () => {
       const op = opsOf(server).find((o) => o.op.op === "settingsStatus");
-      if (op !== undefined) server.socket.serverSend({ t: "result", id: op.id, ok: status({ uiTheme: "dark" }) });
+      if (op !== undefined) server.socket.serverSend({ t: "result", id: op.id, ok: status({ uiTheme: "light" }) });
     });
-    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(document.documentElement.dataset.theme).toBe("dark");
   });
 });
 
@@ -446,9 +448,9 @@ describe("M64-visual §4 — SettingsPage 外观", () => {
     const accents = [...(section?.querySelectorAll("[data-appearance-accent]") ?? [])] as HTMLButtonElement[];
     expect(themes.map((b) => b.dataset.appearanceTheme).sort()).toEqual(["dark", "light"]);
     expect(accents.map((b) => b.dataset.appearanceAccent).sort()).toEqual(["black", "blue", "green"]);
-    // Live defaults (nothing persisted): dark + green carry the selected
-    // segment (120: .segctl-opt.on — the raised pill).
-    expect(themes.find((b) => b.dataset.appearanceTheme === "dark")?.classList.contains("on")).toBe(true);
+    // Live defaults (nothing persisted): light（弧 T1 出厂缺省）+ green carry
+    // the selected segment (120: .segctl-opt.on — the raised pill).
+    expect(themes.find((b) => b.dataset.appearanceTheme === "light")?.classList.contains("on")).toBe(true);
     expect(accents.find((b) => b.dataset.appearanceAccent === "green")?.classList.contains("on")).toBe(true);
   });
 
@@ -474,7 +476,7 @@ describe("M64-visual §4 — SettingsPage 外观", () => {
   // the live documentElement (SettingsPage §5), so a ◐ flip while the page
   // is open moves the highlight — a mount-time useState stayed stale.
   it("a ◐ flip while the page is open moves the highlighted theme chip (ledger)", async () => {
-    const h = await mountedApp(); // dark
+    const h = await mountedApp(); // light（弧 T1 出厂缺省）
     await act(async () => {
       (h.container.querySelector(".topbar button[aria-label='设置']") as HTMLButtonElement).click();
     });
@@ -484,9 +486,9 @@ describe("M64-visual §4 — SettingsPage 外观", () => {
     });
     const chip = (t: string): HTMLButtonElement =>
       h.container.querySelector(`[data-appearance-theme='${t}']`) as HTMLButtonElement;
-    expect(chip("dark").classList.contains("on")).toBe(true); // 120: .segctl-opt.on
+    expect(chip("light").classList.contains("on")).toBe(true); // 120: .segctl-opt.on（弧 T1 出厂 light）
     await act(async () => {
-      themeBtn(h.container).click(); // ◐ flips the live DOM to light
+      themeBtn(h.container).click(); // ◐ flips the live DOM to dark
     });
     // The ◐ write's reply carries App's notify — the re-render that lets the
     // page re-derive its selection from the flipped DOM.
@@ -494,8 +496,8 @@ describe("M64-visual §4 — SettingsPage 外观", () => {
       const op = settingsSetOps(h.server).find((o) => o.key === "ui.theme");
       if (op !== undefined) h.server.socket.serverSend({ t: "result", id: op.id, ok: { key: "ui.theme", saved: true } });
     });
-    expect(chip("light").classList.contains("on")).toBe(true); // 120: .segctl-opt.on
-    expect(chip("dark").classList.contains("on")).toBe(false);
+    expect(chip("dark").classList.contains("on")).toBe(true); // 120: .segctl-opt.on
+    expect(chip("light").classList.contains("on")).toBe(false);
   });
 });
 

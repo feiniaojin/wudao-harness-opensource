@@ -28,7 +28,7 @@ export interface AwaitingSessionName {
   readonly title: string;
 }
 
-export function EmptyHero({ awaiting, onOpenSession, onResumeLatest, onAskFromHistory }: {
+export function EmptyHero({ awaiting, onOpenSession, onResumeLatest, onAskFromHistory, systemRow }: {
   /** The sessions waiting on your authorization (optional — absent mounts
    *  render no naming line, byte-identical to the pre-251 hero). */
   awaiting?: readonly AwaitingSessionName[];
@@ -41,6 +41,10 @@ export function EmptyHero({ awaiting, onOpenSession, onResumeLatest, onAskFromHi
    * fork」是实现词，行内不出现。 */
   onResumeLatest?: () => void;
   onAskFromHistory?: () => void;
+  /** 弧 T4（用户报障 12-17「摘要条单独拎出来太难看」）：会话流的系统状态
+   *  行作为 hero 构图的收尾成员（CTA 之下、居中轴上）——不再是悬空的
+   *  独立行。absent 挂载零渲染（零噪音门不变）。 */
+  systemRow?: React.ReactNode;
 } = {}): React.JSX.Element {
   const names = awaiting !== undefined && onOpenSession !== undefined && awaiting.length > 0 ? awaiting : null;
   return (
@@ -82,6 +86,7 @@ export function EmptyHero({ awaiting, onOpenSession, onResumeLatest, onAskFromHi
           ))}
         </p>
       ) : null}
+      {systemRow}
     </div>
   );
 }

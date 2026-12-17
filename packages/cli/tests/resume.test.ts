@@ -84,7 +84,31 @@ describe("resumeEntries", () => {
     ]);
   });
 
-  it("folds a tool turn into ONE entry: first tool name, n-tool summary, last-result 全文（审计完整性：数据层不再截断）", () => {
+  // 用户报障 12-17（工具卡入参展示错误）：恢复后的工具卡「入参」槽曾显示
+  // 「1 个工具：shell」计数句（ω99-176 的折叠摘要进了参区）。修后契约：
+  // 每调用一条目，summary = 与 live 路径同源的 summarizeToolCall 真实入参
+  // （shell → 命令全文）；「N 个工具」组头语言归渲染面的折叠组头，不进参区。
+  it("single shell tool turn → 入参是真实命令全文（不是「1 个工具：shell」摘要句）", () => {
+    const messages: AgentMessage[] = [
+      u("看看状态"),
+      ...toolTurn([{ id: "c1", name: "shell", arguments: { command: "git status --short" } }], [
+        "$ git status --short\n M src/a.ts\n[exit 0]",
+      ]),
+      a("改了一处"),
+    ];
+    const entries = resumeEntries(messages, SESSION).slice(1);
+    expect(entries.filter((e) => e.kind === "tool")).toEqual([
+      {
+        kind: "tool",
+        name: "shell",
+        summary: "git status --short", // 真实入参——与 live 路径同源（summarizeToolCall）
+        resultPreview: "$ git status --short\n M src/a.ts\n[exit 0]",
+      },
+    ]);
+    expect(entries.some((e) => (e as { summary?: string }).summary?.includes("个工具"))).toBe(false);
+  });
+
+  it("multi-call turn → one entry per call, each carrying its OWN real summary + matched result", () => {
     const longResult = "R".repeat(200);
     const messages: AgentMessage[] = [
       u("go"),
@@ -99,27 +123,41 @@ describe("resumeEntries", () => {
       a("done"),
     ];
     const entries = resumeEntries(messages, SESSION);
-    expect(entries).toHaveLength(4); // divider + user + ONE folded tool + assistant
-    expect(entries[2]).toEqual({
-      kind: "tool",
-      name: "read_file",
-      summary: "3 个工具：read_file,grep,read_file", // ω99-176: 钉随源演进
-      resultPreview: "R".repeat(200), // 审计完整性（09-16）：resume 重建带全文——显示层（web 卡 8/50 行帽/TUI 单行截断）做披露
-    });
-    expect(entries[3]).toEqual({ kind: "assistant", text: "done" });
+    // divider + user + 每调用一条（3）+ assistant。
+    expect(entries).toHaveLength(6);
+    expect(entries.slice(2, 5)).toEqual([
+      { kind: "tool", name: "read_file", summary: "a", resultPreview: "result-a" },
+      { kind: "tool", name: "grep", summary: "b", resultPreview: "result-b" },
+      { kind: "tool", name: "read_file", summary: "c", resultPreview: "R".repeat(200) }, // 审计完整性（09-16）：resume 重建带全文——显示层（web 卡 8/50 行帽/TUI 单行截断）做披露
+    ]);
+    expect(entries[5]).toEqual({ kind: "assistant", text: "done" });
+  });
+
+  it("失败调用如实失败：matched result 带 isError → 条目镜像 isError（live 卡 ✕，恢复视图不说谎）", () => {
+    const messages: AgentMessage[] = [
+      u("跑测试"),
+      {
+        role: "assistant", content: "",
+        toolCalls: [{ id: "c1", name: "shell", arguments: { command: "vitest run x" } }],
+      },
+      { role: "tool", toolCallId: "c1", name: "shell", content: "FAIL tests/x.test.ts", isError: true },
+      a("看了下"),
+    ];
+    const tool = resumeEntries(messages, SESSION).find((e) => e.kind === "tool") as { isError?: boolean };
+    expect(tool.isError).toBe(true);
   });
 
   it("folds consecutive multi-call turns separately (one entry per turn)", () => {
     const messages: AgentMessage[] = [
       u("go"),
-      ...toolTurn([{ id: "c1", name: "read_file" }], ["first result"]),
-      ...toolTurn([{ id: "c2", name: "grep" }], ["second result"]),
+      ...toolTurn([{ id: "c1", name: "read_file", arguments: { path: "first" } }], ["first result"]),
+      ...toolTurn([{ id: "c2", name: "grep", arguments: { pattern: "second" } }], ["second result"]),
       a("done"),
     ];
     const entries = resumeEntries(messages, SESSION).slice(1);
     expect(entries.filter((e) => e.kind === "tool")).toEqual([
-      { kind: "tool", name: "read_file", summary: "1 个工具：read_file", resultPreview: "first result" }, // ω99-176: 钉随源演进
-      { kind: "tool", name: "grep", summary: "1 个工具：grep", resultPreview: "second result" },
+      { kind: "tool", name: "read_file", summary: "first", resultPreview: "first result" },
+      { kind: "tool", name: "grep", summary: "second", resultPreview: "second result" },
     ]);
   });
 

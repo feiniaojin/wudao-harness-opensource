@@ -34,8 +34,9 @@ describe("ω99-176 A — inbound relaxation 两面中文化（173 域补刀）",
 });
 
 describe("ω99-176 B — resume 工具行 + 事件臂孪生中文化", () => {
-  it("resume 工具行计数为中文词表「N 个工具」（码元形正钉）", () => {
-    expect(resumeSrc).toContain("${calls.length} 个工具：");
+  it("resume 工具行携带真实入参（用户报障 12-17：折叠计数句「N 个工具」退役；码元形正钉）", () => {
+    expect(resumeSrc).toContain("summarizeToolCall(c.name, c.arguments)");
+    expect(resumeSrc).not.toContain("个工具：");
   });
 
   it("headless 车道：规则已加载 + 循环安全挑战者回执为中文（正钉；ANSI 码原样）", () => {

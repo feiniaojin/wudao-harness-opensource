@@ -437,11 +437,11 @@ describe("provider management T4 — registry-scale search (R1)", () => {
 
 describe("provider management T4 — the model manager (single form)", () => {
   /** 2026-12-01 §2: the model section is INLINE in the detail form — no
-   *  separate 配置模型 modal. The pull fires on the 拉取模型 ▾ click (never
+   *  separate 配置模型 modal. The pull fires on the 拉取模型 click (never
    *  auto-pulls); reply to the op afterward. */
   const pullCatalog = async (h: ReturnType<typeof mountedTab>): Promise<void> => {
     await act(async () => {
-      btnByText(detailPanel(h.container), "拉取模型 ▾").click();
+      btnByText(detailPanel(h.container), "拉取模型").click();
     });
   };
 
@@ -449,7 +449,7 @@ describe("provider management T4 — the model manager (single form)", () => {
   // the form. The existing-row guarantee survives: a listed model renders
   // disabled + 已配置 in the menu (its contextLength can never be clobbered).
   // 用户指令 12-17：选候选即直接成行（不经添加行、不再需要 ＋）。
-  it("拉取模型 ▾ opens the catalog (listed models render disabled 已配置; a pick appends the row DIRECTLY); a failed pull renders state+message in place", async () => {
+  it("拉取模型 opens the catalog (listed models render disabled 已配置; a pick appends the row DIRECTLY); a failed pull renders state+message in place", async () => {
     const h = mountedTab(REGISTRY);
     await selectCard(h, "my-gateway");
     await pullCatalog(h);
@@ -480,7 +480,7 @@ describe("provider management T4 — the model manager (single form)", () => {
     expect((rows[1]?.querySelector("input.model-row-name") as HTMLInputElement).value).toBe("m-lite");
     expect((rows[1]?.querySelector("input.model-row-ctx") as HTMLInputElement).value).toBe("32000");
     // A failed pull renders the classifier's state+message VERBATIM, in place.
-    // (A FRESH mount so the ▾ click actually re-pulls — an already-pulled
+    // (A FRESH mount so the pull click actually re-pulls — an already-pulled
     // menu only toggles; the error-lane 重试 is the in-place retry.)
     const h2 = mountedTab(REGISTRY);
     await selectCard(h2, "my-gateway");
@@ -496,7 +496,7 @@ describe("provider management T4 — the model manager (single form)", () => {
     await selectCard(h, "deepseek");
     // 用户指令 12-17：手动输入是次级路径——经拉取菜单的「手动输入…」退路展开。
     await act(async () => {
-      btnByText(detailPanel(h.container), "拉取模型 ▾").click();
+      btnByText(detailPanel(h.container), "拉取模型").click();
     });
     await replyTo(h.server, "settingsListModels", { ok: true, models: [] });
     await act(async () => {
@@ -1017,7 +1017,7 @@ describe("fix round 1 — review-4 findings", () => {
     const h = mountedTab(REGISTRY);
     await selectCard(h, "my-gateway");
     await act(async () => {
-      btnByText(detailPanel(h.container), "拉取模型 ▾").click();
+      btnByText(detailPanel(h.container), "拉取模型").click();
     });
     await replyTo(h.server, "settingsListModels", {
       ok: true,
@@ -1047,7 +1047,7 @@ describe("fix round 1 — review-4 findings", () => {
     const h = mountedTab(REGISTRY);
     await selectCard(h, "my-gateway");
     await act(async () => {
-      btnByText(detailPanel(h.container), "拉取模型 ▾").click();
+      btnByText(detailPanel(h.container), "拉取模型").click();
     });
     // The pull is in flight → the toggle is disabled.
     let toggle = h.container.querySelector("button.model-pull-toggle") as HTMLButtonElement;
@@ -1069,7 +1069,7 @@ describe("fix round 1 — review-4 findings", () => {
     await selectCard(h, "my-gateway");
     // 用户指令 12-17：手动输入经菜单「手动输入…」退路展开。
     await act(async () => {
-      btnByText(detailPanel(h.container), "拉取模型 ▾").click();
+      btnByText(detailPanel(h.container), "拉取模型").click();
     });
     await replyTo(h.server, "settingsListModels", { ok: true, models: [] });
     await act(async () => {

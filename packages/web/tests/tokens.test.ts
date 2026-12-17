@@ -7,8 +7,8 @@
 // key rules read through the same CSSOM decl() seam as
 // flow-visual/shell-visual (jsdom does not resolve var()), chained to the
 // resolved custom property on <html> — so the full derivation, rule → token
-// → concrete browser value, is pinned (send = var(--accent) → #12A874 →
-// rgb(18, 168, 116)); plus the Tauri shell's launch background tracks the
+// → concrete browser value, is pinned (send = var(--accent) → #0FB269 →
+// rgb(15, 178, 105)); plus the Tauri shell's launch background tracks the
 // dark --bg (the white-flash kill lives in the same invariant).
 // vitest's css:true (vite.config.ts) mounts the imported sheet in jsdom, so
 // getComputedStyle resolves custom properties exactly like a browser.
@@ -35,24 +35,28 @@ afterEach(() => {
 });
 
 describe("tokens.css (M64-visual §1)", () => {
-  it("dark is the default: no data-theme resolves the :root block", () => {
-    expect(prop("--accent")).toBe("#12A874");
-    // 墨玉 §A1（2026-11-25）：中性阶梯从 dsh 蓝调冷灰迁到玉灰（青相、G 三通道
-    // 最高；品牌血统=官网已冻结纸色族）。旧冷灰 #141519 退役。
-    expect(prop("--bg")).toBe("#141917");
+  // 弧 T1 用户裁定 12-17 官网视觉语言：运行时缺省主题=浅色（theme.ts 三缝
+  // 翻 light）。sheet 层面 :root 块仍是无属性时的回退（暗色色值逐字未动，
+  // T3 收口深色侧）——本钉钉的是 sheet 回退形状，不是运行时缺省。
+  it("the sheet's no-attribute fallback resolves the :root block (dark values)", () => {
+    expect(prop("--accent")).toBe("#0FB269");
+    // 墨玉 §A1（2026-11-25）→ 弧 T3 深暖灰收口：阶梯从纯黑感玉灰升亮暖化
+    // （#141917→#1B1E1D 级），accent 族与浅侧祖母绿同源（#0F9F5E 同色相亮档）。
+    expect(prop("--bg")).toBe("#1B1E1D");
   });
 
-  it("light overrides via [data-theme=\"light\"]", () => {
+  it("light overrides via [data-theme=\"light\"]（弧 T1 官网视觉语言）", () => {
     applyTheme("light");
-    expect(prop("--bg")).toBe("#F7F9F7");
-    expect(prop("--text-1")).toBe("#171C1A");
+    // 官网暖灰白画布 #F5F5F2（非纯白）+ 官网文字一级 #1F2320。
+    expect(prop("--bg")).toBe("#F5F5F2");
+    expect(prop("--text-1")).toBe("#1F2320");
   });
 
   it("[data-accent] variants re-key the accent triad", () => {
     // ω99-303: blue 在无 theme 属性（=dark，:root 约定）下解析抬升后的
-    // 深色档 #6C8CFA；light 明示后回落浅色档。
+    // 深色档（弧 T3：画布升亮后再抬 #7C96FA）；light 明示后回落浅色档。
     document.documentElement.dataset.accent = "blue";
-    expect(prop("--accent")).toBe("#6C8CFA");
+    expect(prop("--accent")).toBe("#7C96FA");
     applyTheme("light");
     expect(prop("--accent")).toBe("#2F54EB");
   });
@@ -62,15 +66,17 @@ describe("tokens.css (M64-visual §1)", () => {
   // 级联形状本身（哪个块在哪个主题下赢）。
   it("ω99-303: green/blue accents split per theme (dark lift / light deepen + ink flip)", () => {
     applyAccent("green");
-    expect(prop("--accent")).toBe("#12A874"); // dark: :root lift
-    expect(prop("--accent-ink")).toBe("#141917"); // 墨玉 §A1: tracks the new jade bg
+    expect(prop("--accent")).toBe("#0FB269"); // dark: :root lift（弧 T3：祖母绿同源亮档）
+    expect(prop("--accent-ink")).toBe("#1B1E1D"); // 近墨 ink 随 T3 暖灰画布
     applyTheme("light");
-    expect(prop("--accent")).toBe("#0B7A55"); // light: own deeper green
+    // 弧 T1 用户裁定 12-17 官网视觉语言：浅色 accent 归一祖母绿——官网
+    // 主强调 #0F9F5E 作浅底文字 3.13（<4.5 门），按门取官网深字档 #0E7A4C。
+    expect(prop("--accent")).toBe("#0E7A4C"); // light: the emerald deep tier
     expect(prop("--accent-ink")).toBe("#FFFFFF"); // …and white ink
     applyTheme("dark");
     applyAccent("blue");
-    expect(prop("--accent")).toBe("#6C8CFA"); // dark: lifted indigo
-    expect(prop("--accent-ink")).toBe("#141917"); // near-black ink idiom（随墨玉 bg）
+    expect(prop("--accent")).toBe("#7C96FA"); // dark: lifted indigo（弧 T3：画布升亮后再抬一档）
+    expect(prop("--accent-ink")).toBe("#1B1E1D"); // near-black ink idiom（随 T3 暖灰 bg）
     applyTheme("light");
     expect(prop("--accent")).toBe("#2F54EB"); // light: the stock triad
     expect(prop("--accent-ink")).toBe("#FFFFFF");
@@ -87,8 +93,8 @@ describe("tokens.css (M64-visual §1)", () => {
 });
 
 describe("theme.ts (M64-visual §1)", () => {
-  it("readTheme defaults to dark when the attribute is absent", () => {
-    expect(readTheme()).toBe("dark");
+  it("readTheme defaults to light when the attribute is absent（弧 T1 用户裁定 12-17 官网视觉语言：浅色=出厂主题）", () => {
+    expect(readTheme()).toBe("light");
   });
 
   it("applyTheme switches documentElement.dataset.theme", () => {
@@ -103,17 +109,18 @@ describe("theme.ts (M64-visual §1)", () => {
   // --bg resolves on the root through applyTheme, in sequence, so a
   // light→dark session flip can never land on a stale sheet.
   it("both themes' --bg resolves on the root across an applyTheme round-trip", () => {
-    expect(prop("--bg")).toBe("#141917"); // dark (no attribute — 墨玉 玉灰阶梯)
+    expect(prop("--bg")).toBe("#1B1E1D"); // dark (no attribute — 弧 T3 深暖灰阶梯)
     applyTheme("light");
-    expect(prop("--bg")).toBe("#F7F9F7");
+    expect(prop("--bg")).toBe("#F5F5F2"); // 弧 T1 官网暖灰白
     applyTheme("dark");
-    expect(prop("--bg")).toBe("#141917");
+    expect(prop("--bg")).toBe("#1B1E1D");
   });
 
   // Final-review F6: the localStorage mirrors — every apply writes them, and
   // the first-paint stamp (main.tsx's stampPersistedAppearance) resolves
-  // BOTH attributes from them so a persisted light/blue user never flashes
-  // the factory dark/green before the first settingsStatus reply.
+  // BOTH attributes from them so a persisted blue/dark user never flashes
+  // the factory light/green before the first settingsStatus reply
+  // （弧 T1：工厂缺省=浅色/绿）。
   describe("persistence mirrors + the first-paint stamp (final-review F6)", () => {
     afterEach(() => {
       localStorage.clear();
@@ -138,21 +145,21 @@ describe("theme.ts (M64-visual §1)", () => {
       stampPersistedAppearance();
       expect(document.documentElement.dataset.theme).toBe("light");
       expect(document.documentElement.dataset.accent).toBe("black");
-      expect(prop("--bg")).toBe("#F7F9F7"); // the light sheet is live at once（墨玉纸色）
+      expect(prop("--bg")).toBe("#F5F5F2"); // the light sheet is live at once（弧 T1 官网暖灰白）
     });
 
-    it("absent or unknown mirrors resolve the factory dark/green", () => {
+    it("absent or unknown mirrors resolve the factory light/green（弧 T1 用户裁定 12-17 官网视觉语言）", () => {
       delete document.documentElement.dataset.theme;
       delete document.documentElement.dataset.accent;
       stampPersistedAppearance();
-      expect(document.documentElement.dataset.theme).toBe("dark");
+      expect(document.documentElement.dataset.theme).toBe("light");
       expect(document.documentElement.dataset.accent).toBe("green");
       localStorage.setItem("wudao.ui.theme", "sepia");
       localStorage.setItem("wudao.ui.accent", "pink");
       delete document.documentElement.dataset.theme;
       delete document.documentElement.dataset.accent;
       stampPersistedAppearance();
-      expect(document.documentElement.dataset.theme).toBe("dark");
+      expect(document.documentElement.dataset.theme).toBe("light");
       expect(document.documentElement.dataset.accent).toBe("green");
     });
   });
@@ -267,22 +274,22 @@ describe("M64-visual §5 — composer/send token snapshot", () => {
     expect(decl(".send.off", "color")).toBe("var(--accent)");
     expect(decl(".send.off", "pointer-events")).toBe("none");
     // The full chain: var(--accent) → the green default's hex → the browser
-    // value the mockup specced. ω99-303: the green default lifted
-    // #0E9F6E→#12A874 (4.25→4.71 on surface-2 as text); dark blue re-keys
-    // to the lifted indigo, not the light-theme #2F54EB.
-    expect(prop("--accent")).toBe("#12A874");
-    expect(hexToRgb(prop("--accent"))).toBe("rgb(18, 168, 116)");
+    // value the mockup specced. ω99-303 lifted #0E9F6E→#12A874; 弧 T3 换祖母
+    // 绿同源亮档 #0FB269（升亮画布上 #12A874 作 text 落门 4.40 → 4.85）；
+    // dark blue re-keys to the T3-lifted indigo, not the light-theme #2F54EB.
+    expect(prop("--accent")).toBe("#0FB269");
+    expect(hexToRgb(prop("--accent"))).toBe("rgb(15, 178, 105)");
     // The accent is swappable: blue re-keys the same derivation.
     applyAccent("blue");
-    expect(hexToRgb(prop("--accent"))).toBe("rgb(108, 140, 250)");
+    expect(hexToRgb(prop("--accent"))).toBe("rgb(124, 150, 250)");
   });
 });
 
 describe("M64-visual §5 — activity card token snapshot", () => {
-  it("the unified tool card is a surface card on the line/card-radius tokens; the ok ✓ reads --ok（组行头）", () => {
-    // 工具卡弧 T7：快照对象自退役活动卡换统一卡（.toolcard 家族）；--ok
-    // 语义色的在册消费位随迁折叠组行头的 ✓（统一卡 ok 态状态符是中性
-    // text-2，err/run 才着语义色——ui-parity 钉）。
+  it("the unified tool card is a surface card on the line/card-radius tokens; the ok ✓ reads --accent（弧 T5 完成态主绿）", () => {
+    // 工具卡弧 T7：快照对象自退役活动卡换统一卡（.toolcard 家族）。
+    // 弧 T5 用户裁定 12-17 会话流主题色：ok 态状态符升 accent 主绿
+    // （✓ 完成态用主绿——10-toolcards 的 data-status=ok 规则；组行头同律）。
     const c = mount(
       createElement(ToolCallCard, { entry: { kind: "tool", name: "read_file", summary: "src/a.ts", resultPreview: "line1" } }),
     );
@@ -290,10 +297,11 @@ describe("M64-visual §5 — activity card token snapshot", () => {
     expect(decl(".toolcard", "background")).toBe("var(--surface)");
     expect(decl(".toolcard", "border-color")).toBe("var(--hair-1)"); // 116 弧 A: alpha hairline
     expect(decl(".toolcard", "border-radius")).toBe("var(--radius-md)");
-    // 组行头的 ✓ 是 --ok 的在册消费位（decl() 首子串缝会先读到与卡头共享
-    // 的 text-2 规则——按本套件的 raw-sheet 先例直接钉原文）。
-    expect(stylesCss).toMatch(/\.toolgroup > \.grp-head \.st \{ color: var\(--ok\); \}/);
-    expect(prop("--surface")).toBe("#1C2220"); // 墨玉：玉灰阶梯第二级
+    // 组行头的 ✓（弧 T5 用户裁定 12-17 会话流主题色：完成态从 --ok 语义绿
+    // 换 --accent 主绿——「状态与承诺用色」的规范位；decl() 首子串缝会先
+    // 读到与卡头共享的 text-2 规则——按本套件的 raw-sheet 先例直接钉原文）。
+    expect(stylesCss).toMatch(/\.toolgroup > \.grp-head \.st \{ color: var\(--accent\); \}/);
+    expect(prop("--surface")).toBe("#232725"); // 弧 T3：深暖灰阶梯第二级
   });
 });
 
@@ -330,9 +338,9 @@ describe("M64-visual §5 — hero token snapshot", () => {
     expect(c.querySelector(".hero .logo")).toBeNull(); // 品牌弧补丁：欢迎页 logo 整体退役（用户令）
     expect(decl(".hero p", "color")).toBe("var(--text-2)"); // 墨玉 §C2：首屏副文升 body 档（text-2）
     // ui-review-r1 I2: white on the green accent was 3.39:1 — the near-black
-    // ink (the black-accent variant's own idiom) clears AA; 116 弧 A: the
-    // near-black tracks the new jade bg (#141917).
-    expect(prop("--accent-ink")).toBe("#141917");
+    // ink (the black-accent variant's own idiom) clears AA; 弧 T3: the
+    // near-black tracks the warmed dark bg (#1B1E1D).
+    expect(prop("--accent-ink")).toBe("#1B1E1D");
   });
 });
 

@@ -256,11 +256,19 @@ describe("146 弧 B ③：侧栏右缘秩序", () => {
   });
 
   it("没动坏：选中态（.on + inset 左竖条 CSS）与时间分组（.sb-g 词序）照旧", async () => {
-    const now = Date.now();
+    // 日历锚（2026-12-18 00:45 跑批实测）：「昨天」行的 now-30h 相对偏移在
+    // 00:00~06:00 窗口跨两个日历日（sessionGroup 按本地零点分桶——T8 墨线
+    // §3）；「今天」行的 now-5min 在 00:00~00:05 窗同理。改锚本地日：昨日
+    // 正午恒为昨天、今日零点恒为今天，与跑批钟点无关。
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const ydayNoon = new Date(todayStart);
+    ydayNoon.setDate(ydayNoon.getDate() - 1);
+    ydayNoon.setHours(12, 0, 0, 0);
     const c = mountSidebar({
       client: sessionsClient([
-        row({ id: "g1-0001", name: "今天的", mtime: new Date(now - 5 * 60_000).toISOString() }),
-        row({ id: "g2-0002", name: "昨天的", mtime: new Date(now - 30 * 3_600_000).toISOString() }),
+        row({ id: "g1-0001", name: "今天的", mtime: todayStart.toISOString() }),
+        row({ id: "g2-0002", name: "昨天的", mtime: ydayNoon.toISOString() }),
       ]),
       activeSessionId: "g1-0001",
     });

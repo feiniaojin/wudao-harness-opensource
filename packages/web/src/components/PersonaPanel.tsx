@@ -192,8 +192,8 @@ export function buildPersonaDefinition(editor: PersonaEditorState, creating: boo
     // A user-defined persona's source row — the schema requires all three
     // fields; the settings tab never edits them.
     source: { kind: "workspace-source", provenance: "user-defined (wudao settings persona tab)", pinnedVersion: "1" },
-    headers: headers as PersonaDefinition["headers"],
-    ...(Object.keys(body).length > 0 ? { body: body as NonNullable<PersonaDefinition["body"]> } : {}),
+    headers: headers,
+    ...(Object.keys(body).length > 0 ? { body: body } : {}),
     ...(promptText.trim() !== "" ? { prompt: { system: { mode: "prefix", text: promptText } } } : {}),
   };
 }
@@ -228,8 +228,8 @@ function jsonEquals(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) {
     return a.length === b.length && a.every((v, i) => jsonEquals(v, b[i] ?? null));
   }
-  const ka = Object.keys(a as Record<string, unknown>);
-  const kb = Object.keys(b as Record<string, unknown>);
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
   if (ka.length !== kb.length) return false;
   const rb = b as Record<string, unknown>;
   const ra = a as Record<string, unknown>;

@@ -101,7 +101,7 @@ export class FakeDriver {
    *  settingsSaveProvider / settingsCreatePreset / settingsDeleteKey 的落点）。
    *  形状 = web 的 ProviderCard（server 读的就是这份矩阵）。 */
   readonly registry = new Map<string, Record<string, unknown>>();
-  /** 模型目录（settingsListModels 的回复；拉取 ▾ 的数据源）。 */
+  /** 模型目录（settingsListModels 的回复；拉取 的数据源）。 */
   modelCatalog: readonly { name: string; contextLength?: number }[] = [
     { name: MODEL, contextLength: 128_000 },
     { name: "alt-model", contextLength: 64_000 },

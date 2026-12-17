@@ -175,19 +175,19 @@ describe("M72 §3 HistoryList collapse (advanced tool stream)", () => {
     expect(result().textContent).toContain("L8");
     expect(result().textContent).not.toContain("L9");
     expect(result().getAttribute("data-truncated")).toBe("true");
-    expect(toggle()?.textContent).toBe("展开 ▾ （20 行）");
+    expect(toggle()?.textContent).toBe("展开（20 行）");
     act(() => {
       toggle()?.click();
     });
     // Expanded: all 20 lines.
     expect(result().textContent).toContain("L20");
-    expect(toggle()?.textContent).toBe("收起 ▴");
+    expect(toggle()?.textContent).toBe("收起");
     act(() => {
       toggle()?.click();
     });
     // Collapsed again.
     expect(result().textContent).not.toContain("L9");
-    expect(toggle()?.textContent).toBe("展开 ▾ （20 行）");
+    expect(toggle()?.textContent).toBe("展开（20 行）");
   });
 
   it("M76-ux2 §2: a short result renders whole — no toggle, no truncation flag", () => {

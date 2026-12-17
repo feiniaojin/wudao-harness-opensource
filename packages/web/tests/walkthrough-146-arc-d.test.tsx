@@ -22,7 +22,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HistoryEntry, SessionRow } from "../src/protocol.js";
-import { groupedRowTime, relativeTime } from "../src/components/session-vocab.js";
+import { groupedRowTime, relativeTime, sessionGroup } from "../src/components/session-vocab.js";
 import { humanizeHistoryNotice } from "../src/boot-digest.js";
 import { SessionSidebar } from "../src/components/SessionSidebar.js";
 import { ResumePicker } from "../src/components/ResumePicker.js";
@@ -135,6 +135,43 @@ describe("146 弧 D ②：groupedRowTime 纯函数（分组行的时间单元格
 
   it("不可解析 mtime → \"\"（relativeTime 同款诚实降级；行保留标题）", () => {
     expect(groupedRowTime("not-a-date", NOW)).toBe("");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 用户报障 12-17（截屏实见）——桶界从「滚动 24h 窗」改为**本地日历日**。
+// 旧界（ago < DAY = 今天）把「昨天 22:55」在白天视口里归进今天组，行内
+// HH:mm 钟点成了未来时间（实屏 15:37 见 22:55——文件 mtime 无辜，是桶界
+// 错）。日历界：同一本地日=今天、前一本地日=昨天、7 个本地日内=7 天内、
+// 其余=更早；未来 mtime（时钟漂移）与今天同桶（同旧界）。mtime 一律用
+// 本地历显式构造——断言在任何 runner 时区都成立（now 与 iso 同一构造）。
+// ---------------------------------------------------------------------------
+describe("用户报障 12-17 — sessionGroup 桶界 = 本地日历日（非滚动 24h 窗）", () => {
+  const NOW = new Date(2026, 11, 17, 15, 37).getTime(); // 实屏时刻（本地历）
+  it("昨天 22:55 → 昨天组（旧界归今天——实屏病灶）", () => {
+    expect(sessionGroup(new Date(2026, 11, 16, 22, 55).toISOString(), NOW)).toBe("昨天");
+  });
+  it("昨天 23:59:59.999 与 今天 00:01 —— 本地零点界两钉", () => {
+    expect(sessionGroup(new Date(2026, 11, 16, 23, 59, 59, 999).toISOString(), NOW)).toBe("昨天");
+    expect(sessionGroup(new Date(2026, 11, 17, 0, 1).toISOString(), NOW)).toBe("今天");
+  });
+  it("今天组行内显钟点、昨天组不显（groupedRowTime 跟随新界）", () => {
+    expect(groupedRowTime(new Date(2026, 11, 17, 0, 1).toISOString(), NOW)).toBe("00:01");
+    expect(groupedRowTime(new Date(2026, 11, 16, 22, 55).toISOString(), NOW)).toBe("");
+  });
+  it("前天 23:59 与第 7 个日历日 → 7 天内；第 8 个日历日 → 更早", () => {
+    expect(sessionGroup(new Date(2026, 11, 15, 23, 59).toISOString(), NOW)).toBe("7 天内");
+    expect(sessionGroup(new Date(2026, 11, 10, 15, 37).toISOString(), NOW)).toBe("7 天内");
+    expect(sessionGroup(new Date(2026, 11, 9, 15, 36).toISOString(), NOW)).toBe("更早");
+  });
+  it("UTC/本地界：显式 +08:00 时刻按本地日历归桶（钟面晚于 now 仍今天——未来 mtime 同旧界）", () => {
+    // 2026-12-18T07:30+08:00：本地钟面是 18 日 07:30（晚于 now 的 17 日
+    // 15:37）——未来 mtime 落今天（旧界同款）；UTC 历下该时刻是 17 日
+    // 23:30，UTC 日历界会把「未来/今天」语义算错，故以本地钟面为锚。
+    expect(sessionGroup("2026-12-18T07:30:00+08:00", NOW)).toBe("今天");
+  });
+  it("不可解析 mtime → 更早（行保留标题，时间单元格空）", () => {
+    expect(sessionGroup("not-a-date", NOW)).toBe("更早");
   });
 });
 

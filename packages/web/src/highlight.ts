@@ -82,7 +82,7 @@ export function highlightLine(line: string, lang: string | undefined): Token[] {
   if (family === "html") return tokenizeHtml(line);
   if (family === "css") return tokenizeCss(line);
   if (family === "sql") return tokenizeSql(line);
-  const spec = family === undefined ? undefined : LANGS[family as keyof typeof LANGS];
+  const spec = family === undefined ? undefined : LANGS[family];
   if (spec === undefined) {
     // JSON and unknown languages: strings + numbers only (# lines in yaml
     // already route to the shell family above).
@@ -319,7 +319,7 @@ function tokenizeCss(line: string): Token[] {
     }
     const brace = rest.indexOf("{");
     if (brace > -1) {
-      let head = rest.slice(0, brace);
+      const head = rest.slice(0, brace);
       if (head === "") {
         // 行首即 brace（上一行的选择器续接）——无 head 段。
       } else if (head.trim() === "") {

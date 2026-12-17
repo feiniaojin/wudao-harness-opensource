@@ -57,12 +57,12 @@ const lines = [
   {
     role: "assistant", effort: "medium", stopReason: "tool_calls",
     reasoning: "用户问的是圆角令牌是否统一。先读 tokens.css 看现状，不要凭记忆回答。",
-    toolCalls: [{ id: "call_a1", name: "read", arguments: JSON.stringify({ path: "packages/web/src/tokens.css" }) }],
+    toolCalls: [{ id: "call_a1", name: "read_file", arguments: { path: "packages/web/src/tokens.css" } }],
   },
   { role: "tool", toolCallId: "call_a1", name: "read", content: cssBefore },
   {
     role: "assistant", effort: "medium", stopReason: "tool_calls",
-    toolCalls: [{ id: "call_a2", name: "edit", arguments: JSON.stringify({ path: "packages/web/src/tokens.css", old: cssBefore, new: cssAfter }) }],
+    toolCalls: [{ id: "call_a2", name: "edit", arguments: { path: "packages/web/src/tokens.css", old: cssBefore, new: cssAfter } }],
   },
   { role: "tool", toolCallId: "call_a2", name: "edit", content: "packages/web/src/tokens.css 已更新（3 处）" },
   { role: "assistant", effort: "medium", stopReason: "end", content: answer1 },
@@ -71,7 +71,7 @@ const lines = [
   {
     role: "assistant", effort: "medium", stopReason: "tool_calls",
     reasoning: "跑聚焦套件即可：tokens-conformance 与 arc119 系钉。全量套件只在用户明示时跑。",
-    toolCalls: [{ id: "call_b1", name: "bash", arguments: JSON.stringify({ cmd: "pnpm -C packages/web vitest run tokens arc119" }) }],
+    toolCalls: [{ id: "call_b1", name: "shell", arguments: { command: "pnpm -C packages/web vitest run tests/tokens.test.ts tests/arc119-visual-unification.test.ts --reporter=verbose" } }],
   },
   { role: "tool", toolCallId: "call_b1", name: "bash", isError: true, content: "FAIL tests/arc119-radius.test.ts > 圆角令牌\nAssertionError: expected \"20px\" to be \"14px\"" },
   { role: "assistant", effort: "medium", stopReason: "end", content: answer2 },
@@ -84,4 +84,11 @@ const lines = [
 const dir = join(process.argv[2], ".wudao", "sessions");
 mkdirSync(dir, { recursive: true });
 writeFileSync(join(dir, "ui-audit-01.jsonl"), lines.map(row).join("\n") + "\n");
+// 12-17 二轮（启动系统信息卡复拍）：临时 HOME 默认零 boot 通知（空工作区
+// 无可压制内容 → trust 警示不发）。落一个项目技能根，让 boot 带出
+// 「N project skill root(s) skipped — workspace not trusted」——欢迎面
+// 系统信息卡（工作区尚未信任 + [去信任]）就有真数据可拍。
+const skillDir = join(process.argv[2], ".wudao", "skills", "ui-audit-demo");
+mkdirSync(skillDir, { recursive: true });
+writeFileSync(join(skillDir, "SKILL.md"), "---\nname: ui-audit-demo\ndescription: 截图审计占位技能（仅触发 boot 信任警示，不参与扫描语义）。\n---\n");
 console.log("seeded", join(dir, "ui-audit-01.jsonl"));

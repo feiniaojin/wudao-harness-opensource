@@ -65,16 +65,24 @@ describe("M64-visual §3 — user bubble (.msg-user .bub)", () => {
 
   // ω99-275: #13 — 气泡底/字改走专用 token（浅色=accent 淡染形；decl 读声明
   // 值不解析 var()——实际色值的对比度由 omega99-275 测试的直算门守）。
-  it("rides the tokens: the D-language light bubble (surface-2/text-2), the composed bubble tier, 78% cap, right-aligned", () => {
+  it("rides the tokens: the T5 accent bubble (accent bg + accent-ink), the composed bubble tier, 78% cap, right-aligned", () => {
     mount(<HistoryItem entry={{ kind: "user", text: "x" }} />);
-    // 2026-12-10 Task3（D 语言）：轻气泡——中性 surface-2 轻底 + text-2
-    //（accent 淡染底 --bubble-user-bg 退役）。
-    expect(decl(".msg-user .bub", "background")).toBe("var(--surface-2)");
-    expect(decl(".msg-user .bub", "color")).toBe("var(--text-2)");
-    // 2026-12-10 Task3（D 语言）：复合角回位（12 12 4 12——尾角落回对话
-    // 侧，D 模板钦定；语义档 --radius-bubble 单名承载）。
+    // 2026-12-10 Task3（D 语言）：轻气泡——中性 surface-2 轻底 + text-2。
+    // 弧 T5 用户裁定 12-17 会话流主题色：升 accent 实底 + accent-ink——
+    // 官网 .bubble.user 的绿色用户块锚点回归（ink-on-accent 对比由
+    // tokens-contrast 的「14px 用户气泡」门执法）。生效值走 00-base 尾部
+    // T5 加法覆写块（later-wins），decl() 首匹配缝读到的仍是基线——基线
+    // 在场 + 覆写块正则双钉（T2 的 .msg-user margin 同款手法）。
+    expect(decl(".msg-user .bub", "background")).toBe("var(--surface-2)"); // 基线规则原样在场
+    expect(STYLES_CSS).toMatch(/\.msg-user \.bub\s*\{[^}]*background:\s*var\(--accent\)/);
+    expect(STYLES_CSS).toMatch(/\.msg-user \.bub\s*\{[^}]*color:\s*var\(--accent-ink\)/);
+    // 排队态（未送达）回落中性轻底——已送达=绿块、未送达=灰块。
+    expect(STYLES_CSS).toMatch(/\.msg-user\[data-queued\] \.bub\s*\{[^}]*background:\s*var\(--surface-2\)/);
+    // 2026-12-10 Task3（D 语言）：复合角回位（尾角落回对话侧，D 模板钦定；
+    // 语义档 --radius-bubble 单名承载）。弧 T1 用户裁定 12-17 官网视觉
+    // 语言：主角升官网「气泡 20」档，尾角签名保留。
     expect(decl(".msg-user .bub", "border-radius")).toBe("var(--radius-bubble)");
-    expect(prop("--radius-bubble")).toBe("12px 12px 4px 12px");
+    expect(prop("--radius-bubble")).toBe("20px 20px 4px 20px");
     expect(decl(".msg-user .bub", "padding")).toBe("9px 14px"); // spec §2 2px-offset optical exception（Task3 D 值）
     expect(decl(".msg-user .bub", "max-width")).toBe("78%");
     expect(decl(".msg-user", "justify-content")).toBe("flex-end");
@@ -135,6 +143,34 @@ describe("M64-visual §3 — the unified tool card (.toolcard)", () => {
     expect(decl(".toolcard .head", "font-size")).toBe("var(--fs-ui)");
     expect(decl(".sr-only", "position")).toBe("absolute");
     expect(STYLES_CSS).toMatch(/\.sr-only\s*\{/);
+  });
+
+  // 弧 T5 用户裁定 12-17 会话流主题色：工具卡精美化——官网产物卡三明治
+  // （灰带头/白身/灰带脚）+ elev 档轻柔影 + ✓ 完成态主绿 + 名深字。
+  it("T5 sandwich: gray head band + white body + gray foot band, elev-2 soft shadow, ok ✓ in accent, name in text-1", () => {
+    // 三明治：灰带头（基线 .head surface-2）+ 白身（tc-in 在 surface）+
+    // 灰带脚（tc-out surface-2 + 上缘发丝线）。
+    expect(decl(".toolcard .head", "background")).toBe("var(--surface-2)");
+    expect(decl(".toolcard .tc-out", "background")).toBe("var(--surface-2)");
+    expect(decl(".toolcard .tc-out", "border-top")).toBe("1px solid var(--hair-1)");
+    // 卡身 1px hairline + T1 elev 档轻柔影（官网 .mock/.artifact 同用语言；
+    // 116 exclusivity 枚举门不含 .toolcard——产物卡族按 T5 裁定例外）。
+    expect(decl(".toolcard", "border-color")).toBe("var(--hair-1)");
+    expect(decl(".toolcard", "box-shadow")).toBe("var(--elev-2)");
+    expect(decl(".toolgroup", "box-shadow")).toBe("var(--elev-2)");
+    // ✓ 完成态主绿（err ✕ danger / run sparkle accent 照旧）；名=深字。
+    expect(decl('.toolcard[data-status="ok"] .head .st', "color")).toBe("var(--accent)");
+    // 组头 ✓ 同律：decl() 首匹配缝会先撞共享几何规则（.toolcard .head .st,
+    // .toolgroup > .grp-head .st 的 text-2 基线），组段自己的调色规则按
+    // raw-sheet 正则钉（.wiz 同款手法）。
+    expect(STYLES_CSS).toMatch(/\.toolgroup > \.grp-head \.st\s*\{[^}]*color:\s*var\(--accent\)/);
+    expect(decl(".toolcard .name", "color")).toBe("var(--text-1)");
+    expect(decl(".toolgroup .name", "color")).toBe("var(--text-1)");
+    // 折叠组成员不吃影与灰带脚——组是卡、成员是列表行。
+    expect(decl(".toolgroup .toolcard", "box-shadow")).toBe("none");
+    expect(decl(".toolgroup .toolcard .tc-out", "background")).toBe("none");
+    // 交付物文件名主色（mono 由 .act-file-card 根承担，T2 已钉）。
+    expect(decl(".act-file-name", "color")).toBe("var(--accent)");
   });
 
   // UI-5 C7-A re-pin (unified card): a TOOL entry with no resultPreview is a
@@ -766,7 +802,9 @@ describe("0.3.8 — ReasoningBlock: the thought is visible while it streams", ()
     expect(decl("details.reasoning .body", "overflow")).toBe("hidden");
     expect(decl("details.reasoning[open] .body", "max-height")).toBe("220px");
     expect(decl("details.reasoning[open] .body", "overflow-y")).toBe("auto");
-    expect(decl(".reply-card > details.reasoning", "margin-bottom")).toBe("var(--sp-2)");
+    // 弧 T2 用户裁定 12-17（官网视觉语言·区块呼吸）：卡内区块 margin 上调
+    // 一档——思考块与正文的缝 sp-2→sp-3。
+    expect(decl(".reply-card > details.reasoning", "margin-bottom")).toBe("var(--sp-3)");
   });
 });
 

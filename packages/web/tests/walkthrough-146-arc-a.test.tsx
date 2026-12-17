@@ -1,10 +1,15 @@
 // 146 真机走查弧 A — 欢迎屏焦点三件的确定性钉（docs/research/
 // 146-visual-walkthrough-1.md 主面问题 2/3/5）：
-//   ① 状态卡重做（问题 2）：欢迎面的系统通知收进输入框上方可折叠摘要条
-//      （BootSummaryBar）——折叠一行「N 个工具已就绪 · M 条注意」（用户
-//      指令 12-17：折叠头行的前导图标全退役——叹号让用户以为软件出问题，
-//      状态语义由文案「N 条注意」与明细承载）；明细里英文原文译人话、
-//      mcp__ 桥名等宽小字、内部词（小精灵）出清、树形字符（↳）弃用。
+//   ① 状态卡重做（问题 2）：欢迎面的系统通知收进系统通知行组
+//      （BootSummaryBar——12-18 用户裁定方案 B「通栏浅灰底行 + 点击展
+//      开」：每条通知一行、占满行宽的浅灰底（--pill 族映射 surface-2）、
+//      小圆角、无边框无阴影无浮卡；默认单行截断，行内零图标；**有隐藏载
+//      荷才展开**（工具清单/实质补充句）——行尾右贴「展开/收起」文字指示，
+//      用户裁定 12-18「最好有个『展开』」，▸/▾ 字形被否「太难看太小气」，
+//      两报障定则后字数阈值退役（工具短摘句也展开、纯摘句长文本也不展
+//      开；trust [去信任] 钮例外行内直出）；行内英文原文译人话、mcp__ 桥
+//      名等宽小字、内部词
+//      （小精灵）出清、树形字符（↳）弃用。
 //   ② 工具行收敛（问题 3）：简洁面常驻控件 ≤4（含发送）——附件（双钮
 //      合一）+「⋯ 更多」+ 发送；次级控件（工作区/权限/模型/强度/顺便问）
 //      全收进 ⋯ 弹出；发送钮与主 CTA 同族（radius-sm + accent 同色）。
@@ -22,11 +27,10 @@ import type { DriverStatus, HistoryEntry } from "../src/protocol.js";
 import type { FileOpsClient } from "../src/file-ops.js";
 import {
   digestBootNotices,
-  digestCollapsedLine,
   digestNoticeText,
   humanizeReasoningLine,
 } from "../src/boot-digest.js";
-import { BootSummaryBar } from "../src/components/BootSummaryBar.js";
+import { BootSummaryBar, sysRowExpandable } from "../src/components/BootSummaryBar.js";
 import { ComposerMore } from "../src/components/ComposerMore.js";
 import { SimpleMode } from "../src/components/SimpleMode.js";
 import { decl } from "./css-test-utils.js";
@@ -125,13 +129,6 @@ describe("146 ① boot-digest — 工程原文译人话", () => {
     expect(d.summary).not.toContain("子代理");
   });
 
-  it("折叠行计数（146 弧 C 点名形）：「已加载 MiniMax 联网搜索等 3 个工具 · 1 条注意」；空 → null", () => {
-    const d = digestBootNotices([TOOLS_NOTICE, TRUST_NOTICE, REASONING_NOTICE]);
-    expect(digestCollapsedLine(d)).toBe("已加载 MiniMax 联网搜索等 3 个工具 · 1 条注意");
-    expect(digestCollapsedLine(digestBootNotices([]))).toBeNull();
-    expect(digestCollapsedLine(digestBootNotices([REASONING_NOTICE]))).toBe("1 条动态");
-  });
-
   it("未知通知诚实透传（不假装翻译过）", () => {
     const d = digestNoticeText("✅ 已复制");
     expect(d.variant).toBe("ok");
@@ -140,101 +137,230 @@ describe("146 ① boot-digest — 工程原文译人话", () => {
 });
 
 // ---------------------------------------------------------------------------
-// ① BootSummaryBar — 折叠/展开钉
+// ① BootSummaryBar — 系统通知行组钉（12-18 方案 B：通栏浅灰底行 + 点击展开）
 // ---------------------------------------------------------------------------
-describe("146 ① BootSummaryBar — 可折叠摘要条", () => {
-  it("默认折叠：一行计数（头行无图标）；工程原文（英文/工具名/树形字符）不在折叠行", () => {
+/** decl 的缺席形（负向钉用）：无该声明 = ""（decl 本体缺席时 throw）。 */
+const declSafe = (sel: string, p: string): string => {
+  try {
+    return decl(sel, p);
+  } catch {
+    return "";
+  }
+};
+
+describe("用户裁定 12-18 ① BootSummaryBar — 系统通知行组（方案 B：通栏浅灰底行 + 点击展开）", () => {
+  it("行组形态：每条通知一行；非 .toolcard、无卡头「系统」、无图标——系统通知不是卡，是通知", () => {
     const c = mount(<BootSummaryBar notices={[TOOLS_NOTICE, TRUST_NOTICE]} />);
-    const bar = c.querySelector(".bootbar") as HTMLElement;
-    expect(bar).not.toBeNull();
-    expect(bar.getAttribute("data-open")).toBe("false");
-    expect(c.querySelector(".bootbar-head .bootbar-line")?.textContent).toBe("已加载 MiniMax 联网搜索等 3 个工具 · 1 条注意"); // 146 弧 C 点名形
-    // 用户指令 12-17：头行前导图标全退役（warn 三角与 ok 对勾两态都删——
-    // 叹号让用户以为软件出问题；状态语义由文案「N 条注意」与明细承载）。
-    // 折叠态无明细，全条零 svg.ic 才是钉（明细行内的 warn 三角另钉）。
-    expect(bar.querySelector("svg.ic")).toBeNull();
-    expect(bar.getAttribute("data-variant")).toBe("warn"); // data-variant 保留（语义通道不随图标走）
-    expect(c.querySelector(".bootbar-detail")).toBeNull();
+    const group = c.querySelector(".sysnotes") as HTMLElement;
+    expect(group).not.toBeNull();
+    // 去卡片化负钉：不吃工具卡皮（卡头/三明治/发丝边随 .toolcard 退役）。
+    expect(group.classList.contains("toolcard")).not.toBe(true);
+    expect(group.querySelector(".head")).toBeNull(); // 无卡头
+    expect(c.textContent).not.toContain("系统"); // 卡头「系统」小标退役（⚡ 图标随卡头）
+    // 图标墙退役：整组零 svg（warn 语义由成色承担，不用三角图标）。
+    expect(group.querySelectorAll("svg")).toHaveLength(0);
+    // 去折叠报障的负钉语义保持（12-18 方案 B 随迁；展开指示裁定后改述）：
+    // 折叠**控件**不回潮——零 bootbar-caret、零折叠头行文案；行尾的「展开」
+    // 文字（.sys-note-toggle，用户裁定 12-18「最好有个『展开』」——▸/▾ 字
+    // 形被否「太难看太小气」）是行的展开指示，不是折叠控件。
+    expect(group.querySelector(".bootbar-caret")).toBeNull();
+    expect(c.textContent).not.toContain("系统状态"); // 旧折叠态短题退役
+    expect(c.textContent).not.toContain("条注意"); // 旧计数头行退役
+    // 方案 B 行级展开态（两报障定则：有隐藏载荷才展开）：TOOLS 行摘句再短
+    // 也藏 3 个工具名清单 → 按钮行 + aria-expanded 收起 + 一枚「展开」；
+    // trust 行行动钮行内直出 → 纯静态 DIV、零 aria、零指示。
+    const lines = [...group.querySelectorAll(".sys-note-line")] as HTMLElement[];
+    expect(lines).toHaveLength(2);
+    expect(lines[0]?.tagName).toBe("BUTTON"); // 工具型：短摘句也可展开（报障 ①）
+    expect(lines[0]?.getAttribute("aria-expanded")).toBe("false");
+    expect(lines[1]?.tagName).toBe("DIV"); // trust：钮行内直出，不展开
+    expect(lines[1]?.getAttribute("aria-expanded")).toBeNull();
+    const toggles = [...group.querySelectorAll(".sys-note-toggle")] as HTMLElement[];
+    expect(toggles).toHaveLength(1);
+    expect(toggles[0]?.textContent).toBe("展开");
+    expect(toggles[0]?.getAttribute("aria-hidden")).toBe("true");
+    // trust 行的例外（配套裁定）：行动钮/指路小字行内直出，不藏展开态
+    //（本挂载无 handler → 指路小字，/trust 出路常在）。
+    expect(group.querySelector(".sys-note-line .sys-note-hint")?.textContent).toContain("/trust");
+  });
+
+  it("B 案行钉：通栏 stretch + 行底 surface-2 + 无边框声明 + 无阴影负向 + radius-sm", () => {
+    // 通栏：占满 hero 行宽（原型 .b 段 display:block 的满行宽义）。
+    expect(decl(".sysnotes", "align-self")).toBe("stretch");
+    // 浅灰底：--pill 族映射到 surface-2（浅/深各取其档）。
+    expect(decl(".sysnotes .sys-note", "background")).toBe("var(--surface-2)");
+    expect(decl(".sysnotes .sys-note", "border")).toBe("0"); // 无边框（显式声明）
+    expect(decl(".sysnotes .sys-note", "border-radius")).toBe("var(--radius-sm)"); // 6-8 档令牌位
+    // 无阴影负向钉：行/组/行面全零 box-shadow（前一轮 wash 底 + --elev-2
+    // 阴影随方案 B 整体退役——无边框、无阴影、无浮卡）。
+    expect(declSafe(".sysnotes", "box-shadow")).toBe("");
+    expect(declSafe(".sysnotes .sys-note", "box-shadow")).toBe("");
+    expect(declSafe(".sysnotes .sys-note-line", "box-shadow")).toBe("");
+    // 短行纯静态（追报裁定）：指针只在可展开（长行）的按钮形态；静态行
+    // 零指针（纯文字不是控件）。
+    expect(decl(".sysnotes .sys-note-line", "cursor")).toBe("default");
+    expect(decl(".sysnotes button.sys-note-line", "cursor")).toBe("pointer");
+  });
+
+  it("默认只显示一行：单行截断（nowrap + ellipsis + hidden 在主句区）；展开态 natural + 底色深半档", () => {
+    expect(decl(".sysnotes .sys-note-main", "white-space")).toBe("nowrap");
+    expect(decl(".sysnotes .sys-note-main", "text-overflow")).toBe("ellipsis");
+    expect(decl(".sysnotes .sys-note-main", "overflow")).toBe("hidden");
+    // 展开态：主句自然换行（完整内容多行撑高）。
+    expect(decl(".sysnotes .sys-note[data-open] .sys-note-main", "white-space")).toBe("normal");
+    // 展开态底色深半档：--hover 洗叠在 surface-2 上（灰族内半步，零
+    // color-mix——线性渐变叠洗是既有手法）。
+    expect(decl(".sysnotes .sys-note[data-open]", "background")).toBe(
+      "linear-gradient(var(--hover), var(--hover)), var(--surface-2)",
+    );
+  });
+
+  it("展开指示随行右贴（用户裁定 12-18）：行面 flex，主句区让位，指示不参与截断区", () => {
+    // 行面 = flex 行（主句截断区 + 行尾指示两件）；指示随行右贴。
+    expect(decl(".sysnotes .sys-note-line", "display")).toBe("flex");
+    // 主句区 min-width:0 让位（flex 子项默认 min-width:auto 会顶开容器、
+    // 掐死 ellipsis——截断三件套因此落主句区不落行面）。
+    expect(decl(".sysnotes .sys-note-main", "min-width")).toBe("0");
+    // 指示不参与截断区（flex:none 恒显整词）；caption 档 + 降一档灰。
+    expect(decl(".sysnotes .sys-note-toggle", "flex")).toBe("none");
+    expect(decl(".sysnotes .sys-note-toggle", "font-size")).toBe("var(--fs-caption)");
+    expect(decl(".sysnotes .sys-note-toggle", "color")).toBe("var(--text-3)");
+  });
+
+  it("单行态：人话主句逐行直出、明细零渲染；工程原文不直出", () => {
+    const c = mount(<BootSummaryBar notices={[TOOLS_NOTICE, TRUST_NOTICE, REASONING_NOTICE]} />);
+    const items = [...c.querySelectorAll(".sys-note")] as HTMLElement[];
+    expect(items).toHaveLength(3); // 一条通知一行
+    // 主句钉在 .sys-note-main（行尾的「展开」指示不混进主句文本）。
+    expect(items.map((i) => i.querySelector(".sys-note-main")?.textContent)).toEqual([
+      "已加载 MiniMax 联网搜索等 3 个工具",
+      "工作区尚未信任",
+      "思考深度：主对话 high · 桌面小窗 随主对话 · 后台代理 high",
+    ]);
+    // 收起态零明细（两报障定则）：工具清单/补充句收进展开态；trust 无
+    // handler → 行内指路小字（.sys-note-hint，非明细区成员）。
+    expect(c.querySelector(".sys-note-text")).toBeNull();
+    expect(c.querySelector(".sys-tools")).toBeNull();
+    expect(c.querySelector(".sys-act")).toBeNull();
     expect(c.textContent).not.toContain("workspace not trusted");
-    expect(c.textContent).not.toContain("mcp__");
+    // 工程原文不进主句（工具名清单是展开态的有意机器语——下方独立钉）。
+    expect(items.every((i) => !(i.querySelector(".sys-note-main")?.textContent ?? "").includes("mcp__"))).toBe(true);
+    expect(c.textContent).not.toContain("小精灵");
     expect(c.textContent).not.toContain("↳");
   });
 
-  it("点开见明细：人话句 + 工具名等宽小字；再点收起", () => {
-    const c = mount(<BootSummaryBar notices={[TOOLS_NOTICE, TRUST_NOTICE, REASONING_NOTICE]} />);
-    const head = c.querySelector(".bootbar-head") as HTMLButtonElement;
-    expect(head.getAttribute("aria-expanded")).toBe("false");
-    click(head);
-    expect(head.getAttribute("aria-expanded")).toBe("true");
-    const detail = c.querySelector(".bootbar-detail") as HTMLElement;
-    expect(detail).not.toBeNull();
-    // 人话文案钉：英文原文译掉；onTrustAction 缺席挂载 → 指路文案兜底（含 /trust）。
-    expect(detail.textContent).toContain("工作区尚未信任");
-    expect(detail.textContent).toContain("/trust");
-    // 用户指令 12-17 的另一半：明细行内的 warn 三角保留（它是具体警示语境，
-    // 不是状态行门面——退役的只有折叠头行的前导图标）。
-    expect(detail.querySelector('.bootbar-item[data-variant="warn"] svg.ic')).not.toBeNull();
-    // 工具名收进等宽小字（.bootbar-tool），不与人话同行抢行。
-    const tools = [...detail.querySelectorAll(".bootbar-tool")] as HTMLElement[];
-    expect(tools.map((t) => t.textContent)).toEqual(["mcp__MiniMax__web_search", "mcp__MiniMax__understand_image", "read_file"]);
+  it("工具行点击展开完整信息：明细句 + 工具名 mono 清单逐行列出；纯摘句行静态不受影响；再点收起回单行", () => {
+    const c = mount(<BootSummaryBar notices={[TOOLS_NOTICE, REASONING_NOTICE]} />);
+    const rows = [...c.querySelectorAll(".sys-note")] as HTMLElement[];
+    const toolsRow = rows[0]!;
+    const plainRow = rows[1]!;
+    // 工具型（藏清单 = 隐藏载荷）是按钮——摘句再短也可展开（报障 ①）；
+    // 纯摘句行（思考深度——summary 即全文）纯静态（报障 ②）。
+    expect(toolsRow.querySelector(".sys-note-line")?.tagName).toBe("BUTTON");
+    expect(plainRow.querySelector(".sys-note-line")?.tagName).toBe("DIV");
+    // 展开工具行：aria-expanded=true + data-open + 明细句 + 逐行工具清单。
+    click(toolsRow.querySelector(".sys-note-line"));
+    expect(toolsRow.querySelector(".sys-note-line")?.getAttribute("aria-expanded")).toBe("true");
+    expect(toolsRow.getAttribute("data-open")).toBe("open");
+    expect(toolsRow.querySelector(".sys-note-text")?.textContent).toContain("本次启动接入的工具");
+    const tools = [...toolsRow.querySelectorAll(".sys-tool")] as HTMLElement[];
+    expect(tools.map((t) => t.textContent)).toEqual([
+      "mcp__MiniMax__web_search",
+      "mcp__MiniMax__understand_image",
+      "read_file",
+    ]);
     expect(tools[0]?.className).toContain("machine");
-    // 内部词出清。
-    expect(detail.textContent).not.toContain("小精灵");
-    expect(detail.textContent).not.toContain("子代理");
-    click(head);
-    expect(c.querySelector(".bootbar-detail")).toBeNull();
+    // 工具名清单逐行列出（纵列，不再 flex-wrap 抢行）。
+    expect(decl(".sysnotes .sys-tools", "flex-direction")).toBe("column");
+    // 行级独立：纯摘句行零展开语义，点它也无事发生（纯静态文字）。
+    click(plainRow.querySelector(".sys-note-line"));
+    expect(plainRow.getAttribute("data-open")).toBeNull();
+    expect(plainRow.querySelector(".sys-note-line")?.getAttribute("aria-expanded")).toBeNull();
+    // 再点收起回单行（明细零渲染）。
+    click(toolsRow.querySelector(".sys-note-line"));
+    expect(toolsRow.querySelector(".sys-note-line")?.getAttribute("aria-expanded")).toBe("false");
+    expect(toolsRow.getAttribute("data-open")).toBeNull();
+    expect(toolsRow.querySelector(".sys-tools")).toBeNull();
+  });
+
+  // 展开指示（用户裁定 12-18「最好有个『展开』」→ 两报障定则：**有隐藏
+  // 载荷才展开**，字数阈值整体退役——报障 ① 工具摘句应可展开、报障 ②
+  // 思考深度行 summary 即全文不应有展开）。
+  it("展开指示：工具行（短摘句也）「展开」→ 展开后同位换「收起」→ 再收起回「展开」；纯摘句行（长文本也）零指示零可点", () => {
+    // 长的纯摘句未知通知（兜底透传族：无路径、无词典命中、零明细）——
+    // 长文本截断不构成展开理由（字数阈值已退役）。
+    const LONG_PLAIN = `✅ 磁盘清理完成已释放空间 ${"很".repeat(60)}`;
+    const c = mount(<BootSummaryBar notices={[TOOLS_NOTICE, LONG_PLAIN, REASONING_NOTICE]} />);
+    const rows = [...c.querySelectorAll(".sys-note")] as HTMLElement[];
+    const toggleOf = (row: HTMLElement): string | null =>
+      row.querySelector(".sys-note-toggle")?.textContent ?? null;
+    // 工具行（短摘句 23 字，藏 3 个工具名）→ 一枚「展开」；展开同位换
+    //「收起」；再点回「展开」。
+    expect(toggleOf(rows[0]!)).toBe("展开");
+    click(rows[0]!.querySelector(".sys-note-line"));
+    expect(toggleOf(rows[0]!)).toBe("收起");
+    expect(rows[0]!.querySelector(".sys-note-line")?.getAttribute("aria-expanded")).toBe("true");
+    click(rows[0]!.querySelector(".sys-note-line"));
+    expect(toggleOf(rows[0]!)).toBe("展开");
+    expect(rows[0]!.querySelector(".sys-note-line")?.getAttribute("aria-expanded")).toBe("false");
+    // 纯摘句行负钉（报障 ②）：长文本（>60 字）与思考深度行都零指示；行
+    // 面 DIV 纯静态、零 aria、点击无展开（data-open 恒缺席）。
+    expect(toggleOf(rows[1]!)).toBeNull();
+    expect(toggleOf(rows[2]!)).toBeNull();
+    expect(rows[2]!.querySelector(".sys-note-line")?.tagName).toBe("DIV");
+    expect(rows[2]!.querySelector(".sys-note-line")?.getAttribute("aria-expanded")).toBeNull();
+    click(rows[2]!.querySelector(".sys-note-line"));
+    expect(rows[2]!.getAttribute("data-open")).toBeNull();
+  });
+
+  it("展开指示判据（sysRowExpandable 纯函数，两报障定则）：工具清单恒可展开；纯摘句/trust 永不；补充句走实质比较", () => {
+    // 工具型（报障 ①）：detailTools 非空 → 恒可展开——摘句再短也要「展
+    // 开」（展开看的就是清单）。
+    expect(sysRowExpandable({ variant: "ok", summary: "已加载 X 等 3 个工具", detailTools: ["t1", "t2", "t3"] })).toBe(true);
+    expect(sysRowExpandable({ variant: "ok", summary: "短", detailTools: ["t1"] })).toBe(true);
+    // 纯摘句型（报障 ②）：detailText 缺席 → 永不展开（长文本截断也不展
+    // 开——字数阈值整体退役）。
+    expect(sysRowExpandable({ variant: "info", summary: "短" })).toBe(false);
+    expect(sysRowExpandable({ variant: "info", summary: "字".repeat(80) })).toBe(false);
+    // trust 族：行动钮已行内直出，零隐藏载荷 → 不展开（即使带 detailText）。
+    expect(sysRowExpandable({ variant: "warn", summary: "短", detailText: "已暂停一长串说明文字", action: "trust" })).toBe(false);
+    // 补充句型（未来族）：detailText 实质长于 summary 的额外信息才可展开。
+    expect(sysRowExpandable({ variant: "info", summary: "短", detailText: "这是实质长于摘句的补充说明" })).toBe(true);
+    expect(sysRowExpandable({ variant: "info", summary: "摘句与补充同长", detailText: "补充句内容" })).toBe(false);
+  });
+
+  it("trust 行动钮行内直出（配套裁定）：[去信任] 免展开可见可点；缺席退行内指路小字", () => {
+    const onTrustAction = vi.fn();
+    const c1 = mount(<BootSummaryBar notices={[TRUST_NOTICE]} onTrustAction={onTrustAction} />);
+    const btn = c1.querySelector(".sys-note-line .sys-act") as HTMLButtonElement;
+    expect(btn?.textContent).toBe("去信任");
+    expect(c1.querySelector(".sys-note-detail")).toBeNull(); // 零隐藏载荷 → 零展开态
+    expect(c1.querySelector(".sys-note-toggle")).toBeNull(); // 零指示（钮已行内直出）
+    click(btn);
+    expect(onTrustAction).toHaveBeenCalledTimes(1);
+    const c2 = mount(<BootSummaryBar notices={[TRUST_NOTICE]} />);
+    expect(c2.querySelector(".sys-act")).toBeNull();
+    expect(c2.querySelector(".sys-note-line .sys-note-hint")?.textContent).toContain("/trust"); // 指路兜底行内常在
   });
 
   it("零通知零渲染（零噪音门）", () => {
     const c = mount(<BootSummaryBar notices={[]} />);
-    expect(c.querySelector(".bootbar")).toBeNull();
+    expect(c.querySelector(".sysnotes")).toBeNull();
   });
 
-  // 用户报障（12-16）：展开态头行与明细首条同句两现——展开时头行换中性
-  // 短题「系统状态」，折叠摘要句只在折叠态出现（明细首条仍是它的家）。
-  it("展开态头行换中性短题「系统状态」——不与明细首条重复", () => {
-    const c = mount(<BootSummaryBar notices={[TOOLS_NOTICE, TRUST_NOTICE, REASONING_NOTICE]} />);
-    const head = c.querySelector(".bootbar-head") as HTMLButtonElement;
-    const collapsedLine = c.querySelector(".bootbar-line")?.textContent ?? "";
-    expect(collapsedLine).toContain("已加载"); // 前置：折叠态是摘要句
-    click(head);
-    const openLine = c.querySelector(".bootbar-line")?.textContent ?? "";
-    expect(openLine).toBe("系统状态");
-    // 工具摘要段全树仅明细一处（头行已换短题，不再两现——用户报障形）。
-    const seg = "已加载 MiniMax 联网搜索等 3 个工具";
-    expect((c.textContent ?? "").split(seg).length - 1).toBe(1);
-    click(head);
-    expect(c.querySelector(".bootbar-line")?.textContent).toBe(collapsedLine); // 收起恢复摘要句
-  });
-
-  // 弧 G ①（Task 2）：摘要条入流后限宽族退役——流容器（.chat）限宽居中，
-  // 行满宽跟随；简洁面 .chat 本就全宽（arc119c 的 simple 门），「.simple
-  // .bootbar 全宽例外」随之消解。decl() 子串会串门（.bootbar-tool 自带
-  // max-width:100%、.bootbar-caret 自带 margin-left:auto）——规则级「不再
-  // 声明 X」按源文本执法（arc116b 的 .msg-user .bub 先例，先剥注释）。
-  it("宽度随流：.bootbar 不再自带限宽/居中（弧 G ① 拆除）", () => {
-    const STYLES = stylesCss.replace(/\/\*[\s\S]*?\*\//g, "");
-    expect(STYLES).not.toMatch(/\.bootbar\s*\{[^}]*max-width/s);
-    expect(STYLES).not.toMatch(/\.bootbar\s*\{[^}]*margin/s);
-    expect(STYLES).not.toMatch(/\.simple \.bootbar/);
-  });
-
-  // 弧 G ①：流内安静系统行——卡底/圆角/阴影全退役，text-3 caption 档。
-  it("流内行形态：无卡底无圆角，text-3 色阶 caption 档", () => {
-    // 弧 H 钉强度升级：旧钉 decl(".bootbar","background") 是 first-match
-    // 子串缝——.bootbar 自身不声明 background，读到的是 .bootbar-head 的
-    // 值，防不住家族其他成员带回卡底。升级为全族负向 census（同文件
-    // 「宽度随流」的源文本手法，先剥注释）：逐块扫 .bootbar 家族选择器，
-    // background 族声明（含 -color/-image 长手）只许 none/transparent；
-    // 白名单=两处有意底——.bootbar-tool（工具名 chip 的 surface-2 徽章
-    // 底，146 问题 2 的等宽小字 chip 形）与 .bootbar-act:hover（交互
-    // hover 档，非卡底）。新成员带底即红；两白名随各自形态退役须显式
-    // 重钉。
+  // 弧 H 钉强度随形迁（12-18 方案 B 三次随迁）：全族负向 census（同文件源
+  // 文本手法，先剥注释）——逐块扫 .sysnotes/.sys- 家族选择器，background
+  // 族声明只许 none/transparent；白名单=三处有意底——.sys-note 自身（方案
+  // B 通栏行的浅灰底 surface-2——用户裁定「--pill 族映射到既有 surface-2
+  // 令牌」）、.sys-note[data-open]（展开态深半档的 --hover 洗）与
+  // .sys-act:hover（交互 hover 档）。新成员带底即红；白名随形态退役须显式
+  // 重钉。
+  it("行组底色 census：.sysnotes 家族 background 只许白名（行底/展开洗/act hover 三白名）", () => {
     const STYLES = stylesCss.replace(/\/\*[\s\S]*?\*\//g, "");
     const bgOffenders: string[] = [];
     for (const m of STYLES.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const sel = (m[1] ?? "").trim();
-      if (!sel.includes(".bootbar")) continue;
+      if (!sel.startsWith(".sysnotes") && !sel.startsWith(".sys-")) continue;
       for (const d of (m[2] ?? "").matchAll(/(?:^|;)\s*(background(?:-color|-image)?)\s*:\s*([^;]+)/g)) {
         const value = (d[2] ?? "").trim();
         if (value !== "none" && value !== "transparent") {
@@ -243,21 +369,20 @@ describe("146 ① BootSummaryBar — 可折叠摘要条", () => {
       }
     }
     expect(bgOffenders.sort()).toEqual([
-      ".bootbar-act:hover background: var(--surface-2)",
-      ".bootbar-tool background: var(--surface-2)",
+      ".sysnotes .sys-act:hover background: var(--surface-2)",
+      ".sysnotes .sys-note background: var(--surface-2)",
+      ".sysnotes .sys-note[data-open] background: linear-gradient(var(--hover), var(--hover)), var(--surface-2)",
     ]);
-    expect(decl(".bootbar-head", "background")).toBe("none");
-    expect(decl(".bootbar-head", "color")).toBe("var(--text-3)");
-    // decl() 对缺席声明抛错（css-test-utils 无 no-rule 辅助）——border-radius
-    // 缺席即「无圆角」钉，try/catch 手法。
-    let radiusGone = false;
-    try {
-      decl(".bootbar-head", "border-radius");
-    } catch {
-      radiusGone = true;
-    }
-    expect(radiusGone).toBe(true);
-    expect(decl(".bootbar-detail", "background")).toBe("none");
+  });
+
+  it("去卡片化退役钉：.syscard 家族 CSS 整体出清（orphan 门外的源文本负钉）", () => {
+    const STYLES = stylesCss.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(STYLES).not.toMatch(/\.syscard/);
+  });
+
+  it("去折叠退役钉：.bootbar 家族 CSS 整体出清（orphan 门外的源文本负钉）", () => {
+    const STYLES = stylesCss.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(STYLES).not.toMatch(/\.bootbar/);
   });
 });
 
@@ -293,48 +418,52 @@ describe("146 ①+③ SimpleMode — 欢迎面的摘要条装配与构图", () =
     { kind: "notice", text: REASONING_NOTICE },
   ];
 
-  // 弧 G ①（Task 2）：摘要条挂载位迁入会话流——欢迎态在 hero 之下作为流
-  // 首条，不再贴输入卡（割裂感报障的根治：它属于会话流的系统输出）。
-  it("空会话：摘要条在会话流内（hero 之下、史区之前），不在 composer 区", () => {
+  // 弧 G ①（Task 2）→ 12-18：系统通知行组在 hero 收尾（弧 T4 的并入
+  // 语义保持），不再贴输入卡（割裂感报障的根治：它属于会话流的系统输出）。
+  it("空会话：系统通知行组在 hero 收尾（hero 之下、史区之前），不在 composer 区", () => {
     const c = mount(
       <SimpleMode
         {...MODE_PROPS}
         history={[...bootHistory, { kind: "notice", text: "注入预览", card: true, detail: "全文" } as HistoryEntry]}
       />,
     );
-    expect(c.querySelector(".chat .bootbar")).not.toBeNull(); // 流内
-    expect(c.querySelector(".simple-composer .bootbar")).toBeNull(); // 不再贴输入卡
+    expect(c.querySelector(".chat .sysnotes")).not.toBeNull(); // 流内（hero 收尾）
+    expect(c.querySelector(".simple-composer .sysnotes")).toBeNull(); // 不贴输入卡
     const chat = c.querySelector(".chat") as HTMLElement;
+    // 弧 T4（用户报障 12-17「单独拎出来太难看」）→ 12-18 行组形态：系统
+    // 通知组是 hero 列的收尾成员（不再是 .chat 直接子级）。
     const hero = c.querySelector(".chat > .hero") as HTMLElement | null; // EmptyHero 根类名 .hero（现场为准）
     if (hero !== null) {
-      expect([...chat.children].indexOf(hero)).toBeLessThan([...chat.children].indexOf(c.querySelector(".bootbar") as HTMLElement));
+      expect(hero.querySelector(".sysnotes")).not.toBeNull();
+      expect(hero.lastElementChild?.classList.contains("sysnotes")).toBe(true);
     }
     expect(c.querySelector(".chat .msg-inject")).not.toBeNull(); // 既有钉保形
-    // 悬浮孤卡退役 + hero 仍在（随挂载位迁移保形）。
+    // 史区通知胶囊退役（hidePlainNotices 门）+ hero 仍在（随挂载位迁移保形）。
     expect(c.querySelector(".chat .notice-bub")).toBeNull();
     expect(c.querySelector(".chat .hero")).not.toBeNull();
   });
 
-  it("非空会话：摘要条零渲染，通知照旧走会话流胶囊（非空面零改）", () => {
+  it("非空会话：系统通知行组零渲染，通知照旧走会话流胶囊（非空面零改）", () => {
     const c = mount(
       <SimpleMode
         {...MODE_PROPS}
         history={[...bootHistory, { kind: "user", text: "hi" } as HistoryEntry]}
       />,
     );
-    expect(c.querySelector(".bootbar")).toBeNull();
+    expect(c.querySelector(".sysnotes")).toBeNull();
     expect(c.querySelectorAll(".chat .notice-bub").length).toBe(3);
     expect(c.querySelector(".hero")).toBeNull();
   });
 
-  it("card:true 注入卡是内容不是系统状态——照旧在史区，不进摘要条", () => {
+  it("card:true 注入卡是内容不是系统状态——照旧在史区，不进系统通知行组", () => {
     const c = mount(
       <SimpleMode
         {...MODE_PROPS}
         history={[...bootHistory, { kind: "notice", text: "注入预览", card: true, detail: "全文" } as HistoryEntry]}
       />,
     );
-    expect(c.querySelector(".bootbar-line")?.textContent).toBe("已加载 MiniMax 联网搜索等 3 个工具 · 1 条注意");
+    const lines = [...c.querySelectorAll(".chat .sysnotes .sys-note-main")].map((l) => l.textContent ?? "");
+    expect(lines).toContain("已加载 MiniMax 联网搜索等 3 个工具");
     expect(c.querySelector(".chat .msg-inject")).not.toBeNull();
   });
 });

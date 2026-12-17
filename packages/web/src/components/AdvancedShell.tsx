@@ -15,7 +15,7 @@ import type { useWorkspaceRoots } from "../use-workspace-roots.js";
 import type { useAgentModified } from "../use-agent-modified.js";
 import { FileTree } from "./FileTree.js";
 import { FileViewer } from "./FileViewer.js";
-import { IconFolder, IconFileText, IconClose } from "./icons.js";
+import { IconFolder, IconFileText, IconClose, IconChevronRight, IconChevronLeft } from "./icons.js";
 import { PANEL_W_MIN, panelWMax } from "./app-consts.js";
 // 147 走查弧 E（问题 2）：中央空态「最近打开」的持久层（读写 + 按根过滤）。
 import {
@@ -73,7 +73,8 @@ export function AdvancedShell(props: {
           --tree-w/--chat-w vars (220px/360px — the 2026-08-26 §3.3
           rebalance; 审查专注 overrides transiently below); the boundary
           controls position off the SAME vars so one width drives
-          everything: a 16px collapse toggle per side (▸/◂, sets the var
+          everything: a 16px collapse toggle per side (chevron icons —
+          用户裁定 12-18 全局禁文本三角字形, sets the var
           to 0px and back, remembering the pre-collapse width) and a 4px
           col-resize handle per inner edge (absent while collapsed). */}
       <div
@@ -117,8 +118,8 @@ export function AdvancedShell(props: {
         <div className="ide-cell ide-center">
           {/* M75-ux2 §3: the 32px tab strip — filename + × close per tab,
               an accent underline on the active one, the [+] placeholder
-              when empty, and the ◂ collapse button at the right end
-              (hidden once the column is 0px; the absolute ▸ toggle on
+              when empty, and the collapse-chevron button at the right end
+              (hidden once the column is 0px; the absolute chevron toggle on
               the grid takes over so the collapse never strands). */}
           <div className="tabbar" role="tablist">
             {tabs.length === 0 ? (
@@ -172,7 +173,8 @@ export function AdvancedShell(props: {
                 title="折叠中栏"
                 onClick={() => setCenterCollapsed(true)}
               >
-                ◂
+                {/* 用户裁定 12-18 全局禁文本三角字形：◂ 字符退役 → 左 chevron 图标 */}
+                <IconChevronLeft size={11} />
               </button>
             )}
           </div>
@@ -202,7 +204,8 @@ export function AdvancedShell(props: {
           title={leftCollapsed ? "展开文件树" : "折叠文件树"}
           onClick={() => setLeftCollapsed((v) => !v)}
         >
-          {leftCollapsed ? "▸" : "◂"}
+          {/* 用户裁定 12-18 全局禁文本三角字形：▸/◂ 字符退役 → chevron 图标对 */}
+          {leftCollapsed ? <IconChevronRight size={11} /> : <IconChevronLeft size={11} />}
         </button>
         <button
           type="button"
@@ -212,10 +215,11 @@ export function AdvancedShell(props: {
           title={rightCollapsed ? "展开会话栏" : "折叠会话栏"}
           onClick={() => setRightCollapsed((v) => !v)}
         >
-          {rightCollapsed ? "◂" : "▸"}
+          {rightCollapsed ? <IconChevronLeft size={11} /> : <IconChevronRight size={11} />}
         </button>
-        {/* M75-ux2 §3: the collapsed center's way back — the in-strip ◂
-            went with the 0px column, so the ▸ toggle rides the grid. */}
+        {/* M75-ux2 §3: the collapsed center's way back — the in-strip
+            collapse chevron went with the 0px column, so the chevron
+            toggle rides the grid. */}
         {centerCollapsed ? (
           <button
             type="button"
@@ -225,7 +229,7 @@ export function AdvancedShell(props: {
             title="展开中栏"
             onClick={() => setCenterCollapsed(false)}
           >
-            ▸
+            <IconChevronRight size={11} />
           </button>
         ) : null}
         {leftCollapsed ? null : (

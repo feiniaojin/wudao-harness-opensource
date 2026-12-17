@@ -120,7 +120,7 @@ export function readDelivery(p: unknown): PetDelivery | null {
   const f = p as Record<string, unknown>;
   if (f.taskId !== null && typeof f.taskId !== "string") return null;
   if (typeof f.promptDigest !== "string" || typeof f.answerDigest !== "string") return null;
-  return { taskId: f.taskId as string | null, promptDigest: f.promptDigest, answerDigest: f.answerDigest };
+  return { taskId: f.taskId, promptDigest: f.promptDigest, answerDigest: f.answerDigest };
 }
 
 /** Mount deps — emit injectable so tests run the edge logic with fakes. */

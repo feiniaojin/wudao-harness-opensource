@@ -30,6 +30,7 @@
 // un-armed. Re-selecting the tier the session is ALREADY in commits without
 // the gate (dropping to a safer tier re-locks it).
 import { useEffect, useRef, useState } from "react";
+import { IconChevronDown } from "./icons.js";
 
 export type ShieldMode = "ask" | "workspace" | "auto" | "plan";
 
@@ -156,7 +157,8 @@ export function ShieldSelector({
             省略号走既有三件套；裸文本节点是不可缩匿名项，窄窗下会画出
             chip 描边外（model chip 的 ω99-296 同律）。 */}
         <span className="chip-label">{current.label}</span>
-        <span className="caret" aria-hidden={true}>▾</span>
+        {/* 用户裁定 12-18 全局禁文本三角字形：▾ 字符退役 → 下拉指示图标 */}
+        <span className="caret" aria-hidden={true}><IconChevronDown size={11} /></span>
       </button>
       {open ? (
         <div className="menu" role="menu" aria-label="权限档">

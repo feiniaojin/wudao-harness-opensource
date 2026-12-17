@@ -29,8 +29,8 @@
   /* M75-ux1 §2: the switcher's dropdown anchors to the tree-top. */
   position: relative;
 }
-/* M75-ux1 §2: the workspace switcher — [📁 dirname ▾], full path in the
-   tooltip; the flex:1 the old plain label carried moves to the BUTTON so the
+/* M75-ux1 §2: the workspace switcher — [📁 dirname + chevron], full path in
+   the tooltip; the flex:1 the old plain label carried moves to the BUTTON so the
    ellipsis chain (button → span) keeps working. */
 .filetree .ws-switcher {
   flex: 1;
@@ -267,8 +267,8 @@
 
 /* --- M75-ux2 §3: the center panel's tab strip (32px, spec) ---
    filename + hover-revealed × per tab, the accent underline on the active
-   tab, the [+] placeholder when empty, the ◂ collapse button at the right
-   end. Data surface → mono pinned; tokens only. */
+   tab, the [+] placeholder when empty, the collapse-chevron button at the
+   right end. Data surface → mono pinned; tokens only. */
 .tabbar {
   flex: none;
   height: 32px;
@@ -354,6 +354,11 @@
   line-height: 1;
   padding: 0;
   cursor: pointer;
+  /* 用户裁定 12-18 全局禁文本三角字形：◂ 字符退役 → 左 chevron 图标，
+     按钮改 flex 居中承图。 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .tabbar .tabbar-collapse:hover { background: var(--surface); color: var(--text-1); } /* 119：画布律 */
 

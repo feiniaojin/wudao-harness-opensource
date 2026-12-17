@@ -55,7 +55,8 @@ describe("116 弧 B — adaptive content width (the dsh clamp recipe)", () => {
     // census（随钉列出）：七位点两族——「+sp-8 派生」（2026-12-10 Task6 间距归档：32px 字面值 → var(--sp-8)，值不变）（.chat/
     // .composer/.set-body 的 max-width 与用户报障 12-17 对齐追加的
     // .buddy/.ide-right .inputarea 帽——帽上移：buddy/高级两壳里输入卡的
-    // 限宽由 inputarea 承担（与 .chat 同公式同包含块，卡缘恒=会话内容缘），
+    // 限宽由 inputarea 承担（与 .chat 同公式同包含块；配上其侧 padding
+    // 归零，卡缘恒=.chat 盒缘=面板缘——12-17 对齐终规格），
     // .composer 自身帽在这两壳被域规则撤掉（基座声明仍是族公式原文））与
     // 「+32px 且让位 2.5rem 边距」的列内卡族（.approval/.permission-card/
     // .ask-card 的 width）。12-16 用户报障曾追加 .bootbar（摘要条限宽同律）
@@ -118,7 +119,12 @@ describe("116 弧 B — the de-framed conversation surface", () => {
 
   it("the user bubble keeps its neutral arc-A form untouched (用户消息保留中性气泡)", () => {
     // 2026-12-10 Task3（D 语言）：轻气泡底 surface-2（accent 淡染底退役）。
-    expect(decl(".msg-user .bub", "background")).toBe("var(--surface-2)");
+    // 弧 T5 用户裁定 12-17 会话流主题色：气泡升 accent 实底——生效值走
+    // 00-base 尾部 T5 加法覆写块（later-wins），decl() 首匹配缝读到的仍是
+    // 基线 surface-2，故补源正则钉覆写块（T2 的 .msg-user margin 同款
+    // 手法；生效值钉在 flow-visual 的 T5 用例）。
+    expect(decl(".msg-user .bub", "background")).toBe("var(--surface-2)"); // 基线规则原样在场
+    expect(stylesCss).toMatch(/\.msg-user \.bub\s*\{[^}]*background:\s*var\(--accent\)/);
     // 119 用户反馈修正（圆角统一）：--radius-bubble 的值在本弧后改 8px 均匀角
     // （旧 16px 复合角退役）——本钉按语义档（var 引用）执法故不动，值的
     // 重钉在 arc119-visual-unification.test.ts（Task3 后为 12/12/4/12 复合角）。
@@ -135,7 +141,12 @@ describe("116 弧 B — the de-framed conversation surface", () => {
     expect(decl(".reply-card .reply-meta", "font-size")).toBe("var(--fs-caption)");
     // 用户气泡行 = 回合首行：上方加档留白（回合间 > 回合内），非首回合也同形
     // （margin 在行本体上，与位置无关——不依赖 :has()，WKWebView macOS 12 安全）。
-    expect(decl(".msg-user", "margin-top")).toBe("var(--sp-3)");
+    // 弧 T2 用户裁定 12-17（官网视觉语言·区块呼吸）：回合起点 margin 升档
+    // sp-3→sp-4——基线规则主权在并行车道（00-base 只加规则不改既有行），
+    // 生效值走 00-base 尾部 T2 加法覆写块（later-wins），decl() 首匹配缝
+    // 读到的仍是基线 sp-3，故本钉随源改为源正则钉覆写块本身。
+    expect(stylesCss).toMatch(/\.msg-user\s*\{[^}]*margin-top:\s*var\(--sp-4\)/);
+    expect(decl(".msg-user", "margin-top")).toBe("var(--sp-3)"); // 基线规则原样在场
   });
 });
 

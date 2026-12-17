@@ -210,13 +210,15 @@ describe("AppearanceTab", () => {
     const client = connectedClient(server);
     const notify = vi.fn();
     const c = mount(<AppearanceTab client={client} notify={notify} />);
-    expect(readTheme()).toBe("dark"); // jsdom's fresh documentElement
+    // 弧 T1 用户裁定 12-17 官网视觉语言：缺省主题=浅色——jsdom 的裸
+    // documentElement 解析 light（readTheme 缺省翻面）。
+    expect(readTheme()).toBe("light"); // jsdom's fresh documentElement
     await act(async () => {
-      (c.querySelector("button[data-appearance-theme='light']") as HTMLButtonElement).click();
+      (c.querySelector("button[data-appearance-theme='dark']") as HTMLButtonElement).click();
     });
-    expect(readTheme()).toBe("light"); // applied first
+    expect(readTheme()).toBe("dark"); // applied first
     await reply(server, "settingsSet", { err: "disk full" });
-    expect(readTheme()).toBe("dark"); // reverted
+    expect(readTheme()).toBe("light"); // reverted
     expect(notify).toHaveBeenCalledWith("主题未保存：disk full", "warn");
   });
 });

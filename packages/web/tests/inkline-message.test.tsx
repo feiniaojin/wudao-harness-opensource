@@ -10,6 +10,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { mount, decl, unmount } from "./css-test-utils.js";
+import { readStyles } from "./styles-source.js";
 import { HistoryItem } from "../src/components/HistoryList.js";
 import { Markdown, StreamingMarkdown } from "../src/markdown.js";
 import "../src/styles.css";
@@ -37,11 +38,22 @@ describe("墨线 §2 — 消息排版", () => {
     expect([...c.querySelectorAll(".md-table th")].map((x) => x.textContent)).toEqual(["检查项", "结果"]);
     expect([...c.querySelectorAll(".md-table td")].map((x) => x.textContent)).toEqual(["构建", "通过"]);
   });
-  it("code block renders the mono head when meta is provided", () => {
+  it("code block renders the mono head when meta is provided; a lang fence alone carries the lang label head (弧 T5)", () => {
     const c = mount(<Markdown source={"```rs\nlet x = 1;\n```"} meta={{ file: "main.rs", line: 276 }} />);
     expect(c.querySelector(".pre-file")?.textContent).toBe("main.rs");
-    const bare = mount(<Markdown source={"```rs\nlet x = 1;\n```"} />);
+    // 弧 T5 用户裁定 12-17 会话流主题色：bare 块带语言围栏也起头——
+    // .pre-lang 右缘标签（mono+灰）；无信息串的裸围栏仍无头（零标签可示）。
+    const langOnly = mount(<Markdown source={"```rs\nlet x = 1;\n```"} />);
+    expect(langOnly.querySelector(".pre-head")).not.toBeNull();
+    expect(langOnly.querySelector(".pre-lang")?.textContent).toBe("rs");
+    expect(langOnly.querySelector(".pre")?.className).toContain("has-pre-head");
+    const bare = mount(<Markdown source={"```\nlet x = 1;\n```"} />);
     expect(bare.querySelector(".pre-head")).toBeNull();
+    // 弧 T5：头内排位——文件+行号成组居左（T5 覆写块 flex-start + gap）、
+    // 语言标签右缘（mono+灰由 .pre-head 基线承担）。生效值走 00-base 尾部
+    // T5 覆写块（later-wins），源正则钉覆写块本身。
+    expect(readStyles()).toMatch(/\.pre-head\s*\{[^}]*justify-content:\s*flex-start/);
+    expect(decl(".pre-lang", "margin-left")).toBe("auto");
   });
 });
 

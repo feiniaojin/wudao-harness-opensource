@@ -141,13 +141,14 @@ describe("menu-bar actions (M76-ux2 §7)", () => {
 
   it("toggle-theme rides the ◐ toggle (optimistic flip + ui.theme persist)", async () => {
     const h = await connectedApp();
-    expect(document.documentElement.dataset.theme).toBe("dark");
-    menuAction("toggle-theme");
+    // 弧 T1 用户裁定 12-17 官网视觉语言：出厂缺省=浅色——翻面落 dark。
     expect(document.documentElement.dataset.theme).toBe("light");
+    menuAction("toggle-theme");
+    expect(document.documentElement.dataset.theme).toBe("dark");
     const sets = opFrames(h).filter((f) => f.op.op === "settingsSet");
     expect(sets).toHaveLength(1);
     expect(sets[0]?.op.key).toBe("ui.theme");
-    expect(sets[0]?.op.value).toBe("light");
+    expect(sets[0]?.op.value).toBe("dark");
   });
 
   it("an unknown action is a no-op (forward compat — the menu grows Rust-side)", async () => {

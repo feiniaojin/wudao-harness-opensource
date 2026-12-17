@@ -13,7 +13,7 @@
 //
 // 未覆盖（需真实 Ollama 进程或真实凭据文件，留给手工/真机）：
 //   1/2 定高行与行末无「应用」（纯视觉，单测 decl 断言覆盖）
-//   6  拉取 ▾ 打到本机 Ollama（无进程时只有错误分支，单测覆盖）
+//   6  拉取 打到本机 Ollama（无进程时只有错误分支，单测覆盖）
 //   9  保存 Key 的真实 0600 落盘（fake driver 不碰磁盘）
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { releaseBrowser, startE2E, waitFor, type E2EFixture } from "./harness.js";

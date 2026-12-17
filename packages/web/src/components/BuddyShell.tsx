@@ -11,6 +11,7 @@ import type { useAwaitingSessions } from "../use-awaiting-sessions.js";
 import type { NotifyFn } from "../notice-variant.js";
 import { SessionSidebar } from "./SessionSidebar.js";
 import { BUDDY_SIDE_W } from "./app-consts.js";
+import { IconChevronRight, IconChevronLeft } from "./icons.js";
 
 /** The Buddy 面壳 — the two-panel 会话列表+对话 shell（自 App.tsx 外提，行为零变）。 */
 export function BuddyShell(props: {
@@ -30,8 +31,9 @@ export function BuddyShell(props: {
 
   // M78-buddy §1 (spec §1): the Buddy 模式 two-panel grid — 260px
   // session sidebar / 1fr conversation, no IDE panels. The collapse
-  // toggle rides the grid like the IDE's (◂ collapses to 0px, ▸ brings
-  // it back; <700px starts collapsed). The right cell is the SAME
+  // toggle rides the grid like the IDE's (left chevron collapses to 0px,
+  // right chevron brings it back — 用户裁定 12-18 全局禁文本三角字形;
+  // <700px starts collapsed). The right cell is the SAME
   // chat column the advanced shell renders (chatColumn above); the
   // StatusBar below stays (buddy keeps it — spec §3, unlike simple).
   return (
@@ -83,7 +85,7 @@ export function BuddyShell(props: {
         title={buddyCollapsed ? "展开会话列表" : "折叠会话列表"}
         onClick={() => setBuddyCollapsed((v) => !v)}
       >
-        {buddyCollapsed ? "▸" : "◂"}
+        {buddyCollapsed ? <IconChevronRight size={11} /> : <IconChevronLeft size={11} />}
       </button>
     </div>
   );

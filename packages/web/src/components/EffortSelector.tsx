@@ -7,7 +7,7 @@
 // `efforts` (provider capability list); a pick rides the caller's /effort
 // submission — session-scoped, takes effect next turn.
 import { useEffect, useRef, useState } from "react";
-import { IconBolt } from "./icons.js";
+import { IconBolt, IconChevronDown } from "./icons.js";
 // 148 走查弧 F（九件之 3/9）：档名双显（low · 低）——协议词保留 + 中文档名
 // 补人话；未知档位透传。词源在 app-consts（设置分段/chip/菜单三面同源）。
 import { effortTierLabel } from "./app-consts.js";
@@ -97,7 +97,8 @@ export function EffortSelector({
         {/* 弧 J（缺陷 1 同族）：档名落 .chip-label（ShieldSelector 同因——
             裸文本不可缩，窄窗画出描边外；省略号交给既有三件套）。 */}
         <span className="chip-label">{current !== null ? effortTierLabel(current) : "强度"}</span>
-        <span className="caret" aria-hidden={true}>▾</span>
+        {/* 用户裁定 12-18 全局禁文本三角字形：▾ 字符退役 → 下拉指示图标 */}
+        <span className="caret" aria-hidden={true}><IconChevronDown size={11} /></span>
       </button>
       {open ? (
         <div className="menu" role="menu" aria-label="推理强度">

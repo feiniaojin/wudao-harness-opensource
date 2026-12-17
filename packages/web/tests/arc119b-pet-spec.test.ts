@@ -81,7 +81,7 @@ describe("119b ② 零硬编码色 census（剥注释执法）", () => {
 
   it("品牌绿是 pet 域通道变量：三元组定义 + 只以 rgb(var()) 消费", () => {
     expect(petCode).toContain("--pet-accent: 14 159 110;");
-    expect(petCode).toContain("--pet-accent-ink: 20 25 23;"); // 墨玉 §A1：近墨字随玉灰 bg
+    expect(petCode).toContain("--pet-accent-ink: 20 25 23;"); // 墨玉近墨锚：T3 起主窗 ink 随画布升亮，精灵小字对驻留深墨锚（绿底 5.25>4.96）
     expect(petCode).toContain("--pet-shadow-rgb: 0 0 0;"); // 墨玉 §F1：落地影的通道令牌
     // 通道值不得被直接当颜色用（var(--pet-accent) 裸消费=无效色）。
     expect(petCode.match(/var\(--pet-accent(-ink)?\);/)).toBeNull();

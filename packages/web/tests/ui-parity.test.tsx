@@ -206,13 +206,13 @@ describe("ui-parity B — the advanced tool card (.act paradigm)", () => {
     expect(c.querySelector(".toolcard .tc-out")).not.toBeNull();
   });
 
-  it("the body is the capped mono result region: collapsed 132 clip, expanded 960 inner scroll", () => {
+  it("the body is the capped mono result region: collapsed 8-line clamp, expanded 960 inner scroll", () => {
     // 工具卡弧 T7：旧高级卡 .result 的 CSS 帽退役——统一卡的截断帽骑
     // .tc-out[data-truncated]（T1 语义：当前帽下真截才挂），正文在 .tc-text。
-    // 终审 I-1 修：帽拆两态且自行级 .tc-out 移到 .tc-text——折叠 132px 截
-    // 断；展开（data-expanded）抬 960px 帽 + 内滚（EXPAND_LINE_CAP「超 50
-    // 行卡内滚动」的 CSS 兑现；旧行级规则把 >50 行展开态剪死是缺陷）。
-    expect(decl('.toolcard .tc-out[data-truncated="true"] .tc-text', "max-height")).toBe("132px");
+    // 用户报障 12-17（并行车道收据，随源随迁）：折叠帽从 px 截断改行界
+    // 钳制（-webkit-line-clamp:8——行界截断，永不拦腰裁半行）；px 帽退役。
+    // 展开态 display 复位 block + 960px 帽内滚不变。全量断言在
+    // tool-call-card.test.tsx 的「用户报障 12-17」套件——此处钉同形。
     expect(decl('.toolcard .tc-out[data-truncated="true"] .tc-text', "overflow")).toBe("hidden");
     expect(decl('.toolcard .tc-out[data-truncated="true"][data-expanded="true"] .tc-text', "max-height")).toBe("960px");
     expect(decl('.toolcard .tc-out[data-truncated="true"][data-expanded="true"] .tc-text', "overflow-y")).toBe("auto");
@@ -270,12 +270,13 @@ describe("ui-parity B — shell chrome", () => {
     expect(decl(".send", "height")).toBe("30px");
     expect(decl(".send", "border-radius")).toBe("var(--radius-sm)");
     // the tokens themselves: the 119 scale + BOTH theme shadows (inkline-tokens re-pin).
-    expect(prop("--radius-md")).toBe("10px") /* 2026-12-10 Task1 */;
+    // 弧 T1 用户裁定 12-17 官网视觉语言：md 档 10→14（官网「卡 14」）。
+    expect(prop("--radius-md")).toBe("14px") /* 弧 T1 官网档 */;
   });
 
-  it("119 — the user bubble rides the D-language composed bubble tier (12/12/4/12 尾角)", () => {
+  it("119 — the user bubble rides the D-language composed bubble tier (尾角签名 + 弧 T1 官网 20 档)", () => {
     expect(decl(".msg-user .bub", "border-radius")).toBe("var(--radius-bubble)");
-    expect(prop("--radius-bubble")).toBe("12px 12px 4px 12px");
+    expect(prop("--radius-bubble")).toBe("20px 20px 4px 20px");
   });
 
   it("the composer chips are the quiet chips (transparent at rest; the 999px cap override retired in 119)", () => {

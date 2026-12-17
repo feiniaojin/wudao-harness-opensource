@@ -1,12 +1,13 @@
 // M25 §A1: resumeEntries — the AgentMessage[] → HistoryEntry[] projection for
 // a resumed session. The resumed view is an INDEX, not a replay: a divider
-// heads the list, each tool turn folds into one entry (no diff/board detail
-// re-rendered), and marker/system messages the loop injected for itself drop
-// out. Pure: same messages + session id → same entries, so the persisted
-// history fully determines the restored view.
+// heads the list, each tool call lands one row carrying its REAL input
+// summary (12-17 用户报障：折叠计数句「N 个工具」退役，入参槽=真实参数),
+// and marker/system messages the loop injected for itself drop out. Pure:
+// same messages + session id → same entries, so the persisted history fully
+// determines the restored view.
 import { parseTodoBoard } from "@wudao-org/core";
 import type { AgentMessage, SessionEntry, ToolCall, ToolResultMessage } from "@wudao-org/core";
-import { truncate } from "../services/log.js";
+import { summarizeToolCall, truncate } from "../services/log.js";
 import type { HistoryEntry } from "./agent-driver.js";
 
 /** Folded-turn result preview cap (spec: last result, first 80 chars). */
@@ -59,20 +60,30 @@ function companionSpokenText(content: string): string | null {
 
 /** Fold one tool turn (an assistant toolCalls message + its consecutive tool
  *  results). A standalone todo_write turn keeps the board entry (the existing
- *  checklist renderer); everything else collapses to a single tool line. */
-function toolTurnEntry(calls: readonly ToolCall[], results: readonly ToolResultMessage[]): HistoryEntry {
+ *  checklist renderer); every other call lands its OWN row whose summary is
+ *  the call's REAL input — summarizeToolCall, the same summarizer the live
+ *  path rides (shell → 命令全文、read_file → path)，paired with its matched
+ *  result（toolCallId 精确配对，缺席退位序）。
+ *  用户报障 12-17（工具卡入参展示错误）：本层曾把整轮折成一条
+ *  「N 个工具」+ 名单的计数句——摘要句进了工具卡的入参槽（实见「1 个
+ *  工具」+shell 名），真实参数不可见。「N 个工具」的组头计数语言归渲染
+ *  面的折叠组头（web ToolGroup 的 `✓ name ×N`），本层只产真实入参。 */
+function toolTurnEntries(calls: readonly ToolCall[], results: readonly ToolResultMessage[]): HistoryEntry[] {
   const last = results[results.length - 1];
   if (calls.length === 1 && last !== undefined) {
     const board = parseTodoBoard(last.content);
-    if (board) return { kind: "board", done: board.done, total: board.total, lines: board.lines };
+    if (board) return [{ kind: "board", done: board.done, total: board.total, lines: board.lines }];
   }
-  const names = calls.map((c) => c.name);
-  return {
-    kind: "tool",
-    name: names[0] ?? "tool",
-    summary: `${calls.length} 个工具：${names.join(",")}`, // ω99-176: #3
-    ...(last ? { resultPreview: last.content } : {}), // 审计完整性：resume 重建带全文（显示层披露）
-  };
+  return calls.map((c, i) => {
+    const matched = results.find((r) => r.toolCallId === c.id) ?? results[i];
+    return {
+      kind: "tool" as const,
+      name: c.name,
+      summary: summarizeToolCall(c.name, c.arguments),
+      ...(matched ? { resultPreview: matched.content } : {}), // 审计完整性：resume 重建带全文（显示层披露）
+      ...(matched?.isError === true ? { isError: true } : {}), // 失败如实失败（live 卡 ✕，恢复视图不说谎）
+    };
+  });
 }
 
 /** The resume projection's build state: the view entries plus, per entry, the
@@ -105,8 +116,12 @@ function buildResumeProjection(messages: readonly AgentMessage[], sessionId: str
   let foldStart = 0; // 1-based index of the fold's opening assistant message
   const flush = (): void => {
     if (calls) {
-      out.push(toolTurnEntry(calls, results));
-      starts.push(foldStart);
+      // 用户报障 12-17：每调用一条视图条目；锚定位号统一取轮的开场
+      // assistant 消息（整轮共享一个吸收起点——收据按文件序仍落整轮之后）。
+      for (const e of toolTurnEntries(calls, results)) {
+        out.push(e);
+        starts.push(foldStart);
+      }
     }
     calls = null;
     results = [];

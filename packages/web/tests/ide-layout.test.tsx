@@ -248,12 +248,15 @@ describe("App three-panel IDE layout (M74-ide §3)", () => {
     const ide = h.container.querySelector<HTMLElement>(".ide");
     const left = h.container.querySelector<HTMLButtonElement>(".ide-toggle[data-side='left']");
     const right = h.container.querySelector<HTMLButtonElement>(".ide-toggle[data-side='right']");
-    expect(left?.textContent).toBe("◂");
-    expect(right?.textContent).toBe("▸");
+    // 用户裁定 12-18 全局禁文本三角字形：▸/◂ 字符退役 → chevron 图标对；
+    // 方向锚改读 svg path（right=M9 6l6 6-6 6 / left=M15 6l-6 6 6 6）。
+    const chevron = (btn: HTMLButtonElement | null): string => btn?.querySelector("svg path")?.getAttribute("d") ?? "";
+    expect(chevron(left)).toBe("M15 6l-6 6 6 6"); // ◂-was: expanded, collapses leftwards
+    expect(chevron(right)).toBe("M9 6l6 6-6 6"); // ▸-was: expanded, collapses rightwards
 
     click(left);
     expect(ide?.style.getPropertyValue("--tree-w")).toBe("0px");
-    expect(left?.textContent).toBe("▸");
+    expect(chevron(left)).toBe("M9 6l6 6-6 6"); // collapsed: expand rightwards
     expect(h.container.querySelector(".ide-drag[data-side='left']")).toBeNull();
     click(left); // expand restores the remembered width, not the default
     expect(ide?.style.getPropertyValue("--tree-w")).toBe("220px");
@@ -261,7 +264,7 @@ describe("App three-panel IDE layout (M74-ide §3)", () => {
 
     click(right);
     expect(ide?.style.getPropertyValue("--chat-w")).toBe("0px");
-    expect(right?.textContent).toBe("◂");
+    expect(chevron(right)).toBe("M15 6l-6 6 6 6"); // collapsed: expand leftwards
     expect(h.container.querySelector(".ide-drag[data-side='right']")).toBeNull();
     click(right);
     expect(ide?.style.getPropertyValue("--chat-w")).toBe("360px");

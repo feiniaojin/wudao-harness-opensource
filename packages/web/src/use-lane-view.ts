@@ -49,7 +49,7 @@ export function useLaneView(snap: UiSnapshot): {
   const view: LaneView = {
     capable: lanes !== undefined,
     viewingMain,
-    sid: viewingMain ? null : (viewLane as string),
+    sid: viewingMain ? null : (viewLane),
     key: viewingMain ? (status?.sessionId ?? "") : lane.sessionId,
     sessionId: viewingMain ? (status?.sessionId ?? null) : lane.sessionId,
     busy: viewingMain ? (status?.busy ?? false) : lane.busy,

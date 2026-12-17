@@ -2,8 +2,8 @@
 //   ① 信任警告全译 + 行动入口：engine 四条英文信任警告（trust.ts base +
 //      skills.ts ×2 + plugins.ts 变体）在 boot-digest 全译（弧 A 的
 //      startsWith 只盖了 base——skills/plugins 变体漏翻直出是复走查 1 的
-//      根因）；明细配 [去信任] 钮（onTrustAction 缝——SimpleShell 预填
-//      /trust），缝缺席退指路文案。
+//      根因）；系统通知行组内配 [去信任] 钮（onTrustAction 缝——SimpleShell
+//      预填 /trust），缝缺席退指路文案（12-18 去卡片化起行内直接可见）。
 //   ② 警告成色：明细 warn 行文字琥珀（复走查 2——图标已有琥珀，文字同随），
 //      信息行保持灰。
 //   ③ 工具汇总点名：折叠行/明细「已加载 MiniMax 联网搜索等 4 个工具」
@@ -29,8 +29,6 @@ import { join } from "node:path";
 import type { DriverStatus, HistoryEntry, SessionRow } from "../src/protocol.js";
 import type { FileOpsClient } from "../src/file-ops.js";
 import {
-  digestBootNotices,
-  digestCollapsedLine,
   digestNoticeText,
   humanizeAbsPath,
   humanizeToolName,
@@ -103,29 +101,29 @@ describe("146 弧 C ①：trust 族四变体全译（复走查 1）", () => {
     expect(d.detailText).toContain("重新确认");
   });
 
-  it("折叠行 warn 计数照旧累计（多条变体 = 多条注意）", () => {
-    const d = digestBootNotices([TRUST_BASE, TRUST_SKILLS]);
-    expect(d.warnCount).toBe(2);
-    expect(digestCollapsedLine(d)).toBe("2 条注意");
+  it("多条 trust 变体 = 多条 warn 行（12-17 二轮：每条通知自己说话，不折叠计数）", () => {
+    const c = mount(<BootSummaryBar notices={[TRUST_BASE, TRUST_SKILLS]} />);
+    const warns = [...c.querySelectorAll('.sys-note[data-variant="warn"]')];
+    expect(warns).toHaveLength(2);
+    // 主句钉 .sys-note-main（12-18 展开指示后行尾多了「展开」二字，不混进主句）。
+    expect(warns.every((w) => (w.querySelector(".sys-note-main")?.textContent ?? "") === "工作区尚未信任")).toBe(true);
   });
 });
 
-describe("146 弧 C ①：[去信任] 行动入口（BootSummaryBar）", () => {
-  it("onTrustAction 在场：明细渲染 [去信任] 钮，点击走缝（一次）", () => {
+describe("146 弧 C ①：[去信任] 行动入口（BootSummaryBar——12-18 方案 B 展开态）", () => {
+  it("onTrustAction 在场（追报裁定：短行行内直出）：[去信任] 免展开可见，点击走缝（一次）", () => {
     const onTrustAction = vi.fn();
     const c = mount(<BootSummaryBar notices={[TRUST_BASE]} onTrustAction={onTrustAction} />);
-    click(c.querySelector(".bootbar-head"));
-    const btn = c.querySelector(".bootbar-act") as HTMLButtonElement;
+    const btn = c.querySelector(".sys-note-line .sys-act") as HTMLButtonElement; // 行内（非展开态）
     expect(btn?.textContent).toBe("去信任");
     click(btn);
     expect(onTrustAction).toHaveBeenCalledTimes(1);
   });
 
-  it("onTrustAction 缺席（老挂载/双不破）：退指路文案——/trust 出路仍在", () => {
+  it("onTrustAction 缺席（老挂载/双不破）：行内指路小字——/trust 出路仍在（免展开）", () => {
     const c = mount(<BootSummaryBar notices={[TRUST_BASE]} />);
-    click(c.querySelector(".bootbar-head"));
-    expect(c.querySelector(".bootbar-act")).toBeNull();
-    expect(c.querySelector(".bootbar-detail")?.textContent).toContain("/trust");
+    expect(c.querySelector(".sys-act")).toBeNull();
+    expect(c.querySelector(".sys-note-line .sys-note-hint")?.textContent).toContain("/trust");
   });
 
   it("SimpleMode 装配：onTrustAction 穿层到摘要条（欢迎面点 [去信任] 走 App 缝）", () => {
@@ -153,8 +151,7 @@ describe("146 弧 C ①：[去信任] 行动入口（BootSummaryBar）", () => {
         onTrustAction={onTrustAction}
       />,
     );
-    click(c.querySelector(".bootbar-head"));
-    click(c.querySelector(".bootbar-act"));
+    click(c.querySelector(".sys-act")); // 追报裁定：短行行内直出，免展开
     expect(onTrustAction).toHaveBeenCalledTimes(1);
   });
 
@@ -170,21 +167,20 @@ describe("146 弧 C ①：[去信任] 行动入口（BootSummaryBar）", () => {
 // ② 警告成色（CSS 钉）
 // ---------------------------------------------------------------------------
 describe("146 弧 C ②：警告行成色（复走查 2）", () => {
-  it("warn 明细行文字琥珀（信息行保持 text-2 灰——弧 G ① 流内行整体降一档）——警告与信息不同权重", () => {
-    expect(decl('.bootbar-item[data-variant="warn"] .bootbar-item-line', "color")).toBe("var(--warn)");
-    expect(decl(".bootbar-item-line", "color")).toBe("var(--text-2)");
+  it("warn 卡内行文字琥珀（信息行保持 text-2 灰）——警告与信息不同权重", () => {
+    expect(decl('.sysnotes .sys-note[data-variant="warn"] .sys-note-line', "color")).toBe("var(--warn)");
+    expect(decl(".sysnotes .sys-note-line", "color")).toBe("var(--text-2)");
   });
 
   it("[去信任] 钮样式：warn 描边透明底（克制形，不与主 CTA 抢）", () => {
     // css-test-utils 注：shorthand `border` 在 CSSOM 不拆 border-color——钉整值。
-    expect(decl(".bootbar-act", "border")).toMatch(/var\(--warn\)/);
-    expect(decl(".bootbar-act", "background")).toBe("transparent");
+    expect(decl(".sysnotes .sys-act", "border")).toMatch(/var\(--warn\)/);
+    expect(decl(".sysnotes .sys-act", "background")).toBe("transparent");
   });
 
   it("DOM：warn item 挂 data-variant=warn（成色选择器有落点）", () => {
     const c = mount(<BootSummaryBar notices={[TRUST_BASE]} />);
-    click(c.querySelector(".bootbar-head"));
-    expect(c.querySelector(".bootbar-item")?.getAttribute("data-variant")).toBe("warn");
+    expect(c.querySelector(".sys-note")?.getAttribute("data-variant")).toBe("warn");
   });
 });
 
@@ -198,19 +194,21 @@ describe("146 弧 C ③：工具名人话点名", () => {
     expect(humanizeToolName("read_file")).toBe("read_file");
   });
 
-  it("折叠行点名形：「已加载 MiniMax 联网搜索等 3 个工具 · 1 条注意」（单人无「等」）", () => {
-    const d = digestBootNotices([TOOLS_NOTICE, TRUST_BASE]);
-    expect(digestCollapsedLine(d)).toBe("已加载 MiniMax 联网搜索等 3 个工具 · 1 条注意");
-    const one = digestBootNotices(["↳ 工具已加载：mcp__MiniMax__web_search（一次性工具集变更）"]);
-    expect(digestCollapsedLine(one)).toBe("已加载 MiniMax 联网搜索");
+  it("点名形（12-18=通知行主句）：多人「已加载 MiniMax 联网搜索等 3 个工具」，单人无「等」", () => {
+    expect(digestNoticeText(TOOLS_NOTICE).summary).toBe("已加载 MiniMax 联网搜索等 3 个工具");
+    expect(digestNoticeText("↳ 工具已加载：mcp__MiniMax__web_search（一次性工具集变更）").summary).toBe("已加载 MiniMax 联网搜索");
   });
 
-  it("明细保持：主句点名形 + 原名等宽小字（mcp__ 桥名折叠里保留——机器语不丢）", () => {
+  it("行组直出：摘句点名形收起直出；点击展开后原名等宽小字逐行列出（mcp__ 桥名保留——机器语不丢）", () => {
+    // 工具型（两报障定则：藏清单 = 隐藏载荷）：短摘句「已加载 …等 3 个工
+    // 具」也可展开——展开看的就是清单（报障 ①）。
     const c = mount(<BootSummaryBar notices={[TOOLS_NOTICE]} />);
-    click(c.querySelector(".bootbar-head"));
-    const detail = c.querySelector(".bootbar-detail") as HTMLElement;
-    expect(detail.textContent).toContain("已加载 MiniMax 联网搜索等 3 个工具");
-    expect([...detail.querySelectorAll(".bootbar-tool")].map((t) => t.textContent)).toEqual([
+    const card = c.querySelector(".sysnotes") as HTMLElement;
+    expect(card.textContent).toContain("已加载 MiniMax 联网搜索等 3 个工具");
+    expect(card.querySelectorAll(".sys-tool")).toHaveLength(0); // 收起态明细零渲染
+    expect(c.querySelector(".sys-note-line")?.tagName).toBe("BUTTON"); // 恒可展开（摘句再短也）
+    click(c.querySelector(".sys-note-line"));
+    expect([...card.querySelectorAll(".sys-tool")].map((t) => t.textContent)).toEqual([
       "mcp__MiniMax__web_search",
       "mcp__MiniMax__understand_image",
       "read_file",
@@ -237,16 +235,14 @@ describe("146 弧 C ④：绝对路径不直出", () => {
     expect(d.summary).toBe("已加载 pin.md");
     expect(d.titleText).toBe(raw);
     const c = mount(<BootSummaryBar notices={[raw]} />);
-    click(c.querySelector(".bootbar-head"));
-    const line = c.querySelector(".bootbar-item-line") as HTMLElement;
+    const line = c.querySelector(".sys-note-line") as HTMLElement;
     expect(line.textContent).toBe("已加载 pin.md");
     expect(line.getAttribute("title")).toBe(raw); // 全路径悬停可达
   });
 
   it("无路径通知不带 title 属性（不制造悬停噪音）", () => {
     const c = mount(<BootSummaryBar notices={["推理配置：主对话 high"]} />);
-    click(c.querySelector(".bootbar-head"));
-    expect(c.querySelector(".bootbar-item-line")?.getAttribute("title")).toBeNull();
+    expect(c.querySelector(".sys-note-line")?.getAttribute("title")).toBeNull();
   });
 });
 

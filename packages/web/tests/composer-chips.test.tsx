@@ -197,26 +197,28 @@ describe("弧 J——buddy 窄窗走查：工具行溢出桥（缺陷 1）+ 输�
     expect(decl(".composer-tools .chip .chip-label", "text-overflow")).toBe("ellipsis");
   });
 
-  it("缺陷 2：buddy/高级面输入卡侧沟归 sp-4（与会话流 padding 同档，左右对称）", () => {
-    // 走查实见：输入卡全出血（左缘 0px 贴 sb 分隔线、右缘 0px 贴窗缘），
-    // 而上方 .chat 内容内收 sp-4——发送钮的内收又让右缘光学读作留白。
-    // 修法：inputarea 侧 padding 归 sp-4，卡缘=会话流内容缘；高级面
-    // （.ide-right）同款结构同病同修；simple 面零改（其沟由 .simple 容器
-    // 提供，.simple .inputarea padding-inline:0 覆写不受本规则辖）。
-    expect(decl(".ide-cell.ide-right .inputarea", "padding-inline")).toBe("var(--sp-4)");
+  it("用户报障 12-17 对齐终规格：卡=面板缘——buddy/高级面 inputarea 侧 padding 归零（消息列 sp-4 不动）", () => {
+    // 沿革：弧 J（缺陷 2）曾归 sp-4（卡缘=会话流内容缘）；12-17 终规格
+    // （用户红箭头圈面板横缘）取代之——输入卡的左右缘与会话面板（.chat
+    // 可见背景=盒缘）重合（±1px），消息文字保留 .chat 自己的 sp-4 内边距
+    // （正常排版边距，不动）。inputarea 侧 padding 归零 + 帽三件（下测）
+    // ⇒ .composer 满填 .inputarea 盒= .chat 盒；高级面（.ide-right）同款
+    // 结构同修；simple 面零改（其沟由 .simple 容器提供，.simple
+    // .inputarea padding-inline:0 覆写不受本规则辖）。
+    expect(decl(".ide-cell.ide-right .inputarea", "padding-inline")).toBe("0");
+    expect(decl(".buddy .inputarea", "padding-inline")).toBe("0");
     expect(decl(".inputarea", "padding")).toBe("var(--sp-1) 0 var(--sp-1)"); // 基座纵向节奏不动
   });
 
   it("用户报障 12-17 对齐：帽上移 .inputarea（与 .chat 同公式同包含块），composer 撤帽满填", () => {
     // 病灶（探针 W=1100 buddy 复核）：.composer 的 max-width 居中在
     // .inputarea 内容盒（列宽−2×sp-4）里解析，.chat 的同款 clamp 却在列盒
-    // 里解析——两参照系差 32px；宽窗两帽各自绑定居中后，卡缘=chat 盒缘
-    // （324-1036）而非其内容缘/消息缘（340-1020）。根治：.buddy 与
-    // .ide-right（凡 .chat 保留 content-max 帽的壳）里 .inputarea 取与
-    // .chat 逐字相同的 width/max-width/margin 三件 → clamp（680/64%/920
-    // 三带）从同一包含块解析，两盒恒同宽同位；.composer 撤帽满填。
-    // ⇒ 卡缘恒等于 .chat 内容缘；窄列帽不绑定时退化为 sp-4 对 sp-4 的
-    // 纯 padding 对齐（高级面现状零变）；simple 壳域互斥零涉。
+    // 里解析——两参照系差 32px；宽窗两帽各自绑定居中后错位成带。根治：
+    // .buddy 与 .ide-right（凡 .chat 保留 content-max 帽的壳）里
+    // .inputarea 取与 .chat 逐字相同的 width/max-width/margin 三件 →
+    // clamp（680/64%/920 三带）从同一包含块解析，两盒恒同宽同位；
+    // .composer 撤帽满填。⇒ .inputarea 盒恒等于 .chat 盒；配上侧 padding
+    // 归零（上测）卡缘=面板缘（12-17 终规格）；simple 壳域互斥零涉。
     expect(decl(".buddy .inputarea", "width")).toBe("100%");
     expect(decl(".buddy .inputarea", "max-width")).toBe("calc(var(--content-max) + var(--sp-8))");
     expect(decl(".ide-cell.ide-right .inputarea", "max-width")).toBe("calc(var(--content-max) + var(--sp-8))");
@@ -225,8 +227,8 @@ describe("弧 J——buddy 窄窗走查：工具行溢出桥（缺陷 1）+ 输�
     expect(decl(".buddy .inputarea > .composer", "max-width")).toBe("none");
     expect(decl(".ide-cell.ide-right .inputarea > .composer", "max-width")).toBe("none");
     expect(decl(".buddy .inputarea > .composer", "margin")).toBe("0");
-    // 对齐的解析前提：.chat 基座三件不动（帽公式单一来源，两处逐字相同），
-    // 侧 padding 两列同档（.chat 短语第二值 = inputarea 的 padding-inline）。
+    // 对齐的解析前提：.chat 基座三件不动（帽公式单一来源，两处逐字相同）。
+    // 消息列内边距保留（12-17 终规格：文字离面板缘 16px 属正常排版边距）。
     expect(decl(".chat", "max-width")).toBe("calc(var(--content-max) + var(--sp-8))");
     expect(decl(".chat", "margin")).toBe("0 auto");
     expect(decl(".chat", "padding")).toBe("var(--sp-2) var(--sp-4)");
@@ -236,42 +238,48 @@ describe("弧 J——buddy 窄窗走查：工具行溢出桥（缺陷 1）+ 输�
     expect(decl(".simple .chat", "max-width")).toBe("none");
   });
 
-  it("用户报障 12-17 对齐：几何推导——帽同公式同包含块 ⇒ 卡缘=消息缘（全窗宽扫描无错位带）", () => {
+  it("用户报障 12-17 对齐终规格：几何推导——帽同公式同包含块 + 侧 padding 归零 ⇒ 卡缘=面板缘（全窗宽扫描无错位带）", () => {
     // jsdom 无排版引擎（getBoundingClientRect 恒零），几何断言走推导式：
-    // 按 CSS 代数复刻三面列盒几何（clamp % 对包含块解析、帽居中、sp-4
-    // padding），钉「composer 缘 = .chat 内容缘」这一不变量。窗口宽全扫
-    // （700→1800 步进 1，buddy 侧栏 260 与折叠 0 两态）——帽上移方案的
-    // 关键性质：clamp 三带（floor/%/ceiling）边界按同一包含块解析，任何
-    // 窗宽都不出现旧式双层帽的错位带（「cap 改跟列宽」类候选正是在 %
-    // 带边界错位）。
+    // 按 CSS 代数复刻三面列盒几何（clamp % 对包含块解析、帽居中），钉
+    // 「composer 缘 = .chat 盒缘（=面板可见背景缘）」这一终规格不变量。
+    // 窗口宽全扫（700→1800 步进 1，buddy 侧栏 260 与折叠 0 两态）——帽
+    // 三件的关键性质：clamp 三带（floor/%/ceiling）边界按同一包含块解析，
+    // 任何窗宽都不出现旧式双层帽的错位带。
     const CONTENT_MAX = (basis: number): number => Math.min(Math.max(680, basis * 0.64), 920); // clamp(680px, 64%, 920px)
-    const PAD = 16; // sp-4
+    const PAD = 16; // sp-4 —— .chat 自己的消息列内边距（终规格：保留不动）
     const box = (colStart: number, colW: number, basis: number): { l: number; r: number } => {
       const w = Math.min(colW, CONTENT_MAX(basis) + 32); // width:100% + max-width: content-max+sp-8
       const l = colStart + (colW - w) / 2; // margin:0 auto
       return { l, r: l + w };
     };
-    const edges = (b: { l: number; r: number }): [number, number] => [b.l + PAD, b.r - PAD]; // 减侧 padding = 内容缘
+    const edges = (b: { l: number; r: number }): [number, number] => [b.l + PAD, b.r - PAD]; // 消息内容缘（面板缘−sp-4）
     // 不变量全扫：修后 .chat 与 .inputarea 同公式同包含块（列盒）→ 同盒，
-    // composer 满填 inputarea 内容盒 ⇒ composer 缘 = .chat 内容缘，任何窗
-    // 宽都无错位带。
+    // inputarea 侧 padding 归零、composer 满填 ⇒ composer 缘 = .chat 盒缘
+    // （=面板缘），任何窗宽都无错位带；消息内容缘恒比两缘各内收 sp-4。
     for (const sidebar of [260, 0]) {
       for (let win = 700; win <= 1800; win += 1) {
         const chat = box(sidebar, win - sidebar, win - sidebar);
-        const composer = edges(box(sidebar, win - sidebar, win - sidebar));
+        const composer: [number, number] = [chat.l, chat.r];
+        expect(Math.abs(composer[0] - chat.l)).toBeLessThan(0.5);
+        expect(Math.abs(composer[1] - chat.r)).toBeLessThan(0.5);
         const content = edges(chat);
-        expect(Math.abs(composer[0] - content[0])).toBeLessThan(0.5);
-        expect(Math.abs(composer[1] - content[1])).toBeLessThan(0.5);
+        // 居中盒的浮点尾差（奇数窗宽 → 16.000000000000057）用容差式。
+        expect(Math.abs(content[0] - composer[0] - PAD)).toBeLessThan(1e-6); // 消息文字内边距保留（不被卡缘吞掉）
+        expect(Math.abs(composer[1] - content[1] - PAD)).toBeLessThan(1e-6);
       }
     }
-    // 非空洞性：病灶窗（W=1100、侧栏 260，探针实测同源）旧式双层帽确实错
-    // 位——钳住上面扫描的不变量非平凡。旧式 = composer 帽对 inputarea 内
-    // 容盒（列宽−2×sp-4）解析。
+    // 非空洞性：病灶窗（W=1100、侧栏 260，探针实测同源）两类历史病灶在
+    // 终规格下确实违规——①旧式双层帽（帽在 inputarea 内容盒解析）：卡
+    // 324-1036 恰贴盒缘但 % 带边界错位成带；②00c4f67b 的「卡=消息缘」
+    // 中间规格（inputarea 侧 padding sp-4）：卡 340-1020 比面板缘每侧
+    // 内收 16px——终规格两诊皆禁。
     const colW = 1100 - 260;
     const oldBasis = colW - 2 * PAD;
     const oldW = Math.min(oldBasis, CONTENT_MAX(oldBasis) + 32);
     const oldL = 260 + PAD + (oldBasis - oldW) / 2;
-    expect([oldL, oldL + oldW]).toEqual([324, 1036]); // 旧病灶数值：卡贴 .chat 盒缘（=内容缘−16px）
-    expect(edges(box(260, colW, colW))).toEqual([340, 1020]); // 修后内容缘（探针复测应同）
+    expect([oldL, oldL + oldW]).toEqual([324, 1036]); // 旧病灶①数值（探针同源）
+    const panel = box(260, colW, colW);
+    expect([panel.l, panel.r]).toEqual([324, 1036]); // 修后面板=盒缘（终规格：卡同此）
+    expect(edges(panel)).toEqual([340, 1020]); // 病灶②数值：中间规格的卡在此（每侧差 16px=违规）
   });
 });

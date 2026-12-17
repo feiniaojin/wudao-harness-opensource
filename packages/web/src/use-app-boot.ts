@@ -48,9 +48,10 @@ export function useAppBoot(input: AppBootInput) {
     };
   }, [client, connection]);
 
-  // M64-visual §4: the factory theme is DARK — stamp it at mount (main.tsx
-  // does the same at first paint); a runtime toggle from a previous mount
-  // stays (readTheme resolves the live attribute). The accent's factory
+  // M64-visual §4: the factory theme stamp at mount (main.tsx does the same
+  // at first paint); a runtime toggle from a previous mount stays (readTheme
+  // resolves the live attribute). 弧 T1 用户裁定 12-17 官网视觉语言：工厂
+  // 缺省主题=浅色（readTheme 缺省翻 light，本处随源）。The accent's factory
   // default is green (spec §1).
   useEffect(() => {
     applyTheme(readTheme());
@@ -81,15 +82,17 @@ export function useAppBoot(input: AppBootInput) {
         );
         setUiMode(s.settings.uiDefaultMode ?? "advanced");
         // M64-visual §4: the theme/accent tri-state — null resolves the
-        // factory dark/green; an explicit value wins. The theme toggle PERSISTS
-        // every flip, so a reconnect reply cannot stomp a live choice (only
-        // a failed write reverts, below). F5: a flip BEFORE this reply lands
-        // (themeTouched) skips the re-apply entirely — the click owns the
-        // session, exactly like the uiMode guard above it. ui-review-r4 I2:
-        // the accent pick gets the same guard (accentTouched) — it ran
-        // unconditionally, so a blue pick raced by a stale reply reverted to
-        // green.
-        if (!themeTouched.current) applyTheme(s.settings.uiTheme ?? "dark");
+        // factory default; an explicit value wins. 弧 T1 用户裁定 12-17
+        // 官网视觉语言：null 缺省由 dark 翻为 light（与 readTheme/
+        // storedTheme 同源——三缝一致，浅色=出厂主题）。The theme toggle
+        // PERSISTS every flip, so a reconnect reply cannot stomp a live
+        // choice (only a failed write reverts, below). F5: a flip BEFORE
+        // this reply lands (themeTouched) skips the re-apply entirely — the
+        // click owns the session, exactly like the uiMode guard above it.
+        // ui-review-r4 I2: the accent pick gets the same guard
+        // (accentTouched) — it ran unconditionally, so a blue pick raced by
+        // a stale reply reverted to green.
+        if (!themeTouched.current) applyTheme(s.settings.uiTheme ?? "light");
         if (!accentTouched.current) applyAccent(s.settings.uiAccent ?? "green");
       })
       .catch(() => {

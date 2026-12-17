@@ -108,12 +108,18 @@ function CodeBlock({ lang, lines, meta }: { lang?: string; lines: string[]; meta
     if (timer.current !== undefined) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setDone(false), 1200);
   };
+  // 弧 T5 用户裁定 12-17 会话流主题色：代码块头部语言标签——带语言围栏
+  // 的 bare 块也起头（.pre-head 渲染条件从「有 file」放宽到「有 file 或
+  // 有 lang」），.pre-lang 右缘 mono 灰标签（排位见 00-base T5 块）。无
+  // 信息串的裸围栏（lang 缺席）仍无头——零标签可示，旧形保持。
+  const showHead = meta?.file !== undefined || lang !== undefined;
   return (
-    <div className={meta?.file !== undefined ? "pre has-pre-head" : "pre"}>
-      {meta?.file !== undefined ? (
+    <div className={showHead ? "pre has-pre-head" : "pre"}>
+      {showHead ? (
         <div className="pre-head">
-          <span className="pre-file">{meta.file}</span>
-          {meta.line !== undefined ? <span className="pre-ln">{`L${meta.line}`}</span> : null}
+          {meta?.file !== undefined ? <span className="pre-file">{meta.file}</span> : null}
+          {meta?.line !== undefined ? <span className="pre-ln">{`L${meta.line}`}</span> : null}
+          {lang !== undefined ? <span className="pre-lang">{lang}</span> : null}
         </div>
       ) : null}
       <button type="button" className={done ? "pre-copy done" : "pre-copy"} aria-label="复制代码" onClick={onCopy}>{done ? "已复制 ✓" : "复制"}</button>

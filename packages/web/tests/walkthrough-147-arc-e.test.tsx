@@ -1,6 +1,6 @@
 // 147 真机走查弧 E — 高级（IDE）面翻译层的确定性钉（docs/research/
 // 147-visual-walkthrough-2-advanced.md 五问题）：
-//   ① 系统信息卡复用（问题 1）：BootSummaryBar（146 弧 A 简洁面的可折叠
+//   ① 系统通知行组复用（问题 1）：BootSummaryBar（146 弧 A 简洁面的可折叠
 //      摘要条）接到高级面欢迎态——史区不再平铺英文告警/绝对路径/MCP 全名
 //      （hidePlainNotices 门随迁；非空面/buddy 面零改）。
 //   ② 中央空态设计（问题 2）：图标位 + 最近打开列表（recent-files-store
@@ -176,48 +176,61 @@ const bootHistory: readonly HistoryEntry[] = [
   { kind: "notice", text: REASONING_NOTICE },
 ];
 
-describe("147 弧 E ①：高级面欢迎态复用摘要条", () => {
-  it("空会话 + boot 通知：摘要条在会话流内（hero 之下），史区零通知胶囊（工程原文不直出）", () => {
+describe("147 弧 E ①：高级面欢迎态复用系统通知行组（12-18 去卡片化形态）", () => {
+  it("空会话 + boot 通知：系统通知行组在 hero 收尾，史区零通知胶囊（工程原文不直出）", () => {
     const c = mount(<ChatColumn {...chatColumn({ history: bootHistory })} />);
-    const bar = c.querySelector(".chat .bootbar") as HTMLElement;
-    expect(bar).not.toBeNull();
-    expect(bar.getAttribute("data-variant")).toBe("warn"); // trust 行在场 → warn 图标
-    // 弧 G ①（Task 2）：入流——不再贴输入框（composer 片段 .inputarea 一侧
-    // 无摘要条；它属会话流的系统输出，简洁面 SimpleMode 同位）。
+    const card = c.querySelector(".chat .sysnotes") as HTMLElement;
+    expect(card).not.toBeNull();
+    expect(c.querySelector('.sys-note[data-variant="warn"]')).not.toBeNull(); // trust 行在场 → warn 行
+    // 弧 G ①（Task 2）：入流——不贴输入框（composer 片段 .inputarea 一侧
+    // 无系统信息卡；它属会话流的系统输出，简洁面 SimpleMode 同位）。
     const input = c.querySelector(".inputarea") as HTMLElement;
     expect(input).not.toBeNull();
-    expect(input.parentElement?.querySelector(":scope > .bootbar")).toBeNull();
+    expect(input.parentElement?.querySelector(":scope > .sysnotes")).toBeNull();
     const chat = c.querySelector(".chat") as HTMLElement;
     const hero = c.querySelector(".chat > .hero") as HTMLElement | null; // EmptyHero 根类名 .hero
     if (hero !== null) {
-      expect([...chat.children].indexOf(hero)).toBeLessThan([...chat.children].indexOf(bar));
+      // 弧 T4 → 12-18：系统通知行组是 hero 构图的收尾成员（不再是 .chat 直接子级）。
+      expect(hero.querySelector(".sysnotes")).not.toBeNull();
+      expect(hero.lastElementChild?.classList.contains("sysnotes")).toBe(true);
     }
-    // 史区不再平铺：英文告警/绝对路径/MCP 全名都不在欢迎面直出。
+    // 史区不再平铺：英文告警/绝对路径/MCP 全名都不在欢迎面主句直出
+    //（mcp__ 桥名只在等宽 chip 清单里——下方 ③ 钉）。
     expect(c.querySelector(".chat .notice-bub")).toBeNull();
     expect(c.textContent).not.toContain("workspace not trusted");
-    expect(c.textContent).not.toContain("mcp__");
+    expect([...c.querySelectorAll(".sys-note-line")].every((l) => !(l.textContent ?? "").includes("mcp__"))).toBe(true);
   });
 
-  it("点开见明细（折叠/展开机械与简洁面同组件同源）", () => {
+  it("行组每行直出（与简洁面同组件同源；两报障定则——工具行藏清单恒可展开，纯摘句行静态）", () => {
     const c = mount(<ChatColumn {...chatColumn({ history: bootHistory })} />);
-    click(c.querySelector(".bootbar-head"));
-    const detail = c.querySelector(".bootbar-detail") as HTMLElement;
-    expect(detail).not.toBeNull();
-    expect(detail.textContent).toContain("工作区尚未信任");
-    expect(c.querySelectorAll(".bootbar-tool").length).toBe(3); // mcp__ 名收等宽小字
+    const card = c.querySelector(".sysnotes") as HTMLElement;
+    expect(card).not.toBeNull();
+    expect(card.textContent).toContain("工作区尚未信任");
+    expect(c.querySelectorAll(".sys-tool").length).toBe(0); // 收起态明细零渲染
+    // 展开工具行（第 2 行——短摘句也可展开，报障 ①）→ mcp__ 名等宽小字逐行列出。
+    click(c.querySelectorAll(".sys-note")[1]?.querySelector(".sys-note-line") ?? null);
+    expect([...c.querySelectorAll(".sys-tool")].map((t) => t.textContent)).toEqual([
+      "mcp__MiniMax__web_search",
+      "mcp__MiniMax__understand_image",
+      "read_file",
+    ]);
+    // 思考深度行（第 3 行）：summary 即全文 → 纯摘句行零指示不可点（报障 ②）。
+    const plain = c.querySelectorAll(".sys-note")[2] as HTMLElement;
+    expect(plain.querySelector(".sys-note-toggle")).toBeNull();
+    expect(plain.querySelector(".sys-note-line")?.tagName).toBe("DIV");
   });
 
-  it("非空会话：摘要条零渲染，通知照旧走会话流胶囊（非空面零改）", () => {
+  it("非空会话：系统通知行组零渲染，通知照旧走会话流胶囊（非空面零改）", () => {
     const c = mount(
       <ChatColumn {...chatColumn({ history: [...bootHistory, { kind: "user", text: "hi" } as HistoryEntry] })} />,
     );
-    expect(c.querySelector(".bootbar")).toBeNull();
+    expect(c.querySelector(".sysnotes")).toBeNull();
     expect(c.querySelectorAll(".chat .notice-bub").length).toBe(3);
   });
 
-  it("148 弧 F 后的 buddy 面：摘要条已接线（148 走查 #3 的九件之 3——本钉随弧 F 演进）", () => {
+  it("148 弧 F 后的 buddy 面：系统通知行组已接线（148 走查 #3 的九件之 3——本钉随弧 F 演进）", () => {
     const c = mount(<ChatColumn {...chatColumn({ history: bootHistory, uiMode: "buddy" })} />);
-    expect(c.querySelector(".bootbar")).not.toBeNull(); // 148 弧 F：buddy 欢迎态摘要条在场
+    expect(c.querySelector(".sysnotes")).not.toBeNull(); // 148 弧 F：buddy 欢迎态系统通知行组在场
     expect(c.querySelectorAll(".chat .notice-bub").length).toBe(0); // 普通通知去史区（同高级面）
   });
 });

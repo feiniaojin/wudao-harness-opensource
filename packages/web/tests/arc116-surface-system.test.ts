@@ -81,7 +81,7 @@ describe("116 弧 A — the surface system across the four theme combos", () => 
       expect(alpha(prop("--hair-2"))).toBeLessThan(alpha(prop("--hair-3")));
     });
 
-    it(`${name}: the bg ladder is COOL (B−R≥3) with tight 3~5 HSL-L steps (dark rungs)`, () => {
+    it(`${name}: the bg ladder carries the theme fingerprint (dark=玉灰青相, light=官网暖灰)`, () => {
       // 119 用户反馈修正注记：阶梯令牌值不动——但 3~5 步进的消费面自 119 起
       // 收敛为「浮起小卡/浮层/嵌面」（arc119 收据钉大区全部归 --bg 画布），
       // 本钉继续守令牌几何（卡面语言的基底），页级大区不再消费阶梯。
@@ -90,24 +90,37 @@ describe("116 弧 A — the surface system across the four theme combos", () => 
       const bg = prop("--bg");
       const surface = prop("--surface");
       const surface2 = prop("--surface-2");
-      // 墨玉（DESIGN-LANGUAGE §A1，2026-11-25）：中性阶梯从「蓝调冷灰」迁到
-      // 「玉灰」——判据从 B−R 换成青相指纹：G 恒为三通道最高、B≥R（不是蓝、
-      // 不是暖）、G 与次低通道的差 1~10（可感的青，不到军绿的浓度）。品牌
-      // 血统 = 官网已冻结纸色族（#F7F9F7 / #EEF3EF）。旧冷灰钉（B−R≥3）
-      // 是 dsh 配方的血统，随墨玉退役。
+      // 墨玉（DESIGN-LANGUAGE §A1，2026-11-25）：暗色阶梯=玉灰青相指纹：
+      // G 恒为三通道最高、B≥R（不是蓝、不是暖）、G 与次低通道的差 1~10。
+      // 弧 T1 用户裁定 12-17 官网视觉语言：浅色阶梯换官网暖灰指纹——
+      // #F5F5F2/#F6F6F2 是 R=G>B 的暖灰白（非纯白、非蓝灰），判据=R/G 均
+      // ≥B 且 R−B ∈ 1~10（可感的暖，不到米黄）。弧 T3 深色同构收口：
+      // 阶梯暖化升亮（#1B1E1D/#232725/#2B302E）——指纹判据不变、实测通过
+      // （spread 3/4/5、两步进各 3.33）：「暖」=冷感通道差收敛+绿饱和减半，
+      // 玉灰 G 最高身份保留。旧「官网纸色族 #F7F9F7/#EEF3EF」血统注记随
+      // 12-17 裁定退役。
       const channels = (h: string): [number, number, number] => {
         const n = Number.parseInt(h.slice(1), 16);
         return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
       };
       for (const h of [bg, surface, surface2]) {
-        if (h === "#FFFFFF") continue; // 纯白卡面锚点：三通道相等，青相不适用
+        if (h === "#FFFFFF") continue; // 纯白卡面锚点：三通道相等，指纹不适用
         const [r, g, b2] = channels(h);
-        expect(g, `${h}: G is the greenest channel`).toBeGreaterThanOrEqual(r);
-        expect(g, `${h}: G is the greenest channel`).toBeGreaterThanOrEqual(b2);
-        expect(b2, `${h}: B≥R — 玉灰不是蓝灰`).toBeGreaterThanOrEqual(r);
-        const spread = g - Math.min(r, b2);
-        expect(spread, `${h}: perceptible but not military green`).toBeGreaterThanOrEqual(1);
-        expect(spread, `${h}: perceptible but not military green`).toBeLessThanOrEqual(10);
+        if (dark) {
+          expect(g, `${h}: G is the greenest channel`).toBeGreaterThanOrEqual(r);
+          expect(g, `${h}: G is the greenest channel`).toBeGreaterThanOrEqual(b2);
+          expect(b2, `${h}: B≥R — 玉灰不是蓝灰`).toBeGreaterThanOrEqual(r);
+          const spread = g - Math.min(r, b2);
+          expect(spread, `${h}: perceptible but not military green`).toBeGreaterThanOrEqual(1);
+          expect(spread, `${h}: perceptible but not military green`).toBeLessThanOrEqual(10);
+        } else {
+          // 弧 T1：官网暖灰指纹（#F5F5F2 R−B=3 / #F6F6F2 R−B=4）。
+          expect(r, `${h}: R≥B — 暖灰不是蓝灰`).toBeGreaterThanOrEqual(b2);
+          expect(g, `${h}: G≥B — 暖灰不发蓝`).toBeGreaterThanOrEqual(b2);
+          const warm = r - b2;
+          expect(warm, `${h}: perceptible warmth but not beige`).toBeGreaterThanOrEqual(1);
+          expect(warm, `${h}: perceptible warmth but not beige`).toBeLessThanOrEqual(10);
+        }
       }
       // 暗色阶梯的层间步进落在 3~5（dsh 配方；浅色的 surface=纯白锚不适用）。
       if (dark) {
@@ -120,18 +133,28 @@ describe("116 弧 A — the surface system across the four theme combos", () => 
       }
     });
 
-    it(`${name}: the elevation trio resolves (stroke-in-shadow, both soft layers ≤ .05)`, () => {
+    it(`${name}: the elevation trio resolves (stroke-in-shadow + the theme's soft layers)`, () => {
       setup();
       for (const tier of ["--elev-2", "--elev-3"]) /* 2026-12-10 Task1：elev 收敛两档 */ {
         const v = prop(tier);
         // 墨玉 §B1：elev 三件套的第一段是顶光（--edge-hi），其后才是一贯的
-        // 0.5px 发丝描边与两层柔光——浮起面「受光」是反塑料的承重律。
+        // 0.5px 发丝描边与柔光——浮起面「受光」是反塑料的承重律。
         expect(v.startsWith("var(--edge-hi), 0 0 0 .5px"), `${tier} leads with the top light + hairline stroke`).toBe(true);
-        // 浅色的描边也是黑 alpha（首个 rgba）——其后才是两层柔光。
-        const blacks = [...v.matchAll(/rgba\(0,0,0,(\.\d+)\)/g)].map((m) => Number.parseFloat(m[1] as string));
-        const alphas = prop("--hair-1").startsWith("rgba(0,0,0") ? blacks.slice(1) : blacks;
-        expect(alphas).toHaveLength(2); // 两层柔光
-        for (const a of alphas) expect(a).toBeLessThanOrEqual(0.05); // dsh 配方带
+        if (name === "dark") {
+          // 暗色（T1 未动）：dsh 配方带——描边是白 alpha（不落进黑匹配），
+          // 黑匹配恰为两层柔光，各 ≤.05。
+          const blacks = [...v.matchAll(/rgba\(0,0,0,(\.\d+)\)/g)].map((m) => Number.parseFloat(m[1] as string));
+          expect(blacks).toHaveLength(2); // 两层柔光
+          for (const a of blacks) expect(a).toBeLessThanOrEqual(0.05); // dsh 配方带
+        } else {
+          // 弧 T1 用户裁定 12-17 官网视觉语言：浅色=官网双层柔影配方——
+          // 描边 .08（≈官网 hairline #E8E8E3）+ 0 1px 2px rgba(0,0,0,.04)
+          // + 0 12px 32px rgba(15,23,42,.08)（青灰调大柔影，官网原值）。
+          // elev-3 为同配方加重的模态档（描边 .08 / 贴地 .05 / 大影 .12）。
+          expect(v).toContain("0 1px 2px rgba(0,0,0,.0");
+          // 两档几何不同（elev-2=12px 32px / elev-3=16px 48px），配方同族。
+          expect(v).toMatch(/0 (12px 32px|16px 48px) rgba\(15,23,42,\.(0[78]|1[02])\)/);
+        }
       }
     });
 

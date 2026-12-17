@@ -825,7 +825,7 @@ describe("ProviderDetail 模型配置反馈 2026-08-29 (mocked op client)", () =
     expect(h.container.querySelector(".model-add-name")).toBeNull();
     expect([...h.container.querySelectorAll("button")].some((b) => b.textContent === "配置模型")).toBe(false);
     // 手动通道在拉取菜单的「手动输入…」退路里（次级路径不丢）。
-    click(btnByText(h.container, "拉取模型 ▾"));
+    click(btnByText(h.container, "拉取模型"));
     await flush();
     click(btnByText(h.container, "手动输入…"));
     await flush();

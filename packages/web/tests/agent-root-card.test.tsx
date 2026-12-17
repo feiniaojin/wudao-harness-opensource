@@ -160,12 +160,11 @@ async function pickOther(h: Harness, script: Script = {}): Promise<void> {
 
 const card = (h: Harness): Element | null => h.container.querySelector(".approval.agent-root");
 
-/** 147 弧 E（receipts 重录）：高级面欢迎态普通通知收进输入框上方摘要条
- *  （简洁面 146 弧 A 同款语义）——「通知在场」的断言面从史区胶囊改为
- *  展开后的摘要条明细。 */
+/** 147 弧 E（receipts 重录）→ 12-18：高级面欢迎态普通通知收进系统通
+ *  知行组（简洁面 146 弧 A 同款语义，行组直读）——「通知在场」的断言
+ *  面从史区胶囊改为行组文本。 */
 const noticeText = (h: Harness): string => {
-  click(h.container.querySelector(".bootbar-head"));
-  return h.container.querySelector(".bootbar-detail")?.textContent ?? "";
+  return h.container.querySelector(".sysnotes")?.textContent ?? "";
 };
 
 describe("137 — 选目录一次切换两个根（workspace-ux B3 确认卡退役）", () => {

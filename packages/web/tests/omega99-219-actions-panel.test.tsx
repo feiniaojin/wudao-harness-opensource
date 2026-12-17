@@ -179,17 +179,19 @@ describe("aggregateComputerActions 纯函数 (ω99-219)", () => {
     expect(agg.runs[0]?.actions[0]).toMatchObject({ name: "computer.type", summary: "", preview: "已在焦点处输入 12 个字符。" });
   });
 
-  it("resume 重建形状等价：折叠轮的单 tool 条目（首工具名+「N 个工具」summary）聚合照常在——跨重启持久钉（web 侧无真 resume，钉对重建后 history 形状的等价性）", () => {
+  it("resume 重建形状等价：重建后的逐调用 tool 条目聚合照常在——跨重启持久钉（web 侧无真 resume，钉对重建后 history 形状的等价性）", () => {
     const rebuilt: HistoryEntry[] = [
       { kind: "divider", text: "已恢复 abc12345 · 8 条消息" },
       { kind: "user", text: "帮我在备忘录记一条" },
-      // resumeEntries 对多工具轮的折叠形状（resume.ts 同款）：一条 tool 携「N 个工具：names」
-      tool("computer.type", "2 个工具：computer.type,computer.click", { resultPreview: "已在焦点处输入 8 个字符。" }),
+      // 12-17 用户报障修后 resume 逐调用一条目（summary=真实入参）；本钉只关心
+      // 「任意 summary 的 tool 条目都进聚合」——summary 字面不再与 resume 源耦合。
+      tool("computer.type", "「你好，备忘录」", { resultPreview: "已在焦点处输入 8 个字符。" }),
+      tool("computer.click", "(320, 240)", { resultPreview: "已点击。" }),
       { kind: "user", text: "谢谢" },
       tool("app.activate", "备忘录"),
     ];
     const agg = aggregateComputerActions(rebuilt);
-    expect(agg.totalSteps).toBe(2);
+    expect(agg.totalSteps).toBe(3); // 逐调用条目：type + click + activate 各计一步
     expect(agg.runs).toHaveLength(2);
   });
 });

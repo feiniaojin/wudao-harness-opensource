@@ -72,10 +72,10 @@ describe("工具卡弧 — settled 三行结构", () => {
     const c = mount(<ToolCallCard entry={{ kind: "tool", name: "grep", summary: "foo", resultPreview: long }} />);
     expect(c.querySelector(".tc-out")!.getAttribute("data-truncated")).toBe("true");
     expect(c.querySelector(".tc-out .tc-text")!.textContent!.split("\n").length).toBe(CARD_LINE_CAP);
-    expect(c.querySelector(".activity-toggle")?.textContent).toBe("展开 ▾ （37 行）");
+    expect(c.querySelector(".activity-toggle")?.textContent).toBe("展开（37 行）");
     act(() => { (c.querySelector(".activity-toggle") as HTMLElement).click(); });
     expect(c.querySelector(".tc-out .tc-text")!.textContent!.split("\n").length).toBe(37);
-    expect(c.querySelector(".activity-toggle")?.textContent).toBe("收起 ▴");
+    expect(c.querySelector(".activity-toggle")?.textContent).toBe("收起");
     act(() => { (c.querySelector(".activity-toggle") as HTMLElement).click(); });
     expect(c.querySelector(".tc-out .tc-text")!.textContent!.split("\n").length).toBe(CARD_LINE_CAP);
   });
@@ -295,13 +295,13 @@ describe("工具卡弧 T7 — edit 出参体的 #455 平衡折叠（自退役活
     expect(c.textContent).toContain("⋯ 再 -9 行 ⋯");
     expect(c.textContent).toContain("⋯ 再 +9 行 ⋯");
     const toggle = c.querySelector(".tc-out .activity-toggle") as HTMLButtonElement;
-    expect(toggle.textContent).toBe("展开 ▾ （24 行）");
+    expect(toggle.textContent).toBe("展开（24 行）");
     await act(async () => {
       toggle.click();
     });
     expect(c.textContent).toContain("- old 4");
     expect(c.textContent).toContain("+ new 4");
-    expect((c.querySelector(".tc-out .activity-toggle") as HTMLElement).textContent).toBe("收起 ▴");
+    expect((c.querySelector(".tc-out .activity-toggle") as HTMLElement).textContent).toBe("收起");
   });
 
   it("14 行改 1 行：折叠预览保两侧头行（ctx 让位）；展开 ctx 回来且无滚动脚注", async () => {
@@ -314,7 +314,7 @@ describe("工具卡弧 T7 — edit 出参体的 #455 平衡折叠（自退役活
     expect(c.textContent).not.toContain("old 6");
     expect((c.querySelector(".tc-out .tc-diff") as HTMLElement).style.maxHeight).toBe("132px");
     const toggle = c.querySelector(".tc-out .activity-toggle") as HTMLButtonElement;
-    expect(toggle.textContent).toBe("展开 ▾ （15 行）");
+    expect(toggle.textContent).toBe("展开（15 行）");
     await act(async () => {
       toggle.click();
     });
@@ -346,10 +346,12 @@ describe("终审 I-1 — 出参截断帽两态（折叠 132 截断 / 展开 960 
     expect(out.getAttribute("data-truncated")).toBe("true");
     expect(out.getAttribute("data-expanded")).toBe("false");
     expect(text.textContent!.split("\n").length).toBe(CARD_LINE_CAP);
-    // CSS 两态契约在册：折叠 132+hidden；展开（>50 行仍 data-truncated 真）
-    // 960+auto——帽体在 .tc-text（镜像 edit 分支 .tc-diff 的几何）。
-    expect(stylesCss).toMatch(/\.toolcard \.tc-out\[data-truncated="true"\] \.tc-text\s*\{[^{}]*max-height:\s*132px[^{}]*overflow:\s*hidden/);
-    expect(stylesCss).toMatch(/\.toolcard \.tc-out\[data-truncated="true"\]\[data-expanded="true"\] \.tc-text\s*\{[^{}]*max-height:\s*960px[^{}]*overflow-y:\s*auto/);
+    // CSS 两态契约在册（用户报障 12-17 修订：帽改行界钳制，见下个 describe）：
+    // 折叠 = -webkit-box + line-clamp:8（行界截断，永不拦腰裁半行）；
+    // 展开 = display 复位 block + 960px 帽 + 卡内滚动——帽体在 .tc-text
+    // （镜像 edit 分支 .tc-diff 的几何）。
+    expect(stylesCss).toMatch(/\.toolcard \.tc-out\[data-truncated="true"\] \.tc-text\s*\{[^{}]*display:\s*-webkit-box[^{}]*-webkit-line-clamp:\s*8[^{}]*overflow:\s*hidden/);
+    expect(stylesCss).toMatch(/\.toolcard \.tc-out\[data-truncated="true"\]\[data-expanded="true"\] \.tc-text\s*\{[^{}]*display:\s*block[^{}]*max-height:\s*960px[^{}]*overflow-y:\s*auto/);
     act(() => { (c.querySelector(".activity-toggle") as HTMLElement).click(); });
     // 展开态：DOM 有 50 行、两标记皆真 → 960px+auto 规则命中（旧缺陷位：
     // 行级 132px+hidden 在此态持续生效，正文全不可读）。
@@ -371,6 +373,34 @@ describe("终审 I-1 — 出参截断帽两态（折叠 132 截断 / 展开 960 
     expect(out.getAttribute("data-truncated")).toBe("false");
     expect(out.getAttribute("data-expanded")).toBe("true");
     expect((c.querySelector(".tc-out .tc-text") as HTMLElement).textContent!.split("\n").length).toBe(20);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 用户报障 12-17（截屏实见）——折叠 px 帽与行框错位，末行拦腰裁半：
+// .tc-text 无自带行高 → 继承 --lh-body(1.72) → 12px × 1.72 = 20.64px/行、
+// 8 行 = 165.12px；旧 132px 帽（mockup 的 8×16.5px 几何，写规则时行高梯
+// 已换挡）在 6.4 行处落刀——第 7 行只见上半截（真机几何 ≈40% 可见），
+// 卡壳/内衬/圆角完整在场。修法：折叠帽改**行界钳制**（-webkit-box +
+// line-clamp:8——与 .tc-val 同款的既有行界工具；8 与 CARD_LINE_CAP=8 同
+// 源，见 ToolCallCard.tsx 跨指针注），pre-wrap 重排（窄窗长路径）也切在
+// 行界、永不裁半行；px 帽退役（任何再入册的行界错位 px 值都会复发）。
+// 展开态 display 复位 block（-webkit-line-clamp 不辖 block），960px 内滚
+// 照旧（终审 I-1 语义不变）。
+// ---------------------------------------------------------------------------
+describe("用户报障 12-17 — 折叠帽改行界钳制（line-clamp:8），px 帽退役", () => {
+  const COLLAPSED = /toolcard \.tc-out\[data-truncated="true"\] \.tc-text\s*\{([^{}]*)\}/;
+  it("折叠帽 = 8 行界钳制，规则体不得再携带任何 px max-height（拦腰裁半的复发位）", () => {
+    const body = stylesCss.match(COLLAPSED)?.[1];
+    expect(body).toBeDefined();
+    expect(body).toMatch(/display:\s*-webkit-box/);
+    expect(body).toMatch(/-webkit-box-orient:\s*vertical/);
+    expect(body).toMatch(/-webkit-line-clamp:\s*8/);
+    expect(body).toMatch(/overflow:\s*hidden/);
+    expect(body).not.toMatch(/max-height/); // 132px 帽退役——px 值与行框错位即裁半行
+  });
+  it("展开态复位行界钳制（display:block），960px 帽 + 内滚照旧", () => {
+    expect(stylesCss).toMatch(/\.toolcard \.tc-out\[data-truncated="true"\]\[data-expanded="true"\] \.tc-text\s*\{[^{}]*display:\s*block[^{}]*max-height:\s*960px[^{}]*overflow-y:\s*auto/);
   });
 });
 
@@ -416,5 +446,45 @@ describe("终审 M（F4）— err 引导卡禁折叠", () => {
     act(() => { (ok.querySelector(".toolcard .head") as HTMLElement).click(); });
     expect((ok.querySelector(".toolcard .head") as HTMLElement).getAttribute("aria-expanded")).toBe("false");
     expect(ok.querySelector(".tc-out")).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 用户报障 12-17（入参展示错误，web 侧半钉）—— 入参区展示完整入参：数据层
+// （engine resume）修后 summary 携带真实参数（shell 命令全文）；渲染面的
+// 配套契约：长入参默认截断（.tc-val line-clamp 2）+「展开」钮控制收/放
+// （读既有展开钮语言——.activity-toggle 族），短入参零钮零标记。settled 与
+// run 两态同规则（T7 的入参行恒定骨架契约不破：同一 summary 同一 DOM）。
+// ---------------------------------------------------------------------------
+describe("用户报障 12-17 — 长入参的展开/收起", () => {
+  const LONG_CMD = "pnpm -C packages/web vitest run tests/tokens.test.ts tests/arc119-visual-unification.test.ts tests/design-language.test.ts --reporter=verbose --coverage=false --sequence.shuffle=false && echo all-green";
+  it("settled 卡：长入参默认截断 + 展开钮；点击放开（data-open），再点收起", () => {
+    const c = mount(<ToolCallCard entry={{ kind: "tool", name: "shell", summary: LONG_CMD, resultPreview: "ok" }} />);
+    const inRow = c.querySelector(".tc-in") as HTMLElement;
+    expect(inRow.getAttribute("data-long")).toBe("true"); // 截断态标记（CSS 帽的挂钩）
+    const val = c.querySelector(".tc-in .tc-val") as HTMLElement;
+    expect(val.getAttribute("data-open")).toBeFalsy(); // 折叠态
+    const toggle = c.querySelector(".tc-in .activity-toggle") as HTMLButtonElement;
+    expect(toggle).not.toBeNull();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    act(() => { toggle.click(); });
+    expect(val.getAttribute("data-open")).toBe("true"); // 帽解除
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    act(() => { toggle.click(); });
+    expect(val.getAttribute("data-open")).toBeFalsy();
+  });
+  it("短入参：零展开钮、零 data-long（不制造无操作的截断标记）", () => {
+    const c = mount(<ToolCallCard entry={{ kind: "tool", name: "shell", summary: "make", resultPreview: "ok" }} />);
+    expect(c.querySelector(".tc-in")?.getAttribute("data-long")).toBeFalsy();
+    expect(c.querySelector(".tc-in .activity-toggle")).toBeNull();
+  });
+  it("run 卡同规则：长入参展开钮在场（run→settled 入参行恒定骨架不破）", async () => {
+    const { RunToolCallCard } = await import("../src/components/ToolCallCard.js");
+    const c = mount(<RunToolCallCard tool={{ name: "shell", summary: LONG_CMD }} />);
+    expect(c.querySelector(".tc-in")?.getAttribute("data-long")).toBe("true");
+    const toggle = c.querySelector(".tc-in .activity-toggle") as HTMLButtonElement;
+    expect(toggle).not.toBeNull();
+    act(() => { toggle.click(); });
+    expect((c.querySelector(".tc-in .tc-val") as HTMLElement).getAttribute("data-open")).toBe("true");
   });
 });

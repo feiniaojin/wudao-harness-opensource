@@ -27,12 +27,16 @@ describe("inkline tokens v2", () => {
       // 2026-12-10 会话流四修 Task7（spec §4）：sparkle 呼吸长周期档——
       // 循环节拍同 shimmer/sweep 家族，不入 120/200 交互档。
       "--dur-breathe:3200ms", "--dur-breathe-strong:1600ms", "--dur-breathe-tone:800ms",
-      "--radius-sm:6px", "--radius-md:10px", "--radius-lg:14px"]) {
+      // 弧 T1 用户裁定 12-17 官网视觉语言：圆角档升官网大圆角——sm 6→8 /
+      // md 10→14 / lg 14→20（官网：卡 14、窗口 20）；scale 单源共享，
+      // 值升档不动结构。
+      "--radius-sm:8px", "--radius-md:14px", "--radius-lg:20px"]) {
       expect(css).toContain(v);
     }
-    // 气泡语义档——2026-12-10 Task3（D 语言）：复合角 12/12/4/12（尾角
-    // 落回对话侧；sm/md/lg 三单值档不变，语义档单名单独承载）。
-    expect(css).toContain("--radius-bubble: 12px 12px 4px 12px");
+    // 气泡语义档——2026-12-10 Task3（D 语言）：复合角（尾角落回对话侧；
+    // sm/md/lg 三单值档不变，语义档单名单独承载）。弧 T1：主角升官网
+    // 「气泡 20」档，尾角签名 4px 保留。
+    expect(css).toContain("--radius-bubble: 20px 20px 4px 20px");
     // 退役档零出现（防复活；注释里的历史叙述允许——定义形态才算）。
     expect(css).not.toMatch(/--radius-pill:\s*22px/);
     expect(css).not.toMatch(/--fs-head:\s*\d/);
@@ -50,10 +54,14 @@ describe("inkline tokens v2", () => {
     expect(css).not.toContain("--radius-composer");
     expect(css).not.toContain("--shadow-2");
     // 墨玉 §B1：每档 elevation 前置 --edge-hi（顶光）——「浮起=受光」。
+    // 弧 T1 用户裁定 12-17 官网视觉语言：浅色侧换官网双层柔影
+    // （0 1px 2px rgba(0,0,0,.04) + 0 12px 32px rgba(15,23,42,.08)），
+    // 0.5px 发丝描边照旧画进影里（elev 消费面 border:0 成文律）；elev-3
+    // 为同配方加重的模态档。暗色侧逐字未动（T3 收口）。
     expect(css).toContain("--elev-2: var(--edge-hi), 0 0 0 .5px rgba(255,255,255,.11), 0 4px 16px 0 rgba(0,0,0,.05), 0 0 24px 0 rgba(0,0,0,.03)");
     expect(css).toContain("--elev-3: var(--edge-hi), 0 0 0 .5px rgba(255,255,255,.13), 0 8px 24px 0 rgba(0,0,0,.05), 0 0 40px 0 rgba(0,0,0,.04)");
-    expect(css).toContain("--elev-2: var(--edge-hi), 0 0 0 .5px rgba(0,0,0,.11), 0 4px 16px 0 rgba(0,0,0,.05), 0 0 24px 0 rgba(0,0,0,.03)");
-    expect(css).toContain("--elev-3: var(--edge-hi), 0 0 0 .5px rgba(0,0,0,.13), 0 8px 24px 0 rgba(0,0,0,.05), 0 0 40px 0 rgba(0,0,0,.04)");
+    expect(css).toContain("--elev-2: var(--edge-hi), 0 0 0 .5px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.04), 0 12px 32px rgba(15,23,42,.08)");
+    expect(css).toContain("--elev-3: var(--edge-hi), 0 0 0 .5px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.05), 0 16px 48px rgba(15,23,42,.12)");
   });
 
   // 116 弧 A：发丝线三档（黑白 alpha 叠层）接管全部中性边框；实色线退役。
@@ -67,14 +75,17 @@ describe("inkline tokens v2", () => {
   });
   it("the frozen semantic palette rides the 墨玉 (ink-jade) ladder", () => {
     // 墨玉（DESIGN-LANGUAGE §A1，2026-11-25）：表面三阶从 dsh 的蓝调冷灰
-    // 迁到玉灰（青相；暗 #141917/#1C2220/#242B28，亮取官网纸色族
-    // #F7F9F7/#FFFFFF/#EEF3EF）——中性面是品牌的第一眼，官网纸色族是
-    // 同一血统。语义色（ok/warn/danger/accent）逐值未动，风险面由
+    // 迁到玉灰。弧 T1 用户裁定 12-17 官网视觉语言：浅色侧按官网示意图换血
+    // ——暖灰白 #F5F5F2 / 纯白面板 / 官网卡片灰带 #F6F6F2。弧 T3 同构收口
+    // 深色侧：纯黑感深暖灰化（#1B1E1D/#232725/#2B302E——绿饱和减半、亮度
+    // 升一档，玉灰 G 最高指纹保留）。
+    // 语义色（ok/warn/danger/accent）浅色侧 accent 归一祖母绿（深字档
+    // #0E7A4C）、暗色侧同源亮档 #0FB269（见 tokens.css 注记），风险面由
     // tokens-contrast 的六组合门钉死。
     for (const v of [
-      "--bg: #141917; --surface: #1C2220; --surface-2: #242B28", // dark
-      "--bg: #F7F9F7; --surface: #FFFFFF; --surface-2: #EEF3EF", // light
-      "--accent: #12A874", "--danger: #F87171",
+      "--bg: #1B1E1D; --surface: #232725; --surface-2: #2B302E", // dark（弧 T3 深暖灰）
+      "--bg: #F5F5F2; --surface: #FFFFFF; --surface-2: #F6F6F2", // light（弧 T1 官网暖灰）
+      "--accent: #0FB269", "--danger: #F87171",
     ]) {
       expect(css).toContain(v);
     }

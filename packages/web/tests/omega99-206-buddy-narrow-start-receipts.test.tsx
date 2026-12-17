@@ -84,11 +84,14 @@ async function mountedBuddyApp(): Promise<AppHarness> {
   return { container, client, server };
 }
 
-// 状态锚：toggle 的 aria-label（收起态=展开会话列表/▸；展开态=折叠会话列表/◂）。
+// 状态锚：toggle 的 aria-label（收起态=展开会话列表；展开态=折叠会话列表）。
 const toggleLabel = (h: AppHarness): string | null =>
   h.container.querySelector<HTMLButtonElement>(".buddy-toggle")?.getAttribute("aria-label") ?? null;
-const toggleGlyph = (h: AppHarness): string | null =>
-  h.container.querySelector<HTMLButtonElement>(".buddy-toggle")?.textContent ?? null;
+// 用户裁定 12-18 全局禁文本三角字形：▸/◂ 字符退役 → chevron 图标对；
+// 方向锚改读 svg path（收起态=右 chevron「M9 6l6 6-6 6」指向残存内容，
+// 展开态=左 chevron「M15 6l-6 6 6 6」）。
+const toggleGlyph = (h: AppHarness): string =>
+  h.container.querySelector<HTMLButtonElement>(".buddy-toggle")?.querySelector("svg path")?.getAttribute("d") ?? "";
 
 afterEach(() => {
   act(() => {
@@ -106,7 +109,7 @@ describe("ω99-206 — buddy 窄窗起跑收紧 receipts", () => {
     setSaved(false);
     const h = await mountedBuddyApp();
     expect(toggleLabel(h)).toBe("展开会话列表"); // 收起态
-    expect(toggleGlyph(h)).toBe("▸");
+    expect(toggleGlyph(h)).toBe("M9 6l6 6-6 6");
   });
 
   it("② 尊重面：saved=false + ≥700px 起跑 → 展开态（宽窗存的展开照常复原）", async () => {
@@ -114,7 +117,7 @@ describe("ω99-206 — buddy 窄窗起跑收紧 receipts", () => {
     setSaved(false);
     const h = await mountedBuddyApp();
     expect(toggleLabel(h)).toBe("折叠会话列表"); // 展开态
-    expect(toggleGlyph(h)).toBe("◂");
+    expect(toggleGlyph(h)).toBe("M15 6l-6 6 6 6");
   });
 
   it("③ 尊重面：saved=true + ≥700px 起跑 → 收起态（手动收起任何窗宽都尊重）", async () => {
@@ -122,14 +125,14 @@ describe("ω99-206 — buddy 窄窗起跑收紧 receipts", () => {
     setSaved(true);
     const h = await mountedBuddyApp();
     expect(toggleLabel(h)).toBe("展开会话列表");
-    expect(toggleGlyph(h)).toBe("▸");
+    expect(toggleGlyph(h)).toBe("M9 6l6 6-6 6");
   });
 
   it("④ 既有 fallback：无 saved + <700px 起跑 → 收起态（无存档走窄窗默认，不变）", async () => {
     setWidth(600);
     const h = await mountedBuddyApp();
     expect(toggleLabel(h)).toBe("展开会话列表");
-    expect(toggleGlyph(h)).toBe("▸");
+    expect(toggleGlyph(h)).toBe("M9 6l6 6-6 6");
   });
 
   it("⑤ 手动再展开成立：窄窗收起后（saved=true）▸ 点击 → 展开态（下行唯一规则零触——toggle 行为面）", async () => {

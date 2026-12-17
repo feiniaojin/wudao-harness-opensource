@@ -12,7 +12,9 @@ export interface SideLaneInput {
   readonly notify: (text: string, variant?: NoticeVariant) => void;
   /** 正在看的会话（op 自带 sessionId——车道视图下问该车道的会话，不串主车道）。 */
   readonly sessionId: string | undefined;
-  readonly onSubmit: (text: string) => void;
+  /** App 侧传入的 onSubmit 实返回 void|boolean|Promise<boolean>（draft lease）——
+   * 缝声明放宽为 unknown 收返回值（调用点弃值），消除 void 缝的误报。 */
+  readonly onSubmit: (text: string) => unknown;
 }
 
 /** /btw 旁问族的 App 缝（P5 T5.3 外提，行为零变）。 */

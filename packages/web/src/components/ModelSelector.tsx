@@ -26,6 +26,7 @@
 import { useEffect, useRef, useState } from "react";
 import { isSwitchableModel } from "../protocol.js";
 import type { RecentModel } from "../recent-models-store.js";
+import { IconChevronDown } from "./icons.js";
 
 // ω99-218: #2 — 「最近使用」= 左列顶部的虚拟组（伪供应商行）：多供应商
 // 用户的高频切模型动作打开即达（goose chat footer recent 的场景），但不破
@@ -170,7 +171,8 @@ export function ModelSelector({
             text-overflow 是死代码，省略号必须活在可缩项（.chip-label 三件
             套见 styles.css）；title 带全名，兑现 12rem 帽下不丢读。 */}
         <span className="chip-label">{label}</span>
-        <span className="caret" aria-hidden={true}>▾</span>
+        {/* 用户裁定 12-18 全局禁文本三角字形：▾ 字符退役 → 下拉指示图标 */}
+        <span className="caret" aria-hidden={true}><IconChevronDown size={11} /></span>
       </button>
       {open ? (
         <div className="menu model-menu" role="menu" aria-label="切换模型">

@@ -110,6 +110,39 @@ describe("弧 L B —— 回执分形：stats=reply-meta 细线行；恢复事�
     expect(c.querySelector(".notice-cluster")?.textContent).not.toContain("耗时");
     expect(c.querySelector(".notice-cluster")?.textContent).not.toContain("已恢复");
   });
+
+  // 用户报障 12-17（横线太多）：stats 紧跟 reply 回合 → 挂 data-after-reply
+  // （CSS 去上缘细线，不再 ·16.0s 上下双线）；跟在非 reply 之后则不挂。
+  it("渲染：stats 紧跟 assistant 回合挂 data-after-reply；跟在 user 后不挂", () => {
+    const after = mount(
+      <HistoryList
+        history={[
+          { kind: "assistant", text: "改完了。" },
+          notice(STATS),
+        ]}
+      />,
+    );
+    expect(after.querySelector('.entry-notice[data-receipt="stats"]')?.getAttribute("data-after-reply")).toBe("");
+    const mid = mount(
+      <HistoryList
+        history={[
+          { kind: "assistant", text: "改完了。" },
+          notice(STATS),
+          { kind: "user", text: "再看看" },
+          notice(STATS),
+        ]}
+      />,
+    );
+    const rows = mid.querySelectorAll('.entry-notice[data-receipt="stats"]');
+    expect(rows[0]?.getAttribute("data-after-reply")).toBe("");
+    expect(rows[1]?.getAttribute("data-after-reply")).toBeNull();
+  });
+
+  it("CSSOM：data-after-reply 的 stats 行上缘细线退役（相邻 meta 族只留组顶一条）", () => {
+    // css-test-utils 注：shorthand 在 CSSOM 不拆——border-top 钉整值。
+    expect(decl('.entry-notice[data-after-reply] .notice-bub[data-receipt="stats"]', "border-top")).toBe("0");
+    expect(decl('.notice-bub[data-receipt="stats"]', "border-top")).toContain("1px solid var(--hair-1)");
+  });
   it("CSSOM：stats 形=reply-meta 细线行（hair-1 上缘 + 左起 + 发丝线退役）；容器侧衬退役与正文同宽", () => {
     expect(decl('.notice-bub[data-receipt="stats"]', "border-top")).toBe("1px solid var(--hair-1)");
     expect(decl('.notice-bub[data-receipt="stats"]', "display")).toBe("block");

@@ -565,7 +565,7 @@ button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
   font-size: var(--fs-caption);
   line-height: var(--lh-ui);
 }
-/* 用户指令 12-17：拉取先行的入口行——「模型」段默认只有这一枚「拉取模型 ▾」
+/* 用户指令 12-17：拉取先行的入口行——「模型」段默认只有这一枚「拉取模型」
    钮（右对齐，与旧添加行的按钮簇同位），空输入框不再常驻。 */
 .provider-detail .model-entry {
   display: flex;
@@ -576,6 +576,11 @@ button.ctl.detail-save { border-color: var(--accent); color: var(--accent); }
   flex: none;
   white-space: nowrap;
   color: var(--text-2);
+  /* 用户裁定 12-18 全局禁文本三角字形：▾ 字符退役 → 行尾下 chevron
+     图标；.ctl 基座非 flex，这里补 inline-flex 居中承图。 */
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
 }
 .provider-detail .model-pull-toggle:not(:disabled):hover { color: var(--text-1); border-color: var(--hair-2); }
 /* The inline /models menu — capped + scrollable (OpenRouter-sized catalogs

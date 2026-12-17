@@ -58,7 +58,7 @@ export function unknownTemplateSlots(value: string): readonly string[] {
   return value
     .split(/(\{\{[^}]*\}\})/)
     .filter((s) => s.startsWith("{{"))
-    .filter((s) => !(TEMPLATE_SLOTS as readonly string[]).includes(s));
+    .filter((s) => !(TEMPLATE_SLOTS).includes(s));
 }
 
 /** The persona id grammar (mirror of providers ID_RE) — kebab-case. */

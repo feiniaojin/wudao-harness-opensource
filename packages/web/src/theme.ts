@@ -10,9 +10,13 @@ import { WUDAO_PET_THEME_EVENT } from "./pet/pet-frame.js";
 
 export type ThemeName = "light" | "dark";
 
-/** Read the active theme; anything absent or unknown resolves to dark. */
+/** Read the active theme; anything absent or unknown resolves to light.
+ *  弧 T1 用户裁定 12-17 官网视觉语言：工厂缺省主题由 dark 翻为 light
+ *  （浅色=官网视觉语言的载体）。sheet 侧 :root 仍是无属性时的暗色回退
+ *  （tokens.css 头注），运行时三个缝（本函数、storedTheme、boot 的
+ *  settingsStatus 回执缺省）一致选 light。 */
 export function readTheme(): ThemeName {
-  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
 }
 
 /** Switch the theme by setting the data-theme attribute on <html> and
@@ -57,10 +61,11 @@ export function applyAccent(a: AccentName): void {
 // --- the first-paint stamp (final-review F6) ---
 // The mirrors above are per-browser fast paths: the server's settingsStatus
 // reply stays the source of truth and re-applies on land. Absent or unknown
-// values resolve the factory dark/green, so a fresh browser never inherits
-// a stale attribute from a previous session's flash.
+// values resolve the factory light/green（弧 T1 用户裁定 12-17 官网视觉
+// 语言：浅色为缺省主题——与 readTheme 同源翻面）, so a fresh browser never
+// inherits a stale attribute from a previous session's flash.
 function storedTheme(): ThemeName {
-  return localStorage.getItem("wudao.ui.theme") === "light" ? "light" : "dark";
+  return localStorage.getItem("wudao.ui.theme") === "dark" ? "dark" : "light";
 }
 
 function storedAccent(): AccentName {

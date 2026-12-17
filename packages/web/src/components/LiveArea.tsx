@@ -25,6 +25,7 @@ import { StreamingMarkdown } from "../markdown.js";
 import { RunToolCallCard, busyToolHasCard } from "./ToolCallCard.js";
 import { AssistantReply } from "./AssistantReply.js";
 import { Icon } from "./Icon.js";
+import { IconChevronDown } from "./icons.js";
 
 export function Spinner(): React.JSX.Element {
   return <Icon name="sparkle" size={13} className="breathe" />;
@@ -59,6 +60,9 @@ export function ReasoningBlock({ text, streaming = false, defaultOpen = false }:
             （.live-answer .caret，会闪）；思考阶段的动效信号已由状态行/状态栏
             承担，这里再放一个不闪的 ▌ 是第二根"假指针"。 */}
         {streaming ? "思考中" : `思考过程 · ${text.length} 字`}
+        {/* 用户裁定 12-18 全局禁文本三角字形：自绘 ▸/▾ ::before 退役 →
+            下 chevron 图标（展开态 CSS 翻转 180°——方向语义随行保真）。 */}
+        <span className="caret" aria-hidden={true}><IconChevronDown size={11} /></span>
       </summary>
       <div className="body" ref={bodyRef}>{text}</div>
     </details>

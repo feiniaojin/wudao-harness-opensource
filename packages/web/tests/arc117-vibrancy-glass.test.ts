@@ -120,10 +120,12 @@ describe("117 ② 侧栏蓝洗——三侧栏面透明底 + accent 通道令牌�
     // 洗色声明恒为通道形态（上面已钉）；每个组合下 --accent-rgb/--bg 的解析
     // 值 = tokens.css 该组合的定义值——玻璃上的色流与窗底随组合正确翻转。
     const COMBOS: ReadonlyArray<readonly [string, string, string]> = [
-      ["dark+green", "18 168 116", "#141917"], // 墨玉 §A1：洗色底随玉灰画布
-      ["light+green", "11 122 85", "#F7F9F7"],
-      ["light+black", "17 17 17", "#F7F9F7"],
-      ["light+blue", "47 84 235", "#F7F9F7"],
+      ["dark+green", "15 178 105", "#1B1E1D"], // 弧 T3：洗色底随深暖灰画布、accent=祖母绿亮档
+      // 弧 T1 用户裁定 12-17 官网视觉语言：浅色底=官网暖灰白 #F5F5F2；
+      // green 浅色 accent 归一祖母绿（官网深字档 #0E7A4C，通道 14 122 76）。
+      ["light+green", "14 122 76", "#F5F5F2"],
+      ["light+black", "17 17 17", "#F5F5F2"],
+      ["light+blue", "47 84 235", "#F5F5F2"],
     ];
     for (const [name, accent, bg] of COMBOS) {
       const light = name.startsWith("light");

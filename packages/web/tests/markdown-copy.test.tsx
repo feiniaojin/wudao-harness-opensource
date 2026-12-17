@@ -40,10 +40,12 @@ const copyBtn = (c: HTMLElement, i = 0): HTMLButtonElement =>
   c.querySelectorAll<HTMLButtonElement>(".pre .pre-copy")[i]!;
 
 describe("ω99-149 — 代码块复制覆盖层", () => {
-  it("每个 .pre 恰一钮:无 meta 零头(inkline :40 钉不破)+ 钮在;有 meta 头在、钮是头外兄弟且随容器类下移避让", () => {
-    const bare = mount(<Markdown source={"```js\nlet x = 1;\n```"} />);
+  it("每个 .pre 恰一钮:无信息串围栏零头(inkline 同钉)+ 钮在;有 meta 头在、钮是头外兄弟且随容器类下移避让", () => {
+    // 弧 T5：bare 判据收紧为「无信息串围栏」——带语言围栏的 bare 块也起
+    // .pre-lang 头（inkline-message 的 T5 用例钉其形）；本套的零头钉随迁。
+    const bare = mount(<Markdown source={"```\nlet x = 1;\n```"} />);
     expect(bare.querySelectorAll(".pre")).toHaveLength(1);
-    expect(bare.querySelector(".pre-head")).toBeNull(); // inkline :40 钉不破
+    expect(bare.querySelector(".pre-head")).toBeNull(); // inkline 同钉不破
     expect(bare.querySelectorAll(".pre .pre-copy")).toHaveLength(1);
     expect(bare.querySelector(".pre")?.className).toBe("pre"); // 无头形不带避让类
     const withMeta = mount(<Markdown source={"```rs\nlet y = 2;\n```"} meta={{ file: "main.rs", line: 276 }} />);

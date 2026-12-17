@@ -77,14 +77,16 @@ describe("Task3 — 气泡尾部常显动作链", () => {
     expect(collapsed?.hasAttribute("data-open")).toBe(false);
   });
 
-  it("复制：成功 → 全文入剪贴板 + 「已复制」回执；失败 → 「剪贴板不可用」warn 回执（144 P1 后语气走 variant 参数）", async () => {
+  it("复制：成功 → 全文入剪贴板 + 「已复制」ok 回执；失败 → 「剪贴板不可用」warn 回执（144 P1 后语气走 variant 参数）", async () => {
     const notify = vi.fn();
     const c = mount(<HistoryList history={LONG} notify={notify} onForkTurn={() => {}} />);
     await act(async () => {
       actBtn(c, "复制")?.click();
     });
     expect(writeText).toHaveBeenCalledWith("第一行内容\n第二行内容");
-    expect(notify).toHaveBeenCalledWith("已复制");
+    // 弧 T5 用户裁定 12-17 会话流主题色：成功回执显式 ok 变体——「已复制」
+    // 走绿 tint 带（00-base T5 块）；失败仍 warn 琥珀。
+    expect(notify).toHaveBeenCalledWith("已复制", "ok");
 
     notify.mockClear();
     writeText.mockRejectedValue(new Error("denied"));
@@ -187,6 +189,6 @@ describe("Task3 — 气泡尾部常显动作链", () => {
     await act(async () => {
       actBtn(c, "复制")?.click();
     });
-    expect(notify).toHaveBeenCalledWith("已复制");
+    expect(notify).toHaveBeenCalledWith("已复制", "ok"); // 弧 T5：成功回执 ok 变体
   });
 });

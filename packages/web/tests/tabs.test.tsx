@@ -4,9 +4,9 @@
 // (an existing path ACTIVATES instead of duplicating; a new path pushes,
 // FIFO-evicting past 10), the tab strip renders filename + × close with an
 // accent underline on the active tab (a [+] placeholder when empty), the
-// last close returns the centered empty viewer, the ◂ button collapses the
-// center column (--mid-w 0px, grid two-panel; an absolute ▸ toggle restores
-// it), and the App-level keys own the tab gestures: Ctrl+W closes, Ctrl+Tab
+// last close returns the centered empty viewer, the collapse-chevron button
+// collapses the center column (--mid-w 0px, grid two-panel; an absolute
+// chevron toggle restores it), and the App-level keys own the tab gestures: Ctrl+W closes, Ctrl+Tab
 // / Ctrl+Shift+Tab cycle (wrapping), Ctrl+1~9 jump.
 import { afterEach, describe, expect, it } from "vitest";
 import { act } from "react";
@@ -339,12 +339,11 @@ describe("App center-panel tabs (M75-ux2 §3)", () => {
       await drain(h);
     }
     expect(tabPaths(h)).toEqual(listing[""]!.map((e) => e.name).slice(1)); // f00 (non-active) evicted
-    // 147 弧 E（receipts 重录）：高级面欢迎态通知进摘要条——展开明细后
-    // 逐出回执点名被关的标签。
-    click(h.container.querySelector(".bootbar-head"));
-    const detail = [...h.container.querySelectorAll(".bootbar-detail .bootbar-item-line")];
-    expect(detail.length).toBeGreaterThan(0);
-    expect(detail[detail.length - 1]?.textContent).toContain("已关闭「f00.ts」");
+    // 147 弧 E（receipts 重录）→ 12-18：高级面欢迎态通知进系统通知行组
+    // （行组直读）——逐出回执点名被关的标签。
+    const lines = [...h.container.querySelectorAll(".sysnotes .sys-note-line")];
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines[lines.length - 1]?.textContent).toContain("已关闭「f00.ts」");
   });
 
   it("Ctrl+W closes the active tab; Ctrl+Tab / Ctrl+Shift+Tab cycle with wrap; Ctrl+1~9 jump; with no tabs the keys are inert", async () => {
@@ -448,7 +447,7 @@ describe("App center-panel tabs (M75-ux2 §3)", () => {
     expect(h.container.querySelector(".fileviewer .viewer-dir")).not.toBeNull();
   });
 
-  it("the ◂ tabbar button collapses the center column (two-panel grid); the absolute ▸ toggle restores it", async () => {
+  it("the tabbar collapse button collapses the center column (two-panel grid); the absolute chevron toggle restores it", async () => {
     const h = await connectedApp({ "": [{ name: "a.ts", type: "file" }] });
     const ide = h.container.querySelector<HTMLElement>(".ide");
     // The grid's middle column rides --mid-w (1fr default, 0px collapsed).
@@ -456,15 +455,18 @@ describe("App center-panel tabs (M75-ux2 §3)", () => {
     expect(ide?.style.getPropertyValue("--mid-w")).toBe("1fr");
     expect(h.container.querySelector(".ide-toggle[data-side='center']")).toBeNull();
 
+    // 用户裁定 12-18 全局禁文本三角字形：◂/▸ 字符退役 → chevron 图标对
+    // （collapse=left：M15 6l-6 6 6 6 / expand=right：M9 6l6 6-6 6）。
+    const chevron = (btn: HTMLButtonElement | null): string => btn?.querySelector("svg path")?.getAttribute("d") ?? "";
     const collapse = h.container.querySelector<HTMLButtonElement>(".tabbar-collapse");
-    expect(collapse?.textContent).toBe("◂");
+    expect(chevron(collapse)).toBe("M15 6l-6 6 6 6");
     click(collapse);
     expect(ide?.style.getPropertyValue("--mid-w")).toBe("0px");
-    // The in-bar button is gone with the column; an absolute ▸ toggle takes
-    // over on the grid so the collapse never strands the user.
+    // The in-bar button is gone with the column; an absolute chevron toggle
+    // takes over on the grid so the collapse never strands the user.
     expect(h.container.querySelector(".tabbar-collapse")).toBeNull();
     const expand = h.container.querySelector<HTMLButtonElement>(".ide-toggle[data-side='center']");
-    expect(expand?.textContent).toBe("▸");
+    expect(chevron(expand)).toBe("M9 6l6 6-6 6");
     click(expand);
     expect(ide?.style.getPropertyValue("--mid-w")).toBe("1fr");
     expect(h.container.querySelector(".ide-toggle[data-side='center']")).toBeNull();

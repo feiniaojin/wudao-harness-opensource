@@ -9,7 +9,7 @@
 //
 // 用户指令 12-17 ——「模型」段改拉取先行的添加流（用户原话「新增模型那一张，
 // 哪怕没有模型也会展示空的模型名称和上下文，这不对，应该先拉取，然后再添加，
-// 然后再展示在已添加模型中」）：常驻添加行退役，默认只有「拉取模型 ▾」入口
+// 然后再展示在已添加模型中」）：常驻添加行退役，默认只有「拉取模型」入口
 // 钮；点开是 /models 候选菜单，选一个候选即直接成行（带其 contextLength）。
 // 手动输入降为次级路径——菜单里「手动输入…」选项展开那行手输（提交后收回）；
 // 拉取失败（端点无 /models）时菜单给「手动输入…」退路，能力不丢。
@@ -214,7 +214,7 @@ describe("§2 单一表单 — the two doors are gone", () => {
 /** 用户指令 12-17：走菜单展开手动输入行（次级路径的标准入口——拉取菜单的
  *  「手动输入…」退路）。前置：拉取一次（fake client 秒回目录）。 */
 const openManualLane = async (h: Harness): Promise<void> => {
-  click(btnByText(h.container, "拉取模型 ▾"));
+  click(btnByText(h.container, "拉取模型"));
   await flush();
   click(btnByText(h.container, "手动输入…"));
   await flush();
@@ -222,7 +222,7 @@ const openManualLane = async (h: Harness): Promise<void> => {
 
 describe("§2 模型 — 拉取先行 / 手动退路 / 删除 / 保存载荷", () => {
   // 用户指令 12-17 的地基钉：添加行默认退役——无模型时零空输入框在场，
-  // 只有「拉取模型 ▾」入口钮（有模型时同样退役，见下一钉）。
+  // 只有「拉取模型」入口钮（有模型时同样退役，见下一钉）。
   it("无模型时零空输入框在场——只显示「拉取模型」入口钮", async () => {
     const h = await render(card({ models: [], defaultModel: "" }));
     expect(h.container.querySelector(".model-add")).toBeNull();
@@ -231,13 +231,13 @@ describe("§2 模型 — 拉取先行 / 手动退路 / 删除 / 保存载荷", (
     expect(h.container.querySelector("input[aria-label='上下文窗口']")).toBeNull();
     const entry = h.container.querySelector("button.model-pull-toggle") as HTMLButtonElement;
     expect(entry).not.toBeNull();
-    expect(entry.textContent).toBe("拉取模型 ▾");
+    expect(entry.textContent).toBe("拉取模型");
   });
 
-  it("有模型时添加行同样默认退役——入口是「拉取模型 ▾」钮", async () => {
+  it("有模型时添加行同样默认退役——入口是「拉取模型」钮", async () => {
     const h = await render(card());
     expect(h.container.querySelector(".model-add")).toBeNull();
-    expect(btnByText(h.container, "拉取模型 ▾")).toBeTruthy();
+    expect(btnByText(h.container, "拉取模型")).toBeTruthy();
   });
 
   it("manual add（次级路径）：菜单「手动输入…」展开手输行；＋ 成行且行收回", async () => {
@@ -253,9 +253,9 @@ describe("§2 模型 — 拉取先行 / 手动退路 / 删除 / 保存载荷", (
     expect(h.container.querySelector(".model-add")).toBeNull();
   });
 
-  it("拉取模型 ▾ opens the catalog menu; picking a candidate appends the row DIRECTLY (its contextLength rides)", async () => {
+  it("拉取模型 opens the catalog menu; picking a candidate appends the row DIRECTLY (its contextLength rides)", async () => {
     const h = await render(card({ models: [], defaultModel: "" }));
-    click(btnByText(h.container, "拉取模型 ▾"));
+    click(btnByText(h.container, "拉取模型"));
     await flush();
     expect(h.container.querySelector(".model-pull-menu")).not.toBeNull();
     // 用户指令 12-17：菜单含「手动输入…」退路（次级路径不丢）。
@@ -282,7 +282,7 @@ describe("§2 模型 — 拉取先行 / 手动退路 / 删除 / 保存载荷", (
     // pulling /models on a row that already carries qwen3:8b must NOT let the
     // user add it twice — the option is disabled and tagged.
     const h = await render(card()); // card carries qwen3:8b already
-    click(btnByText(h.container, "拉取模型 ▾"));
+    click(btnByText(h.container, "拉取模型"));
     await flush();
     const opts = [...h.container.querySelectorAll(".model-pull-menu .model-pull-opt")] as HTMLButtonElement[];
     const names = opts.map((o) => o.querySelector(".model-pull-opt-name")?.textContent);
@@ -350,7 +350,7 @@ describe("§2 模型 — 拉取先行 / 手动退路 / 删除 / 保存载荷", (
     // key and immediately pulls would probe with the STORED (wrong) one.
     const h = await render(card({ models: [], defaultModel: "" }));
     type(h.container.querySelector("input.key-input") as HTMLInputElement, "sk-pasted-unsaved");
-    click(btnByText(h.container, "拉取模型 ▾"));
+    click(btnByText(h.container, "拉取模型"));
     await flush();
     expect(h.client["settingsListModels"]).toHaveBeenCalledWith("ollama", { key: "sk-pasted-unsaved" });
   });
@@ -359,7 +359,7 @@ describe("§2 模型 — 拉取先行 / 手动退路 / 删除 / 保存载荷", (
     const h = await render(card({ models: [], defaultModel: "" }), {
       opts: { listModels: { ok: false, state: "missing-key", message: "未配置 API Key" } },
     });
-    click(btnByText(h.container, "拉取模型 ▾"));
+    click(btnByText(h.container, "拉取模型"));
     await flush();
     const err = h.container.querySelector(".model-pull-error");
     expect(err).not.toBeNull();

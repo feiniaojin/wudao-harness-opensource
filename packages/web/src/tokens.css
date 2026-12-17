@@ -1,16 +1,25 @@
 /* packages/web/src/tokens.css — M64-visual §1. 暗色默认;light 覆写。
+   弧 T1 用户裁定 12-17 官网视觉语言：运行时缺省主题改浅色（theme.ts 首选
+   light 并在 boot/reply 两缝章写；本文件 :root 块仍是无属性时的 sheet 回退）。
+   浅色块按官网示意图换血（T1）；弧 T3 同构收口深色侧：画布从纯黑感深暖灰
+   化、accent 族与浅色祖母绿同源、面板/嵌面三级随升（见 :root 块内注记）。
    红色律:--danger 只用于错误卡/diff 删除/需确认徽标/拒绝。 */
 :root, [data-theme="dark"] {
   /* —— 墨玉（DESIGN-LANGUAGE §A1，2026-11-25）：中性阶梯从 dsh 的蓝调冷灰
-     迁到玉灰——色相 150~165°、饱和 10%、G 通道恒为三通道最高（品牌血统：
-     官网已冻结的纸色族 #F7F9F7/#EEF3EF 同一个青）。层间
-     HSL 亮度步进收到 3~5（8.82→11.96→15.49%，dsh 配方；算值与全套对比度
-     门见 scripts/arc116-ladder.mjs）。暖黑 #171716 与青蓝主题打架的诊断
-     （116 报告 §3.a 差距 3）由此收口。 */
-  --bg: #141917; --surface: #1C2220; --surface-2: #242B28;
+     迁到玉灰。弧 T3（12-17 官网视觉语言同构收口）：画布从纯黑感深暖灰化
+     ——#141917/#1C2220/#242B28 → #1B1E1D/#232725/#2B302E。暖化三件：
+     ① 绿饱和减半（spread 5/6/7→3/4/5：玉灰身份=色相族与 G 最高指纹保留、
+     军绿感退场）；② 冷感通道差收敛（B−R 3~4→1~2——同官网浅侧暖灰的暗色
+     对偶，R 与 B 贴合即「暖灰」而非「青灰」）；③ 整体亮度升一档（HSL-L
+     8.8/12.2/15.5%→11.2/14.5/17.8%——「深暖灰」不再是「纯黑感」）。层间
+     步进保持 3~5（两步各 3.33，dsh 配方；面指纹门+全套对比度算值由
+     tests/arc116-surface-system + tokens-contrast 执法）。 */
+  --bg: #1B1E1D; --surface: #232725; --surface-2: #2B302E;
   /* ui-review-r1 I2: text-3 must clear 4.5:1 on bg/surface/surface-2 in BOTH
-     themes (tokens-contrast.test.ts gates it) — #70706A was 2.89~3.60. */
-  --text-1: #E9ECEB; --text-2: #A3AEA8; --text-3: #909D96;
+     themes (tokens-contrast.test.ts gates it) — #70706A was 2.89~3.60.
+     弧 T3：画布升亮后 #909D96 在 surface-2 的余量收薄（5.13→4.76），就近
+     升 #96A19A 回 5.02（梯序 text-1>2>3 不变，quietest 档语义不动）。 */
+  --text-1: #E9ECEB; --text-2: #A3AEA8; --text-3: #96A19A;
   /* —— 116 弧 A：发丝线三档（黑白 alpha 叠层，非实色）。同一条边在任何
      表面上自动协调（alpha 随底面重算），这是 dsh 边框律的通道形式——
      rgba 自 Safari 3 起支持，WKWebView macOS 12 安全。档位：hair-1 静态
@@ -27,8 +36,14 @@
      the near-black ink (the black-accent dark variant's own idiom) is 5.30.
      ω99-303: the green itself lifted #0E9F6E→#12A874 — as TEXT on surface-2
      (hovered chips, sig-glyph) the old value sat at 4.25:1; the lift clears
-     4.71 on the worst surface and the ink pair only improves (5.88). */
-  --accent: #12A874; --accent-ink: #141917; --accent-weak: #12A8741A;
+     4.71 on the worst surface and the ink pair only improves (5.88).
+     弧 T3（12-17 官网视觉语言同构）：accent 族与浅色祖母绿同源——官网主
+     强调 #0F9F5E（色相 153°）按「同色相、G/B ×1.12 提亮」导出暗底亮绿档
+     #0FB269：升亮的暖灰画布上（surface-2）官网原值 3.92、旧值 #12A874
+     4.40 均落 4.5 门，新值最差面 4.85、ink 对 6.07（ink 随画布 #1B1E1D）。
+     同构律：dark #0FB269 与 light #0E7A4C 是同一祖母绿色相（153°/154°）
+     的亮/深两档——四主题换底不换族。 */
+  --accent: #0FB269; --accent-ink: #1B1E1D; --accent-weak: #0FB2691A;
   /* 2026-12-10 final-fix：--bubble-user-bg/--bubble-user-ink 令牌对整体
      退役——D 语言下气泡底/墨＝surface-2/text-2（116 弧 A「气泡与 accent
      无关」由中性面令牌天然继承）；最后消费 .search-pop .session-kind
@@ -39,14 +54,16 @@
      透明度改用 rgb(var(--X-rgb) / α) 消费这些数字通道令牌 — 引擎支持
      自 Safari 12.1 起，远低于 color-mix 的 16.2 门槛。通道值与上面
      各 hex 令牌一一对应，改色必须两处同步。 */
-  --accent-rgb: 18 168 116; --ok-rgb: 74 222 128;
-  --warn-rgb: 251 191 36; --danger-rgb: 248 113 113; --bg-rgb: 20 25 23;
+  --accent-rgb: 15 178 105; --ok-rgb: 74 222 128;
+  --warn-rgb: 251 191 36; --danger-rgb: 248 113 113; --bg-rgb: 27 30 29;
   /* 120 弧「选择语言」：主色 swatch 的身份色通道——外观页三选的色点展示
      「黑/蓝/绿」的固定身份（不随当前 accent 漂移——swatch 表达选项本身，
      像 claude.ai 的主题预览块）。与 data-accent 块的运行时值语义不同：
      那些是「现在的颜色」，这些是「可选的颜色」。名字避开 CSS 裸色名
      （ink/royal/jade）——flow-visual 的关键词门扫声明值，black/blue/green
-     会误中（--swatch-black-rgb 的连字符是词边界）。 */
+     会误中（--swatch-black-rgb 的连字符是词边界）。弧 T3：运行时绿档随
+     暖灰画布升到 #0FB269（:root），swatch 驻留族锚 #12A874——身份色不随
+     档位调校漂移（T1 浅侧换 #0E7A4C 时同律未动）。 */
   --swatch-ink-rgb: 17 17 17; --swatch-royal-rgb: 47 84 235; --swatch-jade-rgb: 18 168 116;
   /* —— 116 弧 B「骨架升级」：内容宽从 720px 死宽改自适应（dsh 配方
      --dsh-chat-content-width）。clamp 的 % 在消费者的 max-width/width 语境
@@ -68,8 +85,10 @@
   /* M64-visual §3: the syntax-highlight palette (per-theme — the old sheet
      baked the dark-only One Dark literals); --overlay is the modal scrim. */
   /* ω99-303: --tok-com #7d8894→#848e9a — 4.52:1 on surface had zero margin
-     (the gate rounds at 4.5); the nudge buys 4.90 with no visible shift. */
-  --tok-key: #c678dd; --tok-str: #98c379; --tok-com: #848e9a;
+     (the gate rounds at 4.5); the nudge buys 4.90 with no visible shift.
+     弧 T3：画布升亮后 4.55 又近零——同配方再挪一步 #8a94a0（4.92；冷灰
+     「注释最安静」角色与色相族不动）。 */
+  --tok-key: #c678dd; --tok-str: #98c379; --tok-com: #8a94a0;
   --tok-num: #d19a66; --tok-fn: #61afef;
   /* —— 墨线工艺层（2026-08-22 spec §1）—— 字号五档/行高。
      2026-12-10 UI 弧 Task1（方向 D 令牌收敛）：档值收到 11/12/13/15/20，
@@ -84,8 +103,9 @@
   --lh-caption:1.45; --lh-ui:1.5; --lh-body:1.72; --lh-title:1.4; --lh-display:1.2;
   /* DESIGN-SYSTEM P1：字重三令牌（此前 600/700 散落 ~50 处无管理） */
   --fw-regular:400; --fw-medium:500; --fw-strong:600;
-  /* DESIGN-SYSTEM P2 预置：浮层玻璃令牌（先定义，Phase 2 消费） */
-  --glass-fill:rgba(28,34,32,.78); --glass-blur:18px;
+  /* DESIGN-SYSTEM P2 预置：浮层玻璃令牌（先定义，Phase 2 消费）。弧 T3：
+     实底通道随新 surface #232725 同步（35,39,37）。 */
+  --glass-fill:rgba(35,39,37,.78); --glass-blur:18px;
   /* —— 墨玉 §B 光模型（DESIGN-LANGUAGE）：浮起面的顶光 / 凹下面的浅影。
      三态互斥律：浮起=--elev-* + --edge-hi、凹下=--inset-sh + hair-1、
      静止=纯 hair-1。塑料感=面没有受光——这两枚令牌是给它受光的唯一途径，
@@ -119,22 +139,23 @@
      呼吸）——只服务 .send 内那颗星，其他消费面保持长周期安静呼吸。 */
   --dur-breathe-strong:1600ms; --dur-breathe-tone:800ms;
   /* —— 119 用户反馈修正（0.4.2「会话区直角/会话框圆角不统一」）：圆角
-     收敛为单一 scale，全站按族消费——sm 6（chip/小件/徽标）、md 8（卡片/
-     工具卡/输入条/气泡——气泡与卡片同族）、lg 12（浮层：菜单/弹窗/toast/
-     命令面板）、bubble 8（气泡语义档，与 md 同值、单独成名为对话流的
-     气泡族留位）。--radius-pill(22px) 与 999px 胶囊帽全量退役——16px 复合
-     气泡角与胶囊帽是「不统一」感的两个主源；直角(0)仅保留给全出血容器
-     （页面/侧栏/主列边界，与大区同色后自然无边角感）。 */
-  --radius-sm:6px; --radius-md:10px; --radius-lg:14px;
-  /* 119：气泡改 8px 均匀角（旧值 16px 16px 4px 16px 的复合角与整体 6/8
-     语言不搭——用户点名「不统一」的主源）。语义档保留：对话流气泡族
-     （.msg-user .bub）专用名，值与 --radius-md 同族同值。
-     2026-12-10 Task1：三档收到 6/10/14（spec §2.2 圆角——小控件/中卡片/
-     大弹窗），bubble 随 md 同值 10。
+     收敛为单一 scale，全站按族消费——sm/md/lg 三单值档 + bubble 复合角
+     语义档（尾角=对话侧落回）。--radius-pill(22px) 与 999px 胶囊帽全量
+     退役；直角(0)仅保留给全出血容器。
+     弧 T1 用户裁定 12-17 官网视觉语言：档值升到官网大圆角——sm 6→8
+     （chip/小件/徽标）、md 10→14（卡片/工具卡/输入条，官网「卡 14」）、
+     lg 14→20（浮层，官网「窗口 20」）、bubble 复合角随档升 20（尾角签名
+     4px 保留）。scale 是主题共享单源（119 单一 scale 律）——值升档不动
+     结构，暗色侧随结构继承新档位（暗色色彩本弧不动，T3 收口）。 */
+  --radius-sm:8px; --radius-md:14px; --radius-lg:20px;
+  /* 119：气泡语义档（旧 16px 16px 4px 16px 复合角与整体 6/8 语言不搭——
+     用户点名「不统一」的主源）。语义档单名单独承载：对话流气泡族
+     （.msg-user .bub）专用名，gate 只认 var 消费形态。
      2026-12-10 Task3（UI 专业重设计 D 语言）：气泡回复合角 12/12/4/12
-     ——尾角（右下，对话侧）落回，D 模板钦定的用户轻气泡签名；语义档
-     单名单独承载（sm/md/lg 三单值档不变，gate 只认 var 消费形态）。 */
-  --radius-bubble: 12px 12px 4px 12px;
+     ——尾角（右下，对话侧）落回，D 模板钦定的用户轻气泡签名。
+     弧 T1 用户裁定 12-17 官网视觉语言：主角升官网「气泡 20」档，尾角
+     签名保留——20px 20px 4px 20px。 */
+  --radius-bubble: 20px 20px 4px 20px;
   /* ω99-243: #1 — z-index 层级表（九档）：styles.css 的 18 处 z-index 从散落
      字面量（4~61）收编到此——同层 click-away backdrop = calc(主层 - 1)。
      层级语义：jump=会话列跳底钮 / float=局部浮起（pop 菜单、mcm 下拉、
@@ -156,11 +177,16 @@
      elev-2-soft 退役，内容区一律无阴影；旧 elev-1 消费归 elev-2。 */
   --elev-2: var(--edge-hi), 0 0 0 .5px rgba(255,255,255,.11), 0 4px 16px 0 rgba(0,0,0,.05), 0 0 24px 0 rgba(0,0,0,.03);
   --elev-3: var(--edge-hi), 0 0 0 .5px rgba(255,255,255,.13), 0 8px 24px 0 rgba(0,0,0,.05), 0 0 40px 0 rgba(0,0,0,.04);
+  /* 弧 T3 核对（暗色 elevation/描边）：画布 HSL-L 升 ~2.4 点后描边/柔光
+     配比与结构均不动——分离仍由 .11/.13 白 alpha 发丝描边承担（柔光在暗底
+     本就弱化、两层 ≤.05 维持 dsh 配方带；再抬描边 alpha 会在暖灰底上生硬，
+     再压柔光则彻底失去「浮起」信号）。浅色侧的官网双层柔影配方是浅底专用
+     语言，不跨染。 */
   /* ω99-295: mono 单一事实源 —— 更全栈（ui-monospace 打头）从 styles.css 的
      覆写行收编至此（该覆写本就是级联赢家，渲染字节零变化）；styles.css 不再
      重定义任何令牌（conformance 门钉死）。 */
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  --overlay: rgba(6, 10, 8, .72);
+  --overlay: rgba(10, 12, 11, .72);
   /* —— 148 走查弧 F（九件之 7）——选中语法 token（控件的「已选」形）。
      走查实见四套选中语法并存（导航色块/分段白卡/toggle 绿/语言描边）。
      收敛裁定：控件选中 = **浮起药丸**（分段白卡——形态区分而非色彩差，
@@ -177,31 +203,57 @@
   --sel-elev: var(--elev-2);
 }
 [data-theme="light"] {
-  /* 116 弧 A：浅色侧同迁冷灰（bg B−R=3、surface-2 B−R=5）；纯白 surface
-     是色相中性的卡面锚点。阶梯/对比算值同 scripts/arc116-ladder.mjs。 */
-  --bg: #F7F9F7; --surface: #FFFFFF; --surface-2: #EEF3EF;
-  --text-1: #171C1A; --text-2: #4C5752; --text-3: #626F69;
-  /* 发丝线浅色对偶：黑 alpha 三档（116 弧 A）。 */
+  /* 弧 T1 用户裁定 12-17 官网视觉语言：浅色侧整体对齐官网示意图——
+     暖灰白画布 #F5F5F2（非纯白；R=G>B 暖指纹取代玉灰青指纹，
+     arc116 面指纹门随迁）、面板纯白、嵌面=官网卡片灰带 #F6F6F2。
+     文字三级取官网 #1F2320/#555954；text-3 官网值 #9AA096 被 4.5:1
+     对比度门拦下（2.45），按门选族内达标色 #626F69（G>R>B 同族青灰，
+     全面 4.81~5.25 余量）。阶梯/对比算值同 scripts/arc116-ladder.mjs。
+     弧 T2 用户裁定 12-17（门位裁决·路径 A，两色同裁）：维持 4.5:1 文字
+     门与 T1 深档，不开「装饰性大字/非文字」角色令牌——text-1/2 已与官网
+     #1F2320/#555954 逐字相等（零改），text-3 停 #626F69；vivid 主绿与弱灰
+     的完整裁决理由见下方 --accent 注记。 */
+  --bg: #F5F5F2; --surface: #FFFFFF; --surface-2: #F6F6F2;
+  --text-1: #1F2320; --text-2: #555954; --text-3: #626F69;
+  /* 发丝线浅色对偶：黑 alpha 三档（116 弧 A）。alpha 随暖底自动重算——
+     hair-1 洗在白面 ≈ 官网 hairline #E8E8E3，无需实色化。 */
   --hair-1: rgba(0,0,0,.08); --hair-2: rgba(0,0,0,.14); --hair-3: rgba(0,0,0,.22);
   --hover: rgba(0,0,0,.05);
   --wash-1: rgba(0,0,0,.024);
   /* ω99-303: light ok/danger darkened one step — on surface-2 (hovered
      toolcard/act-row status marks) the red-600/green-700 stock sat
      4.27/4.43:1; the whole light row now clears 4.5 on every surface,
-     diff +/- tint included (measured 4.89/5.60). */
+     diff +/- tint included (measured 4.89/5.60).
+     弧 T1：换暖灰底后重测，三值在 bg/surface/surface-2 全部 ≥4.93
+     ——逐值未动（对比度门 tokens-contrast 执法）。 */
   --ok: #146C38; --warn: #92600A; --danger: #C81E1E;
-  /* 通道令牌（浅色侧覆写；accent-rgb 沿用上方暗色缺省，浅色不改 accent） */
-  --ok-rgb: 20 108 56; --warn-rgb: 146 96 10; --danger-rgb: 200 30 30; --bg-rgb: 247 249 247;
-  /* 2026-12-10 UI 弧 Task1（颜色对偶补全）：暗色 :root 定义而亮色块缺的
-     accent 四件在此成对——亮色规律不是反转：绿在浅底要更深一档（ω99-303
-     测得白墨 5.34:1，缺省绿 #12A874 作浅底文字只有 3.0-3.4:1）。三个
-     [data-accent] 覆写块特异性更高且排在其后，主题色切换不受影响；无
-     data-accent 属性的亮色启动态从此也拿到可读绿。 */
-  --accent: #0B7A55; --accent-ink: #FFFFFF; --accent-weak: #0B7A551A; --accent-rgb: 11 122 85;
-  /* elevation（浅色侧）：描边翻黑，柔光配方与暗色同（黑影在浅底
-     上可读，承担更多分离；2026-12-10 Task1 两档收敛，同暗色）。 */
-  --elev-2: var(--edge-hi), 0 0 0 .5px rgba(0,0,0,.11), 0 4px 16px 0 rgba(0,0,0,.05), 0 0 24px 0 rgba(0,0,0,.03);
-  --elev-3: var(--edge-hi), 0 0 0 .5px rgba(0,0,0,.13), 0 8px 24px 0 rgba(0,0,0,.05), 0 0 40px 0 rgba(0,0,0,.04);
+  /* 通道令牌（浅色侧覆写）。弧 T1 用户裁定 12-17 官网视觉语言：accent 族
+     归一祖母绿——官网主强调 #0F9F5E 作浅底文字 3.13、hover 档 #0C8A50
+     4.03，均被 4.5:1 门拦下；按门的结构取官网「深字」档 #0E7A4C 作
+     --accent（4.92~5.38，白墨 5.38）， vivid 档不设位（不扩门）。
+     --accent-weak = 官网浅调底 #E9F6EE 的 alpha 对偶：#0F9F5E @ .094
+     洗在白面 = rgb(232,246,240) ≈ 官网值——保玻璃透性（solid 会盖死
+     侧栏洗色）；vivid 祖母绿借浅调底入场，文字门只管 text 角色。
+     弧 T2 用户裁定 12-17（门位裁决·路径 A 定案）：vivid #0F9F5E（浅底
+     3.13:1）与弱灰 #9AA096（2.45:1）维持 4.5:1 门，不开「装饰性大字/
+     非文字用途」角色令牌。①弱灰连 3:1 大字档都不过，本产品的弱灰位是
+     text-3 元信息小字，任何角色令牌都救不成文字；#626F69 同族青灰保
+     官网色相。②vivid 的实底消费者（hero-act/allow/primary 钮）全部驮
+     ≤14px 文字，白墨 3.13 过不了 AA；唯一合法位是发送钮的纯图标
+     （3:1 非文字档）——为一枚 30px 钮的半档色差扩门+建 color: 禁用
+     执法面不值，且 146 弧实证「同屏两个主操作双色」是报障源。vivid 的
+     官网身份已由 --accent-weak 洗色承载（send.off/.mi.on/计划卡/提问卡）。
+     待真出现非文字消费面（进度条/状态点）再议角色令牌（路径 B）。 */
+  --ok-rgb: 20 108 56; --warn-rgb: 146 96 10; --danger-rgb: 200 30 30; --bg-rgb: 245 245 242;
+  /* ω99-303 浅色 accent 四件（弧 T1 归一祖母绿后与 green/light 块同值）：
+     三 [data-accent] 覆写块特异性更高且排在其后，主题色切换不受影响。 */
+  --accent: #0E7A4C; --accent-ink: #FFFFFF; --accent-weak: #0F9F5E18; --accent-rgb: 14 122 76;
+  /* elevation（浅色侧）：弧 T1 官网双层柔影（0 1px 2px rgba(0,0,0,.04) +
+     0 12px 32px rgba(15,23,42,.08)）——0.5px 发丝描边照旧画进影里
+     （elev 消费面 border:0 成文律），描边色对齐官网 hairline（.08 黑洗
+     ≈#E8E8E3）；elev-3 为同配方加重的模态档。 */
+  --elev-2: var(--edge-hi), 0 0 0 .5px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.04), 0 12px 32px rgba(15,23,42,.08);
+  --elev-3: var(--edge-hi), 0 0 0 .5px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.05), 0 16px 48px rgba(15,23,42,.12);
   /* One Light counterparts — same roles, readable on the light bg. ω99-303: the
      stock palette's str/com/fn sat 3.21/2.58/4.05 on the .pre surface — the
      three darkened to 4.79/4.94/5.49 (comments stay the quietest role AND
@@ -218,30 +270,34 @@
   --edge-hi:inset 0 1px 0 0 #FFFFFF;
   --inset-sh:inset 0 1px 2px 0 rgb(0 0 0 / .06);
 }
-[data-accent="black"][data-theme="dark"]  { --accent: #E8E8E4; --accent-ink: #141917; --accent-weak: #E8E8E41A; --accent-rgb: 232 232 228; }
+[data-accent="black"][data-theme="dark"]  { --accent: #E8E8E4; --accent-ink: #1B1E1D; --accent-weak: #E8E8E41A; --accent-rgb: 232 232 228; }
 /* 116 弧 A：black/blue 的浅色气泡覆写退役——气泡已中性化（浅色缺省对
    在 light 块，三 accent 同值），accent 块不再定义气泡 token（级联落
    light 块）。放线序在纯 blue 块之后：tokens-contrast 的 ruleBlock 首匹
    配仍取到纯 blue 块的 --accent，不误读这块。 */
 [data-accent="black"][data-theme="light"] { --accent: #111111; --accent-ink: #FFFFFF; --accent-weak: #11111114; --accent-rgb: 17 17 17; }
 [data-accent="blue"]  { --accent: #2F54EB; --accent-ink: #FFFFFF; --accent-weak: #2F54EB1A; --accent-rgb: 47 84 235; }
-[data-accent="green"] { --accent: #12A874; --accent-ink: #141917; --accent-weak: #12A8741A; --accent-rgb: 18 168 116; }
+/* 弧 T3：green 纯块=暗底档（light 由下方 green/light 分裂块覆写）——与
+   :root 缺省四件同值（祖母绿同源亮档，见 :root 块注记）。 */
+[data-accent="green"] { --accent: #0FB269; --accent-ink: #1B1E1D; --accent-weak: #0FB2691A; --accent-rgb: 15 178 105; }
 /* ω99-303: the two theme-splits the factory triads lacked — both close
-   accent-as-TEXT gaps the ink-on-accent gate never saw.
-   green/light: the factory green (#12A874 in :root) is a 3.0-3.4:1 TEXT on
-   light surfaces — links/selected rows were quietly illegible. Light gets
-   its own deeper green + WHITE ink (black ink on #0B7A55 is 3.36; white is
-   5.34 — the light idiom, like blue's). The user bubble is NEUTRAL since
-   116 弧 A — it lives in the theme blocks; this block never touches it.
-   blue/dark: the light-theme indigo #2F54EB as text on dark surfaces is
-   2.46-3.07:1 — the worst pair in the app. Dark gets the lifted #6C8CFA
-   with NEAR-BLACK ink (the black-accent dark idiom, 5.78). :not(light)
+   accent-as-TEXT gaps the ink-on-accent gate never saw. The user bubble is
+   NEUTRAL since 116 弧 A — it lives in the theme blocks; this block never
+   touches it. blue/dark: the light-theme indigo #2F54EB as text on dark
+   surfaces is 2.46-3.07:1 — the worst pair in the app. Dark gets the lifted
+   #6C8CFA with NEAR-BLACK ink (the black-accent dark idiom, 5.78). :not(light)
    rather than [data-theme="dark"] so the no-attribute boot default (the
    :root convention) resolves dark too. Both blocks sit AFTER their plain
    blocks so tokens-contrast's ruleBlock first-match keeps reading the
-   plain (light/default) triad. */
-[data-accent="green"][data-theme="light"] { --accent: #0B7A55; --accent-ink: #FFFFFF; --accent-weak: #0B7A551A; --accent-rgb: 11 122 85; }
-[data-accent="blue"]:not([data-theme="light"]) { --accent: #6C8CFA; --accent-ink: #141917; --accent-weak: #6C8CFA1A; --accent-rgb: 108 140 250; }
+   plain (light/default) triad.
+   弧 T1 用户裁定 12-17 官网视觉语言：green/light 随浅色块归一祖母绿
+   （#0E7A4C 深字档，见浅色块注记）——与浅色缺省四件同值，级联形状不变。
+   弧 T3：blue/dark 同族再抬 #6C8CFA→#7C96FA——升亮的暖灰画布上旧值作
+   text 在 surface-2 落 4.33（<4.5 门）；新值色相 227° 不动、最差面
+   4.86，ink 随画布 #1B1E1D（ink 对 6.08）。green 暗底亮绿档在 :root 与
+   green 纯块（#0FB269，见其注记）。 */
+[data-accent="green"][data-theme="light"] { --accent: #0E7A4C; --accent-ink: #FFFFFF; --accent-weak: #0F9F5E18; --accent-rgb: 14 122 76; }
+[data-accent="blue"]:not([data-theme="light"]) { --accent: #7C96FA; --accent-ink: #1B1E1D; --accent-weak: #7C96FA1A; --accent-rgb: 124 150 250; }
 
 /* —— 144 P4 §3 密度分层的舒展档（阅读面）：App 根属性 data-density=
    "roomy"（简洁/Buddy）时覆写密度 token——不造第二套 CSS，消费点

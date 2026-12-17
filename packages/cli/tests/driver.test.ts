@@ -1728,7 +1728,7 @@ describe("AgentDriver — resume + compaction (M25)", () => {
     expect(driver.getHistory()).toEqual([
       { kind: "divider", text: "已恢复 wudao-mf · 4 条消息" }, // ω99-172: 钉随源演进
       { kind: "user", text: "earlier prompt" },
-      { kind: "tool", name: "read_file", summary: "1 个工具：read_file", resultPreview: "earlier result" }, // ω99-176: 钉随源演进（resume summary 宿主钉——brief §五.3 预案）
+      { kind: "tool", name: "read_file", summary: "a", resultPreview: "earlier result" }, // 用户报障 12-17：resume 入参=真实参数（summarizeToolCall 同源）
       { kind: "assistant", text: "earlier answer" },
     ]);
     expect(driver.getStatus().sessionId).toBe("wudao-mfoobar-abcdef12");

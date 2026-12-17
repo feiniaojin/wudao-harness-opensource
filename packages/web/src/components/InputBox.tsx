@@ -553,7 +553,7 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
       applyValue("");
       setSuggest(SUGGEST_CLOSED);
       if (text.trim() !== "") {
-        onSubmit(text);
+        void onSubmit(text); // void：纯文本路径保持历史同步握手，显式弃掉返回的 Promise
         setHistoryState(submitToHistory(historyState, text));
       }
       return;

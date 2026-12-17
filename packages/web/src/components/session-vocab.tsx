@@ -141,16 +141,29 @@ export function unreadCount(r: SessionRow, marks: Readonly<Record<string, number
   return d > 0 ? d : 0;
 }
 
-/** T8 墨线 §3: the date bucket a row groups under — relativeTime's ladder
- *  collapsed to four steps (今天/昨天/7 天内/更早). An unparseable mtime
- *  lands in 更早 (its relative time renders "", the row keeps its title). */
+/** T8 墨线 §3: the date bucket a row groups under —— 用户报障 12-17（截屏
+ *  实见）修订：桶界从「滚动 24h 窗」改为**本地日历日**。旧界（ago < DAY =
+ *  今天）把「昨天 22:55」在白天视口里归进今天组，行内 HH:mm 钟点成了未来
+ *  时间（实屏 15:37 见 22:55——文件 mtime 无辜，是桶界错）。日历界：同一
+ *  本地日 = 今天、前一本地日 = 昨天、7 个本地日内 = 7 天内、其余 = 更早。
+ *  未来 mtime（时钟漂移）与今天同桶（同旧界），钟点如实显。DST 侧：两零点
+ *  差至多偏 ±1h，由 round 吸收，dayDiff 恒为整数日。不可解析 mtime 落更早
+ *  （行保留标题，时间单元格空）。 */
 export function sessionGroup(iso: string, now: number = Date.now()): string {
   const t = new Date(iso).getTime();
-  const ago = Number.isNaN(t) ? Infinity : now - t;
-  if (ago < DAY) return "今天";
-  if (ago < 2 * DAY) return "昨天";
-  if (ago < 7 * DAY) return "7 天内";
+  if (Number.isNaN(t)) return "更早";
+  const days = Math.round((startOfLocalDay(now) - startOfLocalDay(t)) / DAY);
+  if (days <= 0) return "今天";
+  if (days === 1) return "昨天";
+  if (days <= 7) return "7 天内";
   return "更早";
+}
+
+/** 本地零点（日历日的锚）——setHours(0,0,0,0) 即本地时区的午夜。 */
+function startOfLocalDay(ms: number): number {
+  const d = new Date(ms);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
 }
 
 /** 146 走查弧 D（终审记档二：时间语义去重）——分组行的行内时间单元格。

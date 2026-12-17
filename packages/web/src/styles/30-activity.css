@@ -24,7 +24,10 @@
 /* 116 弧 C：.act-file-icon 从 emoji 换 Icon 细线字形（📊📽📄→chart/film/
    file-text）——中性图标 text-2 色（此前 emoji 自带彩色位图色，无令牌）。 */
 .act-file-icon { flex: none; user-select: none; color: var(--text-2); }
-.act-file-name { color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 弧 T5 用户裁定 12-17 会话流主题色：交付物文件名升主色（accent——
+   「主色文件名」；尺寸/动作钮保持中性弱伴）。mono 由 .act-file-card 根
+   承担（T2 已钉）。 */
+.act-file-name { color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .act-file-size { color: var(--text-3); flex: none; }
 /* 144 P1（借类名偿还）：ω99-129 弧曾让「打开」按钮借 .act-file-reveal 的
    类名绕过弧白名单（ToolCallCard.tsx 自述「styles.css is OUTSIDE this
@@ -178,16 +181,27 @@
    md 圆角 + text-3；无线条（.body 的 border-left 发丝线退役，见删除
    清单）；正文 ui 档 1.55 行高，默认收拢帽 2.6em（展开后 220px 内滚——
    [open] 覆盖，流式 tail-follow 照旧）。 */
-details.reasoning { background: var(--surface); border-radius: var(--radius-md); padding: var(--sp-2) var(--sp-3); color: var(--text-3); }
+/* 2026-12-10 Task3（D 语言 .think）：思考=微底色圆角带——surface 微底 +
+   md 圆角 + text-3；无线条（.body 的 border-left 发丝线退役，见删除
+   清单）；正文 ui 档 1.55 行高，默认收拢帽 2.6em（展开后 220px 内滚——
+   [open] 覆写，流式 tail-follow 照旧）。
+   弧 T5 用户裁定 12-17 会话流主题色：左缘补 accent 一笔——2px 细线
+   （通道 .35 弱形，同计划卡 planboard 的收口配比、.sb-i.on 选中态左竖条
+   的同族语言）。每处一笔不刷墙：思考块只此一线，其余形不动（线是品牌
+   记号不是内容边界）。 */
+details.reasoning { background: var(--surface); border-radius: var(--radius-md); padding: var(--sp-2) var(--sp-3); color: var(--text-3); box-shadow: inset 2px 0 0 rgb(var(--accent-rgb) / .35); }
 details.reasoning > summary { cursor: pointer; user-select: none; list-style: none; display: flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-caption); }
 /* 0.3.10（用户反馈：思考过程左侧两个三角）：WebKit（Tauri 的
    WKWebView、Safari）里 summary 的原生披露三角只认 ::-webkit-details-marker，
-   list-style:none 管不到它——于是原生 ▶ 与自绘 ▸ 同屏。显式关掉原生
-   标记，自绘 ▸/▾ 是唯一的三角。 */
+   list-style:none 管不到它——于是原生三角与自绘指示同屏。显式关掉原生
+   标记，自绘 chevron 是唯一的指示。 */
 details.reasoning > summary::-webkit-details-marker { display: none; }
 details.reasoning > summary:hover { color: var(--text-1); }
-details.reasoning > summary::before { content: "▸ "; }
-details.reasoning[open] > summary::before { content: "▾ "; }
+/* 用户裁定 12-18 全局禁文本三角字形：▸/▾ ::before 字形退役 → 组件侧
+   下 chevron 图标（LiveArea summary 行尾）；展开态翻转 180°——旧
+   ▸→▾ 的方向语义随行保真。 */
+details.reasoning > summary .caret { display: inline-flex; flex: none; }
+details.reasoning[open] > summary .caret { transform: rotate(180deg); }
 details.reasoning .body {
   white-space: pre-wrap;
   font-size: var(--fs-ui);
@@ -198,8 +212,10 @@ details.reasoning .body {
 }
 details.reasoning[open] .body { max-height: 220px; overflow-y: auto; }
 /* 0.3.8: the committed reply card carries the thought ABOVE the body — a
-   hairline seam so the two don't fuse. */
-.reply-card > details.reasoning { margin-bottom: var(--sp-2); }
+   hairline seam so the two don't fuse.
+   弧 T2 用户裁定 12-17 官网视觉语言：卡内区块 margin 上调一档（块间 24px
+   节奏）——思考块与正文的缝 sp-2→sp-3。 */
+.reply-card > details.reasoning { margin-bottom: var(--sp-3); }
 
 /* --- M63 §D: the recovery-instruction error card (research 35 #8) --- */
 .simple-error {

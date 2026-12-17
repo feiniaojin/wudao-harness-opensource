@@ -174,7 +174,9 @@ export function readFileAsBase64(file: File): Promise<string> {
     const r = new FileReader();
     r.onerror = () => reject(new Error(`read failed: ${file.name}`));
     r.onload = () => {
-      const s = String(r.result ?? "");
+      // readAsDataURL 的 result 运行时恒为 string；typeof 收窄避免
+      // ArrayBuffer 走 Object 默认字符串化（no-base-to-string）。
+      const s = typeof r.result === "string" ? r.result : "";
       const i = s.indexOf(",");
       resolve(i === -1 ? s : s.slice(i + 1));
     };

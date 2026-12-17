@@ -194,11 +194,12 @@ export function ChatColumn(props: {
             /* 小精灵会话弧 — 空态双入口：有可续会话才接线（无历史/读取失败 →
                双 prop 缺席，hero 字节同形——251 点名行同款零噪音门）。 */
             {...(heroLatest !== null ? { onResumeLatest, onAskFromHistory } : {})}
+            /* 弧 T4（用户报障 12-17）→ 12-18 去卡片化：系统通知行组并入
+               hero 构图（简洁面同律；onTrustAction 缝不接，行内退指路文案
+               兜底）。 */
+            {...(bootNotices.length > 0 ? { systemRow: <BootSummaryBar notices={bootNotices} /> } : {})}
           />
         ) : null}
-        {/* 弧 G ①：高级/buddy 面同律——摘要条入流（简洁面 SimpleMode
-            同位；onTrustAction 缝不接，明细退指路文案兜底）。 */}
-        {welcomeEmpty && bootNotices.length > 0 ? <BootSummaryBar notices={bootNotices} /> : null}
         <HistoryList
           history={history}
           onAction={onErrorAction}

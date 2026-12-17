@@ -237,10 +237,11 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
   // 线程化下去）。
   const [sideAskArmed, setSideAskArmed] = useState(false);
 
-  // 146 走查弧 A（问题 2）：欢迎面（会话为空）的普通系统通知收进可折叠
-  // 摘要条——不再以工程原文挤在欢迎屏史区成悬浮大卡。card:true
-  // 的注入卡是内容不是系统状态，照旧在史区渲染。非空面零改（通知照旧走
-  // 会话流的胶囊族）。弧 G ①：摘要条挂载位迁入会话流（hero 之下）。
+  // 146 走查弧 A（问题 2）→ 12-18 去卡片化：欢迎面（会话为空）的普通系统
+  // 通知收进系统通知行组（BootSummaryBar——文字消息轻形）——不再以工程
+  // 原文挤在欢迎屏史区成悬浮大卡。card:true 的注入卡是内容不是系统状态，
+  // 照旧在史区渲染。非空面零改（通知照旧走会话流的胶囊族）。弧 G ①：
+  // 挂载位在会话流（hero 之下）。
   const empty = isConversationEmpty(history);
   const bootNotices = empty
     ? history.filter((e) => e.kind === "notice" && e.card !== true).map((e) => (e as { kind: "notice"; text: string }).text)
@@ -293,14 +294,19 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
             the history list still renders — notices (receipts, errors) must
             stay visible behind the hero, or a submit failure on a fresh
             session would be invisible. 146 走查弧 A（问题 2）+ 弧 G ①：欢迎
-            面的普通通知改走会话流内的摘要条（hero 之下的流首条，
-            SimpleHistoryList 的 hidePlainNotices 门）——可见性义务由摘要条
-            接手，不再是史区一叠悬浮卡。 */}
-        {empty ? <EmptyHero /> : null}
-        {/* 弧 G ①：摘要条入流——欢迎态在 hero 之下作为流首条（割裂感
-            报障的根治：它属于会话流的系统输出，不是输入卡的附件）。 */}
-        {empty && bootNotices.length > 0 ? (
-          <BootSummaryBar notices={bootNotices} {...(onTrustAction !== undefined ? { onTrustAction } : {})} />
+            面的普通通知改走会话流内的系统通知行组（hero 之下的流首条，
+            SimpleHistoryList 的 hidePlainNotices 门）——可见性义务由通知
+            行组接手，不再是史区一叠悬浮卡。 */}
+        {/* 弧 T4（用户报障 12-17「单独拎出来太难看」）→ 12-18 去卡片化
+            （「系统消息属于是通知」）：系统通知行组作为 hero 构图的收尾
+            成员（CTA 之下、居中轴上）——并入欢迎构图，不再是 hero 与输入
+            卡之间悬空的独立行。 */}
+        {empty ? (
+          <EmptyHero
+            {...(bootNotices.length > 0
+              ? { systemRow: <BootSummaryBar notices={bootNotices} {...(onTrustAction !== undefined ? { onTrustAction } : {})} /> }
+              : {})}
+          />
         ) : null}
         <SimpleHistoryList history={history} onSubmit={onSubmit} notify={notify} busyTools={status?.live.busyTools ?? []} queued={status?.queued} onSteerNow={onSteerNow} onRecallSteer={onRecallSteer} onOpenFile={onOpenFile} hidePlainNotices={empty} />
         {status?.planBoard != null ? (

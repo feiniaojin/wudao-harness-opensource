@@ -20,6 +20,7 @@
 //      降饱和+缩小（不动资产文件），红绿撞色缓解的主手段（走查问题 3/5）。
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon.js";
+import { IconChevronDown } from "./icons.js";
 import { copyToClipboard } from "./ContextMenu.js";
 import type { UiSnapshot } from "../protocol.js";
 
@@ -102,7 +103,12 @@ export function ConnectScreen(props: {
               连接中），`wudao ui · state · close N` 的内部状态串进展开位，
               不再直出在错误面页脚（走查问题 2 的「调试泄漏」半）。 */}
           <details className="connect-meta">
-            <summary>{failed ? "连接失败" : "连接中"}</summary>
+            <summary>
+              {failed ? "连接失败" : "连接中"}
+              {/* 用户裁定 12-18 全局禁文本三角字形：自绘 ▸/▾ ::after 退役 →
+                  下 chevron 图标（展开态 CSS 翻转——方向语义随行保真）。 */}
+              <span className="caret" aria-hidden={true}><IconChevronDown size={11} /></span>
+            </summary>
             <div className="connect-meta-diag">{diagLine}</div>
           </details>
         </div>

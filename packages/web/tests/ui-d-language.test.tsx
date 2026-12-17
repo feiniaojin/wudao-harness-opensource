@@ -21,9 +21,9 @@ describe("Task3 批1 —— D 语言·用户右侧轻气泡", () => {
     expect(decl(".msg-user .bub", "background")).toBe("var(--surface-2)");
     expect(decl(".msg-user .bub", "color")).toBe("var(--text-2)");
   });
-  it("气泡语义档回复合角（12 12 4 12——尾角落回对话侧，D 模板钦定）", () => {
+  it("气泡语义档回复合角（尾角落回对话侧，D 模板钦定；弧 T1 升官网「气泡 20」档）", () => {
     expect(decl(".msg-user .bub", "border-radius")).toBe("var(--radius-bubble)");
-    expect(prop("--radius-bubble")).toBe("12px 12px 4px 12px");
+    expect(prop("--radius-bubble")).toBe("20px 20px 4px 20px");
   });
 });
 
@@ -50,6 +50,9 @@ describe("Task3 批1 —— D 语言·思考带（微底色圆角带，无线条
     expect(decl("details.reasoning .body", "font-size")).toBe("var(--fs-ui)");
     expect(decl("details.reasoning .body", "max-height")).toBe("2.6em");
     expect(() => decl("details.reasoning .body", "border-left")).toThrow();
+  });
+  it("弧 T5：思考块左缘 accent 一笔——2px 细线（通道 .35 弱形，planboard 同配比）", () => {
+    expect(decl("details.reasoning", "box-shadow")).toBe("inset 2px 0 0 rgb(var(--accent-rgb) / .35)");
   });
 });
 

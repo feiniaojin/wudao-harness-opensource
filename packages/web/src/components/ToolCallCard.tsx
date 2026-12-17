@@ -32,7 +32,10 @@ import { tauriInvokeCommand } from "../tauri-invoke.js";
 type ToolEntry = Extract<HistoryEntry, { kind: "tool" }>;
 type EditEntry = Extract<HistoryEntry, { kind: "edit" }>;
 
-/** The hard card cap (research 35 #2: 8 行硬上限). */
+/** The hard card cap (research 35 #2: 8 行硬上限). 用户报障 12-17（截屏实见
+ *  末行裁半）修订：折叠态的 CSS 侧帽是**行界钳制** -webkit-line-clamp: 8
+ *  （10-toolcards.css——.tc-text 继承 --lh-body，任何 px 帽都与行框错位、
+ *  落刀即裁半行）。两侧的 8 必须同源——改这里须同步那条规则，反之亦然。 */
 export const CARD_LINE_CAP = 8;
 
 /** M76-ux2 §2 (spec #16): the EXPANDED cap — one 展开 gesture raises the
@@ -54,9 +57,10 @@ export function capLines(text: string, cap = CARD_LINE_CAP): { readonly lines: r
 }
 
 /** M76-ux2 §2 (spec #16): the truncation footer is now a TOGGLE — truncated
- *  shows 「展开 ▾ (N 行)」 with the honest total, one click raises the cap to
- *  EXPAND_LINE_CAP; expanded shows 「收起 ▴」 and drops back to 8. Shared by
- *  the simple activity card AND the advanced toolcard (HistoryList). */
+ *  shows 「展开（N 行）」 with the honest total, one click raises the cap to
+ *  EXPAND_LINE_CAP; expanded shows 「收起」 and drops back to 8. Shared by
+ *  the simple activity card AND the advanced toolcard (HistoryList).
+ *  用户裁定 12-18 全局禁文本三角字形：▾/▴ 尾缀退役，纯文字展开/收起。 */
 export function CapToggle({ total, expanded, onToggle }: {
   total: number;
   expanded: boolean;
@@ -64,7 +68,7 @@ export function CapToggle({ total, expanded, onToggle }: {
 }): React.JSX.Element {
   return (
     <button type="button" className="activity-toggle" aria-expanded={expanded} onClick={onToggle}>
-      {expanded ? "收起 ▴" : `展开 ▾ （${total} 行）`}
+      {expanded ? "收起" : `展开（${total} 行）`}
     </button>
   );
 }
@@ -101,6 +105,29 @@ export const TOOL_ARG_LANG: Readonly<Record<string, string>> = { shell: "shell" 
  *  入参行 renders it as a chip opening the file (the callback threads down
  *  from the App's tab seam, absent → plain text). */
 export const CHIP_TOOLS: ReadonlySet<string> = new Set(["write_file", "read_file"]);
+
+/** 用户报障 12-17（入参展示错误）：入参行的「长」阈。数据层修后 summary 携带
+ *  真实入参（shell 命令全文/多行 JSON），.tc-val 的 2 行帽（line-clamp）是
+ *  默认截断态；超过本阈挂 data-long + 展开钮（.activity-toggle 族——既有
+ *  展开钮语言复用）。阈取 ~2 行 mono 的码元量（jsdom 不可测视觉行数，字符
+ *  阈是确定性判定）；≥3 硬行（换行符）必然被帽剪，同判。 */
+export const TC_IN_LONG_CHARS = 160;
+
+/** 入参是否按「长」处理（纯函数——settled 与 run 两态同判，T7 的入参行
+ *  恒定骨架契约：同一 summary 同一 DOM）。 */
+export function isLongInput(summary: string): boolean {
+  return summary.length > TC_IN_LONG_CHARS || summary.split("\n").length > 2;
+}
+
+/** 长入参的展开/收起钮（CapToggle 的同族形——无行数脚注：入参的单位是
+ *  命令/JSON，不是行）。 */
+function TcInToggle({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }): React.JSX.Element {
+  return (
+    <button type="button" className="activity-toggle" aria-expanded={expanded} onClick={onToggle}>
+      {expanded ? "收起" : "展开"}
+    </button>
+  );
+}
 
 /** #455: the diff body's folded state is the BALANCED two-sign preview, not
  *  the hunk's head. The hunk keeps its full form (展开 raises to it — slicing
@@ -236,7 +263,9 @@ export function ToolCallCard(props: {
       {/* ω99-125: the deliverable receipt's card row — only on non-error
        *  entries carrying `file`; its absence keeps the DOM untouched. */}
       {entry.file !== undefined && !entry.isError ? <FileCardRow file={entry.file} /> : null}
-      <div className="tc-in">
+      {/* 用户报障 12-17：入参区展示完整入参——长入参挂 data-long（CSS 帽的
+          挂钩）+ 展开钮（ToolInVal 内渲染）；短入参零标记零钮。 */}
+      <div className="tc-in" data-long={isLongInput(entry.summary) ? "true" : undefined}>
         <span className="tc-label">入参</span>
         <ToolInVal entry={entry} onOpenFile={props.onOpenFile} />
       </div>
@@ -253,12 +282,24 @@ export function ToolCallCard(props: {
  *  支的 .tc-val 挂 title 全文悬浮——line-clamp 2 截断后看全参的途径
  *  （fv-chip 分支自带自身 title，不重复挂）。 */
 function ToolInVal({ entry, onOpenFile }: { entry: ToolEntry; onOpenFile?: (path: string) => void }): React.JSX.Element {
+  // 用户报障 12-17：长入参默认 2 行帽 + 展开钮放开（data-open 释帽 + 保留
+  // 行界的 pre-wrap）；fv-chip 分支不带（chip 自身省略且点击开文件，帽语言
+  // 不适用）。settled/run 两态同规则（isLongInput 纯函数同判）。
+  const [expanded, setExpanded] = useState(false);
+  const long = isLongInput(entry.summary);
+  const toggle = long ? (
+    <TcInToggle expanded={expanded} onToggle={() => setExpanded((v) => !v)} />
+  ) : null;
+  const openAttr = long && expanded ? { "data-open": true } : {};
   const lang = TOOL_ARG_LANG[entry.name];
   if (lang !== undefined && entry.summary !== "") {
     return (
-      <span className="tc-val" title={entry.summary}>
-        <TokenSpans text={entry.summary} lang={lang} />
-      </span>
+      <>
+        <span className="tc-val" title={entry.summary} {...openAttr}>
+          <TokenSpans text={entry.summary} lang={lang} />
+        </span>
+        {toggle}
+      </>
     );
   }
   if (CHIP_TOOLS.has(entry.name) && onOpenFile !== undefined && entry.summary !== "") {
@@ -273,7 +314,12 @@ function ToolInVal({ entry, onOpenFile }: { entry: ToolEntry; onOpenFile?: (path
       </button>
     );
   }
-  return <span className="tc-val" title={entry.summary}>{entry.summary === "" ? "（无参数摘要）" : entry.summary}</span>;
+  return (
+    <>
+      <span className="tc-val" title={entry.summary} {...openAttr}>{entry.summary === "" ? "（无参数摘要）" : entry.summary}</span>
+      {toggle}
+    </>
+  );
 }
 
 /** The edit entry's 出参 row: label `出参` + the diff body. The fold is the
@@ -367,6 +413,11 @@ export function RunToolCallCard(props: {
   readonly onDetach?: (callId: string) => void;
 }): React.JSX.Element {
   const { tool, onDetach } = props;
+  // 用户报障 12-17：长入参的展开/收起——与 settled 卡同规则（isLongInput
+  // 同判；T7 时间半的 run→settled 入参行逐字节相等契约，同一 summary 在
+  // 两态出同一 DOM 形）。
+  const [inExpanded, setInExpanded] = useState(false);
+  const inLong = isLongInput(tool.summary);
   // tail 末 3 非空行（品牌弧补丁：执行过程可见——本卡就是 tail 算法的
   // 单一事实源）；全空白 tail 等价无 tail。
   const tailLines = tool.tail === undefined
@@ -385,11 +436,14 @@ export function RunToolCallCard(props: {
           <button type="button" className="detach" aria-label="把这个工具调用转入后台" title="不再等待——调用转后台继续跑，完成后自动并入对话" onClick={() => onDetach(tool.callId as string)}>转入后台</button>
         ) : null}
       </div>
-      <div className="tc-in">
+      <div className="tc-in" data-long={inLong ? "true" : undefined}>
         <span className="tc-label">入参</span>
         {/* 终审 M-1：title 全文悬浮与 settled 卡同律——T7 时间半钉了 run→
             settled 的入参行逐字节相等，title 只在单侧挂会破该契约。 */}
-        <span className="tc-val" title={tool.summary}>{tool.summary === "" ? "（无参数摘要）" : tool.summary}</span>
+        <span className="tc-val" title={tool.summary} data-open={inLong && inExpanded ? true : undefined}>{tool.summary === "" ? "（无参数摘要）" : tool.summary}</span>
+        {inLong ? (
+          <TcInToggle expanded={inExpanded} onToggle={() => setInExpanded((v) => !v)} />
+        ) : null}
       </div>
       {tailLines.length > 0 ? (
         <div className="tc-out">

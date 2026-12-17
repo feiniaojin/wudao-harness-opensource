@@ -123,9 +123,10 @@ describe("119 ① — page regions ride ONE canvas (--bg), seams are hairlines o
       expect(decl(".tabbar", "border-bottom")).toContain("var(--hair-1)");
       expect(decl(".fileviewer .breadcrumb", "border-bottom")).toContain("var(--hair-1)");
       expect(decl(".sb", "border-right")).toContain("var(--hair-1)");
-      // 画布色按主题解析（accent 不改画布）：墨玉 暗 #141917 / 浅 #F7F9F7。
+      // 画布色按主题解析（accent 不改画布）：暗=弧 T3 深暖灰 #1B1E1D /
+      // 浅 = 弧 T1 官网暖灰白 #F5F5F2。
       const dark = name === "dark";
-      expect(prop("--bg")).toBe(dark ? "#141917" : "#F7F9F7");
+      expect(prop("--bg")).toBe(dark ? "#1B1E1D" : "#F5F5F2");
     });
   }
 
@@ -328,6 +329,10 @@ describe("119 ③ — the radius census (one scale, every consumer classified)",
       // 2026-12-10 Task3（D 语言 .sysmsg）：.notice-bub 退卡入「居中细线行」
       // ——胶囊底/圆角退役（单条孤立通知仍是细线行，不入本档）。
       ".notice-bub[data-multiline]",
+      // 弧 T5 用户裁定 12-17 会话流主题色：ok 变体单行成功回执升 tint 带
+      // （accent-weak 底 + md 档——官网 .test-strip 浅调绿带；多行块/
+      // 组胶囊成员/stats 回执豁免）。
+      '.notice-bub[data-variant="ok"]:not([data-multiline])',
       // 真机裁定 2026-12-10（连续通知花脸）：连续运行时通知收敛为组级
       // 安静胶囊——.notice-cluster（混合连续段）与 .noticegroup > .grp-head
       // （同文折叠头）随判归入胶囊族（surface-2 + md 档）；多行通知块
@@ -353,6 +358,9 @@ describe("119 ③ — the radius census (one scale, every consumer classified)",
       ".segctl",
       ".sideqa",
       ".simple-error",
+      // 用户裁定 12-18 方案 B（通栏浅灰底行）：圆角随形态迁档——组容器
+      // 退役 md（无底无框无影，纯纵列容器），行 .sys-note 归 sm 档
+      //（6-8 档的令牌位，用户裁定；见 sm 档 spot 不变量）。
       ".toolcard",
       ".toolgroup",
       ".wizard-provider-card",
@@ -360,12 +368,13 @@ describe("119 ③ — the radius census (one scale, every consumer classified)",
     ]);
   });
 
-  it("the bubble tier is the semantic alias — 2026-12-10 Task3 (D 语言) 复合角 12/12/4/12", () => {
+  it("the bubble tier is the semantic alias — D 语言复合角 + 弧 T1 官网「气泡 20」档", () => {
     expect(tiersOf(stylesCss, "bubble")).toEqual([".msg-user .bub"]);
     expect(decl(".msg-user .bub", "border-radius")).toBe("var(--radius-bubble)");
     // D 模板钦定的轻气泡签名：尾角（右下=对话侧）4px 落回；语义档单名
-    // 承载（值不再是 md 同值的单值——Task3 后为四值复合角）。
-    expect(prop("--radius-bubble")).toBe("12px 12px 4px 12px");
+    // 承载（四值复合角）。弧 T1 用户裁定 12-17 官网视觉语言：主角升官网
+    // 「气泡 20」档，尾角签名保留。
+    expect(prop("--radius-bubble")).toBe("20px 20px 4px 20px");
   });
 
   it("square corners survive only as seamless members (0) and circles as 50%", () => {

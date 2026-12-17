@@ -34,6 +34,22 @@ afterEach(() => {
 });
 
 const MIN = 60_000;
+// 日历锚（2026-12-18 00:45 跑批实测）：「昨天/今天」行的 mtime 用相对偏移
+// （now-30h / now-9h）会在午夜窗跨日历日——sessionGroup 按本地零点分桶
+//（T8 墨线 §3），00:00~06:00/09:00 之间 30h/9h 前落在前一个或前两个日历
+// 日，桶字漂移。改锚定本地日：昨日正午恒为日历昨天（12~36h 前，恒过
+// 去时）、今日零点恒为今天（恒 ≤ now）——与跑批钟点无关。
+const ydayNoon = (): number => {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  d.setHours(12, 0, 0, 0);
+  return d.getTime();
+};
+const todayStart = (): number => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+};
 const row = (over: Partial<SessionRow>): SessionRow => ({
   id: "deadbeef-0000-0000-0000-000000000000",
   mtime: new Date().toISOString(),
@@ -69,10 +85,12 @@ describe("ω99-178 A — 弹框可读性", () => {
   it("日期分组头按序 今天/昨天/7 天内/更早（线序 ASC，picker 自排倒序）；分组头不带行类", () => {
     const mk = (id: string, agoMs: number): SessionRow =>
       row({ id, firstUser: id, mtime: new Date(Date.now() - agoMs).toISOString() });
+    const mkAt = (id: string, at: number): SessionRow =>
+      row({ id, firstUser: id, mtime: new Date(at).toISOString() });
     const wire = [ // oldest-first, exactly the op's order
       mk("old01-0000", 30 * 24 * 60 * MIN),
       mk("week01-0000", 4 * 24 * 60 * MIN),
-      mk("yday01-0000", 30 * 60 * MIN),
+      mkAt("yday01-0000", ydayNoon()), // 日历锚（见 ydayNoon 注记）
       mk("today01-0000", 5 * MIN),
     ];
     const c = mount(<SessionPicker rows={wire} onPick={vi.fn()} onClose={vi.fn()} onSearch={vi.fn(async () => [])} />);
@@ -89,9 +107,11 @@ describe("ω99-178 A — 弹框可读性", () => {
   it("同桶相邻行只出一颗头；时间列在 row1（与标题同列），预览在 row1 外", () => {
     const mk = (id: string, agoMs: number): SessionRow =>
       row({ id, firstUser: id, mtime: new Date(Date.now() - agoMs).toISOString() });
+    const mkAt = (id: string, at: number): SessionRow =>
+      row({ id, firstUser: id, mtime: new Date(at).toISOString() });
     const c = mount(
       <SessionPicker
-        rows={[mk("today02-0000", 40 * 24 * 60 * MIN), mk("today01-0000", 5 * MIN), mk("today03-0000", 9 * 60 * MIN)]}
+        rows={[mk("today02-0000", 40 * 24 * 60 * MIN), mk("today01-0000", 5 * MIN), mkAt("today03-0000", todayStart())]}
         onPick={vi.fn()}
         onClose={vi.fn()}
         onSearch={vi.fn(async () => [])}

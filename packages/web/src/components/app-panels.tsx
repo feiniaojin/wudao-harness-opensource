@@ -238,10 +238,10 @@ export function SessionPicker({ rows, onPick, onClose, onSearch, activeId = null
   // 选中行的 {key,id}（确认态键盘的寻址面；两态各自取，越界=null）。
   const selEntry = searching
     ? hits !== null && hits[sel] !== undefined
-      ? { key: `${hits[sel]!.sessionId}-${sel}`, id: hits[sel]!.sessionId }
+      ? { key: `${hits[sel].sessionId}-${sel}`, id: hits[sel].sessionId }
       : null
     : shown !== null && shown[sel] !== undefined
-      ? { key: shown[sel]!.id, id: shown[sel]!.id }
+      ? { key: shown[sel].id, id: shown[sel].id }
       : null;
   const onKeyDown = (e: React.KeyboardEvent): void => {
     /* ω99-151: 组合期 IME 拥有键盘——Enter 是确认候选，不是切换会话。 */

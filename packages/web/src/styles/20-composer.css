@@ -27,18 +27,17 @@
   display: flex;
   flex-direction: column;
 }
-/* 用户报障 12-17 对齐 —— buddy 宽窗（1fr 列 ≥ 帽）里输入卡缘贴 .chat 盒缘
-   而非其内容缘（消息列内收 sp-4，探针 W=1100：卡 324-1036 vs 消息
-   340-1020）。根因是同一顶帽被叠了两层：.composer 的 max-width 居中在
-   .inputarea 的内容盒（列宽−2×sp-4）里解析，而 .chat 的同款 clamp 在列盒
-   里解析——两个参照系差 32px，clamp 的 % 段（680/64%/920 三带边界按各
-   自包含块错开）与帽绑定居中时都会把卡缘推回 .chat 盒缘。根治：帽上移
-   一层——凡 .chat 保留 content-max 帽的两个壳（.buddy / .ide-cell.
-   ide-right），.inputarea 取与 .chat 逐字相同的 width/max-width/margin
-   三件（同一包含块=列格 → clamp 解析恒同值），.composer 撤帽满填。
-   ⇒ 卡缘恒等于 .chat 内容缘（=消息缘）；窄列帽不绑定时退化为 sp-4 对
-   sp-4 的纯 padding 对齐（高级面现状，零变）；simple 壳域互斥零涉
-   （.simple .inputarea/.composer 的全宽覆写不受辖）。 */
+/* 用户报障 12-17 对齐（终规格：卡=面板缘）—— buddy/高级两壳里输入卡缘
+   与 .chat 面板盒缘重合（±1px），而非消息文字缘（消息列保留 .chat 的
+   sp-4 内边距，属正常排版边距，不动）。帽三件（00c4f67b 引入）留任：
+   .composer 的 max-width 曾在 .inputarea 的内容盒里解析、.chat 的同款
+   clamp 在列盒里解析——两个参照系差 32px，clamp 的 % 段边界按各包含块
+   错开成带。根治：凡 .chat 保留 content-max 帽的两个壳（.buddy /
+   .ide-cell.ide-right），.inputarea 取与 .chat 逐字相同的
+   width/max-width/margin 三件（同一包含块=列格 → clamp 解析恒同值），
+   .composer 撤帽满填。终规格补刀（50-ide.css）：inputarea 侧 padding
+   归零 ⇒ 卡缘恒等于 .chat 盒缘（=面板可见背景缘）；simple 壳域互斥
+   零涉（.simple .inputarea/.composer 的全宽覆写不受辖）。 */
 .buddy .inputarea,
 .ide-cell.ide-right .inputarea { width: 100%; max-width: calc(var(--content-max) + var(--sp-8)); margin: 0 auto; }
 .buddy .inputarea > .composer,
@@ -279,6 +278,9 @@
 /* 墨玉 §D3：工作目录 chip 的根名可缩（标题挂全路径）。弧 G ②：帽 12rem
    改定宽 12rem——根名变化宽度不变（省略号 + title 既有）。 */
 .composer-tools .chip.work { width: 12rem; }
+/* 弧 T2 用户裁定 12-17 官网视觉语言：工作目录=路径 chip——根名入 mono 档
+   （模型名 chip 同律先例 .chip.model .chip-label；全路径在 title 悬停）。 */
+.composer-tools .chip.work .chip-label { font-family: var(--mono); }
 /* 弧 G ②：权限档/强度 chip 定宽——按最长档名取齐（shield: accept；
    effort: medium · 中），短档居中；类名由 ShieldSelector/EffortSelector
    挂上（值变宽度不变——档位切换不再整排 reflow）。 */
@@ -467,6 +469,10 @@
 .pop .menu.model-menu .mpane {
   min-width: 12rem;
 }
+/* 弧 T2 用户裁定 12-17 官网视觉语言：模型 id=机器语（墨玉 §C1 律）——
+   右列模型行的 .mlabel 入 mono 档（composer 模型 chip 同律；左列供应商
+   是显示名/人话，保持 --font 比例栈）。 */
+.pop .menu.model-menu .mpane .mi { font-family: var(--mono); }
 /* .pop.down modifier (2026-08-31 用户反馈:设置页权限 chip 弹层默认向上,
    内容看不到 —— 在中间视口的位置向上弹是反向的): the popup opens DOWNWARD
    (below the chip) instead of the default bottom-anchored 40px above. The
@@ -618,6 +624,10 @@ textarea.wudao-input:focus { border-color: var(--hair-3); }
   border-radius: var(--radius-sm);
   border: 1px solid var(--hair-1);
   background: var(--surface-2);
+  /* 弧 T2 用户裁定 12-17 官网视觉语言：文件名/容量=数据行——整卡入 mono
+     档（M64-visual §4「data rows pin mono」先例；.glyph 是 emoji 字形，
+     mono 栈不影响 emoji 回落）。 */
+  font-family: var(--mono);
 }
 .file-card .glyph { flex: none; font-size: var(--fs-title); line-height: 1; }
 .file-card .meta { display: flex; flex-direction: column; min-width: 0; }
@@ -668,6 +678,9 @@ textarea.wudao-input:focus { border-color: var(--hair-3); }
   border: 1px solid var(--hair-1);
   background: var(--surface-2);
   font-size: var(--fs-caption);
+  /* 弧 T2 用户裁定 12-17 官网视觉语言：文件名/容量 chip=数据行（.file-card
+     同律）——入 mono 档。 */
+  font-family: var(--mono);
   color: var(--text-2);
 }
 .hist-file-chip .name {
@@ -769,12 +782,17 @@ textarea.wudao-input:focus { border-color: var(--hair-3); }
 .connect-card details.connect-meta { color: var(--text-3); font-size: var(--fs-caption); }
 .connect-card details.connect-meta summary {
   cursor: pointer;
-  list-style: none; /* 自绘提示符（ disclosure 三角）走 ::after，原生 marker 字形各异 */
+  list-style: none; /* 自绘提示符走组件侧 caret 图标，原生 marker 字形各异 */
   user-select: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
 }
 .connect-card details.connect-meta summary::-webkit-details-marker { display: none; }
-.connect-card details.connect-meta summary::after { content: "▸"; margin-left: var(--sp-1); }
-.connect-card details.connect-meta[open] summary::after { content: "▾"; }
+/* 用户裁定 12-18 全局禁文本三角字形：▸/▾ ::after 字形退役 → ConnectScreen
+   summary 行尾下 chevron 图标；展开态翻转 180°——方向语义随行保真。 */
+.connect-card details.connect-meta summary .caret { display: inline-flex; flex: none; }
+.connect-card details.connect-meta[open] summary .caret { transform: rotate(180deg); }
 .connect-card details.connect-meta summary:hover { color: var(--text-2); }
 .connect-card details.connect-meta .connect-meta-diag {
   font-family: var(--mono);
@@ -826,103 +844,6 @@ textarea.wudao-input:focus { border-color: var(--hair-3); }
   margin-top: var(--sp-3);
 }
 .simple .simple-composer .composer { margin-top: 0; }
-
-/* 摘要条（BootSummaryBar）：会话流内的一条可折叠系统状态。
-   弧 G ①（用户报障 12-16「割裂感」）：摘要条从输入框上方的独立卡改为
-   会话流内的安静系统行——无卡底/无圆角/无阴影，text-3 caption 档；明细
-   展开为缩进块，行间发丝线分隔（119 画布律：分界只靠发丝线不靠色块）。
-   0.5.93 的融合圆角/toast-in/pop 随卡形态退役。色彩纪律（保持清单·克制
-   三色系）：warn 只给图标（triangle-alert 琥珀），正文恒 text 系——一条
-   安静的系统行，不是警示墙。 */
-.bootbar {
-  /* 弧 G ①（Task 2）：挂载位迁入会话流（hero 之下）——限宽族退役：
-     流容器（.chat）限宽居中，行满宽跟随；简洁面 .chat 本就全宽，
-     「.simple .bootbar 全宽例外」随之消解（不再自带 max-width/margin）。 */
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  color: var(--text-3);
-}
-.bootbar-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  padding: var(--sp-1) 0;
-  border: 0;
-  background: none;
-  color: var(--text-3);
-  font-family: var(--font);
-  font-size: var(--fs-caption);
-  line-height: var(--lh-ui);
-  cursor: pointer;
-  text-align: left;
-}
-.bootbar-head:hover { color: var(--text-2); }
-.bootbar-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* 用户指令 12-17：.bootbar[data-variant="warn"] .ic 随头行图标退役删除——
-   头行不再有 .ic，明细行的 warn 三角由下方 .bootbar-item .ic 全量覆盖。 */
-.bootbar-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bootbar-caret { margin-left: auto; flex: none; color: var(--text-3); font-size: var(--fs-caption); }
-/* 明细面板（弧 G ①）：缩进块代替卡框——无底无圆角，条目间发丝线分界。 */
-.bootbar-detail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  padding: 0 0 0 var(--sp-3); /* 缩进代替卡框 */
-  background: none;
-}
-.bootbar-item { display: flex; align-items: flex-start; gap: var(--sp-2); }
-.bootbar-item + .bootbar-item { border-top: 1px solid var(--hair-1); padding-top: var(--sp-2); } /* 行间发丝线 */
-.bootbar-item .ic { color: var(--warn); flex: none; margin-top: calc(var(--sp-1) / 2); }
-.bootbar-item-body { display: flex; flex-direction: column; gap: calc(var(--sp-1) / 2); min-width: 0; }
-.bootbar-item-line { color: var(--text-2); font-size: var(--fs-ui); line-height: var(--lh-ui); }
-.bootbar-item-note { color: var(--text-3); font-size: var(--fs-caption); line-height: 1.5; white-space: normal; }
-/* 146 弧 C（复走查 2）：警告与信息分权重——warn 行文字琥珀成色（图标已有
-   琥珀，文字同随），信息行保持原灰。注解（.bootbar-item-note）不分档，
-   两档都灰——主句分层已足。 */
-.bootbar-item[data-variant="warn"] .bootbar-item-line { color: var(--warn); }
-/* 146 弧 C（复走查 1）：trust 警告族的行动入口——[去信任] 小钮（warn 描边
-   透明底，与 .hero-act 次级行同族的克制形；hover 走 .mi:hover 的
-   surface-2 底——引擎红线零 color-mix）。 */
-.bootbar-act {
-  align-self: flex-start;
-  margin-top: calc(var(--sp-1) / 2);
-  border: 1px solid var(--warn);
-  color: var(--warn);
-  background: transparent;
-  border-radius: var(--radius-sm);
-  padding: 0 var(--sp-2);
-  font-size: var(--fs-caption);
-  line-height: 1.6;
-  cursor: pointer;
-}
-.bootbar-act:hover { background: var(--surface-2); }
-.bootbar-act:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
-/* 工具名清单（146 问题 2）：弃用树形字符改缩进列表；mcp__ 桥名收进等宽
-   小字（mono + caption 档）不抢行——机器语不与人话同行。 */
-.bootbar-tools {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  padding-left: var(--sp-3); /* 缩进代替树形字符 */
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-}
-.bootbar-tool {
-  font-family: var(--mono);
-  font-size: var(--fs-caption);
-  color: var(--text-2);
-  background: var(--surface-2);
-  border-radius: var(--radius-sm);
-  padding: 0 var(--sp-1);
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 /* --- 146 走查弧 A（问题 3）——「⋯ 更多」弹出（ComposerMore） ------------
    一个 .pop .menu 承载全部次级控件（工作区/权限/模型/强度/顺便问）：

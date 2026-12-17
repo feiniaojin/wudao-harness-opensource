@@ -35,20 +35,32 @@ const channels = (hex: string): [number, number, number] => {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
 
-describe("墨玉 §A1 —— 玉灰中性阶梯（品牌血统：官网纸色族）", () => {
+// 墨玉 §A1 —— 中性阶梯主题指纹。弧 T1 用户裁定 12-17 官网视觉语言：
+// dark=玉灰青相指纹（G 最高、B≥R、差值 1~10——暗色色值本弧逐字未动）；
+// light=官网暖灰指纹（#F5F5F2/#F6F6F2 是 R=G>B 的暖灰白：R/G 均 ≥B 且
+// R−B ∈ 1~10，可感的暖、不到米黄）。
+describe("墨玉 §A1 —— 中性阶梯主题指纹（dark=玉灰青相，light=官网暖灰）", () => {
   for (const theme of ["dark", "light"] as const) {
-    it(`${theme}: G 恒为最高通道、B≥R（玉灰不是蓝灰）、差值 1~10（可感不到军绿）`, () => {
+    it(`${theme}: ${theme === "dark" ? "G 恒为最高通道、B≥R（玉灰不是蓝灰）、差值 1~10（可感不到军绿）" : "R/G 均 ≥B（暖灰不是蓝灰）、R−B 1~10（可感不到米黄）"}`, () => {
       applyTheme(theme);
       for (const token of ["--bg", "--surface", "--surface-2"]) {
         const hex = prop(token);
-        if (hex === "#FFFFFF") continue; // 纯白卡面锚：三通道相等，青相不适用
+        if (hex === "#FFFFFF") continue; // 纯白卡面锚：三通道相等，指纹不适用
         const [r, g, b] = channels(hex);
-        expect(g, `${token} ${hex}: G 最高`).toBeGreaterThanOrEqual(r);
-        expect(g, `${token} ${hex}: G 最高`).toBeGreaterThanOrEqual(b);
-        expect(b, `${token} ${hex}: B≥R`).toBeGreaterThanOrEqual(r);
-        const spread = g - Math.min(r, b);
-        expect(spread, `${token} ${hex}: 青可感`).toBeGreaterThanOrEqual(1);
-        expect(spread, `${token} ${hex}: 不到军绿`).toBeLessThanOrEqual(10);
+        if (theme === "dark") {
+          expect(g, `${token} ${hex}: G 最高`).toBeGreaterThanOrEqual(r);
+          expect(g, `${token} ${hex}: G 最高`).toBeGreaterThanOrEqual(b);
+          expect(b, `${token} ${hex}: B≥R`).toBeGreaterThanOrEqual(r);
+          const spread = g - Math.min(r, b);
+          expect(spread, `${token} ${hex}: 青可感`).toBeGreaterThanOrEqual(1);
+          expect(spread, `${token} ${hex}: 不到军绿`).toBeLessThanOrEqual(10);
+        } else {
+          expect(r, `${token} ${hex}: R≥B（弧 T1 官网暖灰）`).toBeGreaterThanOrEqual(b);
+          expect(g, `${token} ${hex}: G≥B（弧 T1 官网暖灰）`).toBeGreaterThanOrEqual(b);
+          const warm = r - b;
+          expect(warm, `${token} ${hex}: 暖可感`).toBeGreaterThanOrEqual(1);
+          expect(warm, `${token} ${hex}: 不到米黄`).toBeLessThanOrEqual(10);
+        }
       }
     });
   }
@@ -82,7 +94,10 @@ describe("墨玉 §A2 —— 青玉配给", () => {
     expect(decl(".jump-bottom", "background")).toBe("var(--surface)");
     expect(decl(".jump-bottom", "background")).not.toContain("accent");
   });
-  it("实底青玉配额：全站规则数 ≤ 12（主 CTA/开关/仪式/选中/状态徽标——枚举制，防扩散）", () => {
+  it("实底青玉配额：全站规则数 ≤ 12（主 CTA/开关/仪式/选中/状态徽标/用户气泡——枚举制，防扩散）", () => {
+    // 弧 T5 用户裁定 12-17 会话流主题色：用户气泡入册（官网绿色用户块
+    // 锚点），配额位由 button.wudao.primary:disabled 的字节冗余退役让渡
+    // （与基值逐字节相等，零视觉变化）——总数仍 ≤12，不扩门。
     const solid = stylesCode.match(/background: var\(--accent\);/g) ?? [];
     expect(solid.length).toBeLessThanOrEqual(12);
     // 禁用形态：聚焦环带 accent（旧 composer 环的真身）。
@@ -97,8 +112,13 @@ describe("墨玉 §C —— 字", () => {
     expect(decl("body", "font-size")).toBe("var(--fs-body)");
     expect(tokensCss).toContain("--fs-body:14px");
   });
-  it("块有呼吸：markdown 块距 sp-3、标题再加 sp-2（旧 .35rem≈5.6px 退役）", () => {
-    expect(decl(".md", "gap")).toBe("var(--sp-3)");
+  it("块有呼吸：markdown 块距 sp-4（弧 T2 升档，段距合成 24=官网块间档）、标题再加 sp-2（旧 .35rem≈5.6px 退役）", () => {
+    // 弧 T2 用户裁定 12-17（官网视觉语言·区块呼吸）：.md gap sp-3→sp-4——
+    // 基线规则主权在并行车道（00-base 只加规则不改既有行），生效值走
+    // 00-base 尾部 T2 加法覆写块，decl() 首匹配缝读到基线，故钉随源改
+    // 源正则钉覆写块；.md-para margin-bottom sp-2 不动 → 段距 16+8=24px。
+    expect(stylesCode).toMatch(/\.md\s*\{[^}]*gap:\s*var\(--sp-4\)/);
+    expect(decl(".md", "gap")).toBe("var(--sp-3)"); // 基线规则原样在场
     expect(decl(".md > .md-heading", "margin-top")).toBe("var(--sp-2)");
     expect(stylesCode).not.toContain("gap: .35rem");
   });

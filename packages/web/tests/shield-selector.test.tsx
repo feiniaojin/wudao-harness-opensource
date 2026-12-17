@@ -80,7 +80,8 @@ describe("ShieldSelector interaction", () => {
     const c = mount(<ShieldSelector value="ask" onChange={() => {}} />);
     const chip = c.querySelector(".pop .chip") as HTMLButtonElement;
     expect(chip.textContent).toContain("ask"); // the CC label — no emoji
-    expect(chip.textContent).toContain("▾");
+    // 用户裁定 12-18 全局禁文本三角字形：▾ 字符退役 → caret 槽换 chevron 图标。
+    expect(chip.querySelector(".caret svg")).not.toBeNull();
     expect(chip.className).toContain("sel"); // a non-default tier highlights
     expect(chip.getAttribute("aria-expanded")).toBe("false");
     expect(c.querySelector(".pop .menu")).toBeNull();

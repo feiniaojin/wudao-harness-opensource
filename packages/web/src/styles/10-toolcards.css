@@ -21,6 +21,13 @@
   /* 2026-12-10 真机反馈：88% 帽在对话列右侧留大片空隙，工具卡满列宽；
      D 模板该值作废（原 Task3 的右缘对齐收口判废）。 */
   max-width: 100%;
+  /* 弧 T5 用户裁定 12-17 会话流主题色：卡身加 T1 的 elev 档轻柔影——官网
+     产物卡语言是 1px hairline + 柔影同用（官网 .mock/.artifact 均如此）。
+     116 的「边框与投影不同用」律对产物卡族按本裁定例外：elev-2 里的
+     0.5px 描边与 1px hair-1 同位同色（均 ≈ 暖底发丝洗色），叠出 ~1.5px
+     发丝缘，视觉上是「加重的 hairline」而非双轮廓；枚举 exclusivity 门
+     不含 .toolcard（未入清单，法律条文不破）。 */
+  box-shadow: var(--elev-2);
 }
 /* 工具卡弧 T4：M72 折叠组的容器基座自下方 toolgroup 段上移至此——
    SECTION ORDER IS LOAD-BEARING（decl() 首子串匹配缝）：下方的共享
@@ -37,6 +44,9 @@
   border-radius: var(--radius-md);
   background: var(--surface);
   overflow: hidden;
+  /* 弧 T5 用户裁定 12-17 会话流主题色：折叠组与单卡同皮（elev 档轻柔影，
+     见上方 .toolcard 注记——组是卡，成员是卡内列表行不吃影）。 */
+  box-shadow: var(--elev-2);
 }
 
 /* 2026-12-10 Task3（D 语言 .tcard .top）：头行=终端卡的命令条——rest 即
@@ -50,7 +60,10 @@
   align-items: center;
   gap: var(--sp-2);
   min-height: 32px;
-  padding: var(--sp-1) var(--sp-3);
+  /* 弧 T2 用户裁定 12-17 官网视觉语言：灰带头纵距上调一档（块间 24px
+     节奏的卡内行距）——sp-1→sp-2，头带随之长到 ~36px（min-height 32
+     被 12px×1.72 + 8×2 的内容高越过）。 */
+  padding: var(--sp-2) var(--sp-3);
   border: 0;
   border-bottom: 1px solid var(--hair-1);
   background: var(--surface-2);
@@ -70,7 +83,9 @@
    UI-5 顺手项 A 挂在 .result 上的展开淡入动画随旧家族一并退役——统一卡
    的展开是即时的（T1–T6 评审已过）；全站唯一的 fade keyframes 仍由
    .scrim 消费。) */
-.toolcard .name { font-weight: var(--fw-strong); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 弧 T5 用户裁定 12-17 会话流主题色：头行名升深字（text-1）——官网产物卡
+   名位是粗体深字（参数/耗时保持 text-2 弱伴，层级由字色承担）。 */
+.toolcard .name { font-weight: var(--fw-strong); color: var(--text-1); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Red discipline: the errored card's border + head text. */
 .toolcard.err { border-color: rgb(var(--danger-rgb) / .4); }
 .toolcard.err .head { color: var(--danger); }
@@ -90,20 +105,46 @@
 .toolgroup > .grp-head .st { display: inline-flex; width: 16px; color: var(--text-2); }
 .toolcard[data-status="err"] .head .st { color: var(--danger); }
 .toolcard .head .dur { margin-left: auto; color: var(--text-2); font-size: var(--fs-caption); white-space: nowrap; }
-.toolcard .tc-in, .toolcard .tc-out { display: flex; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); align-items: baseline; }
+/* 弧 T5 用户裁定 12-17 会话流主题色：✓ 完成态用主绿（accent——「状态与
+   承诺用色」的规范位；err ✕ danger / run sparkle accent 两态照旧，
+   与 run 态同色是「完成回执」与「进行中」同轴的品牌信号）。 */
+.toolcard[data-status="ok"] .head .st { color: var(--accent); }
+/* 弧 T2 用户裁定 12-17 官网视觉语言：卡内行距加大——入参/出参两行纵距
+   上调一档 sp-1→sp-2（与头带同拍）。 */
+.toolcard .tc-in, .toolcard .tc-out { display: flex; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); align-items: baseline; }
+/* 弧 T5 用户裁定 12-17 会话流主题色：官网产物卡三明治的灰带脚——出参行
+   （机器回执区）升 surface-2 带 + 上缘发丝线，与灰带头（.head 的
+   surface-2 + 下缘线）合成「灰头/白身/灰脚」。入参行（tc-in）留在白身。
+   无出参行的卡（ok 空 preview 整行省略）三明治优雅塌缩为灰头/白身。 */
+.toolcard .tc-out { background: var(--surface-2); border-top: 1px solid var(--hair-1); }
 .toolcard .tc-label { flex: none; color: var(--text-2); font-size: var(--fs-caption); }
 .toolcard .tc-val { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-family: var(--mono); font-size: var(--fs-ui); }
+/* 用户报障 12-17（入参展示错误）：长入参默认 2 行帽 + 「展开」钮放开——
+   data-open 释帽（line-clamp 解除、block 流）并以 pre-wrap 保留真实入参
+   的行界（多行 JSON/命令）。展开钮复用 .activity-toggle 族（CapToggle 的
+   同语言，行内骑行 flex:none）。 */
+.toolcard .tc-in .activity-toggle { flex: none; align-self: baseline; }
+.toolcard .tc-val[data-open] { display: block; -webkit-line-clamp: none; white-space: pre-wrap; }
 .toolcard .tc-text { flex: 1; min-width: 0; white-space: pre-wrap; font-family: var(--mono); font-size: var(--fs-ui); }
 /* 终审 I-1 修：截断帽拆两态、自行级 .tc-out 移到 .tc-text（镜像 edit 分支
-   .tc-diff 的几何——标签/收起钮/权限引导卡不随正文滚出视口）。折叠态
-   132px 截断（8 行帽的几何，无轨——CapToggle 在场可展开）；展开态
+   .tc-diff 的几何——标签/收起钮/权限引导卡不随正文滚出视口）；展开态
    （data-expanded）抬 960px 帽 + 内滚：EXPAND_LINE_CAP「超过 50 行卡内滚
    动」的 CSS 兑现。旧行级规则的缺陷：data-truncated={total > cap} 在展开
-   后 total > 50 时仍为 true，132px+hidden 把 50 行剪死且无内滚。特异度：
+   后 total > 50 时仍为 true，行级帽把 50 行剪死且无内滚。特异度：
    展开态规则 (0,5,0) 压过折叠态 (0,4,0)；total ≤ 50 的展开态两标记皆假/
-   data-truncated 假 → 两规则都不命中（帽解除，全文直出）。 */
-.toolcard .tc-out[data-truncated="true"] .tc-text { max-height: 132px; overflow: hidden; }
-.toolcard .tc-out[data-truncated="true"][data-expanded="true"] .tc-text { max-height: 960px; overflow-y: auto; }
+   data-truncated 假 → 两规则都不命中（帽解除，全文直出）。
+   用户报障 12-17（截屏实见）修——帽与行框对齐：.tc-text 无自带行高 →
+   继承 --lh-body(1.72) → 12px×1.72=20.64px/行、8 行=165.12px；旧折叠帽
+   132px（mockup 的 8×16.5px 几何，落规则时行高梯已换挡）在 6.4 行处落
+   刀——第 7 行只见上半截（真机实测 ≈40% 可见），卡壳/内衬/圆角完整在
+   场（WKWebView 与 Chromium 同几何复现）。修法：折叠帽改**行界钳制**
+   （-webkit-box + line-clamp:8——同 .tc-val 的既有行界工具；8 与
+   CARD_LINE_CAP=8 同源，见 ToolCallCard.tsx 跨指针注），pre-wrap 重排
+   （窄窗长路径）也切在行界、永不拦腰裁半行，重排溢出时 WebKit 的「…」
+   如实示截；px 帽退役。展开态 display 复位 block（line-clamp 不辖
+   block），960px 帽 + 内滚照旧。 */
+.toolcard .tc-out[data-truncated="true"] .tc-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 8; overflow: hidden; }
+.toolcard .tc-out[data-truncated="true"][data-expanded="true"] .tc-text { display: block; max-height: 960px; overflow-y: auto; }
 /* T1 修复轮（评审 I2）：err 出参正文着红——旧两家族同律（err 正文可读
    不用展开）；M3 的 .tc-out.err class 由此转正为有消费者。 */
 .toolcard .tc-out.err .tc-text { color: var(--danger); }
@@ -175,11 +216,12 @@
    render as the panel-list idiom (borderless, hairline-separated) inside
    it, not as a nest of cards. T4: the head's own border-bottom owns the
    head/member seam now — members keep a hairline only BETWEEN siblings. */
-.toolgroup > .grp-head .st { color: var(--ok); }
+.toolgroup > .grp-head .st { color: var(--accent); }
 /* fix-r1: the 32px band is single-line — the name clips like .act-file does
    (nowrap + hidden + ellipsis; overflow:hidden also zeroes the flex
-   automatic minimum, so the item CAN shrink and the ellipsis engages). */
-.toolgroup .name { font-weight: var(--fw-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+   automatic minimum, so the item CAN shrink and the ellipsis engages).
+   弧 T5：组头名与单卡名同律升深字（count/exp 保持弱伴）。 */
+.toolgroup .name { font-weight: var(--fw-strong); color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* T4 修复轮（评审 I2）：count 的 caption(11px)+.4px——与卡头右缘同伴
    （.dur/.detach）同档，随旧尾注的原值（mono caption 家族同 .4px）收束。 */
 .toolgroup .count { margin-left: auto; color: var(--text-2); font-size: var(--fs-caption); letter-spacing: .4px; }
@@ -187,8 +229,12 @@
 /* ui-parity B: the expanded members ride the panel-list idiom INSIDE the
    group card — the member's own card chrome yields to the list seams
    (borderless, hairline-separated), the .panel-list > .act precedent. */
-.toolgroup .toolcard { border-width: 0; border-radius: 0; }
+.toolgroup .toolcard { border-width: 0; border-radius: 0; box-shadow: none; }
 .toolgroup .toolcard + .toolcard { border-top: 1px solid var(--hair-1); }
+/* 弧 T5：折叠组内成员的出参行不吃灰带脚——组是卡、成员是卡内列表行
+   （panel-list 安静语言），逐成员三明治会成条纹墙；组的灰带头由组头
+   承担，成员区整体是白身收尾。 */
+.toolgroup .toolcard .tc-out { background: none; border-top: 0; }
 
 /* --- r7 I3: folded repeated notices (hook-warn spam) ---
    The same expand/collapse contract the toolgroup runs render. 0.3.6 反馈：
@@ -500,7 +546,10 @@ button.wudao {
 button.wudao:hover { border-color: var(--hair-2); color: var(--text-1); }
 button.wudao.primary { border-color: transparent; background: var(--accent); color: var(--accent-ink); }
 button.wudao.primary:hover:not(:disabled) { filter: brightness(1.08); }
-button.wudao.primary:disabled { background: var(--accent); color: var(--accent-ink); }
+/* 弧 T5 用户裁定 12-17 会话流主题色：disabled 态的 accent 实底/白墨再
+   声明退役——与基值逐字节相等的冗余（opacity/cursor 由下方通用
+   button.wudao:disabled 承担，accent 实底经基规则自然保持）。配额位
+   让渡给会话流的用户气泡（官网最大视觉锚点），实底青玉配额仍 ≤12。 */
 button.wudao.danger { border-color: var(--danger); color: var(--danger); }
 button.wudao:disabled { opacity: .45; cursor: default; }
 /* ui-parity A: the ask-user option list is the modal-card's scroll region —

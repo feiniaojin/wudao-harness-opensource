@@ -140,7 +140,7 @@ describe("118 纯层 — resumeEntriesAnchored 按文件序交错（位置断言
       expect.stringContaining("已恢复"),
       "第一问", "第一答",
       TD1_TEXT, S1_TEXT,
-      "第二问", "1 个工具：write_file",
+      "第二问", "b.ts",
       TD2_TEXT,
       "第三问", "第三答",
       S3_TEXT,
@@ -150,7 +150,7 @@ describe("118 纯层 — resumeEntriesAnchored 按文件序交错（位置断言
     expect(idx(TD1_TEXT)).toBeGreaterThan(idx("第一答"));
     expect(idx(S1_TEXT)).toBeGreaterThan(idx(TD1_TEXT)); // 同锚点保序
     expect(idx(S1_TEXT)).toBeLessThan(idx("第二问"));
-    expect(idx(TD2_TEXT)).toBeGreaterThan(idx("1 个工具：write_file"));
+    expect(idx(TD2_TEXT)).toBeGreaterThan(idx("b.ts"));
     expect(idx(TD2_TEXT)).toBeLessThan(idx("第三问"));
     expect(idx(S3_TEXT)).toBeGreaterThan(idx("第三答"));
     expect(idx(S3_TEXT)).toBe(out.length - 1); // 尾锚点收据在投影末尾

@@ -3,9 +3,11 @@
 // 走查发现（docs/research/146-visual-walkthrough-1.md 主面问题 2）：boot 后
 // 的系统通知（workspace not trusted / 工具已加载 / 推理配置）以工程原文直出
 // ——英文原文、`mcp__X__Y` 工具名、「小精灵」内部词、`↳` 树形字符——挤在
-// 欢迎屏与输入框之间成一叠悬浮大卡。修法是输入框上方的可折叠摘要条：默认
-// 一行人话概括（图标化警告 + 计数），点开才见明细；明细里英文原文译人话、
-// 工具名收进等宽小字、内部词出清、树形字符弃用。
+// 欢迎屏与输入框之间成一叠悬浮大卡。修法经历四轮演进：可折叠摘要条（弧 A）
+// → 入会话流（弧 G ①）→ 系统信息卡（12-17 二轮）→ 12-18 用户裁定「系统
+// 消息属于是通知」——去卡片化，通知行组内每条通知一行人话（本层供给），
+// 折叠头/计数句/卡头均退役。明细里英文原文译人话、工具名收进等宽小字、
+// 内部词出清、树形字符弃用。
 //
 // 本模块只做「识别 + 翻译」，零 DOM：渲染面在 components/BootSummaryBar.tsx，
 // 语义变体沿用 notice-variant 的三态（warn/ok/info）。识别不到的未知通知
@@ -17,8 +19,8 @@
 //     只 startsWith 匹配了 base——其余变体漏翻直出。改 includes 族匹配，全部
 //     译「工作区尚未信任」+ 行动入口（action:"trust"——渲染面出 [去信任] 钮，
 //     缺席时指路文案兜底）。
-//   · 工具汇总点名：折叠行从「N 个工具已就绪」升「已加载 MiniMax 联网搜索
-//     等 N 个工具」——第一个人话名点名（mcp__ 桥名译人话，词典兜底原段）。
+//   · 工具汇总点名：主句升「已加载 MiniMax 联网搜索等 N 个工具」——第一个
+//     人话名点名（mcp__ 桥名译人话，词典兜底原段）。
 //   · 绝对路径人话：通知文本里的 /Users/…、/home/… 段换 basename（titleText
 //     存原句供渲染面悬停全路径）。
 import { classifyNotice, type NoticeVariant } from "./notice-variant.js";
@@ -27,7 +29,7 @@ import { classifyNotice, type NoticeVariant } from "./notice-variant.js";
 export interface NoticeDigest {
   /** 语义变体（warn=注意，ok=就绪回执，info=陈述）。 */
   readonly variant: NoticeVariant;
-  /** 折叠行/明细头的人话一句话。 */
+  /** 通知行的人话一句话（12-18 去卡片化起系统通知行组的一行主句）。 */
   readonly summary: string;
   /** 明细正文的人话补充句（缺席 = summary 已说全）。 */
   readonly detailText?: string;
@@ -168,59 +170,19 @@ export function digestNoticeText(text: string): NoticeDigest {
 
 /** 整份欢迎面通知的摘要汇总。 */
 export interface BootDigest {
-  /** 逐条人话摘要（输入序）。 */
+  /** 逐条人话摘要（输入序）——12-18 去卡片化后是唯一出形：系统通知行组
+   *  的行（计数聚合 readyTools/warnCount 与折叠行文案随折叠机制整体
+   *  退役——「加载了就加载了呗」，每条通知自己说话）。 */
   readonly items: readonly NoticeDigest[];
-  /** 「工具已加载」族累计的工具数（0 = 无该族通知）。 */
-  readonly readyTools: number;
-  /** 工具族第一个人话名（点名用；无工具族 → null）。146 弧 C。 */
-  readonly firstToolLabel: string | null;
-  /** warn 变体条数。 */
-  readonly warnCount: number;
 }
 
 /** 通知文本清单 → 摘要汇总。纯函数。 */
 export function digestBootNotices(texts: readonly string[]): BootDigest {
   const items: NoticeDigest[] = [];
-  let readyTools = 0;
-  let firstToolLabel: string | null = null;
-  let warnCount = 0;
   for (const t of texts) {
-    const d = digestNoticeText(t);
-    if (d.detailTools !== undefined) {
-      readyTools += d.detailTools.length;
-      if (firstToolLabel === null && d.detailTools.length > 0) {
-        firstToolLabel = humanizeToolName(d.detailTools[0]!);
-      }
-    }
-    if (d.variant === "warn") warnCount += 1;
-    items.push(d);
+    items.push(digestNoticeText(t));
   }
-  return { items, readyTools, firstToolLabel, warnCount };
-}
-
-/**
- * 折叠行的一行文案。146 弧 C：工具段点名升形——「已加载 MiniMax 联网搜索
- * 等 4 个工具」（单人「已加载 MiniMax 联网搜索」）；注意段「N 条注意」不动。
- * 空输入 → null（零通知零渲染——零噪音门）。纯函数。
- */
-export function digestCollapsedLine(d: BootDigest): string | null {
-  const parts: string[] = [];
-  if (d.readyTools > 0) {
-    parts.push(
-      d.firstToolLabel === null
-        ? `${d.readyTools} 个工具已就绪`
-        : d.readyTools > 1
-          ? `已加载 ${d.firstToolLabel}等 ${d.readyTools} 个工具`
-          : `已加载 ${d.firstToolLabel}`,
-    );
-  }
-  if (d.warnCount > 0) parts.push(`${d.warnCount} 条注意`);
-  if (parts.length === 0) {
-    // 无工具无注意，但有 info/ok 通知——仍给一行计数（内容在明细里）。
-    if (d.items.length === 0) return null;
-    return `${d.items.length} 条动态`;
-  }
-  return parts.join(" · ");
+  return { items };
 }
 
 // ---------------------------------------------------------------------------
@@ -230,8 +192,8 @@ export function digestCollapsedLine(d: BootDigest): string | null {
 /**
  * 历史通知条的展示形（146 弧 D）。复用判定记档：digestNoticeText 的词典
  * 函数（trust 族全译/工具汇总/推理配置/绝对路径压缩）**可直接复用**为翻
- * 译引擎；不能直接复用的是其 NoticeDigest 出形——那是折叠摘要条形
- * （action/detailTools 服务 BootSummaryBar 的展开明细与行动钮），历史
+ * 译引擎；不能直接复用的是其 NoticeDigest 出形——那是通知行组形
+ * （action/detailTools 服务 BootSummaryBar 的行内行动钮与工具清单），历史
  * 胶囊是单行事实记录。故写本窄适配：只取 text（人话主句）、detailText
  * （补充句，entry 无自带明细时进展开块）、title（原句——悬停可达，弧 C
  * 「全路径悬停可达」同款诚实门）；action 不带（[去信任] 是 boot 当下的

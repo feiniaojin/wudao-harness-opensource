@@ -97,9 +97,16 @@ describe("144 P3 ① — 会话列表双形收敛（SessionSidebar ↔ ResumePic
   it("空态/组头同控件同 class：弹框空行集渲染 .tree-empty「暂无会话」；日期分组渲染 .sb-g 四词", () => {
     const empty = mount(<ResumePicker rows={[]} onPick={() => {}} onCancel={() => {}} />);
     expect(empty.querySelector(".picker .tree-empty")?.textContent).toBe("暂无会话");
+    // 用户报障 12-17 修订：sessionGroup 桶界 = 本地日历日——d2 改「本地昨天
+    // 正午」构造（旧 -30h 在日历界下随跑测钟点漂桶：00:00-06:00 跑测落前
+    // 天；正午锚定任何钟点都恒昨天）。d3（恰 2 个日历日）/d4（恰 10 个）
+    // 的整日差在日历界下天然确定，随旧构造不动。
+    const yesterdayNoon = new Date();
+    yesterdayNoon.setDate(yesterdayNoon.getDate() - 1);
+    yesterdayNoon.setHours(12, 0, 0, 0);
     const days = [
       row({ id: "d1", mtime: new Date(Date.now() - 60_000).toISOString() }),
-      row({ id: "d2", mtime: new Date(Date.now() - 30 * 3600_000).toISOString() }),
+      row({ id: "d2", mtime: yesterdayNoon.toISOString() }),
       row({ id: "d3", mtime: new Date(Date.now() - 2 * 86_400_000).toISOString() }),
       row({ id: "d4", mtime: new Date(Date.now() - 10 * 86_400_000).toISOString() }),
     ];
@@ -331,6 +338,6 @@ describe("144 P3 ④ — census 扩域：全部函数体字面量（渲染内容
     expect(srcOf("components/app-consts.tsx")).toContain('"plan（只读探查：只放行读取与只读命令；完成方案后切回 accept/auto 执行）"');
     expect(srcOf("components/session-vocab.tsx")).toContain('if (text === "") return "（空会话）";');
     expect(srcOf("components/SimpleErrorCard.tsx")).toContain('"回复被截断了——内容太长，模型只写了一半。"');
-    expect(srcOf("components/ToolCallCard.tsx")).toMatch(/展开 ▾ （\$\{total\} 行）/);
+    expect(srcOf("components/ToolCallCard.tsx")).toMatch(/展开（\$\{total\} 行）/);
   });
 });

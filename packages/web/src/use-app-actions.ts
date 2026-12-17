@@ -149,7 +149,7 @@ export function useAppActions(input: AppActionsInput) {
         let imageBlocks: readonly { kind: "image"; ref: ImageAttachmentRefWire }[] | undefined;
         let fileBlocks: readonly FileBlockWire[] | undefined;
         try {
-          imageBlocks = hasImages ? (await client.attachmentSave(images!)).map((ref) => ({ kind: "image" as const, ref })) : undefined;
+          imageBlocks = hasImages ? (await client.attachmentSave(images)).map((ref) => ({ kind: "image" as const, ref })) : undefined;
         } catch (e: unknown) {
           // r5 P4: the store's admission failures (TOO_MANY_IMAGES /
           // IMAGES_TOO_LARGE) map to Chinese with the code in parens; every
@@ -158,7 +158,7 @@ export function useAppActions(input: AppActionsInput) {
           return false;
         }
         try {
-          fileBlocks = hasFiles ? await client.fileSave(files!) : undefined;
+          fileBlocks = hasFiles ? await client.fileSave(files) : undefined;
         } catch (e: unknown) {
           notify(`文件发送失败：${fileSendErrorText(e instanceof Error ? e.message : String(e))}`, "warn");
           return false;
@@ -195,7 +195,8 @@ export function useAppActions(input: AppActionsInput) {
   const onSubmitRef = useRef(onSubmit);
   onSubmitRef.current = onSubmit;
   const onErrorAction = useCallback((text: string): void => {
-    onSubmitRef.current(text);
+    // void：onSubmit 可能返回 Promise（draft lease），此处显式弃值不悬挂。
+    void onSubmitRef.current(text);
   }, []);
 
   // M63 §D: the simple approval card's buttons land here (same op the modal

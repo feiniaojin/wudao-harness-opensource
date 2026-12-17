@@ -276,33 +276,32 @@ const BOOT_HISTORY: readonly HistoryEntry[] = [
   { kind: "notice", text: WS_SWITCH_NOTICE },
 ];
 
-describe("148 弧 F ③④⑤：buddy 欢迎态摘要条 + 工作目录行去冗余 + warn 独立成色", () => {
-  it("buddy + 空会话 + boot 通知：摘要条在会话流内（warn 变体）、史区零通知胶囊、工程原文不直出", () => {
+describe("148 弧 F ③④⑤：buddy 欢迎态系统通知行组 + 工作目录行去冗余 + warn 独立成色", () => {
+  it("buddy + 空会话 + boot 通知：系统通知行组在 hero 收尾（warn 行独立成色）、史区零通知胶囊、工程原文不直出", () => {
     const c = mount(<ChatColumn {...chatColumn({ history: BOOT_HISTORY })} />);
-    const bar = c.querySelector(".chat .bootbar") as HTMLElement;
-    expect(bar).not.toBeNull();
-    expect(bar.getAttribute("data-variant")).toBe("warn"); // ⑤ 信任警示 → warn 独立成色行
+    const card = c.querySelector(".chat .sysnotes") as HTMLElement;
+    expect(card).not.toBeNull();
+    expect(c.querySelector('.sys-note[data-variant="warn"]')).not.toBeNull(); // ⑤ 信任警示 → warn 独立成色行
     // 弧 G ①（Task 2）：入流同律（高级面/简洁面同位）——composer 片段
-    // （.inputarea 一侧）不再有摘要条。
+    // （.inputarea 一侧）不再有系统信息卡。
     const input = c.querySelector(".inputarea") as HTMLElement;
     expect(input).not.toBeNull();
-    expect(input.parentElement?.querySelector(":scope > .bootbar")).toBeNull();
+    expect(input.parentElement?.querySelector(":scope > .sysnotes")).toBeNull();
     expect(c.querySelector(".chat .notice-bub")).toBeNull();
     expect(c.textContent).not.toContain("workspace not trusted");
   });
 
-  it("④ 工作目录行并入摘要条明细：括号冗余「mengshuling-pro (mengshuling-pro)」根治", () => {
+  it("④ 工作目录行并入系统通知行组（12-18 行组直出）：括号冗余「mengshuling-pro (mengshuling-pro)」根治", () => {
     const c = mount(<ChatColumn {...chatColumn({ history: BOOT_HISTORY })} />);
-    click(c.querySelector(".bootbar-head"));
-    const detail = c.querySelector(".bootbar-detail") as HTMLElement;
-    expect(detail).not.toBeNull();
-    expect(detail.textContent).toContain("工作目录已切换 → mengshuling-pro");
-    expect(detail.textContent).not.toContain("mengshuling-pro (mengshuling-pro)"); // 走查原文不再现
-    expect(detail.textContent).not.toContain("~"); // 全路径不直出（title 悬停可达）
-    const item = [...detail.querySelectorAll(".bootbar-item")].find((i) =>
+    const card = c.querySelector(".sysnotes") as HTMLElement;
+    expect(card).not.toBeNull();
+    expect(card.textContent).toContain("工作目录已切换 → mengshuling-pro");
+    expect(card.textContent).not.toContain("mengshuling-pro (mengshuling-pro)"); // 走查原文不再现
+    expect(card.textContent).not.toContain("~"); // 全路径不直出（title 悬停可达）
+    const item = [...card.querySelectorAll(".sys-note")].find((i) =>
       (i.textContent ?? "").includes("工作目录已切换"),
     ) as HTMLElement;
-    expect(item?.querySelector(".bootbar-item-line")?.getAttribute("title")).toBe(WS_SWITCH_NOTICE); // 原句悬停可达
+    expect(item?.querySelector(".sys-note-line")?.getAttribute("title")).toBe(WS_SWITCH_NOTICE); // 原句悬停可达
   });
 
   it("④ 纯函数钉：digestNoticeText 的切换族 + 历史条渲染期人话同形", () => {
@@ -467,8 +466,11 @@ describe("148 弧 F ⑧⑨：语言分节与档名/文案收口", () => {
     expect(setrow.querySelector(".setrow-title")?.textContent).toBe("回答与思考语言");
     const chip = setrow.querySelector("button.chip.lang") as HTMLElement;
     expect(chip.textContent).toContain("自动 · 英文"); // 恒显当前值（回答 · 思考）
-    expect(chip.querySelectorAll("svg").length).toBe(0); // globe（⊕ 读形）退役——▾ 是唯一记号
-    expect(chip.querySelector(".caret")?.textContent).toBe("▾");
+    // 用户裁定 12-18 全局禁文本三角字形：▾ 字符退役——caret 槽唯一记号
+    // 换 chevron 图标（globe ⊕ 读形仍退役，svg 恰一枚且在 caret 槽）。
+    expect(chip.querySelectorAll("svg").length).toBe(1);
+    expect(chip.querySelector(".caret svg")).not.toBeNull();
+    expect(chip.querySelector(".caret")?.textContent).toBe("");
   });
 
   it("「chip 切」句式补全 + 半全角标点归一钉（设置页归约面）", () => {

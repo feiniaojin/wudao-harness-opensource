@@ -34,7 +34,8 @@
 .ide-cell.ide-right > .chat { flex: 1; min-height: 0; }
 
 /* The 16px collapse toggles — straddling each panel's inner boundary
-   (±8px), vertically pinned near the top; ▸ collapsed / ◂ expanded. */
+   (±8px), vertically pinned near the top; chevron icons point away from
+   the surviving content（用户裁定 12-18 全局禁文本三角字形——▸/◂ 字符退役）. */
 .ide-toggle {
   position: absolute;
   top: 10px;
@@ -59,8 +60,8 @@
 .ide-toggle:hover { background: var(--surface-2); color: var(--text-1); }
 .ide-toggle[data-side="left"] { left: max(calc(var(--tree-w, 240px) - 8px), 0px); }
 .ide-toggle[data-side="right"] { right: max(calc(var(--chat-w, 400px) - 8px), 0px); }
-/* M75-ux2 §3: the collapsed center's ▸ sits just right of the tree column
-   (clear of the left toggle by its own 12px offset). */
+/* M75-ux2 §3: the collapsed center's chevron sits just right of the tree
+   column (clear of the left toggle by its own 12px offset). */
 .ide-toggle[data-side="center"] { left: max(calc(var(--tree-w, 240px) + 12px), 12px); }
 
 /* The 4px col-resize drag strips on the side panels' inner edges (spec §1:
@@ -82,8 +83,8 @@
 /* --- M78-buddy §1/§5 (spec §1/§5): the Buddy 模式 two-panel shell — a
    260px session sidebar beside the SAME conversation column the advanced
    shell renders. No IDE panels, no drag handles (a one-line-row list has
-   no reflow to protect); the ◂ collapse toggle rides the grid like the
-   IDE's, positioning off --buddy-w instead of --tree-w. --- */
+   no reflow to protect); the chevron collapse toggle rides the grid like
+   the IDE's, positioning off --buddy-w instead of --tree-w. --- */
 .buddy {
   flex: 1;
   min-height: 0;
@@ -116,16 +117,18 @@
 .buddy-cell.buddy-main { position: relative; }
 .buddy-toggle { left: max(calc(var(--buddy-w, 260px) - 8px), 0px); }
 
-/* 弧 J（缺陷 2）——输入卡左右沟对齐会话流档：窄窗走查实见输入卡全出血
-   （左缘 0px 贴住 sb 分隔线、右缘 0px 贴窗缘；上方 .chat 内容却内收
-   sp-4），发送钮的内收又让右缘光学上读作留白——两侧沟不对称的观感来
-   源。修法：inputarea 侧 padding 归 sp-4（与 .chat 的 padding-inline 同
-   档 token），卡缘=会话流内容缘，左右沟同档对称；高级面（.ide-right）
-   同款结构同病（其 chat 列同 padding sp-4、卡同全出血），同修。宽窗（12-17
-   报障根治）：帽上移到 .inputarea（20-composer 的域规则——与 .chat 同
-   width/max-width/margin 三件、同包含块），卡缘恒等于 .chat 内容缘。 */
+/* 用户报障 12-17 对齐终规格：卡=面板缘——输入卡的左右缘与会话面板
+   （.chat 可见背景，即其盒缘）重合（±1px），消息文字保留 .chat 自己的
+   sp-4 内边距（正常排版边距，不动）。沿革：弧 J（缺陷 2）曾把 inputarea
+   侧 padding 归 sp-4（卡缘=会话流内容缘）；00c4f67b 再把帽上移到
+   .inputarea（20-composer 的域规则——与 .chat 同 width/max-width/margin
+   三件、同包含块）。终规格两功皆留、侧 padding 归零：帽三件保证
+   .inputarea 盒与 .chat 盒恒同宽同位，padding 归零让 .composer 满填其
+   盒 ⇒ 卡缘=.chat 盒缘（探针九宫 dL/dR=0）。simple 壳域互斥零涉
+   （其沟由 .simple 容器提供，.simple .inputarea padding-inline:0 覆写
+   不受本规则辖）。 */
 .buddy .inputarea,
-.ide-cell.ide-right .inputarea { padding-inline: var(--sp-4); }
+.ide-cell.ide-right .inputarea { padding-inline: 0; }
 
 /* The sidebar interior (T8 墨线 §3): 「新对话」 the first citizen (28px +
    IconPlus + hairline), the 26px compact search row, the date-grouped 28px

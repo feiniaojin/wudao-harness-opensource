@@ -22,7 +22,7 @@ import { PET_SKIN_SHEETS } from "./skins/index.js";
 // 模块：零 App 依赖，ime-guard 同款先例——ω99-97 隔离钉的是主壳 App/styles.css，
 // 不是 components/ 下的叶子）。EFFORT_LEVELS 与主窗供应商绑定选择器同一事实源
 // （宠物窗无 WS 拿不到 settings 快照的 efforts 能力表，常量档位是降级面）。
-import { IconBolt, IconFile, IconFolder, IconPlus } from "../components/icons.js";
+import { IconBolt, IconChevronDown, IconFile, IconFolder, IconPlus } from "../components/icons.js";
 import { Icon } from "../components/Icon.js";
 import { EFFORT_LEVELS } from "../components/provider-detail-fields.js";
 import { imeEnd, imeStart, imeSwallows, type ImeGuardState } from "../components/ime-guard.js";
@@ -726,7 +726,7 @@ export function Bubble(props: BubbleProps) {
             onClick={() => openToolbarMenu("model")}
           >
             <span className="pet-chip-label">{toolbarModel ?? "模型"}</span>
-            <span className="pet-caret" aria-hidden={true}>▾</span>
+            <span className="pet-caret" aria-hidden={true}><IconChevronDown size={11} /></span>
           </button>
           {toolbarMenu === "model" && (
             <div className="pet-menu" role="menu" aria-label="模型" data-toolbar-model-menu="">
@@ -787,7 +787,7 @@ export function Bubble(props: BubbleProps) {
           >
             <IconBolt size={11} />
             <span className="pet-chip-label">{toolbarEffort ?? "思考"}</span>
-            <span className="pet-caret" aria-hidden={true}>▾</span>
+            <span className="pet-caret" aria-hidden={true}><IconChevronDown size={11} /></span>
           </button>
           {toolbarMenu === "effort" && (
             <div className="pet-menu" role="menu" aria-label="思考深度" data-toolbar-effort-menu="">
@@ -819,7 +819,7 @@ export function Bubble(props: BubbleProps) {
           >
             <IconFolder size={11} />
             <span className="pet-chip-label">{toolbarWorkspace ?? "工作区"}</span>
-            <span className="pet-caret" aria-hidden={true}>▾</span>
+            <span className="pet-caret" aria-hidden={true}><IconChevronDown size={11} /></span>
           </button>
           {toolbarMenu === "workspace" && (
             <div className="pet-menu" role="menu" aria-label="工作区" data-toolbar-workspace-menu="">
@@ -1005,16 +1005,16 @@ export function Bubble(props: BubbleProps) {
             {held.selection.text}
           </div>
           <div className="pet-bubble-selection-actions" data-selection-actions="">
-            <button type="button" data-selection-translate="" disabled={selectionSent} onClick={() => sendSelectionPrompt(translatePrompt(held.selection!.text))}>
+            <button type="button" data-selection-translate="" disabled={selectionSent} onClick={() => sendSelectionPrompt(translatePrompt(held.selection.text))}>
               翻译
             </button>
-            <button type="button" data-selection-explain="" disabled={selectionSent} onClick={() => sendSelectionPrompt(explainPrompt(held.selection!.text))}>
+            <button type="button" data-selection-explain="" disabled={selectionSent} onClick={() => sendSelectionPrompt(explainPrompt(held.selection.text))}>
               解释
             </button>
             {/* ω99-113 第五路：划的是网址 → 多出「读这个网页」chip（复用既有
                 chip 样式与提交车道，话术走 urlPrompt；非 URL 不出现）。 */}
             {isUrlSelection(held.selection.text) && (
-              <button type="button" data-selection-url="" disabled={selectionSent} onClick={() => sendSelectionPrompt(urlPrompt(held.selection!.text))}>
+              <button type="button" data-selection-url="" disabled={selectionSent} onClick={() => sendSelectionPrompt(urlPrompt(held.selection.text))}>
                 读这个网页
               </button>
             )}

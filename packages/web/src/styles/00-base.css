@@ -366,6 +366,145 @@ summary:active, [role="button"]:active {
 /* power（力量形态）帧 1:1：16×16 方盒零形变直出，无需几何覆写 */
 [data-pet-skin="power"] .sig-avatar { background-image: url("/pet/skin-power.png"); }
 
+/* --- 用户裁定 12-18 方案 B：系统通知行组 = 通栏浅灰底行 + 点击展开 ---
+   三原型（/tmp/sysmsg-variants.html）用户选定 B 案，并补一条交互：默认只
+   显示一行（超长截断省略号），点该行 toggle 展开完整信息。前一轮的
+   wash 底 + --elev-2 阴影整体退役（用户裁定「阴影退役」）——每条通知 =
+   占满行宽的浅灰底行（原型 --pill 族映射到既有 surface-2 令牌：浅/深
+   各取其档）+ 小圆角（radius-sm，6-8 档的令牌位）；
+   **无边框、无阴影、无浮卡**。展开态底色深半档（--hover 洗叠在
+   surface-2 上——灰族内半步，暗色侧按其惯用亮半档；零 color-mix，线性
+   渐变叠洗是既有手法）。行面（.sys-note-line）是原生按钮：单行
+   nowrap+ellipsis，展开态 natural 换行；行尾右贴「展开/收起」指示
+   （.sys-note-toggle，用户裁定 12-18）；明细区（.sys-note-detail）多行
+   自然撑高——注释 caption 档、mcp__ 桥名 mono 清单逐行列出、trust 行动
+   钮 warn 描边克制形。warn 行琥珀成色（工具卡 err 纪律同源）。hero 挂载
+   位继承 text-align:center——行内左对齐（不随欢迎文案居中）；通栏 =
+   align-self:stretch 占满 hero 行宽。零通知零渲染。 */
+.sysnotes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1); /* 行间小距——通知逐行排，不用发丝分界线 */
+  margin-top: var(--sp-3); /* 与 hero 收尾上方成员的呼吸（hero-await 同档） */
+  align-self: stretch; /* 通栏（原型 .b 段 display:block 的满行宽）：hero 居中轴上占满行宽 */
+  font-family: var(--font);
+  text-align: left;
+}
+/* 方案 B 的行：底在行上（组容器无底无框无影）。border:0 是**无边框**的
+   显式声明（B 案成文——行不是卡，负向钉的落点），非消费面成文律。 */
+.sysnotes .sys-note {
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  padding: var(--sp-1) var(--sp-2);
+  border: 0; /* 无边框（方案 B：无边框、无阴影、无浮卡） */
+  border-radius: var(--radius-sm); /* 8px——用户裁定 6-8 档的令牌位 */
+  background: var(--surface-2); /* 浅灰底：--pill 族映到 surface-2（浅/深各取其档） */
+}
+/* 展开态：底色深半档（灰族内）——--hover 洗叠在 surface-2 上（alpha 洗
+   的既有消费法；暗色侧 --hover 是亮洗=其半步惯用方向）。无新结构。 */
+.sysnotes .sys-note[data-open] {
+  background: linear-gradient(var(--hover), var(--hover)), var(--surface-2);
+}
+/* 行面：flex 行 = 主句截断区（.sys-note-main，flex:1 + min-width:0 让
+   ellipsis 生效）+ 行尾右贴件（flex:none 不参与截断区）。可展开行（有
+   隐藏载荷——工具清单/实质补充句）= 原生按钮（键盘 Enter/Space 可达；
+   aria-expanded 在组件侧）+ 行尾「展开/收起」指示（用户裁定 12-18——
+   ▸/▾ 字形被否「太难看太小气」→ caption 档灰字）；**纯摘句行 = 纯静态
+   文字**（两报障定则「有隐藏载荷才展开」，字数阈值退役）：DIV 非按钮、
+   零指针零展开语义，trust 行动钮是唯一的行内右贴件（.sys-act 例外直
+   出）。按钮重置（border/bg/padding）后只留文字色；指针只在按钮形态上。 */
+.sysnotes .sys-note-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-1); /* 4px 栅格（tokens-conformance 间距字面量门） */
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  text-align: left;
+  cursor: default; /* 短行纯静态（追报裁定）：零指针；指针只在按钮形态 */
+}
+.sysnotes button.sys-note-line {
+  cursor: pointer; /* 可展开的长行才是指针（点击 toggle） */
+}
+/* 主句截断区（flex 拆分前 .sys-note-line 上的截断三件套迁此）：默认只
+   显示一行（nowrap + ellipsis），展开态自然换行显完整内容。 */
+.sysnotes .sys-note-main {
+  flex: 1 1 auto;
+  min-width: 0; /* flex 子项默认 min-width:auto 会顶开容器、掐死 ellipsis */
+  white-space: nowrap; /* 默认只显示一行 */
+  overflow: hidden;
+  text-overflow: ellipsis; /* 超长截断省略号 */
+}
+.sysnotes .sys-note[data-open] .sys-note-main {
+  white-space: normal; /* 展开态：完整内容自然换行 */
+  overflow-wrap: anywhere;
+}
+/* 展开指示（用户裁定 12-18 + 两报障定则）：**只在有隐藏载荷的行**（组
+   件侧 sysRowExpandable 判定——工具清单/实质补充句；纯摘句行零渲染）；
+   行尾右贴、不参与截断区；caption 档 + 降一档灰（指示是 chrome 不是内
+   容——warn 行主句琥珀，指示中性灰）。 */
+.sysnotes .sys-note-toggle {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+}
+/* 纯摘句行的行内右贴件（配套裁定）：trust [去信任] 钮免展开直出行内
+   （上下文限定 .sys-note-line 内——展开态明细区的 .sys-act 在
+   .sys-note-detail 下不受影响，保明细形态的顶距）；行动钮缺席时的行内
+   指路小字同位（caption + 降一档灰，与指示同皮）。 */
+.sysnotes .sys-note-line .sys-act {
+  flex: none;
+  margin: 0;
+}
+.sysnotes .sys-note-hint {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+}
+.sysnotes .sys-note[data-variant="warn"] .sys-note-line { color: var(--warn); }
+.sysnotes .sys-note-text { margin: var(--sp-1) 0 0; color: var(--text-3); font-size: var(--fs-caption); line-height: 1.5; }
+/* 146 弧 C（复走查 1）：trust 警告族的行动入口——[去信任] 小钮（warn 描边
+   透明底，克制形；hover 走 surface-2 底——引擎红线零 color-mix）。展开态
+   明细区里独占一行（主句已自然换行收全）。 */
+.sysnotes .sys-act {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  margin: var(--sp-1) 0 0;
+  border: 1px solid var(--warn);
+  color: var(--warn);
+  background: transparent;
+  border-radius: var(--radius-sm);
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-caption);
+  line-height: 1.6;
+  cursor: pointer;
+}
+.sysnotes .sys-act:hover { background: var(--surface-2); }
+.sysnotes .sys-act:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
+/* 工具名 mono 清单（用户裁定 12-18 方案 B）：逐行列出（不再 flex-wrap 抢
+   行）——mcp__ 桥名收进等宽小字（mono + caption 档），机器语不与人话主
+   句同行；展开态里完整可见，单行态不占行。 */
+.sysnotes .sys-tools {
+  list-style: none;
+  margin: var(--sp-1) 0 0;
+  padding: 0;
+  padding-left: var(--sp-3);
+  display: flex;
+  flex-direction: column; /* 逐行列出 */
+  gap: var(--sp-1); /* 4px 栅格（tokens-conformance 间距字面量门） */
+}
+.sysnotes .sys-tool {
+  font-family: var(--mono);
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 /* 悟道品牌弧（09-15 用户令：悟文字图标→透明底小精灵）——断连卡 logo
    换精灵帧，复用 275 单帧裁切家族（200% auto 取左帧、肤随 data-pet-skin、
    裸帧直出无框线——276 无框化先例）。帧宽高比 390×238≈1.64：64×39 整帧零裁。
@@ -546,6 +685,15 @@ summary:active, [role="button"]:active {
 .notice-bub[data-receipt="stats"]::before,
 .notice-bub[data-receipt="stats"]::after { content: none; }
 .entry-notice[data-receipt="stats"] { padding: 0; }
+/* 用户报障 12-17（横线太多）：stats 行紧跟 reply 回合时（JS 判前驱行挂
+   data-after-reply——CSS 相邻选择器跨不过 .entry 包裹与 entry-gap）——上方
+   .reply-meta 已画过同一条回合收尾细线，stats 自己的上缘线退役（相邻
+   meta 族只留组顶一条线，不再 ·16.0s 上下双线）。 */
+.entry-notice[data-after-reply] .notice-bub[data-receipt="stats"] {
+  border-top: 0;
+  margin-top: calc(var(--sp-1) / 2);
+  padding-top: 0;
+}
 .notice-bub[data-variant="warn"] { color: var(--warn); }
 .notice-bub[data-variant="ok"] { color: var(--ok); }
 
@@ -826,3 +974,76 @@ button.inject-head { cursor: pointer; }
    增量，选择器用既有壳类。 */
 .simple, .buddy, .ide { animation: face-in var(--dur-med) var(--ease); }
 @keyframes face-in { from { opacity: 0; transform: translateY(4px); } }
+
+/* —— 弧 T2 用户裁定 12-17 官网视觉语言：排印与密度层（加法覆写块）——
+   00-base 的既有规则主权在并行车道（史位/侧栏），本弧按「只加规则不改
+   既有行」纪律以 later-wins 覆写生效；decl() 首匹配缝读到的仍是上方
+   基线声明，受影响的解析钉（arc116b 的 .msg-user / design-language 的
+   .md）已随源改为源正则钉。
+
+   区块呼吸（官网「块间 24px」节奏上调一档，全走 token 档位）：
+   · 回合起点 .msg-user margin-top sp-3→sp-4（合成回合距 40px）
+   · 条目分隔 .entry-gap min-height sp-2→sp-3
+   · 回合收尾 .reply-meta 上距 sp-3→sp-4；耗时/降级作答=机器计量行，
+     一并入 mono 档（数字统计等宽；CJK 由 mono 栈平台回落系统字，
+     人话形态不变——statusline「人话用人字」律按段成立）
+   · markdown 块距 .md gap sp-3→sp-4：段距合成 16+8（.md-para
+     margin-bottom 不动）= 24px，恰落官网「块间 24px」档
+   · 代码块灰带头 .pre-head 纵距 sp-1→sp-2；带头的 .pre-copy 避让距
+     sp-8→sp-8+sp-2（头高 ≈ caption×1.72 + sp-2×2 ≈ 35px，旧 32px 顶距
+     会叠上带头下缘 3px） */
+.msg-user { margin-top: var(--sp-4); }
+.entry-gap { min-height: var(--sp-3); }
+.reply-card .reply-meta { margin-top: var(--sp-4); font-family: var(--mono); }
+.md { gap: var(--sp-4); }
+.pre-head { padding: var(--sp-2) var(--sp-3); }
+.pre.has-pre-head .pre-copy { top: calc(var(--sp-8) + var(--sp-2)); }
+
+/* 数字统计等宽（弧 T2）：耗时回执行=机器计量行——数字/单位入 mono 档；
+   event 恢复回执=人话事件行（↩ 已恢复…），不在此列。 */
+.notice-bub[data-receipt="stats"] { font-family: var(--mono); }
+
+/* —— 弧 T5 用户裁定 12-17 会话流主题色（加法覆写块）——
+   官网视觉语言的会话流收口：用户气泡升 accent 语义（官网最大视觉锚点
+   是绿色用户块）、成功回执带主题色 tint 带、代码块头部语言标签。
+   与 T2 块同纪律：只加规则不改既有行，later-wins 生效；decl() 首匹配
+   读基线，受影响解析钉（arc116b/flow-visual 的气泡、omega99-275 的
+   浅色气泡对）已随源改为源正则钉/新字面量对。色彩纪律：全部走既有
+   令牌（accent/accent-ink/accent-weak/ok），tokens.css 零改动。
+
+   ① 用户气泡（.msg-user .bub）：surface-2 中性轻底 → accent 实底 +
+   accent-ink——官网 .bubble.user 同形（jade 底 + 白字）。ink-on-accent
+   对比由 tokens-contrast 的「14px 用户气泡」门执法（六 accent×主题组合
+   全 ≥4.5：light 5.38 / dark 6.07）。实底青玉配额：+1 位由
+   button.wudao.primary:disabled 的字节冗余退役让渡（10-toolcards 注记），
+   总数仍 ≤12。排队态（data-queued=未送达）回落中性轻底 + 虚线描边——
+   「已送达=绿块、未送达=灰块」是诚实的状态语言。 */
+.msg-user .bub { background: var(--accent); color: var(--accent-ink); }
+.msg-user[data-queued] .bub { background: var(--surface-2); color: var(--text-2); }
+
+/*   ② 成功回执 tint 带：ok 变体单行通知（已复制/已删除会话类）从「绿字
+   细线行」升 accent-weak tint 带 + radius-md——官网 .test-strip 的浅调
+   绿带语言（accent-weak ≈ 官网浅调底的 alpha 对偶，T1 注记）。深绿字
+   用 --ok（门内取值：accent 作字在 weak 洗面上差半档，ok 在两主题洗面
+   合成色上 5.38/8.33）；变体色仍由基线规则（var(--ok)）承担，本块
+   只加底与几何。发丝线 ::before/::after 在带形退役（带自成边界）。
+   豁免三形：多行数据块（data-multiline 的 surface-2 mono 卡，列对齐
+   优先）、组胶囊成员（.notice-cluster 的安静胶囊）、stats/event 回执
+   （弧 L 用户裁定的安静形，不动）。warn 保持琥珀细线行、info 中性
+   灰——本弧只给成功态上色。 */
+.notice-bub[data-variant="ok"]:not([data-multiline]) {
+  background: var(--accent-weak);
+  border-radius: var(--radius-md);
+  padding: var(--sp-1) var(--sp-3);
+  width: fit-content;
+}
+.notice-bub[data-variant="ok"]:not([data-multiline])::before,
+.notice-bub[data-variant="ok"]:not([data-multiline])::after { content: none; }
+.notice-cluster .notice-bub[data-variant="ok"] { background: none; padding: 0; }
+
+/*   ③ 代码块头部：文件名与行号成组居左（行号是文件的属性，不是右缘
+   伴），语言标签 .pre-lang 右缘（mono+灰——.pre-head 基线已带，这里只
+   排位）。bare 代码块带语言围栏时也起头（markdown.tsx 同批），复制钮
+   随 has-pre-head 下移避让照旧。 */
+.pre-head { justify-content: flex-start; gap: var(--sp-2); }
+.pre-lang { margin-left: auto; }

@@ -57,7 +57,7 @@ import { useHistoryTailWindow, historyHydrateLabel } from "../use-history-hydrat
 type ToolEntry = Extract<HistoryEntry, { kind: "tool" }>;
 type NoticeEntry = Extract<HistoryEntry, { kind: "notice" }>;
 
-export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, onOpenFile, forkN, fork, onForkTurn, notify, running, showSigName }: {
+export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, onOpenFile, forkN, fork, onForkTurn, notify, running, showSigName, statsAfterReply }: {
   entry: HistoryEntry;
   /** statecover B1 — the error entry's recovery lane. When wired (the App
    *  passes its submit seam with a STABLE identity), an actionable recovery
@@ -90,6 +90,9 @@ export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, on
   running?: boolean;
   /** 墨玉 §D6：true 才显示署名名（会话首回合；其余回合只留头像）。 */
   showSigName?: boolean;
+  /** 用户报障 12-17（横线太多）：本条 stats 回执紧跟 reply 回合——上缘细线
+   *  退役（.reply-meta 已画过回合收尾线，相邻 meta 族只留组顶一条）。 */
+  statsAfterReply?: boolean;
 }): React.JSX.Element {
   switch (entry.kind) {
     case "user":
@@ -142,7 +145,7 @@ export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, on
       // 设计语言。0.3.9（用户裁定边界）：胶囊专属 harness 内部状态
       // （与模型上下文无关）；模型可见的注入上下文（card:true）走
       // 回复卡——它是对话内容，不是游离在会话之外的机器文本。
-      return entry.card === true ? <InjectedCard entry={entry} /> : <NoticeBubble entry={entry} />;
+      return entry.card === true ? <InjectedCard entry={entry} /> : <NoticeBubble entry={entry} statsAfterReply={statsAfterReply} />;
     case "divider":
       return <div className="entry-divider">{`${SEP}${SEP} ${entry.text} ${SEP}${SEP}`}</div>;
     case "error": {
@@ -218,7 +221,10 @@ function UserTurn({ entry, fork, forkN, onForkTurn, notify }: {
                   className="bub-act"
                   onClick={async () => {
                     const ok = await copyToClipboard(entry.text);
-                    if (ok) notify("已复制");
+                    // 弧 T5 用户裁定 12-17 会话流主题色：成功回执显式 ok
+                    // 变体——「已复制」走绿 tint 带（00-base T5 块）；失败
+                    // 仍 warn 琥珀细线行。
+                    if (ok) notify("已复制", "ok");
                     else notify("剪贴板不可用", "warn");
                   }}
                 >
@@ -290,7 +296,7 @@ const noticeOf = (entry: NoticeEntry): ClassifiedNotice => {
   return stamped.variant !== undefined ? { variant: stamped.variant, text: entry.text } : classifyNotice(entry.text);
 };
 
-function NoticeBubble({ entry }: { readonly entry: NoticeEntry }): React.JSX.Element {
+function NoticeBubble({ entry, statsAfterReply }: { readonly entry: NoticeEntry; readonly statsAfterReply?: boolean }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   // 146 走查弧 D（终审验证说明的后续）：渲染期人话——旧英文 boot 史条过
   // boot-digest 词典换人话形（append-only：盘上原文不动，原句经 title 悬停
@@ -323,7 +329,7 @@ function NoticeBubble({ entry }: { readonly entry: NoticeEntry }): React.JSX.Ele
   const notice = noticeOf(entry);
   const receipt = receiptKind(notice.text);
   return (
-    <div className="entry-notice" data-receipt={receipt ?? undefined}>
+    <div className="entry-notice" data-receipt={receipt ?? undefined} data-after-reply={statsAfterReply === true && receipt === "stats" ? "" : undefined}>
       <span
         className="notice-bub"
         data-variant={notice.variant}
@@ -729,6 +735,15 @@ export const HistoryList = React.memo(function HistoryList({ history, onAction, 
                        *  (the shared EditCard's ◐/✓) — other rows render
                        *  undefined and bail as before. */
                       running={runningEditPaths !== undefined && row.entry.kind === "edit" ? runningEditPaths.has(row.entry.path) : undefined}
+                      /* 用户报障 12-17（横线太多）：stats 回执紧跟 reply 回合时
+                       * 去自己的上缘细线（.reply-meta 已画）。 */
+                      statsAfterReply={
+                        row.entry.kind === "notice"
+                        && receiptKind(row.entry.text) === "stats"
+                        && vi > 0
+                        && visible[vi - 1] !== undefined
+                        && (visible[vi - 1] as { kind?: string }).kind === "assistant"
+                      }
                     />}
             </div>
           </React.Fragment>

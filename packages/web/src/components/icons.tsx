@@ -68,6 +68,16 @@ export function IconChevronRight(props: { size?: 16 | 13 | 11; className?: strin
   );
 }
 
+// 用户裁定 12-18 全局禁文本三角字形：◂ 折叠钮从字符换图标（与 Right 成
+// 镜像对——FileTree/SessionSidebar 的 caret 对同族）。
+export function IconChevronLeft(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <path d="M15 6l-6 6 6 6" />
+    </svg>
+  );
+}
+
 export function IconChevronDown(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
   return (
     <svg {...base(props)}>

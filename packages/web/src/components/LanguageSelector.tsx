@@ -16,6 +16,7 @@
 // 退役（⊕ 与 ▾ 叠用；第四套选中语法消失——选中语法收敛 selection token）。
 import { useEffect, useRef, useState } from "react";
 import type { LanguageKnob } from "../protocol.js";
+import { IconChevronDown } from "./icons.js";
 
 type ReplyMode = "auto" | "on" | "off";
 type ReasoningMode = "auto" | "zh" | "en" | "off";
@@ -120,7 +121,8 @@ export function LanguageSelector({
         }}
       >
         {`${replyLabel(v.reply)} · ${reasoningLabel(v.reasoning)}`}
-        <span className="caret" aria-hidden={true}>▾</span>
+        {/* 用户裁定 12-18 全局禁文本三角字形：▾ 字符退役 → 下拉指示图标 */}
+        <span className="caret" aria-hidden={true}><IconChevronDown size={11} /></span>
       </button>
       {open ? (
         <div className="menu lang-menu" role="menu" aria-label="语言">

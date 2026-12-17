@@ -282,7 +282,7 @@ export function ComposerMore(props: ComposerMoreProps): React.JSX.Element {
           {showEffort ? (
             <>
               <div className="lang-head" data-section="effort">思考强度</div>
-              {efforts!.map((level) => {
+              {efforts.map((level) => {
                 const selected = level === (effort ?? null);
                 return (
                   <button

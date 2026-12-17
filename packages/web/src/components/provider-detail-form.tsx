@@ -12,6 +12,7 @@ import { useState } from "react";
 import type { ProviderCard, UiClient } from "../protocol.js";
 import type { PullCandidate } from "./provider-detail-fields.js";
 import { errText } from "./provider-detail-fields.js";
+import { IconChevronDown } from "./icons.js";
 
 /** The form field primitive: label left, control slot right（.detail-field
  *  是 2026-12-01 provider-page rebuild 的字段形——本基元只收编包装，不改
@@ -32,7 +33,7 @@ export function DetailField(props: {
 }
 
 /** The「模型」段——row list（name + ctx + ✕，纯信息维护）+ 拉取先行的添加流
- *  （用户指令 12-17：常驻添加行退役，默认只有「拉取模型 ▾」入口钮；/models
+ *  （用户指令 12-17：常驻添加行退役，默认只有「拉取模型」入口钮；/models
  *  候选菜单里选一个即直接成行——「先拉取，然后再添加，然后再展示在已添加
  *  模型中」）。手动输入降为次级路径：菜单里的「手动输入…」选项展开那行手输
  *  （提交后收回）；拉取失败（端点无 /models）时菜单给「手动输入…」退路——
@@ -167,7 +168,7 @@ export function ModelManagerSection(props: {
         );
       })}
       {rows.length === 0 && !manualOpen ? <div className="model-empty muted">{"尚未配置模型 —— 先「拉取模型」，或手动输入"}</div> : null}
-      {/* 用户指令 12-17：添加行默认退役——默认只有「拉取模型 ▾」入口钮
+      {/* 用户指令 12-17：添加行默认退役——默认只有「拉取模型」入口钮
           （无模型时零空输入框在场）；手输行仅在菜单「手动输入…」选中后展开。 */}
       {manualOpen ? (
         <div className="model-add">
@@ -227,7 +228,9 @@ export function ModelManagerSection(props: {
             disabled={pulling || isCreate}
             onClick={togglePull}
           >
-            {"拉取模型 ▾"}
+            {"拉取模型"}
+            {/* 用户裁定 12-18 全局禁文本三角字形：▾ 字符退役 → 下拉指示图标 */}
+            <IconChevronDown size={11} />
           </button>
         </div>
       )}

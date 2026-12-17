@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 // ω99-275: #12 — 三合一收据（用户令 09-10「浅色气泡太深 / 助手头像换小精灵
 // / 主窗切主题小精灵也切」）：
-// ① 浅色用户气泡（2026-12-10 final-fix 起＝D 语言 surface-2/text-2）：
-//    浅色对对比度 ≥4.5:1（hex 字面量直算）；--bubble-user-* 令牌对已整体
-//    退役（见下方「不还魂」钉）。
+// ① 浅色用户气泡（弧 T5 用户裁定 12-17 起＝accent 实底 + accent-ink）：
+//    浅色对对比度 ≥4.5:1（hex 字面量直算）；--bubble-user-* 令牌对保持
+//    退役（消费 accent/accent-ink 既有令牌，见下方「不还魂」钉）。
 // ② 助手消息头像：AssistantReply 挂 .sig-avatar 空挂点（16px 单帧裁切）；
 //    styles.css 四肤规则 URL === PET_SKIN_SHEETS（单一事实源防漂移）；
 //    主窗入口双通路 stamp html[data-pet-skin]（boot get_pet_skin + 换肤
@@ -65,19 +65,23 @@ const contrast = (fg: string, bg: string): number => {
   return (hi !== undefined && lo !== undefined ? (hi + 0.05) / (lo + 0.05) : 1);
 };
 
-// 浅色用户气泡（2026-12-10 final-fix 起＝D 语言 surface-2/text-2 字面量）。
+// 浅色用户气泡（弧 T5 用户裁定 12-17 起＝accent 实底/accent-ink 白墨）。
 // 此表钉值——sheet 改色本测试红。
-const LIGHT_BUBBLE: readonly [string, string] = ["#4C5752", "#EEF3EF"]; // text-2 on surface-2（浅色块）
+// 弧 T1 用户裁定 12-17 官网视觉语言：accent=官网深字档祖母绿 #0E7A4C。
+// 弧 T5 用户裁定 12-17 会话流主题色：气泡升 accent 语义（官网绿色用户块
+// 锚点）——字面量对随迁白墨 on #0E7A4C（5.38；与 tokens-contrast 的
+// ink-on-accent 门同值，本钉是浅色侧的独立直算收据）。
+const LIGHT_BUBBLE: readonly [string, string] = ["#FFFFFF", "#0E7A4C"]; // accent-ink on accent（浅色块）
 
 afterEach(unmount);
 
-describe("ω99-275 ① 浅色用户气泡可读性（token 化；116 弧 A 起中性）", () => {
-  it("① 中性浅色气泡对 ≥4.5:1（AA normal——气泡是 14px 小字）", () => {
+describe("ω99-275 ① 浅色用户气泡可读性（token 化；弧 T5 起 accent 实底）", () => {
+  it("① 浅色 accent 气泡对 ≥4.5:1（AA normal——气泡是 14px 小字）", () => {
     const [ink, bg] = LIGHT_BUBBLE;
     expect(contrast(ink, bg), `${ink} on ${bg}`).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("① 气泡令牌对已整体退役（2026-12-10 final-fix）——D 语言＝surface-2/text-2，accent 零覆写天然成立", () => {
+  it("① 气泡令牌对保持退役——弧 T5 起＝accent/accent-ink（既有令牌消费，不还魂专用对）", () => {
     const tokens = readSrc("tokens.css");
     // --bubble-user-bg/ink 随最后消费（.search-pop .session-kind）迁移而删除
     // （声明形断言——退役说明注释里的令牌名不算还魂）；对比度由

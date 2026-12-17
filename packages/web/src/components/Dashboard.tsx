@@ -84,7 +84,9 @@ export function aggregate(events: readonly ProbeRow[], now: number): Agg {
       tIn += num(e.data?.tokensIn); tOut += num(e.data?.tokensOut); cHit += num(e.data?.cacheHitTokens);
       if (e.data?.ok === false) mErr += 1;
     } else if (e.cat === "tool" && e.name === "tool.finish") {
-      const name = String(e.data?.name ?? "?");
+      // typeof 收窄：工具名按协议是 string，非字符串按缺失处理（no-base-to-string）。
+      const rawName = e.data?.name;
+      const name = typeof rawName === "string" ? rawName : "?";
       const row = tools.get(name) ?? { count: 0, dur: 0, errs: 0, bytes: 0 };
       row.count += 1; row.dur += num(e.dur); row.bytes = Math.max(row.bytes, num(e.data?.resultBytes ?? 0));
       if (e.data?.ok === false) row.errs += 1;
