@@ -42,7 +42,10 @@ export interface UiDriverPort {
    *  OPTIONAL like recallSteer — mounted by the settings-ops wrapper. */
   detachToolCall?(callId?: string): unknown;
   listSlashCommands(): readonly unknown[];
-  sessions(): Promise<readonly unknown[]>;
+  /** 用户需求 12-17 全部会话出口 — scope:"all" 跨空间全显（web 侧栏「全部」
+   *  态）；缺省/absent 保持按当前 agent 根过滤（P0 语义）。OPTIONAL 参数，
+   *  老实现零变化。 */
+  sessions(opts?: { readonly scope?: "workspace" | "all" }): Promise<readonly unknown[]>;
   // ω99-277: #3 — 弹框全文搜索（PROTOCOL "sessionSearch"）：q 直传
   // driver.searchSessions，命中数组原样回。OPTIONAL like branchLeaves ——
   // 无该方法的 driver 干净拒答（真实车道由 withSettingsOps 显式转发）。

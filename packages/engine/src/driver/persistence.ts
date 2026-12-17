@@ -256,7 +256,7 @@ export interface PersistenceHandlers {
   readonly switchBranchFn: (n?: number) => Promise<string>;
   readonly branchLeavesFn: () => Promise<readonly BranchLeaf[]>;
   readonly disarmEditFn: () => boolean;
-  readonly sessions: () => Promise<readonly SessionRow[]>;
+  readonly sessions: (opts?: { readonly scope?: "workspace" | "all" }) => Promise<readonly SessionRow[]>;
   readonly searchSessions: (q: string) => Promise<readonly SessionSearchHit[]>;
   readonly schedulesList: () => Promise<readonly ScheduleListRow[]>;
   readonly schedulesSetEnabled: (id: string, enabled: boolean) => Promise<ScheduleActionResult>;
@@ -935,11 +935,14 @@ export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
     return filter !== undefined ? { filterWorkspaceRoot: filter, filterBootRoot: core.o.workspaceRoot } : {};
   };
 
-  const sessions = async (): Promise<readonly SessionRow[]> => {
+  const sessions = async (opts?: { readonly scope?: "workspace" | "all" }): Promise<readonly SessionRow[]> => {
     if (core.o.workspaceRoot === undefined) return [];
+    // 用户需求 12-17 全部会话出口 — scope:"all" 显式不过滤（跨空间全显，
+    // web 侧栏「全部」态的列表源）；缺省保持 P0 的按当前 agent 根语义，
+    // --all(argv) 提升语义不变（sessionListFilterOpts 内部已处理）。
     return collectSessionRows(
       join(core.o.workspaceRoot, ".wudao", "sessions"),
-      await sessionListFilterOpts(),
+      opts?.scope === "all" ? {} : await sessionListFilterOpts(),
     );
   };
 

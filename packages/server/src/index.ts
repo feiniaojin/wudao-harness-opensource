@@ -1106,8 +1106,17 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
         case "probeEnable":
           probeRelay.handleOp(o, reply);
           return;
-        case "sessions":
-          void opts.driver.sessions().then(
+        case "sessions": {
+          // 用户需求 12-17 全部会话出口 — 可选 scope 参数（typed 门 →
+          // 透传，sessionSearch 的「id 直传」三段门范式）：scope:"all"
+          // 跨空间全显（web 侧栏「全部」态）；缺省/absent 保持 P0 的按
+          // 当前 agent 根过滤。读面不 vault，参数只影响本帧请求。
+          const scope = o.scope;
+          if (scope !== undefined && scope !== "workspace" && scope !== "all") {
+            reply(undefined, "sessions scope must be \"workspace\" or \"all\" when present");
+            return;
+          }
+          void opts.driver.sessions(scope === undefined ? undefined : { scope }).then(
             // ω99-235: #6 — the pet lane's row (id === the fixed "pet") carries
             // lane:"pet" — the main window's session list renders the 小精灵
             // badge off it (and its click refuses to resume: the lane is live
@@ -1131,6 +1140,7 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
             (err) => reply(undefined, errText(err)),
           );
           return;
+        }
         // ω99-277（续，标记见上）— 弹框全文搜索：q 直传、命中原样回（sessions
         // case 的 relay 范式；optional port 的干净拒答形同 branchLeaves）。
         case "sessionSearch": {

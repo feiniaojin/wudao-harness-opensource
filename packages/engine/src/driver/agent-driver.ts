@@ -5031,9 +5031,10 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
         extensionCommands: o.extensionCommands ?? [],
       });
     },
-    async sessions(): Promise<readonly SessionRow[]> {
+    async sessions(opts?: { readonly scope?: "workspace" | "all" }): Promise<readonly SessionRow[]> {
       // 内核架构弧 P3：会话存取族外提 driver/persistence.ts（纯搬家）。
-      return sessionsFn();
+      // 用户需求 12-17 全部会话出口 — scope:"all" 透传（web 侧栏「全部」态）。
+      return sessionsFn(opts);
     },
     // ω99-277（续，标记见上）— 弹框搜索车道：同一 sessions 目录、同一
     // worktree 过滤，q 预滤 + 只读扫描。

@@ -1585,7 +1585,8 @@ export function withSettingsOps(driver: AgentDriver, deps: SettingsOpsDeps): UiD
     // the rule semantics; the port type below widens to match.
     answerPermission: (allow, reason, scope) => driver.answerPermission(allow, reason, scope),
     listSlashCommands: () => driver.listSlashCommands(),
-    sessions: () => driver.sessions(),
+    // 用户需求 12-17 全部会话出口 — scope 透传（port 缝，277 #4 同形）。
+    sessions: (opts) => driver.sessions(opts),
     // ω99-277: #4 — 弹框全文搜索转发（port 上 OPTIONAL，真实车道永在：
     // AgentDriver 的实现直通，桌面 server 由此挂上）。
     searchSessions: (q) => driver.searchSessions(q),

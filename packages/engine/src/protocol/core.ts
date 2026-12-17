@@ -458,7 +458,11 @@ export type ClientOp =
   | { op: "petSetEffort"; effort: string }
   | { op: "petSetWorkspace"; path: string }
   | { op: "listSlashCommands" }
-  | { op: "sessions" }
+  /** 用户需求 12-17 全部会话出口 — scope:"all" 跨空间全显（web 侧栏
+   *  「全部」态的列表请求）；缺省/absent 保持按当前 agent 根过滤（P0
+   *  12-17 的默认语义不动）。OPTIONAL：老 server 对未知字段宽容（读面
+   *  不 vault），旧客户端不发即无感。 */
+  | { op: "sessions"; scope?: "workspace" | "all" }
   /** ω99-277: #5 — the session-picker's full-text search READ (the 260
    *  memoryList precedent: never vaulted). q is passed through verbatim;
    *  hits carry session identity + kind + a ±30-char snippet. */
@@ -690,6 +694,11 @@ export interface SessionRow {
    *  的行无此字段——读侧一律 `?? false` 容忍（能力缺席=面隐藏，unfinished
    *  同款先例）。 */
   readonly errored?: boolean;
+  /** 用户需求 12-17 全部会话出口 — 行的归属根（sessionOwnerRoot 派生、
+   *  sidecar workspaceRoot 同源）：「全部」态的行由它渲染工作区名后缀
+   *  （basename 灰字）。OPTIONAL：旧 server 的行/无记录会话无此字段——
+   *  读侧缺席=后缀不渲染。 */
+  readonly ownerRoot?: string;
 }
 
 /** ω99-286（续，标记见上）— 断点续跑的结果联合镜像（cli driver 是源头；

@@ -27,6 +27,22 @@
   display: flex;
   flex-direction: column;
 }
+/* 用户报障 12-17 对齐 —— buddy 宽窗（1fr 列 ≥ 帽）里输入卡缘贴 .chat 盒缘
+   而非其内容缘（消息列内收 sp-4，探针 W=1100：卡 324-1036 vs 消息
+   340-1020）。根因是同一顶帽被叠了两层：.composer 的 max-width 居中在
+   .inputarea 的内容盒（列宽−2×sp-4）里解析，而 .chat 的同款 clamp 在列盒
+   里解析——两个参照系差 32px，clamp 的 % 段（680/64%/920 三带边界按各
+   自包含块错开）与帽绑定居中时都会把卡缘推回 .chat 盒缘。根治：帽上移
+   一层——凡 .chat 保留 content-max 帽的两个壳（.buddy / .ide-cell.
+   ide-right），.inputarea 取与 .chat 逐字相同的 width/max-width/margin
+   三件（同一包含块=列格 → clamp 解析恒同值），.composer 撤帽满填。
+   ⇒ 卡缘恒等于 .chat 内容缘（=消息缘）；窄列帽不绑定时退化为 sp-4 对
+   sp-4 的纯 padding 对齐（高级面现状，零变）；simple 壳域互斥零涉
+   （.simple .inputarea/.composer 的全宽覆写不受辖）。 */
+.buddy .inputarea,
+.ide-cell.ide-right .inputarea { width: 100%; max-width: calc(var(--content-max) + var(--sp-8)); margin: 0 auto; }
+.buddy .inputarea > .composer,
+.ide-cell.ide-right .inputarea > .composer { max-width: none; margin: 0; }
 .composer-ta {
   width: 100%;
   /* M64-visual §4: prose input on the proportional stack (spec §2 .ta) —

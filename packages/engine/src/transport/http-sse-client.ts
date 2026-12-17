@@ -616,8 +616,10 @@ export class HttpSseClient {
     return this.sendOp<readonly SlashCommandInfo[]>({ op: "listSlashCommands" });
   }
 
-  sessions(): Promise<readonly SessionRow[]> {
-    return this.sendOp<readonly SessionRow[]>({ op: "sessions" });
+  sessions(opts?: { readonly scope?: "workspace" | "all" }): Promise<readonly SessionRow[]> {
+    // 用户需求 12-17 全部会话出口 — scope 只在显式给时上车（缺省调用保持
+    // `{op:"sessions"}` 字节不变，老 server/既有断言零扰动）。
+    return this.sendOp<readonly SessionRow[]>({ op: "sessions", ...(opts?.scope !== undefined ? { scope: opts.scope } : {}) });
   }
 
   /** ω99-277: full-text search every session's visible text (the picker's

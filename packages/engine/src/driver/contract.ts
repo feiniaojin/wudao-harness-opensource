@@ -394,8 +394,10 @@ export interface AgentDriver {
    *  data face; UI-presentational commands render in each frontend). */
   listSlashCommands(): readonly SlashCommandInfo[];
   /** The /resume picker's data face: recent session rows (oldest-first, the
-   *  store's order). Empty when no workspaceRoot was given. */
-  sessions(): Promise<readonly SessionRow[]>;
+   *  store's order). Empty when no workspaceRoot was given. scope:"all"
+   *  （用户需求 12-17 全部会话出口）显式跨空间全显——缺省仍是 P0 的按
+   *  当前 agent 根过滤；OPTIONAL 保持老调用面零变化。 */
+  sessions(opts?: { readonly scope?: "workspace" | "all" }): Promise<readonly SessionRow[]>;
   /** ω99-277 — 全文搜索所有会话的可见正文（切换会话弹框的搜索车道）：
    *  命中行带会话身份 + 问/答 + ±30 字摘要；与 sessions() 同一会话集与
    *  worktree 过滤语义；空 q / 无 workspace → []。只读。 */

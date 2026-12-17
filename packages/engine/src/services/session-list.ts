@@ -316,6 +316,11 @@ export interface SessionRow {
    *  isErrorTail 的纯函数派生，同一趟读——零额外 IO；与 unfinished 互斥
    *  （错误尾必是 settled assistant 形，两判据的形状自身保证）。 */
   readonly errored: boolean;
+  /** 用户需求 12-17 全部会话出口 — 行的**归属根**（sessionOwnerRoot 派生，
+   *  sidecar 的 workspaceRoot 同源）：web 侧栏「全部」态由它渲染工作区名
+   *  后缀（basename 灰字），否则跨空间同名会话分不清。OPTIONAL：从未记录
+   *  根的行无此字段（「全部」态后缀空、不渲染）。 */
+  readonly ownerRoot?: string;
 }
 
 /** ω99-286（续，标记见上）— 「未完成」判据：会话消息尾部形状的纯函数

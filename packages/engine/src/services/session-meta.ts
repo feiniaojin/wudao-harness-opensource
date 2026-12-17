@@ -132,5 +132,8 @@ export function sessionRowFromMeta(id: string, mtime: Date, meta: SessionMeta): 
     ...(meta.name !== undefined ? { name: meta.name } : {}),
     unfinished: meta.unfinished === true,
     errored: meta.errored === true,
+    // 用户需求 12-17 全部会话出口 — 归属根随行下发（「全部」态的工作区名
+    // 后缀数据源）；与过滤读同一字段（sidecar workspaceRoot），零第二真相。
+    ...(meta.workspaceRoot !== undefined ? { ownerRoot: meta.workspaceRoot } : {}),
   };
 }

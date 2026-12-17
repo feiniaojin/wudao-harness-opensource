@@ -51,16 +51,21 @@ describe("116 弧 B — adaptive content width (the dsh clamp recipe)", () => {
     expect(prop("--content-max")).toBe("clamp(680px, 64%, 920px)");
   });
 
-  it("every var(--content-max) consumer is in the census (6 sites, one formula family)", () => {
-    // census（随钉列出）：六位点两族——「+sp-8 派生」（2026-12-10 Task6 间距归档：32px 字面值 → var(--sp-8)，值不变）（.chat/.composer/.set-body
-    // 的 max-width）与「+32px 且让位 2.5rem 边距」的列内卡族（.approval/
-    // .permission-card/.ask-card 的 width）。12-16 用户报障曾追加 .bootbar
-    // （摘要条限宽同律）——弧 G ①：摘要条入流，退出限宽族（位点 7→6）。
+  it("every var(--content-max) consumer is in the census (7 sites, one formula family)", () => {
+    // census（随钉列出）：七位点两族——「+sp-8 派生」（2026-12-10 Task6 间距归档：32px 字面值 → var(--sp-8)，值不变）（.chat/
+    // .composer/.set-body 的 max-width 与用户报障 12-17 对齐追加的
+    // .buddy/.ide-right .inputarea 帽——帽上移：buddy/高级两壳里输入卡的
+    // 限宽由 inputarea 承担（与 .chat 同公式同包含块，卡缘恒=会话内容缘），
+    // .composer 自身帽在这两壳被域规则撤掉（基座声明仍是族公式原文））与
+    // 「+32px 且让位 2.5rem 边距」的列内卡族（.approval/.permission-card/
+    // .ask-card 的 width）。12-16 用户报障曾追加 .bootbar（摘要条限宽同律）
+    // ——弧 G ①：摘要条入流，退出限宽族。
     const sites = [...stylesCss.matchAll(/var\(--content-max\)/g)];
-    expect(sites).toHaveLength(6);
+    expect(sites).toHaveLength(7);
     expect(decl(".chat", "max-width")).toBe("calc(var(--content-max) + var(--sp-8))");
     expect(decl(".composer", "max-width")).toBe("calc(var(--content-max) + var(--sp-8))");
     expect(decl(".set-body", "max-width")).toBe("calc(var(--content-max) + var(--sp-8))");
+    expect(decl(".buddy .inputarea", "max-width")).toBe("calc(var(--content-max) + var(--sp-8))"); // 12-17：帽上移位（buddy/ide-right 同声明）
     // 列内卡族的 min() 让位形（与 .chat 同源派生，窗口再窄也不贴边）。
     const inline = "min(calc(var(--content-max) + var(--sp-8)), calc(100% - 2.5rem))";
     expect(decl(".approval", "width")).toBe(inline);

@@ -121,8 +121,9 @@
    sp-4），发送钮的内收又让右缘光学上读作留白——两侧沟不对称的观感来
    源。修法：inputarea 侧 padding 归 sp-4（与 .chat 的 padding-inline 同
    档 token），卡缘=会话流内容缘，左右沟同档对称；高级面（.ide-right）
-   同款结构同病（其 chat 列同 padding sp-4、卡同全出血），同修。宽窗不
-   变：.composer 的 max-width 居中吸收 padding，卡缘仍与 .chat 盒缘对齐。 */
+   同款结构同病（其 chat 列同 padding sp-4、卡同全出血），同修。宽窗（12-17
+   报障根治）：帽上移到 .inputarea（20-composer 的域规则——与 .chat 同
+   width/max-width/margin 三件、同包含块），卡缘恒等于 .chat 内容缘。 */
 .buddy .inputarea,
 .ide-cell.ide-right .inputarea { padding-inline: var(--sp-4); }
 
@@ -172,6 +173,34 @@
   cursor: pointer;
 }
 .sb-search:hover { background: var(--surface); border-color: var(--hair-1); }
+/* 用户需求 12-17 全部会话出口 — 会话列表头行的范围切换（.sb-scope）：右缘
+   两个小 text toggle，「空间」（默认，P0 的按当前工作空间过滤）|「全部」
+   （跨空间全显）。26px 行、caption 档——.sb-search 同族 quiet 语言；态位
+   text-1（on）/text-3（off）；分隔竖线 text-3。按钮走 UA 重置三件
+   （146 弧 B 纪律）。间距全走 sp 令牌（4 倍数门）。 */
+.sb-scope {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(var(--sp-1) / 2);
+  height: 26px;
+  margin: var(--sp-1) var(--sp-2) 0;
+  padding: 0 var(--sp-2);
+}
+.sb-scope-b {
+  padding: 0 calc(var(--sp-1) / 2);
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font-family: inherit;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-caption);
+  line-height: 1;
+  cursor: pointer;
+}
+.sb-scope-b:hover { color: var(--text-2); background: var(--surface); }
+.sb-scope-b.on { color: var(--text-1); cursor: default; }
+.sb-scope-sep { color: var(--text-3); font-size: var(--fs-caption); line-height: 1; }
 .sb-list {
   flex: 1;
   min-height: 0;
@@ -498,6 +527,25 @@
   align-items: center;
   line-height: 1;
   color: var(--text-2);
+}
+
+/* 用户需求 12-17 全部会话出口 — 「全部」态行尾的工作区名后缀
+   （.sb-space）：caption 灰字 basename(ownerRoot)，flex:none 不参与标题的
+   省略号链；超长工作区名自身省略（max-width 帽）。归档箱行同后缀。
+   排位纪律：行内标记族（.sb-unread/.sb-await/.sb-sched/.sb-run）的尾段——
+   选择器含 `.sb-i` 子串，必须排在真身 `.sb-i {` 规则之后，否则 css-test-utils
+   的 decl 首Match 锚（substring 匹配）会被偷走（ω99-209 的 .sb-list 锚同
+   教训；ui-pet-batch 批4 实踩）。 */
+.sb-i .sb-space, .sb-arch-i .sb-space {
+  flex: none;
+  margin-left: calc(var(--sp-1) / 2);
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+  line-height: 1;
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ω99-235: #9 — 小精灵行点击提示 toast（.sb-toast）——该行不可 resume（精灵会话在
