@@ -2,9 +2,14 @@
 //
 // 旧形：boot 通知以工程原文直出在欢迎屏史区（悬浮大卡，走查主面问题 2），
 // 且截胡了「问候→CTA→输入」的垂直动线（问题 5）。新形：贴在输入框上方的
-// 一条可折叠摘要——默认一行（图标化警告 + 人话概括「3 个工具已就绪 ·
-// 1 条注意」），点开才见逐条明细；明细里英文原文译人话、`mcp__X__Y` 工具名
-// 收进等宽小字不抢行、「小精灵」等内部词出清、树形字符弃用。
+// 一条可折叠摘要——默认一行（人话概括「3 个工具已就绪 · 1 条注意」），点开
+// 才见逐条明细；明细里英文原文译人话、`mcp__X__Y` 工具名收进等宽小字不抢
+// 行、「小精灵」等内部词出清、树形字符弃用。
+//
+// 用户指令 12-17：折叠头行的前导图标全退役（warn 三角与 ok 对勾两态都删
+// ——叹号让用户以为软件出问题；状态语义由文案「N 条注意」与明细承载）。
+// data-variant 属性与明细行内的 warn 三角保留（明细里它是具体警示语境，
+// 不是状态行门面）。
 //
 // 146 弧 C（最后一公里文案层）三修：
 //   · [去信任] 行动入口：trust 警告族的明细配行动钮（onTrustAction 缝由
@@ -22,7 +27,6 @@
 import { useState } from "react";
 import { digestBootNotices, digestCollapsedLine, isMachineToolName } from "../boot-digest.js";
 import { Icon } from "./Icon.js";
-import { IconCheck } from "./icons.js";
 
 export function BootSummaryBar({ notices, onTrustAction }: {
   /** 欢迎面（会话为空时）的普通通知文本（card:true 的注入卡不入此列——
@@ -47,13 +51,8 @@ export function BootSummaryBar({ notices, onTrustAction }: {
         title={open ? "收起明细" : "查看启动状态明细"}
         onClick={() => setOpen(!open)}
       >
-        {warn ? (
-          <Icon name="triangle-alert" size={11} className="ic" />
-        ) : (
-          <IconCheck size={11} className="ic" />
-        )}
-        {/* 用户报障（12-16）：展开态头行换中性短题——摘要句已在明细首条，
-            头行再出就是同句两现。收起恢复摘要句。 */}
+        {/* 用户指令 12-17：前导图标退役（原 warn 三角/ok 对勾两态——叹号让
+            用户以为软件出问题）；状态语义由文案「N 条注意」与明细承载。 */}
         <span className="bootbar-line">{open ? "系统状态" : line}</span>
         <span className="bootbar-caret" aria-hidden={true}>{open ? "▴" : "▾"}</span>
       </button>

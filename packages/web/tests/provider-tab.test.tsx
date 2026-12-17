@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // settings-split T1 — the ProviderTab (extracted from SettingsPage's 常规
 // tab): the provider ROW list (2026-12-01 §1 定高一行: kind badge
-// 本地·免Key/云端·已配/云端·缺Key, cardModels' choices+default merge, the L5
-// live-provider 当前 tail mark), the envKey hint moved in from
+// 本地·免Key/云端·已配/云端·缺Key, cardModels' choices+default merge; 弧 G ④
+// 后尾列只留模型计数——「✓ 当前」徽标随使用决策控件退役), the envKey hint moved in from
 // page level (renders ABOVE the first section), the key flow (settingsSaveKey
 // op on the wire → reply → input cleared + receipt + refresh), the effort
 // chips (click = /effort lane), and the Ctrl+S set-as-default lane
@@ -151,7 +151,7 @@ const btnByTextLenient = (scope: HTMLElement, text: string): HTMLButtonElement |
   [...scope.querySelectorAll("button")].find((x) => x.textContent === text) as HTMLButtonElement | undefined;
 
 describe("the provider-row matrix", () => {
-  it("renders the kind badge + the 当前 tail mark on the LIVE provider (L5) — with ZERO editing surface (iter3)", () => {
+  it("renders the kind badge — with ZERO editing surface (iter3) and NO 当前 mark on any row (弧 G ④)", () => {
     const h = mountedTab(STATUS, DRIVER);
     // The §1.2 kind badge (云端·已配 / 云端·缺Key) + the dot title carry the
     // honesty the old status word + key badge did.
@@ -162,15 +162,17 @@ describe("the provider-row matrix", () => {
     // row — all of that lives in the selected card's detail.
     expect(card(h.container, "deepseek").querySelector("input")).toBeNull();
     expect(card(h.container, "glm").querySelectorAll("button.model-chip").length).toBe(0);
-    // L5: the LIVE driver identity (status.model.provider=glm) wins over
-    // settingsStatus.current.provider=deepseek — glm carries the 当前 mark.
-    expect(card(h.container, "glm").querySelector(".row-current")?.textContent).toContain("当前");
+    // 弧 G ④（用户裁定「不管是当前还是使用都不应在 provider 页面」）：尾列
+    // 的「✓ 当前」徽标退役——L5 live 身份（status.model.provider=glm）在场
+    // 也不再有行戴当前标记。
+    expect(h.container.querySelectorAll(".row-current").length).toBe(0);
+    expect(card(h.container, "glm").querySelector(".row-current")).toBeNull();
     expect(card(h.container, "deepseek").querySelector(".row-current")).toBeNull();
     // The 应用 actuator is gone from the list (§2.5 moved it into the detail).
     expect(card(h.container, "deepseek").querySelector("button")).toBeNull();
   });
 
-  it("the model TABLE is the detail's only per-model surface — the chips row is gone (0.3.24 round 4)", async () => {
+  it("the model TABLE is the detail's only per-model surface — the chips row AND the per-row 使用 are gone (弧 G ④)", async () => {
     const h = mountedTab(STATUS, DRIVER);
     // 0.3.38: nothing is selected on load — open deepseek's detail modal.
     await selectCard(h, "deepseek");
@@ -178,16 +180,16 @@ describe("the provider-row matrix", () => {
     // longer paints a SECOND copy of the table as chips.
     expect(detailPanel(h.container).querySelectorAll(".model-chip").length).toBe(0);
     expect(detailPanel(h.container).querySelectorAll("button.model-use").length).toBe(0);
-    // my-gateway carries one registry row → exactly one 使用, and with the
-    // session running glm it is a cross-provider switch (clickable, its
-    // title names the /provider lane).
+    // my-gateway carries one registry row → 弧 G ④：使用决策控件退场——即便
+    // 会话跑在 glm（跨供应商切换的旧场景），行上也没有任何「使用」钮。
     const reg = mountedTab(REGISTRY, DRIVER);
     await selectCard(reg, "my-gateway");
-    // Round 6: 使用 sits ON the read row (the round-5 expand card is gone).
-    const use = [...detailPanel(reg.container).querySelectorAll("button.model-use")] as HTMLButtonElement[];
-    expect(use.length).toBe(1);
-    expect(use[0]?.title).toContain("切换到 my-gateway"); /* 144 P1：/provider 出清 */
-    expect(use[0]?.disabled).toBe(false);
+    expect(detailPanel(reg.container).querySelectorAll("button.model-use").length).toBe(0);
+    expect(
+      [...detailPanel(reg.container).querySelectorAll(".model-row")].some((r) =>
+        [...r.querySelectorAll("button")].some((b) => b.textContent === "使用"),
+      ),
+    ).toBe(false);
   });
 });
 
@@ -378,8 +380,9 @@ describe("provider management T4 — master-detail selection", () => {
 });
 
 // 2026-12-01 §1/§2.5 — the list is a PICKER: the old per-card 「应用」
-// actuator retired into the detail (Task 11's 切换到该供应商, gated on a
-// non-empty model list). What stays true at the LIST level: a row has no
+// actuator retired into the detail (Task 11), then the detail's own switch
+// button retired too in 弧 G ④（追加裁定）——no switch decision lives on the
+// provider page at all. What stays true at the LIST level: a row has no
 // button, and a whole-row click opens the detail rather than switching.
 describe("provider management §1 — the row is a picker, not an actuator", () => {
   it("no row carries an 应用 button; the whole-row click opens the detail modal", async () => {
@@ -434,18 +437,19 @@ describe("provider management T4 — registry-scale search (R1)", () => {
 
 describe("provider management T4 — the model manager (single form)", () => {
   /** 2026-12-01 §2: the model section is INLINE in the detail form — no
-   *  separate 配置模型 modal. The pull fires on the 拉取 ▾ click (never
+   *  separate 配置模型 modal. The pull fires on the 拉取模型 ▾ click (never
    *  auto-pulls); reply to the op afterward. */
   const pullCatalog = async (h: ReturnType<typeof mountedTab>): Promise<void> => {
     await act(async () => {
-      btnByText(detailPanel(h.container), "拉取 ▾").click();
+      btnByText(detailPanel(h.container), "拉取模型 ▾").click();
     });
   };
 
   // 模型配置反馈 ④ (2026-08-29) → 2026-12-01 §2: the pull menu is inline in
   // the form. The existing-row guarantee survives: a listed model renders
   // disabled + 已配置 in the menu (its contextLength can never be clobbered).
-  it("拉取 ▾ opens the catalog (listed models render disabled 已配置; a pick joins on ＋); a failed pull renders state+message in place", async () => {
+  // 用户指令 12-17：选候选即直接成行（不经添加行、不再需要 ＋）。
+  it("拉取模型 ▾ opens the catalog (listed models render disabled 已配置; a pick appends the row DIRECTLY); a failed pull renders state+message in place", async () => {
     const h = mountedTab(REGISTRY);
     await selectCard(h, "my-gateway");
     await pullCatalog(h);
@@ -463,13 +467,10 @@ describe("provider management T4 — the model manager (single form)", () => {
     expect(opts.length).toBe(2);
     expect(opts[0]?.disabled).toBe(true);
     expect(opts[0]?.querySelector(".model-pull-opt-tag")?.textContent).toContain("已配置");
-    // Picking m-lite fills the add row; ＋ appends one row carrying the
-    // catalog's contextLength.
+    // Picking m-lite appends the row DIRECTLY, carrying the catalog's
+    // contextLength（用户指令 12-17 的「然后再展示在已添加模型中」）.
     await act(async () => {
       opts[1]?.click();
-    });
-    await act(async () => {
-      btnByText(detailPanel(h.container), "＋").click();
     });
     const rows = [...h.container.querySelectorAll(".model-row")];
     expect(rows.length).toBe(2);
@@ -477,6 +478,7 @@ describe("provider management T4 — the model manager (single form)", () => {
     expect((rows[0]?.querySelector("input.model-row-name") as HTMLInputElement).value).toBe("m-x");
     expect((rows[0]?.querySelector("input.model-row-ctx") as HTMLInputElement).value).toBe("64000");
     expect((rows[1]?.querySelector("input.model-row-name") as HTMLInputElement).value).toBe("m-lite");
+    expect((rows[1]?.querySelector("input.model-row-ctx") as HTMLInputElement).value).toBe("32000");
     // A failed pull renders the classifier's state+message VERBATIM, in place.
     // (A FRESH mount so the ▾ click actually re-pulls — an already-pulled
     // menu only toggles; the error-lane 重试 is the in-place retry.)
@@ -492,6 +494,14 @@ describe("provider management T4 — the model manager (single form)", () => {
   it("the builtin save sends the OVERLAY payload (models only, unchanged fields never ride)", async () => {
     const h = mountedTab(REGISTRY);
     await selectCard(h, "deepseek");
+    // 用户指令 12-17：手动输入是次级路径——经拉取菜单的「手动输入…」退路展开。
+    await act(async () => {
+      btnByText(detailPanel(h.container), "拉取模型 ▾").click();
+    });
+    await replyTo(h.server, "settingsListModels", { ok: true, models: [] });
+    await act(async () => {
+      btnByText(detailPanel(h.container), "手动输入…").click();
+    });
     await act(async () => {
       type(detailPanel(h.container).querySelector(".model-add-name") as HTMLInputElement, "deepseek-chat");
       btnByText(detailPanel(h.container), "＋").click();
@@ -953,42 +963,32 @@ const LIVE_DRIVER: DriverStatus = {
 
 describe("fix round 1 — review-4 findings", () => {
   // ② 模型配置反馈 (2026-08-29) re-labeled the badge: the LIVE identity hit
-  // wears 当前 (honest — the configured BOOT default wears 默认). F3's
-  // substance — the hit rides status.model over settings.current — is
-  // unchanged.
-  it("F3: the model-row 当前 badge rides the LIVE identity hit (status.model wins over settings.current)", async () => {
+  // wears 当前. 弧 G ④（用户裁定）：「当前」徽标随使用决策控件整体退役——
+  // F3 的实质（live 身份识别）不再有承载面；反转为缺席钉（无论 driver
+  // 状态如何，模型行都不戴 live 徽标）。
+  it("F3（弧 G ④ 反转）: NO model-row live badge — with or without live driver state", async () => {
     const h = mountedTab(REGISTRY, LIVE_DRIVER);
     await selectCard(h, "my-gateway");
-    const badges = [...detailPanel(h.container).querySelectorAll(".model-row .model-badge.live")];
-    expect(badges.length).toBe(1);
-    expect(badges[0]?.textContent).toBe("当前");
-    // Negative: with no live driver state, settings.current (deepseek) rules —
-    // my-gateway's row carries NO live badge (and no 默认 either — the
-    // fixture writes no boot default).
+    expect(detailPanel(h.container).querySelectorAll(".model-row .model-badge.live").length).toBe(0);
+    expect(detailPanel(h.container).querySelectorAll(".model-row.live").length).toBe(0);
+    // Negative: with no live driver state the shape is the same — the badge
+    // does not "degrade" back in.
     const off = mountedTab(REGISTRY, null);
     await selectCard(off, "my-gateway");
-    expect(detailPanel(off.container).querySelector(".model-row .model-badge.live")).toBeNull();
     expect(detailPanel(off.container).querySelector(".model-row .model-badge")).toBeNull();
   });
 
-  it("F4: unsaved panel edits survive an unrelated refresh (a 设为默认 write, 0.3.24)", async () => {
+  it("F4: unsaved panel edits survive an unrelated refresh (a fresh settings snapshot, 0.3.24)", async () => {
     const h = mountedTab(REGISTRY);
     await selectCard(h, "my-gateway");
     await enterDetailEdit(h); // the label input only exists in the form
     await act(async () => {
       type(detailPanel(h.container).querySelector("input.detail-label-input") as HTMLInputElement, "Draft GW");
     });
-    // The boot-default lane is genuinely UNRELATED to the drafts:
-    // settingsSet model.defaultModel → refresh, never touching the registry
-    // row the drafts edit. (Round 6 note: model-row edits no longer live in
-    // the panel draft at all — they ride the modal's own draft world; the
-    // F4 guard now protects the panel's FIELD drafts: label/baseUrl.)
-    await act(async () => {
-      // Round 5 D: the boot-default actuator is the ☆ star now.
-      ([...detailPanel(h.container).querySelectorAll("button.model-star:not(:disabled)")][0] as HTMLButtonElement).click();
-    });
-    await replyTo(h.server, "settingsSet", { key: "", saved: true });
-    expect(h.refresh).toHaveBeenCalled();
+    // An unrelated refresh lands a NEW settings matrix (the old trigger —
+    // a per-row 设为默认 write → settingsSet → refresh — retired with 弧 G ④;
+    // the F4 guard's substance is the re-seed effect: a fresh card object
+    // must never clobber a DIRTY draft).
     await act(async () => {
       root?.render(
         <ProviderTab
@@ -1011,12 +1011,13 @@ describe("fix round 1 — review-4 findings", () => {
 
   // ④ 模型配置反馈 (2026-08-29) → 2026-12-01 §2: F6's first-occurrence-wins
   // dedup lives at the INLINE pull menu now (the duplicate name renders one
-  // option, carrying the first occurrence's window); picking it appends one row.
+  // option, carrying the first occurrence's window); 用户指令 12-17：选候选
+  // 即直接成行。
   it("F6: a /models response listing a name twice renders ONE pull option (first occurrence wins)", async () => {
     const h = mountedTab(REGISTRY);
     await selectCard(h, "my-gateway");
     await act(async () => {
-      btnByText(detailPanel(h.container), "拉取 ▾").click();
+      btnByText(detailPanel(h.container), "拉取模型 ▾").click();
     });
     await replyTo(h.server, "settingsListModels", {
       ok: true,
@@ -1031,15 +1032,11 @@ describe("fix round 1 — review-4 findings", () => {
     await act(async () => {
       opts[0]?.click();
     });
-    // The pick fills the add NAME + the catalog's contextLength.
-    expect((detailPanel(h.container).querySelector(".model-add-name") as HTMLInputElement).value).toBe("m-dup");
-    expect((detailPanel(h.container).querySelector(".model-add-ctx") as HTMLInputElement).value).toBe("128000");
-    await act(async () => {
-      btnByText(detailPanel(h.container), "＋").click();
-    });
+    // 用户指令 12-17：选候选即成行——name + the catalog's contextLength 直接随行。
     const added = [...h.container.querySelectorAll(".model-row")].find(
       (r) => (r.querySelector("input.model-row-name") as HTMLInputElement | null)?.value === "m-dup",
     ) as HTMLElement;
+    expect(added).toBeTruthy();
     expect((added.querySelector("input.model-row-ctx") as HTMLInputElement).value).toBe("128000"); // first occurrence wins
   });
 
@@ -1050,7 +1047,7 @@ describe("fix round 1 — review-4 findings", () => {
     const h = mountedTab(REGISTRY);
     await selectCard(h, "my-gateway");
     await act(async () => {
-      btnByText(detailPanel(h.container), "拉取 ▾").click();
+      btnByText(detailPanel(h.container), "拉取模型 ▾").click();
     });
     // The pull is in flight → the toggle is disabled.
     let toggle = h.container.querySelector("button.model-pull-toggle") as HTMLButtonElement;
@@ -1070,6 +1067,14 @@ describe("fix round 1 — review-4 findings", () => {
   it("F7: per-row accessible names — the row's model name rides every aria-label", async () => {
     const h = mountedTab(REGISTRY);
     await selectCard(h, "my-gateway");
+    // 用户指令 12-17：手动输入经菜单「手动输入…」退路展开。
+    await act(async () => {
+      btnByText(detailPanel(h.container), "拉取模型 ▾").click();
+    });
+    await replyTo(h.server, "settingsListModels", { ok: true, models: [] });
+    await act(async () => {
+      btnByText(detailPanel(h.container), "手动输入…").click();
+    });
     await act(async () => {
       type(detailPanel(h.container).querySelector(".model-add-name") as HTMLInputElement, "m-two");
     });
@@ -1225,10 +1230,12 @@ describe("§1 定高行列表", () => {
     expect(h.container.querySelector("[role='dialog']")).not.toBeNull();
   });
 
-  it("当前供应商的尾列带「✓ 当前」", () => {
+  it("弧 G ④：尾列不带「✓ 当前」——row-tail 只留模型计数", () => {
     const h = mountedTab({ ...KEYLESS_CLOUD, current: { provider: "deepseek", model: "deepseek-v4-flash", effort: "high" } });
-    expect(h.container.querySelector(".provider-row[data-provider='deepseek'] .row-tail")?.textContent).toContain("当前");
+    expect(h.container.querySelector(".provider-row[data-provider='deepseek'] .row-tail")?.textContent).not.toContain("当前");
     expect(h.container.querySelector(".provider-row[data-provider='glm'] .row-tail")?.textContent).not.toContain("当前");
+    // row-tail 的全部内容 = 模型计数（信息维护面）。
+    expect(h.container.querySelector(".provider-row[data-provider='deepseek'] .row-tail")?.textContent).toContain("模型");
   });
 
   it("草稿行 / 无效行走 provider-row-special（不占五列、纵向堆叠）", () => {
@@ -1245,11 +1252,12 @@ describe("§1 定高行列表", () => {
 // local instance (the user runs three Ollama servers), so it never hides:
 // each click mints a registry row via settingsCreatePreset and hands the
 // focus to the new instance's detail modal.
-// 2026-12-01 review C1 — a model-less row must not enable the detail's
-// 切换到该供应商 gate. cardModels() used to fold the blank defaultModel in,
-// yielding [""] (length 1) on exactly the row that throws needs-model at
-// switch time. This pins the fix AT THE SOURCE the gate reads.
-describe("§2.5 切换门（C1）— 空模型列表不得被空串撑成 1", () => {
+// 2026-12-01 review C1 — cardModels() used to fold the blank defaultModel
+// in, yielding [""] (length 1) on a model-less card. The old consumer (the
+// detail's switch gate) retired in 弧 G ④（追加裁定）；the surviving reason
+// is the row tail's honesty（0 模型 not 1）——the filter stays pinned AT THE
+// SOURCE.
+describe("cardModels 空串过滤（C1 遗产）— 空模型列表不得被空串撑成 1", () => {
   const MODELLESS: SettingsStatus = {
     ...KEYLESS_CLOUD,
     providers: [
@@ -1274,13 +1282,13 @@ describe("§2.5 切换门（C1）— 空模型列表不得被空串撑成 1", ()
     expect(row.querySelector(".row-tail")?.textContent).toContain("0 模型");
   });
 
-  it("打开无模型条目详情 → 切换按钮禁用", async () => {
+  it("弧 G ④ 追加：打开无模型条目详情 → 无切换钮（切换决策不在 provider 页）", async () => {
     const h = mountedTab(MODELLESS);
     await clickRow(rowOf(h.container, "ollama")!);
     const dialog = h.container.querySelector("[role='dialog']") as HTMLElement;
-    const btn = btnByText(dialog, "切换到该供应商");
-    expect(btn.disabled).toBe(true);
-    expect(btn.title).toContain("还没有模型");
+    expect(btnByTextLenient(dialog, "切换到该供应商")).toBeUndefined();
+    expect(dialog.querySelectorAll("button.detail-switch").length).toBe(0);
+    expect(opsOf(h.server).find((o) => o.op.op === "submit")).toBeUndefined();
   });
 });
 

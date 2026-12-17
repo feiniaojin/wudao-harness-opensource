@@ -120,7 +120,9 @@ describe("ω99-204 — A 正向：43 面全角在场（源钉法）", () => {
     // (its two delete-invalid + two preset-create receipts; the old =2 pin was
     // already stale before this task — Task 10 added the two 创建失败 faces).
     // 2026-12-09 草稿探活：新建模式测试失败回执 +1（10→11）。
-    expect(countOf(srcOf("components/ProviderDetail.tsx"), "失败：")).toBe(11);
+    // 弧 G ④（2026-12-17）随源演进：模型行「☆ 设为默认」退役，setBootDefault
+    // 的「默认模型保存失败：」面随缝删除（11→10）。
+    expect(countOf(srcOf("components/ProviderDetail.tsx"), "失败：")).toBe(10);
     expect(countOf(srcOf("components/PersonaPanel.tsx"), "失败：")).toBe(6);
     expect(countOf(srcOf("components/ProviderTab.tsx"), "失败：")).toBe(4);
     expect(countOf(srcOf("components/AppearanceTab.tsx"), "未保存：")).toBe(2);

@@ -277,11 +277,16 @@ const BOOT_HISTORY: readonly HistoryEntry[] = [
 ];
 
 describe("148 弧 F ③④⑤：buddy 欢迎态摘要条 + 工作目录行去冗余 + warn 独立成色", () => {
-  it("buddy + 空会话 + boot 通知：摘要条在场（warn 变体）、史区零通知胶囊、工程原文不直出", () => {
+  it("buddy + 空会话 + boot 通知：摘要条在会话流内（warn 变体）、史区零通知胶囊、工程原文不直出", () => {
     const c = mount(<ChatColumn {...chatColumn({ history: BOOT_HISTORY })} />);
-    const bar = c.querySelector(".bootbar") as HTMLElement;
+    const bar = c.querySelector(".chat .bootbar") as HTMLElement;
     expect(bar).not.toBeNull();
     expect(bar.getAttribute("data-variant")).toBe("warn"); // ⑤ 信任警示 → warn 独立成色行
+    // 弧 G ①（Task 2）：入流同律（高级面/简洁面同位）——composer 片段
+    // （.inputarea 一侧）不再有摘要条。
+    const input = c.querySelector(".inputarea") as HTMLElement;
+    expect(input).not.toBeNull();
+    expect(input.parentElement?.querySelector(":scope > .bootbar")).toBeNull();
     expect(c.querySelector(".chat .notice-bub")).toBeNull();
     expect(c.textContent).not.toContain("workspace not trusted");
   });

@@ -12,9 +12,9 @@
 // own option so the state is visible and round-trips), and a personaList
 // failure degrades — the row still works for follow-global/forced-none.
 // iter3 (strict master-detail): the panel also owns the CARDS' old lanes now
-// — the keyrow (settingsSaveKey + the pasted-key 测试连接) and the quick-switch
-// model chips (/model same-provider, /provider cross) — pinned below against
-// the same mocked client.
+// — the keyrow (settingsSaveKey + the pasted-key 测试连接) — pinned below
+// against the same mocked client.（弧 G ④：模型行的快速切换 lane
+// （/model / /provider）已随「使用」钮退役——缺席钉见下。）
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -95,8 +95,9 @@ interface Harness {
   saveKeyMock: Spy;
   testMock: Spy;
   submitMock: Spy;
-  /** 模型配置反馈 2026-08-29 ②④: the boot-default write lane + the /models
-   *  probe the picker rides. */
+  /** 模型配置反馈 ② 面（boot-default 写道）随弧 G ④ 退役——setMock 留作缺
+   *  席钉的探针（模型段永不再触 settingsSet）；④: the /models probe the
+   *  picker rides. */
   setMock: Spy;
   listModelsMock: Spy;
   /** 2026-12-01 §4.3: the Key row's delete lane. */
@@ -117,18 +118,9 @@ async function renderDetail(opts: {
   readonly list?: PersonaListResult | "reject";
   /** iter3: the chips row's model list (the parent's cardModels product).
    *  Defaults to the card's defaultModel — enough for the binding suites,
-   *  which never click a chip. */
+   *  which never click a chip.（弧 G ④ 追加：currentProvider opt 已随切换钮
+   *  退役拆除。） */
   readonly models?: readonly string[];
-  /** The live identity the chips' lanes ride (defaults to the card itself =
-   *  every chip same-provider; a DIFFERENT id makes them cross-provider). */
-  readonly currentProvider?: string;
-  /** The live MODEL (defaults to the card's defaultModel, as the parent
-   *  passes it). */
-  readonly currentModel?: string;
-  /** 模型配置反馈 2026-08-29 ②: the boot default (settings.defaultModel)
-   *  the 默认 badge + the per-row 设为默认 lane ride. Default undefined =
-   *  no boot default written yet. */
-  readonly defaultModel?: { readonly provider: string; readonly model: string } | null;
   /** ④: the /models probe's scripted reply (default ok + empty catalog). */
   readonly listModels?: { ok: true; models: readonly { name: string; contextLength?: number }[] } | { ok: false; state: string; message: string };
   /** The registry save's scripted reply (default ok). */
@@ -172,9 +164,6 @@ async function renderDetail(opts: {
       client={client}
       card={opts.card}
       models={opts.models ?? (opts.card.defaultModel !== "" ? [opts.card.defaultModel] : [])}
-      currentProvider={opts.currentProvider ?? opts.card.provider}
-      currentModel={opts.currentModel ?? opts.card.defaultModel}
-      defaultModel={opts.defaultModel}
       notify={notify}
       refresh={refresh}
     />,
@@ -570,13 +559,12 @@ describe("ProviderDetail key lane (mocked op client)", () => {
   });
 });
 
-// 0.3.24 round 4 (用户反馈「供应商和模型详情还是不满意」): the chips row is
-// GONE — the panel showed every model TWICE (a chip row above, the table
-// below), the loudest single clutter on the page. The per-row 「使用」 button
-// is the chips' successor and rides the SAME modelPickCommand lanes:
-// same-provider → /model (the current row a disabled no-op), cross-provider
-// → /provider with the cold-cache receipt.
-describe("ProviderDetail 模型行「使用」lane — the chips' successor (mocked op client)", () => {
+// 弧 G ④（用户裁定）：Provider 编辑页只维护供应商/模型信息——模型行的
+// 「使用」钮退役，使用决策唯一入口=会话面模型选择器。旧 lane 钉
+// （/model 提交、跨供应商 /provider 回执、live 行禁用态）随控件删除，
+// 反转为缺席钉：无论 live 身份如何，行上没有任何使用决策控件，任何行
+// 交互都不发 submit。
+describe("ProviderDetail 模型行 — 弧 G ④：使用决策控件缺席（纯信息维护）", () => {
   /** 2026-12-01 §2: rows are EDITABLE inputs — match the name INPUT's value. */
   const rowOf = (h: Harness, model: string): HTMLElement => {
     const row = [...h.container.querySelectorAll(".model-row")].find(
@@ -592,41 +580,22 @@ describe("ProviderDetail 模型行「使用」lane — the chips' successor (moc
     expect(h.container.querySelector(".card-models")).toBeNull();
   });
 
-  it("a same-provider 使用 submits /model; the CURRENT model's button is a disabled no-op", async () => {
-    // Round 6: 使用 on the row itself — the lane pins survive the move
-    // untouched (same /model command, same receipt, the live row a no-op).
+  it("no row carries a 使用 button — same-provider OR cross-provider (the session-face ModelSelector owns the decision)", async () => {
+    // The session runs glm while the panel shows deepseek — the exact fixture
+    // that used to render every row as a clickable cross-provider switch.
     const h = await renderDetail({
       card: {
         ...BUILTIN_CARD,
         models: [{ name: "deepseek-chat", contextLength: 128000 }, { name: "deepseek-v4-flash" }],
       },
-      currentModel: "deepseek-v4-flash",
-      mode: "read",
     });
-    expect((btnByText(rowOf(h, "deepseek-v4-flash"), "使用") as HTMLButtonElement).disabled).toBe(true); // the live row — a no-op
-    click(btnByText(rowOf(h, "deepseek-chat"), "使用"));
-    await flush();
-    expect(h.submitMock).toHaveBeenCalledWith("/model deepseek-chat");
-    expect(h.notify).toHaveBeenCalledWith("模型 → deepseek-chat 已切换 — 下一条消息起使用"); // ω99-195: 钉随源演进（2026-12-13 泊车显示律 fix round：与发送框同口）
-  });
-
-  it("a CROSS-provider 使用 submits /provider with the cold-cache receipt", async () => {
-    // The session runs glm while the panel shows deepseek — every row is a
-    // cross-provider switch.
-    const h = await renderDetail({
-      card: { ...BUILTIN_CARD, models: [{ name: "deepseek-v4-flash" }] },
-      currentProvider: "glm",
-      mode: "read",
-    });
-    const b = btnByText(rowOf(h, "deepseek-v4-flash"), "使用") as HTMLButtonElement;
-    expect(b.disabled).toBe(false); // cross rows are clickable
-    expect(b.title).toContain("切换到 deepseek"); /* 144 P1：/provider 出清 */
-    click(b);
-    await flush();
-    expect(h.submitMock).toHaveBeenCalledWith("/provider deepseek deepseek-v4-flash"); // 2026-12-03：跨端点点位携带所点模型
-    expect(h.notify).toHaveBeenCalledWith(
-      "供应商 → deepseek——下一轮起切换端点，历史将全部重新处理（缓存全冷）", // ω99-310: 称谓随设置面统一；144 P1 标点归一
-    );
+    expect(h.container.querySelectorAll("button.model-use").length).toBe(0);
+    for (const row of [...h.container.querySelectorAll(".model-row")] as HTMLElement[]) {
+      expect([...row.querySelectorAll("button")].some((b) => b.textContent === "使用")).toBe(false);
+    }
+    // Row interactions are draft edits only — nothing ever leaves through
+    // submit from the model section (the 使用 lane's command is gone).
+    expect(h.submitMock).not.toHaveBeenCalled();
   });
 });
 
@@ -763,10 +732,10 @@ describe("ProviderDetail 内置 baseUrl 覆盖 (0.3.28 ②)", () => {
 // ① 「上下文窗口是空的,继承供应商默认 —— 那默认是多少?」→ the resolved tail
 //    (defaultContextLength ?? windowFallback) must SHOW as the number an
 //    empty window inherits: the head hint AND the per-row placeholder.
-// ② 「多个模型,该如何设置为默认/换默认」→ a per-row 设为默认 writing the
-//    boot default (model.defaultModel — the ModelSelector footer's lane),
-//    with HONEST badges: 默认 = the configured boot default, 当前 = the live
-//    session model (the old badge mislabeled the live model as 默认).
+// ② 「多个模型,该如何设置为默认/换默认」→ 弧 G ④（用户裁定）：唯一入口=
+//    会话面模型选择器的「设为默认(下次启动)」footer——模型行的 ☆/★ 与
+//    「当前」徽标退役（缺席钉见下；历史形：per-row 设为默认 + 默认/当前
+//    双徽标，2026-12-16 退场）。
 // ③ 「每一行只有一个输入元素,避免展示不完全」→ the row splits into two
 //    lines: the name input alone on the main line, the ctx input alone on
 //    its own line.
@@ -808,51 +777,32 @@ describe("ProviderDetail 模型配置反馈 2026-08-29 (mocked op client)", () =
     expect((rowByName(h3.container, "deepseek-chat").querySelector(".model-row-ctx") as HTMLInputElement).placeholder).toBe("继承供应商默认");
   });
 
-  // ② — badges are honest and 设为默认 rides the boot-default lane.
-  // Round 5 D: the actuator is a ☆/★ star (aria-labeled), not a text button.
-  // Round 6: the stars sit ON the read row (no expand card anymore).
-  it("② the boot default row's ★ is a disabled no-op; 当前 marks the live model; ☆ writes model.defaultModel with the receipt", async () => {
+  // ② — 弧 G ④（用户裁定）：设为默认的唯一入口=会话面模型选择器的
+  // 「设为默认(下次启动)」footer。模型行的 ☆/★ 星标与「当前」徽标退役——
+  // 旧钉（★ 禁用态 / 当前标记 / ☆ 写 model.defaultModel 回执）反转为缺席。
+  it("② no star actuator / no 当前 badge on ANY row; the model section never writes model.defaultModel", async () => {
     const h = await renderDetail({
       card: TWO_ROW_CARD,
-      currentModel: "m-two",
-      defaultModel: { provider: "my-gateway", model: "m-x" },
     });
-    const defRow = rowByName(h.container, "m-x");
-    const liveRow = rowByName(h.container, "m-two");
-    // m-x is the configured boot default: its ★ is the STATE itself — a
-    // disabled no-op, not an actuator.
-    const defStar = [...defRow.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "已是默认模型 m-x") as HTMLButtonElement | undefined;
-    if (defStar === undefined) throw new Error("★ (boot default) missing on the default row");
-    expect(defStar.disabled).toBe(true);
-    // m-two is the LIVE session model — 当前, never mislabeled 默认 again.
-    expect(liveRow.querySelector(".model-badge.live")?.textContent).toContain("当前");
-    // Setting m-two as the default rides the ModelSelector footer's exact
-    // lane (settingsSet model.defaultModel) with its receipt + refresh.
-    const setStar = [...liveRow.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "设为默认模型 m-two") as HTMLButtonElement | undefined;
-    if (setStar === undefined) throw new Error("☆ set-default star missing on the non-default row");
-    click(setStar);
-    await flush();
-    expect(h.setMock).toHaveBeenCalledWith("model.defaultModel", { provider: "my-gateway", model: "m-two" });
-    expect(h.notify).toHaveBeenCalledWith("已设为默认:my-gateway/m-two —— 下次启动 wudao ui 生效");
-    expect(h.refresh).toHaveBeenCalled();
-  });
-
-  it("② with NO boot default written, no row wears a ★ — every named row offers the ☆", async () => {
-    const h = await renderDetail({ card: TWO_ROW_CARD, defaultModel: null, currentModel: "m-two" });
+    expect(h.container.querySelectorAll("button.model-star").length).toBe(0);
     expect(
       [...h.container.querySelectorAll("button")].some((b) => b.getAttribute("aria-label")?.startsWith("已是默认模型")),
     ).toBe(false);
     expect(
-      [...rowByName(h.container, "m-x").querySelectorAll("button")].some((b) => b.getAttribute("aria-label") === "设为默认模型 m-x"),
-    ).toBe(true);
+      [...h.container.querySelectorAll("button")].some((b) => b.getAttribute("aria-label")?.startsWith("设为默认模型")),
+    ).toBe(false);
+    expect(h.container.querySelectorAll(".model-badge.live").length).toBe(0);
+    expect(h.container.textContent).not.toContain("当前");
+    // The boot-default write lane has no entry point here — settingsSet is
+    // never reachable from the model section.
+    expect(h.setMock).not.toHaveBeenCalled();
   });
 
   // ③ — 2026-12-01 §2 (single form): each model row is an editable line —
-  // name input + ctx input + state lane + ✕. The "read-only spans" shape and
-  // its zero-input pin were the OLD two-door world; the new inverse (every
-  // row editable) is asserted here.
-  it("③ each model row is an editable line: name input + ctx input + state lane + ✕", async () => {
-    const h = await renderDetail({ card: TWO_ROW_CARD, defaultModel: null });
+  // name input + ctx input + ✕. 弧 G ④：状态槽（.model-row-state）随
+  // 星标/徽标/使用钮退役——行上再无第三格。
+  it("③ each model row is an editable line: name input + ctx input + ✕ (no state lane)", async () => {
+    const h = await renderDetail({ card: TWO_ROW_CARD });
     const mgr = h.container.querySelector(".model-manager") as HTMLElement;
     if (!(mgr instanceof HTMLElement)) throw new Error("model manager missing");
     const rows = [...mgr.querySelectorAll(".model-row")];
@@ -860,18 +810,26 @@ describe("ProviderDetail 模型配置反馈 2026-08-29 (mocked op client)", () =
     for (const row of rows) {
       expect(row.querySelector("input.model-row-name")).not.toBeNull();
       expect(row.querySelector("input.model-row-ctx")).not.toBeNull();
-      expect(row.querySelector(".model-row-state")).not.toBeNull();
+      expect(row.querySelector(".model-row-state")).toBeNull();
       expect(row.querySelector("button.model-remove")).not.toBeNull();
     }
   });
 
   // ④ — 2026-12-01 §2: the pull + manual add moved INTO the form (the 「配置
-  // 模型」 modal is gone). The inverse of the old negative pin is asserted.
-  it("④ the model section carries the 拉取 + manual add lanes inline (no 配置模型 door)", async () => {
-    const h = await renderDetail({ card: CUSTOM_CARD, defaultModel: null });
+  // 模型」 modal is gone). 用户指令 12-17：添加流改拉取先行——添加行默认退役，
+  // 手动通道经拉取菜单的「手动输入…」退路。
+  it("④ fetch-first add flow (用户指令 12-17): the add row is retired by default; 「手动输入…」 in the pull menu expands it (no 配置模型 door)", async () => {
+    const h = await renderDetail({ card: CUSTOM_CARD });
     expect([...h.container.querySelectorAll("button")].some((b) => b.textContent?.includes("拉取"))).toBe(true);
-    expect(h.container.querySelector(".model-add-name")).not.toBeNull();
+    // 添加行默认退役——空输入框不再常驻（拉取先行，先有目录再谈添加）。
+    expect(h.container.querySelector(".model-add-name")).toBeNull();
     expect([...h.container.querySelectorAll("button")].some((b) => b.textContent === "配置模型")).toBe(false);
+    // 手动通道在拉取菜单的「手动输入…」退路里（次级路径不丢）。
+    click(btnByText(h.container, "拉取模型 ▾"));
+    await flush();
+    click(btnByText(h.container, "手动输入…"));
+    await flush();
+    expect(h.container.querySelector(".model-add-name")).not.toBeNull();
   });
 });
 
@@ -901,7 +859,7 @@ describe("ProviderDetail round 5/6 — the two doors are gone (single form)", ()
   });
 });
 
-describe("ProviderDetail round 6 — 模型行（可编辑行，☆/★/使用 在行上）", () => {
+describe("ProviderDetail round 6 — 模型行（可编辑行；弧 G ④ 后纯信息维护）", () => {
   /** 2026-12-01 §2: rows are editable — match the name INPUT's value. */
   const rowByName = (h: { container: HTMLElement }, name: string): HTMLElement => {
     const el = [...h.container.querySelectorAll(".model-row")].find(
@@ -917,31 +875,21 @@ describe("ProviderDetail round 6 — 模型行（可编辑行，☆/★/使用 �
     expect(h.container.querySelector(".model-detail-card")).toBeNull();
     const row = rowByName(h, "m-x");
     expect((row.querySelector(".model-row-ctx") as HTMLInputElement).value).toBe("64000"); // the override, on the row
-    expect(btnByText(row, "使用")).toBeTruthy();
   });
 
-  it("the LIVE row wears the selected state; the boot-default ★ is a disabled no-op; another row's ☆ writes model.defaultModel", async () => {
+  it("弧 G ④：NO row wears the live state — .model-row.live / 当前 / ☆/★ all absent", async () => {
     const h = await renderDetail({
       card: { ...CUSTOM_CARD, models: [{ name: "m-x", contextLength: 64000 }, { name: "m-y" }] },
       models: ["m-x"],
-      currentProvider: "my-gateway",
-      currentModel: "m-x",
-      defaultModel: { provider: "my-gateway", model: "m-x" },
     });
-    const liveRow = h.container.querySelector(".model-row.live");
-    expect(liveRow).toBeTruthy();
-    expect(liveRow?.textContent).toContain("当前");
-    expect(rowByName(h, "m-y").className).not.toContain("live");
-    // The boot-default row's ★: visible as state, the no-op is disabled.
-    const star = [...h.container.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "已是默认模型 m-x");
-    expect(star?.disabled).toBe(true);
-    // m-y's ☆ actuator sits ON the row now — one click, no expand first.
-    const setStar = [...rowByName(h, "m-y").querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "设为默认模型 m-y") as HTMLButtonElement | undefined;
-    if (setStar === undefined) throw new Error("☆ set-default actuator missing");
-    click(setStar);
-    await flush();
-    expect(h.setMock).toHaveBeenCalledWith("model.defaultModel", { provider: "my-gateway", model: "m-y" });
-    expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("已设为默认"));
+    expect(h.container.querySelector(".model-row.live")).toBeNull();
+    for (const row of [...h.container.querySelectorAll(".model-row")] as HTMLElement[]) {
+      expect(row.className).not.toContain("live");
+      expect(row.querySelector(".model-badge")).toBeNull();
+      expect(row.querySelector("button.model-star")).toBeNull();
+      expect(row.querySelector("button.model-use")).toBeNull();
+    }
+    expect(h.setMock).not.toHaveBeenCalled();
   });
 
   it("an inherited window (no row override) shows the resolved fallback on the row", async () => {

@@ -108,11 +108,15 @@ describe("144 P2 ① — 双 composer 共享控件层（同一控件两面同 cl
     expect(BASE.onSubmit).toHaveBeenCalledTimes(2); // one send per face — the same machine, twice
   });
 
-  it("busy 态同款：两面同出 .chip.interrupt，附件钮同受 connected 门", () => {
+  it("busy 态同款：两面 stop 位同款（interrupt chip 随弧 G ③ 退役），附件钮同受 connected 门", () => {
     const adv = mount(<InputBox {...ADVANCED} busy={true} connected={false} />);
     const simple = mount(<SimpleComposer {...SIMPLE} busy={true} connected={false} />);
     for (const c of [adv, simple]) {
-      expect(c.querySelector(".chip.interrupt")).not.toBeNull();
+      // 弧 G ③：停止 affordance 迁到发送主钮——独立 interrupt chip 两面退役。
+      expect(c.querySelector(".chip.interrupt")).toBeNull();
+      const send = c.querySelector("button.send") as HTMLButtonElement;
+      expect(send.getAttribute("aria-label")).toBe("停止");
+      expect(send.disabled).toBe(true); // stop 同吃 connected 门——死连接上中断无意义
       expect((c.querySelector(".chip.attach") as HTMLButtonElement).disabled).toBe(true);
     }
   });
@@ -203,8 +207,6 @@ async function renderDetail(elCard: ProviderCard | null): Promise<HTMLElement> {
       client={fakeClient() as unknown as WudaoClientType}
       card={elCard}
       models={elCard !== null && elCard.defaultModel !== "" ? [elCard.defaultModel] : []}
-      currentProvider={elCard?.provider}
-      currentModel={elCard?.defaultModel ?? ""}
       notify={vi.fn()}
       refresh={vi.fn()}
       draftId={elCard === null ? "d1" : undefined}
@@ -217,6 +219,15 @@ async function renderDetail(elCard: ProviderCard | null): Promise<HTMLElement> {
 describe("144 P2 ③ — 校验错误人性化（错因可见，不是裸禁用/裸红框）", () => {
   it("重名守卫：输入已配置模型名 → ＋ 禁用且常驻错因行点名；唯一名 → 错因行退场、＋ 可用", async () => {
     const c = await renderDetail(CARD);
+    // 用户指令 12-17：手输行经拉取菜单「手动输入…」展开（次级路径）。
+    await act(async () => {
+      (c.querySelector("button.model-pull-toggle") as HTMLButtonElement).click();
+    });
+    await flush();
+    await act(async () => {
+      (c.querySelector("button.model-pull-manual") as HTMLButtonElement).click();
+    });
+    await flush();
     const name = c.querySelector("input.model-add-name") as HTMLInputElement;
     const ok = c.querySelector("button.model-add-ok") as HTMLButtonElement;
     expect(ok.getAttribute("aria-label")).toBe("添加模型"); // the ＋ has an accessible name now
@@ -351,7 +362,7 @@ describe("144 P2 ⑤ — 控件四态矩阵在场（防逐类手工维护的磨�
       sheet: "20-composer.css",
       rules: [
         ["hover", /\.send:hover:not\(:disabled\) \{ filter: brightness\(1\.08\); \}/],
-        ["off(空档)", /\.send\.off \{ opacity: \.4; pointer-events: none; \}/],
+        ["off(空档·弧 K accent 幽灵面)", /\.send\.off \{ background: var\(--accent-weak\); color: var\(--accent\); pointer-events: none; \}/],
         ["disabled", /\.send:disabled \{ cursor: default; \}/],
       ],
     },

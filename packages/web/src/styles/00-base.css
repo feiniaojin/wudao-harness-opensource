@@ -525,6 +525,27 @@ summary:active, [role="button"]:active {
   color: var(--text-3);
   padding: var(--sp-1) var(--sp-2);
 }
+/* 弧 L B（走查三件之 2）——回执分形，各归其位：
+   · stats（耗时统计）= 回合收尾的 reply-meta 细线行——116 弧 B「回合分隔
+     =留白+时间戳细线」同款语言（hair-1 上缘 + caption text-3），左起与
+     reply-card 正文对齐（.entry-notice 的 sp-2 侧衬在该形退役，细线与
+     正文同宽；上方 entry-gap sp-2 + 本行 margin-top sp-1 = sp-3，恰是
+     .reply-card .reply-meta 的回合收尾节奏）。发丝线 ::before/::after
+     在该形退役——上缘细线就是那条线，不叠双线。
+   · event（↩/↪ 已恢复等动作回执）= 自己的居中安静事件行（上方 data-receipt
+     基形不动）——恢复是发生过的事件，不是本回合的计量，绝不与耗时统计
+     同卡（折叠门豁免见 groupToolRuns 弧 L 注）。 */
+.notice-bub[data-receipt="stats"] {
+  display: block;
+  align-self: stretch;
+  text-align: left;
+  margin-top: var(--sp-1);
+  padding: var(--sp-2) 0 0;
+  border-top: 1px solid var(--hair-1);
+}
+.notice-bub[data-receipt="stats"]::before,
+.notice-bub[data-receipt="stats"]::after { content: none; }
+.entry-notice[data-receipt="stats"] { padding: 0; }
 .notice-bub[data-variant="warn"] { color: var(--warn); }
 .notice-bub[data-variant="ok"] { color: var(--ok); }
 
@@ -653,9 +674,24 @@ button.inject-head { cursor: pointer; }
 .md-quote { color: var(--text-2); padding-left: .8rem; border-left: 2px solid var(--hair-1); white-space: pre-wrap; }
 .md-para { white-space: pre-wrap; }
 /* 墨线 §2 (task-6): inline code = 五件套 chip — surface-2 底 + line 边 +
-   --radius-sm 圆角 + mono + tok-str 色（padding 1px/5px 是 chip 内文的
-   偏移光学微补偿，令牌门声明级白名单锚定）。选择器只在原规则上扩
-   `.msg-a` 上下文——不新增 DOM 类。 */
+   --radius-sm 圆角 + mono（padding 1px/5px 是 chip 内文的偏移光学微补偿，
+   令牌门声明级白名单锚定）。选择器只在原规则上扩 `.msg-a` 上下文——
+   不新增 DOM 类。
+   弧 L C（走查三件之 3）：①不跨行——white-space 收敛为 nowrap（token
+   被拆两行 = chip 盒拦腰断成两截，`--radius-xl:` / `20px` 各剩半盒；
+   断行点移到 code 外的普通空格）。②色收敛中性——tok-str（语法高亮的
+   字符串绿）退役，走既有 mono 嵌面 surface-2 语言（.pre code 同款
+   text-1）：chip 的 surface-2 底 + hair-1 边已足够区分正文，绿色字抢
+   焦（走查实见浅绿底亮度过高）。不新增色，token 自有。
+   弧 M（弧 L C 边缘回归收边）——超长 token 兜底：nowrap 单盒遇到超列宽
+   token（走查实见 101 字符绝对路径）会把 .chat 列撑出横向滚动（scrollWidth
+   779 > clientWidth 359，chip 沿列右缘整段裁切）。chip 收 inline-block +
+   max-width: 100%——inline 盒不吃 max-width/overflow，原子化才挂得上兜底；
+   溢出走 overflow-x: auto chip 内自滚（.pre pre / .md-table 同款语言，
+   WKWebView macOS 12 安全），列不再出滚动条；断点仍在 code 外空格（弧 L C
+   主线不动）。表内 chip 免疫：auto 表格布局的固有量测不受百分比 max-width
+   约束（cell 先按内容长到 chip 宽，100% 不绑定），「横滚不折行」整表横滚
+   语义保持。零新值档零新色。 */
 .md code.inline, .msg-a code.inline {
   background-color: var(--surface-2); /* longhand：CSSOM pin 读 background-color */
   border: 1px solid var(--hair-1);
@@ -663,7 +699,11 @@ button.inject-head { cursor: pointer; }
   padding: 1px 5px; /* 光学例外（白名单锚定）——见上注 */
   font-family: var(--mono);
   font-size: calc(var(--fs-body) - 2px);
-  color: var(--tok-str);
+  color: var(--text-1);
+  white-space: nowrap;
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
 }
 /* §2.5 字重门豁免位①：markdown 强调保留真 700（内容态排版，非 UI chrome；
    三档令牌最高 600 表达不了 <strong> 的层级）。 */

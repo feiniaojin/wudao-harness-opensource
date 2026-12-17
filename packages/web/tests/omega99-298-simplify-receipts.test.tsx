@@ -95,7 +95,7 @@ describe("ω99-298 高级面简洁化收据", () => {
     expect(hits).toEqual([]);
   });
 
-  it("M13 (对面): 停止的唯一家在场——composer busy 态渲染「停止 (Esc)」chip", () => {
+  it("M13 (对面，弧 G ③ 随迁): 停止的唯一家在场——busy 空输入时发送主钮即停止", () => {
     const c = mount(
       <InputBox
         busy={true}
@@ -108,8 +108,11 @@ describe("ω99-298 高级面简洁化收据", () => {
         onCycleMode={vi.fn()}
       />,
     );
-    const chip = c.querySelector<HTMLButtonElement>(".composer-tools .chip.interrupt");
-    expect(chip).not.toBeNull();
-    expect(chip?.textContent).toContain("停止 (Esc)");
+    // 弧 G ③：停止从工具行「停止 (Esc)」chip 迁到发送主钮——「唯一家」
+    // 语义不变，只是换钮位（Esc 键路径既有不动，钮/键同一出口）。
+    expect(c.querySelector(".composer-tools .chip.interrupt")).toBeNull();
+    const send = c.querySelector<HTMLButtonElement>("button.send");
+    expect(send?.getAttribute("aria-label")).toBe("停止");
+    expect(send?.disabled).toBe(false);
   });
 });

@@ -317,7 +317,6 @@ label.setrow:active input.wudao-switch { filter: brightness(.96); }
   text-overflow: ellipsis;
 }
 .provider-row .row-tail { display: flex; align-items: center; gap: var(--sp-2); white-space: nowrap; }
-.provider-row .row-current { color: var(--accent); font-size: var(--fs-ui); }
 .provider-row .row-models { color: var(--text-3); font-size: var(--fs-ui); }
 /* 草稿行 / 无效行是少数派，不占五列（沿用卡片时代的内部结构，纵向堆叠）。 */
 .provider-row-special { display: flex; flex-direction: column; gap: var(--sp-1); }

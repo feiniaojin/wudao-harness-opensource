@@ -46,6 +46,11 @@ describe("@e2e @slow 侧栏操作：归档→恢复→搜索→删除→回收�
     const { page, driver } = fx as E2EFixture;
 
     // ① 归档一个非活跃会话：行进归档箱（「已归档 1」折叠组挂出）。
+    // e2e 旧账：归档钮住 .sb-ops 浮层——静息 pointer-events:none（不留不可见
+    // 死区），行 :hover 才解锁。Playwright 的 click 在移动鼠标前做击中检查，
+    // 直接点永远被门下的 .sb-when 拦截（10s 死锁超时）。真实用户路径是「鼠标
+    // 先悬到行、再点钮」——以同一序复刻：hover 行解锁 pointer-events 后真点。
+    await page.hover('.sb-i:has-text("会被归档的会话")');
     await page.click('.sb-i:has-text("会被归档的会话") .sb-act');
     await page.expectVisible(".sb-arch", 10_000);
     await page.expectText(".sb-arch", "已归档 1");

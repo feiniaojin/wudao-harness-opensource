@@ -141,7 +141,10 @@ export function ModelSelector({
 
   return (
     <div
-      className="pop"
+      // 弧 L A：pop-model 是模型选择的 flex 项标记——20-composer.css 据此挂
+      // min-width 6.75rem 可读底线（SF Mono ~7.8px/字实测量化；弧 M 复测
+      // 修正初记乐观估——模型名任何列宽下至少显到 "deepseek…" 级）。
+      className="pop pop-model"
       ref={popRef}
       onKeyDown={(e) => {
         if (e.key === "Escape") {

@@ -177,13 +177,21 @@ const bootHistory: readonly HistoryEntry[] = [
 ];
 
 describe("147 弧 E ①：高级面欢迎态复用摘要条", () => {
-  it("空会话 + boot 通知：摘要条贴输入框正上方，史区零通知胶囊（工程原文不直出）", () => {
+  it("空会话 + boot 通知：摘要条在会话流内（hero 之下），史区零通知胶囊（工程原文不直出）", () => {
     const c = mount(<ChatColumn {...chatColumn({ history: bootHistory })} />);
-    const bar = c.querySelector(".bootbar") as HTMLElement;
+    const bar = c.querySelector(".chat .bootbar") as HTMLElement;
     expect(bar).not.toBeNull();
     expect(bar.getAttribute("data-variant")).toBe("warn"); // trust 行在场 → warn 图标
-    // 贴输入框：摘要条与输入卡是同列相邻两级（简洁面弧 A 同款位）。
-    expect(bar.nextElementSibling?.classList.contains("inputarea")).toBe(true);
+    // 弧 G ①（Task 2）：入流——不再贴输入框（composer 片段 .inputarea 一侧
+    // 无摘要条；它属会话流的系统输出，简洁面 SimpleMode 同位）。
+    const input = c.querySelector(".inputarea") as HTMLElement;
+    expect(input).not.toBeNull();
+    expect(input.parentElement?.querySelector(":scope > .bootbar")).toBeNull();
+    const chat = c.querySelector(".chat") as HTMLElement;
+    const hero = c.querySelector(".chat > .hero") as HTMLElement | null; // EmptyHero 根类名 .hero
+    if (hero !== null) {
+      expect([...chat.children].indexOf(hero)).toBeLessThan([...chat.children].indexOf(bar));
+    }
     // 史区不再平铺：英文告警/绝对路径/MCP 全名都不在欢迎面直出。
     expect(c.querySelector(".chat .notice-bub")).toBeNull();
     expect(c.textContent).not.toContain("workspace not trusted");
@@ -448,10 +456,17 @@ describe("147 弧 E ⑤：侧栏排版三件", () => {
 // receipts：源文本级「没动坏」（InputBox 行纪律 + 高级面史区键稳定）
 // ---------------------------------------------------------------------------
 describe("147 弧 E：纪律回执", () => {
-  it("InputBox.tsx 行数纪律：本弧零触碰（净变 0——chip 归一走 CSS 面）", () => {
+  it("InputBox.tsx 行数纪律（棘轮，基线随弧显式重钉）：弧 E 净变 0；弧 G ③ 重钉 982→987；弧 L 重钉 987→989；弧 Q 重钉 989→1040", () => {
     const src = srcOf("components/InputBox.tsx");
     const lines = src.split("\n").length - (src.endsWith("\n") ? 1 : 0); // wc -l 语义
-    expect(lines).toBeLessThanOrEqual(982); // 982 = 弧前基线
+    // 982 = 弧 E 基线；987 = 弧 G ③ 基线（interrupt chip 块退役 -7、send 钮
+    // 两态 IIFE +12、IconSquare 换名 import ±0——注释随迁吃掉删除红利，净 +5）。
+    // 989 = 弧 L 基线（「顺便问」label 落 .chip-label 可缩项 + 弧注 2 行，
+    // 净 +2——窄列低频 chip 先缩的挂点，见 arcL-session-face 套件）。
+    // 1040 = 弧 Q 基线（工具行窄列预算释放：TOOLS_NARROW_PX 常量 + 注、
+    // ResizeObserver 侦测块 + 阈值推导/可达性/挂载面差异注、data-narrow
+    // 挂点，净 +51——裁决史全在注里，见 arcQ 套件）。
+    expect(lines).toBeLessThanOrEqual(1040);
     expect(src).not.toMatch(/147 走查弧 E/); // 本弧不在该文件留痕
   });
 

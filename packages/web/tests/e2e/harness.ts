@@ -78,6 +78,17 @@ export class PageFixture {
     await this.page.click(selector, { timeout: 10_000, ...opts });
   }
 
+  /** 真指针悬停（e2e 旧账 sidebar-archive）：hover 显形钮（行内 .sb-ops 系
+   *  pointer-events:none 静息、行 :hover / focus-within 才解锁）点击前的必要
+   *  一步——Playwright 的 click actionability 在**移动鼠标之前**做击中检查，
+   *  对 hover 门控件是先有鸡先有蛋的死锁（击中检查永远落在门下的 .sb-when）。
+   *  真实用户路径 = 鼠标先到行（:hover 解锁）再点钮——这里以同一序复刻；
+   *  产品面已用真鼠标事件验证（hover 后 elementFromPoint 命中 button.sb-act，
+   *  点击落归档生效），非 force click 掩盖。 */
+  async hover(selector: string): Promise<void> {
+    await this.page.hover(selector, { timeout: 10_000 });
+  }
+
   /** DOM 级点击（el.click()）：给顶栏钮用——.topbar 带 -webkit-app-region:
    *  drag，Chromium 里拖拽区吞指针命中（WKWebView/Tauri 才是产品形态，
    *  那里该属性被忽略、真点击可达）。JS click 事件照样走 React 合成事件。 */

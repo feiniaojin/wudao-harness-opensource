@@ -120,7 +120,10 @@ export function ShieldSelector({
   const current = SHIELD_TIERS.find((t) => t.mode === value) ?? SHIELD_TIERS[0]!;
   return (
     <div
-      className={direction === "down" ? "pop down" : "pop"}
+      // 弧 P：pop-shield 是权限档选择的 flex 项标记——20-composer.css 据此
+      // 挂皮腔底线（min-width，沿弧 L pop-model 的类名→底线同律；值与饱和
+      // 裁决见该注）。down 条件类原样保留（设置页/向导的向下弹不受影响）。
+      className={direction === "down" ? "pop pop-shield down" : "pop pop-shield"}
       ref={popRef}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
@@ -132,7 +135,9 @@ export function ShieldSelector({
       <button
         type="button"
         ref={chipRef}
-        className={`chip${value !== "workspace" ? " sel" : ""}`}
+        // 弧 G ②：chip 挂 shield 类——composer 工具行的定宽落点（.composer-tools
+        // .chip.shield { width: 4.5rem }）；sel 条件类拼接不变。
+        className={`chip shield${value !== "workspace" ? " sel" : ""}`}
         data-mode={value}
         disabled={disabled}
         aria-haspopup="menu"
@@ -147,7 +152,10 @@ export function ShieldSelector({
           setOpen(!open);
         }}
       >
-        {current.label}
+        {/* 弧 J（缺陷 1 同族）：档名落 .chip-label 专属 flex 项——.pop 收缩时
+            省略号走既有三件套；裸文本节点是不可缩匿名项，窄窗下会画出
+            chip 描边外（model chip 的 ω99-296 同律）。 */}
+        <span className="chip-label">{current.label}</span>
         <span className="caret" aria-hidden={true}>▾</span>
       </button>
       {open ? (

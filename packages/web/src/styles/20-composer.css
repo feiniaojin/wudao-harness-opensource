@@ -46,18 +46,24 @@
   max-height: 40vh;
 }
 .composer-ta::placeholder { color: var(--text-3); }
-/* 墨玉 §D3 —— 控件配额与换行纪律：宽列一行放下；窄列（高级模式 360px
-   右列）优雅换行成两行，绝不挤压/重叠（nowrap+压缩会把「accept」和 model
-   标签叠在一起——真机走查 1000×700 实见）。可缩的两个（工作目录根名、
-   model id）保留 flex-shrink：换行后某行仍溢出时才缩，并恒有省略号。 */
-.composer-tools { display: flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; }
+/* 墨玉 §D3 → 弧 G ② 修订：控件配额纪律从「窄列换行」改「单行恒定」——
+   窄窗折两行 + 值变化整排 reflow 是用户报障主源。工具行 nowrap 永不折
+   行；值可变的 chip 定宽（model 11rem / work 12rem / shield 4.5rem /
+   effort 6.5rem），值变宽度不变；真放不下时靠既有 flex-shrink + 省略号
+   收缩（不重叠）。可缩的两个（工作目录根名、model id）保留 flex-shrink，
+   并恒有省略号。 */
+.composer-tools { display: flex; align-items: center; gap: var(--sp-1); flex-wrap: nowrap; } /* 弧 G ②：wrap→nowrap——窄窗永不折两行 */
 .composer-tools .chip.work,
 .composer-tools .chip.model { min-width: 0; flex: 0 1 auto; }
 .composer-tools .pop { min-width: 0; flex: 0 1 auto; }
-.composer-right { margin-left: auto; display: flex; align-items: center; gap: var(--sp-2); }
+/* 弧 I（149 走查 A）：右组内收一档 sp-1——30px accent 实底发送钮的光学
+   质量压过 24px 描边 chip，12px 卡 padding 在它身上读作「贴边」（900/
+   1387 两档同见）；内收后钮到卡右缘留白 16px，与左缘 12px 起步观感
+   平衡。卡 padding 本体不动（工具行对齐红线）。 */
+.composer-right { margin-left: auto; margin-right: var(--sp-1); display: flex; align-items: center; gap: var(--sp-2); }
 
 /* spec §2: the chip — the tools row's universal control (paperclip, slash
-   menu, permission mode, shield tier, lanes, interrupt): 24px on the 4px
+   menu, permission mode, shield tier, lanes): 24px on the 4px
    grid, radius-sm, a hairline --line border over the page bg. */
 .chip {
   display: inline-flex;
@@ -114,9 +120,126 @@
    撑成两行、吃掉会话区）。做法是「可收缩」而不是「固定截断」：chip 与其 .pop
    包装都允许 flex-shrink，标签走省略号——宽窗里完整显示，窄窗里才缩。 */
 .composer-tools .pop .chip { max-width: 100%; }
-.composer-tools .ws-chip-wrap { min-width: 0; flex: 0 1 auto; }
+/* 墨玉 §D3 —— composer 控件配额：窄列里工具行必须一行放下（换行会把输入条
+   撑成两行、吃掉会话区）。做法是「可收缩」而不是「固定截断」：chip 与其 .pop
+   包装都允许 flex-shrink，标签走省略号——宽窗里完整显示，窄窗里才缩。
+   弧 L A（走查三件之 1）：收缩有优先级——工作区 chip / 顺便问是低频入口，
+   shrink 因子放大到 100（负空间按 因子×基宽 分摊，低频 chip 先吸收到自身
+   底线），模型名最后才动（且有 .pop-model 的 min-width 可读底线兜底）。
+   弧 N 修正：顺便问退役 shrink 100 改 flex:none 恒整词（见下方 sideqa
+   注）——泄压阀唯一化到工作区 chip。
+   弧 O（弧 N 审查 P2）——泄压阀挂皮腔底线：min-width:0 让 760px 分屏
+   buddy 面的 wrap 收到 0px 空腔（修前实测 wrap=0 / chip=20px 空壳 /
+   图标 svg 被缩到 0px），而该 chip 是 buddy 面工作区切换唯一入口
+   （ω99-307 议题 457）——入口整消失。底线 = 26px（.icobtn 同款图标钮
+   足迹）：收缩到只剩 IconFolder 字形 + title 全路径悬停，替代 0px。
+   shrink 100 泄压阀语义不动（26px 之上照旧先吸收）。 */
+.composer-tools .ws-chip-wrap { min-width: 26px; flex: 0 100 auto; }
+/* 弧 J（缺陷 1）——wrap→chip 收缩桥：nowrap 行放不下时 .ws-chip-wrap 作为
+   flex 项收缩（min-width:0），但 wrap 是普通块、其内的 .chip.work 定宽 12rem
+   不会随行收缩——chip 从 wrap 内容盒溢出、盖到右侧 📎// 顺便问 诸钮上
+   （760px 窄窗走查实见：pill 文字尾部与回形针/斜杠字形同位叠压）。桥 =
+   .pop .chip 的 max-width:100% 同律：chip 追随 wrap 收缩，溢出交给
+   .chip-label 既有省略号三件套（弧 G ③ 的 nowrap/定宽语义不动——宽窗仍
+   12rem 整，只有真放不下时走省略号，与 model chip 同一收缩通路）。 */
+.composer-tools .ws-chip-wrap .chip.work { max-width: 100%; }
+/* 弧 O——皮腔三件（与上方 wrap 底线同弧）：① 图标独立 flex:none 节点——
+   IconFolder/ChevronDown 是 button 的直接 flex 项、不在 .chip-label 内
+   （省略号吞不掉它），但默认 min-width:auto 在收缩线里仍可被压碎（修前
+   实测 760px 图标 rect 宽 0px——Chromium 允许 svg 缩破固有宽）；flex:none
+   钉死字形几何，皮腔态文件夹图标恒可见。② chip.work 挂 overflow:hidden
+   ——皮腔态（26px）标签面已归零、chevron 画出 chip 外会盖到右邻 📎 上，
+   净裁切（宽窗内容放得下，零视觉变化；菜单 .ws-menu 是 wrap 的子节点（button 的兄弟）、
+   锚 .composer-tools 定位语境，不受本裁切影响）。③ 标签仍走既有
+   .chip-label 省略号三件套（弧 G ③ / ω99-296），不另设档。 */
+.composer-tools .ws-chip-wrap .chip.work svg { flex: none; }
+.composer-tools .ws-chip-wrap .chip.work { overflow: hidden; }
 .composer-tools .chip .chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chip.model { max-width: 16rem; }
+.composer-tools .chip.model { width: 11rem; } /* 弧 G ②：帽 16rem 改定宽 11rem——模型名变化不再整排 reflow；超长省略号 + title 全名既有 */
+/* 弧 L A（走查三件之 1）——模型名可读底线：模型选择的 flex 项（.pop-model）
+   挂 min-width 6.75rem 一档（108px pop − 34px chrome = 74px 标签面；SF Mono
+   @13px 实测 ~7.8px/字——弧 M 复测修正初记的 7px/字 乐观估，74px 保底档
+   实为 "deepseek…" 8 字 + 省略号（少一个连字符），仍远高于 "dee…" 不可读
+   底线；1387px 窗右列
+   ~360px 宽下 nowrap 工具行的既有 flex-shrink 曾把 11rem 压到 "dee…" 三
+   字符不可读）。nowrap 语义不动（弧 G ②），溢出压力先压低频 chip（上方
+   ws-chip-wrap 的 shrink 100——下方 sideqa 弧 N 起改 flex:none 恒整词，
+   不再参与收缩分配）——压到 26px 皮腔时标签面
+   归零（全名由 title 悬停可达；32px 一档反而截出半个字的竖笔画碎片，
+   2rem 实测即碎，故 min-width 保持 0）。窄列是零和预算（低频底线 + 模型
+   底线 ≤ 136px），模型可读是硬杠——低频 chip 缩到空腔、模型名保字。
+   实测 360px 列整行 303px 恰合（scrollWidth==clientWidth 零溢出）。
+   WKWebView macOS 12 无 container queries——纯 flex + min-width 落地，
+   无 JS 参与。
+   弧 O 修正：上文「缩到空腔」的裁决被弧 N 审查推翻（P2）——空腔 = buddy
+   面工作区切换唯一入口消失。「2rem 实测即碎」的碎字根因是 svg 默认可被
+   压破固有宽（修前 760px 图标 rect=0px），弧 O 以 svg flex:none + chip
+   overflow:hidden 钉死字形几何后，26px 皮腔=图标+title 悬停的确定性形态
+   （见上方弧 O 注）；444px 行预算复核（修后实测）：pop-model 132.7→119.7
+   走既有收缩通路（108px 底线未触底）+ shield/effort .chip-label 省略号
+   余量吸收，6.75rem 底线不动、整行 sw==cw 零溢出保持。 */
+.composer-tools .pop-model { min-width: 6.75rem; }
+/* 弧 P —— shield/effort 皮腔底线（终验走查实见：1387px 高级面默认窗宽，
+   右列 303px 工具行里两颗选择器被收缩链末端压成 ~20px 裸箭头 ▾——无档名、
+   用户无法分辨是哪颗；修前探针 shield pop=8.3px / effort pop=12px，
+   chip 20px 画出 pop 外）。沿弧 O 皮腔同律给 .pop 挂类名底线：
+   .pop-shield（ShieldSelector 挂，down 条件类保留）/ .pop-effort
+   （EffortSelector 挂）。
+   ★ 值的饱和裁决（0.625rem，非语义档 3.25rem）：1387px 高级面行实测
+   303px，固定链 = attach 31.7 + slash 26 + sideqa 59（弧 N flex:none）
+   + send 30 + 行距 6×4 + composer-right 右距 4 + pop-model 底线 108
+   （弧 L）= 282.7px → shield/effort 合计仅 20.3px 余量。语义档
+   「2 字 + caret + padding」= 单颗 ~3.25rem（9+9+15.6+11+4+2≈50.6px），
+   两颗 101px ≫ 20.3px；且「零溢出须保持」为硬杠（3.25rem 实测
+   SW=383>CW=303，发送钮被推出卡缘 ~80px——主操作被裁比裸箭头更糟）。
+   故底线取护杠内最大值 0.625rem（实测 SW==CW==303，pops 10/10.3），
+   语义档（≥~46px/颗，行需 ≥~383px；760px buddy 行 444px 富余可容
+   3.25rem×2 + model 108）待后续「预算弧」释放高级面行宽（候选：极端窄
+   下 sideqa/slash 退役进 ⋯ 更多、或 model 底线重定档——均超本弧单件
+   范围）后上调本值。弧 N/O/L 既有底线值不动。
+   弧 Q 收尾：上方「待预算弧」的候选项已由弧 Q 落地（InputBox 挂
+   ResizeObserver + data-narrow 退役 slash/sideqa——见下方弧 Q 注），
+   0.625rem 护杠随之退役、底线上调语义档（两值分档见下）。 */
+.composer-tools .pop-shield { min-width: 3.25rem; } /* 弧 Q：语义档（52px 实拍 "a…▾" 形——S5 的 acc▾ 属乐观估，弧 Q 审查复测随迁） */
+.composer-tools .pop-effort { min-width: 3.75rem; } /* 弧 Q：语义档（S5 上限 61.3px 内取整档 60px="强…▾" 形） */
+/* 弧 Q —— 工具行窄列预算释放（弧 P 审查推荐第一路，结构性终章）：
+   1387px 高级面默认窗宽右列行仅 303px（chat 列 360 定宽），弧 P 固定链
+   （attach 31.7 + slash 26 + sideqa 59·弧N + send 30 + 行距 24 + 右距 4
+   + pop-model 108·弧L）= 282.7px → 两颗选择器仅余 20.3px，护杠收形 =
+   裸箭头 ▾。本弧释放预算：InputBox 内 ResizeObserver 侦测 .composer-tools
+   实宽，窄于 25rem=400px 挂 data-narrow → slash/sideqa 两 chip「退役」
+   （display:none 整段释放 85px，非塌缩省略号——S5 实测单砍 sideqa 仍溢出
+   17px 不够）→ 上方 shield/effort 语义底线得以容下（S5 复算：退役后
+   303−81.7=221.3 可用 ≥ 三底线 220，SW==CW 零溢出，pops 实测
+   52/108/61.3——effort 60 底线 + 1.3px 余量自然落位）。
+   ★ 阈值推导：全 chip + 语义底线的零溢出最低行宽 = 固定链 174.7 +
+   220 = 394.7px；行 < 394.7 而不退役 → 发送钮被推出卡缘（弧 P 实测
+   SW=383>CW=303 的更糟形态）。400 ≥ 394.7（5.3px 亚像素余量）；行 ≥
+   400 全 chip + 语义底线恒放下（宽态零回归）。行 [301.7, 400) 退役态
+   零溢出；< 301.7（review 档 320 列 ≈263 等）回到弧 P 同款溢出域（本弧
+   不劣化：38.7 ≤ 40）。
+   ★ 可达性保底：slash 退役 → 键盘输入 /（同一 suggest 菜单）；sideqa
+   退役 → /btw 命令（armed 态经 sideAskArmed 受控对继续生效）；idle
+   placeholder「/help 查看命令」既有，零文案改。挂载面：高级/buddy 都走
+   ChatColumn 全行（高级 chat 列 360 定宽 → 行 303 恒触发；buddy 760px
+   行 444 与最小窗 640 默认（侧栏收起）行 584 均不触发，仅「侧栏手动
+   展开 + 窗 ≲716」触发——ws 皮腔弧O 26px 底线多吃 30px，彼形实测
+   SW=328>CW=324 残 4px，弧 P 同形 9px 只优不劣）；简洁面
+   （toolbarCompact/slashChip 缺席）无这两颗 chip 与两颗 pop——
+   属性纯 no-op。
+   弧 L/N/O 底线值不动（退役的 display:none 叠加在弧 N flex:none 之上，
+   宽态恢复原样）。 */
+.composer-tools[data-narrow="true"] .chip.sideqa,
+.composer-tools[data-narrow="true"] .chip.slash { display: none; }
+/* 弧 N——sideqa 收缩分配修正（修前证据 /tmp/arcn/before/n.png：1100px
+   buddy 浅色真机走查，「顺便问」被弧 L 的 flex:0 100 auto + min-width:0
+   压成「顺…」——行内任何轻微溢出都先塌这三字整词）。三字文案没有省略号
+   语义（不同于模型名/根名长串），塌词比溢出更不可读：改 flex:none 恒自然
+   宽整词，min-width:0 随收缩语义一起退役（不缩则无需泄压口）。溢出压力
+   全归工作区 chip（.ws-chip-wrap 保持 shrink 100——title 全路径 + 长名
+   省略号是正确泄压阀）；.pop-model 6.75rem 可读底线仍最后缩（弧 L/G 的
+   其他收缩链不动）。 */
+.composer-tools .chip.sideqa { flex: none; }
 /* 墨玉 §C1：model id 是机器语——chip 标签走 mono 栈（人话 chip 走 --font）。 */
 .chip.model .chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
 .chip.model .caret { flex: none; }
@@ -127,8 +250,9 @@
    「底透进卡面」一条（边交给上方全局 .chip 的 hair-1），hover/sel 均在
    本族四态内（P2 四态：静息/hover/on·sel/disabled）。NOTE: this scoped
    base is (0,2,0) and sits AFTER the global `.chip.on/.sel` — the scoped
-   re-declaration below carries the selected state; the block sits BEFORE
-   the interrupt rules so the decl() first-match seam reads the base here. */
+   re-declaration below carries the selected state.（弧 H：旧句「sits
+   BEFORE the interrupt rules」的参照——interrupt 规则——已随弧 G ③/弧 H
+   退役，first-match 缝注记随之摘除。） */
 .composer .chip { background: transparent; } /* 底透进输入卡；描边走全局 .chip 的 hair-1（弧 E 归一） */
 /* N2 (UI-1 defer): the exclusion — NOT a specificity bump on the selected
    rule — because a selected chip keeps its neutral selected identity while
@@ -136,8 +260,35 @@
    clickability. 147 弧 E：hover 底 surface-2（卡内嵌面 hover 档）+ hair-2
    描边——与全局 .chip:hover 的边语言同拍，描边不再消失。 */
 .composer .chip:hover:not(:disabled):not(.on):not(.sel) { background: var(--surface-2); border-color: var(--hair-2); color: var(--text-1); }
-/* 墨玉 §D3：工作目录 chip 的根名可缩（标题挂全路径）。 */
-.composer-tools .chip.work { max-width: 12rem; }
+/* 墨玉 §D3：工作目录 chip 的根名可缩（标题挂全路径）。弧 G ②：帽 12rem
+   改定宽 12rem——根名变化宽度不变（省略号 + title 既有）。 */
+.composer-tools .chip.work { width: 12rem; }
+/* 弧 G ②：权限档/强度 chip 定宽——按最长档名取齐（shield: accept；
+   effort: medium · 中），短档居中；类名由 ShieldSelector/EffortSelector
+   挂上（值变宽度不变——档位切换不再整排 reflow）。 */
+.composer-tools .chip.shield { width: 4.5rem; justify-content: center; }
+.composer-tools .chip.effort { width: 6.5rem; justify-content: center; }
+/* 弧 G ②：附件计数徽标绝对定位右上——计数变化不占行宽。形态裁决（brief
+   原值 999px 帽/10px 字/3px 距/accent 实底四处落档外，按仓库法收敛）：
+   帽归 sm 档（119 census 的 sm 族即「chip/小件/徽标」族，md 会被误归卡
+   族、999px 已全量退役）；底走 .sig-glyph 徽标语——surface-2 底 + accent
+   数字（实底 accent 触墨玉 §A2 配额 ≤12，且 116 弧 A 已钦定「计数是数据
+   不是状态」）；字号归五档 --fs-caption；侧距归 4px 网格 var(--sp-1)。 */
+.composer-tools .chip.attach { position: relative; flex: none; }
+.composer-tools .chip.attach .n {
+  position: absolute;
+  top: calc(var(--sp-1) * -1);
+  right: calc(var(--sp-1) * -1);
+  min-width: 14px;
+  height: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--accent);
+  font-size: var(--fs-caption);
+  line-height: 14px;
+  text-align: center;
+  padding: 0 var(--sp-1);
+}
 /* fix round 2 (review I1): the scoped quiet base above is (0,2,0) and LATER
    than the global `.chip.on, .chip.sel` — it was eating the selected state
    (the shield trigger's .sel chip and the busy lane buttons lost their
@@ -149,12 +300,20 @@
   border-color: var(--hair-2);
   color: var(--text-1);
 }
-.composer .chip.interrupt { color: var(--danger); }
-.composer .chip.interrupt:hover:not(:disabled) {
-  background: rgb(var(--danger-rgb) / .1);
-  border-color: rgb(var(--danger-rgb) / .35);
-  color: var(--danger);
-}
+/* 弧 K（走查 2）——简洁面图标钮对（📎 附件 + ⋯ 更多）统一 .chip 家族静息
+   形。走查实见：hair-1（浅色 8% 黑）在白卡上近隐形——密字形的 📎 把描边
+   整个吃掉读作「裸图标」，疏字形的 ⋯ 却读作「描边盒」，同规则两种观感
+   （工具行仅此两钮 + 发送，不对称显眼）。统一取「裸图标钮统一加 chip 描
+   边形」向：静息底升 surface-2 嵌面——.file-card/.img-thumb/.hist-file-chip
+   的既有小件嵌面（底铺满整钮、读得出，不与字形抢边线），描边仍走全局
+   .chip 的 hair-1，hover 仍走 composer hover（surface-2 底 + hair-2 边 +
+   text-1——与全局 chip 的「边+色升档」梯子同拍）。作用域钉 .simple：⋯
+   仅简洁面装配（SimpleComposer 的 controlsPrefix 槽）；advanced 工具行
+   的文本 chip 族保持弧 E 透明静息，不在行内引入第二静息档。计数徽标
+   （.chip.attach .n = surface-2 底 + accent 数字）与本底同面相融、数字
+   仍在（accent 于 surface-2 的对比是 tokens 既有钉）。 */
+.simple .composer-tools .chip.attach,
+.simple .composer-tools .chip.more { background: var(--surface-2); }
 
 /* 2026-12-10 Task3（D 语言 .composer .send）→ 146 走查弧 A（问题 3）：
    发送钮=右下角主题色箭头图标钮——30px 方圆 accent 实底 + accent-ink，
@@ -180,7 +339,15 @@
   cursor: pointer;
 }
 .send:hover:not(:disabled) { filter: brightness(1.08); }
-.send.off { opacity: .4; pointer-events: none; }
+/* 弧 K（走查 1）——空输入 off 面强化：opacity .4 的整钮淡化仍把饱和绿实底
+   留在钮位（浅色实测混合出 157,202,187 的薄荷块，走查读作「绿色可用
+   态」——淡化只动了明度，色相活着）。改走「accent 透明度既有面」：底
+   var(--accent-weak) + 字形 var(--accent)——.pop .mi.on 的既有配对，幽灵
+   面一眼可辨「未激活」，且与可用态（accent 实底 + accent-ink 墨）构成
+   形状级对照而非明度级。弧 G ③ 的两态语义（busy 停止/排队、.off 只在
+   闲空时上）与 pointer-events 零触碰；--accent-weak/--accent 四主题块
+   各自定义，token 自解析（dark 侧同律成面）。 */
+.send.off { background: var(--accent-weak); color: var(--accent); pointer-events: none; }
 .send:disabled { cursor: default; }
 
 /* M64-visual §2: the chip's controlled popup menu (opens upward). */
@@ -406,7 +573,9 @@ textarea.wudao-input:focus { border-color: var(--hair-3); }
 .img-thumb .rm:hover { color: var(--danger); }
 .img-thumb .rm:disabled { cursor: default; opacity: .6; }
 /* The 📎 chip's mounted-drafts count. 116 弧 A：计数徽字去 accent（accent
-   配额收权——计数是数据不是状态），中性 text-1。 */
+   配额收权——计数是数据不是状态），中性 text-1。弧 G ②：composer 工具行
+   内该计数升格为右上绝对定位徽标（见上方 .composer-tools .chip.attach .n，
+   surface-2 底 + accent 数字）——本条保留为非 composer 挂载位的兜底形态。 */
 .chip.attach .n {
   font-size: var(--fs-caption);
   color: var(--text-1);
@@ -628,11 +797,12 @@ textarea.wudao-input:focus { border-color: var(--hair-3); }
 .simple .chat { scrollbar-width: none; }
 .simple .chat::-webkit-scrollbar { display: none; }
 
-/* --- 146 走查弧 A（问题 2+5）——简洁面输入区：摘要条贴输入框 ------------
-   .simple-composer 从纯包装升为「摘要条 + 输入卡」的纵列：会话为空时
-   BootSummaryBar 挂在输入卡正上方（gap sp-1 收束——不再是悬浮在会话区的
-   孤卡），与输入卡的间距档从这里走（旧 .simple .composer 的 margin-top
-   sp-3 上移到本层，零摘要条时视觉不变）。 */
+/* --- 146 走查弧 A（问题 2+5）→ 弧 G ① 后的现构图（弧 H 注释随迁）--------
+   纵列仅剩输入卡（InputBox）一子：摘要条（BootSummaryBar）已随弧 G ①
+   迁入会话流（欢迎态 hero 之下的流首条——割裂感报障的根治），不再贴
+   输入框。本层保留纵列容器形：与 .chat 的间距档（margin-top sp-3）仍从
+   这里走；旧「摘要条 + 输入卡」双子纵列的 gap sp-1 在单子下无操作数，
+   留形无害（退役摘要条子项属弧 G ① 的模板变更，CSS 侧不再持有其位）。 */
 .simple .simple-composer {
   display: flex;
   flex-direction: column;
@@ -641,73 +811,58 @@ textarea.wudao-input:focus { border-color: var(--hair-3); }
 }
 .simple .simple-composer .composer { margin-top: 0; }
 
-/* 摘要条（BootSummaryBar）：贴输入框的一条可折叠系统状态。动效挂 P3 toast
-   语言——入场一档 toast-in（dur-med + 单一 ease，transform/opacity 两属性），
-   明细展开骑 .pop 家族的 pop keyframe；reduced-motion 由全局塌缩块灭灯。
-   色彩纪律（保持清单·克制三色系）：warn 只给图标（triangle-alert 琥珀），
-   正文恒 text 系——一条安静的系统行，不是警示墙。 */
+/* 摘要条（BootSummaryBar）：会话流内的一条可折叠系统状态。
+   弧 G ①（用户报障 12-16「割裂感」）：摘要条从输入框上方的独立卡改为
+   会话流内的安静系统行——无卡底/无圆角/无阴影，text-3 caption 档；明细
+   展开为缩进块，行间发丝线分隔（119 画布律：分界只靠发丝线不靠色块）。
+   0.5.93 的融合圆角/toast-in/pop 随卡形态退役。色彩纪律（保持清单·克制
+   三色系）：warn 只给图标（triangle-alert 琥珀），正文恒 text 系——一条
+   安静的系统行，不是警示墙。 */
 .bootbar {
+  /* 弧 G ①（Task 2）：挂载位迁入会话流（hero 之下）——限宽族退役：
+     流容器（.chat）限宽居中，行满宽跟随；简洁面 .chat 本就全宽，
+     「.simple .bootbar 全宽例外」随之消解（不再自带 max-width/margin）。 */
   width: 100%;
-  /* 用户报障（12-16）：摘要条满宽顶到会话流两边——与 .chat/.composer 同律
-     限宽居中（高级/buddy 面它直接挂在列 flex 里，无限宽就独占满列）。 */
-  max-width: calc(var(--content-max) + var(--sp-8));
-  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
-  animation: toast-in var(--dur-med) var(--ease);
-}
-/* 简洁面例外：那里 .composer 本就全宽（.simple .composer max-width:none），
-   摘要条随之全宽保持同宽。 */
-.simple .bootbar { max-width: none; }
-/* 展开态融合（用户报障 12-16「太丑」）：头行与明细不再是两个漂浮盒——
-   gap 归零、圆角相接成一张卡，发丝线做头/身分界（119 画布律：分界只靠
-   发丝线不靠色块）。 */
-.bootbar[data-open="true"] { gap: 0; }
-.bootbar[data-open="true"] .bootbar-head {
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
-}
-.bootbar[data-open="true"] .bootbar-detail {
-  border-radius: 0 0 var(--radius-md) var(--radius-md);
-  border-top: 1px solid var(--hair-1);
+  color: var(--text-3);
 }
 .bootbar-head {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   width: 100%;
-  padding: var(--sp-1) var(--sp-3);
+  padding: var(--sp-1) 0;
   border: 0;
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-  color: var(--text-2);
+  background: none;
+  color: var(--text-3);
   font-family: var(--font);
-  font-size: var(--fs-ui);
+  font-size: var(--fs-caption);
   line-height: var(--lh-ui);
   cursor: pointer;
   text-align: left;
 }
-.bootbar-head:hover { color: var(--text-1); }
+.bootbar-head:hover { color: var(--text-2); }
 .bootbar-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.bootbar[data-variant="warn"] .ic { color: var(--warn); flex: none; }
+/* 用户指令 12-17：.bootbar[data-variant="warn"] .ic 随头行图标退役删除——
+   头行不再有 .ic，明细行的 warn 三角由下方 .bootbar-item .ic 全量覆盖。 */
 .bootbar-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bootbar-caret { margin-left: auto; flex: none; color: var(--text-3); font-size: var(--fs-caption); }
-/* 明细面板：安静 surface 卡（无 elevation——它不浮起，贴着输入框）；
-   pop 入场与 .pop .menu 同档。 */
+/* 明细面板（弧 G ①）：缩进块代替卡框——无底无圆角，条目间发丝线分界。 */
 .bootbar-detail {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  animation: pop var(--dur-fast) var(--ease);
+  padding: 0 0 0 var(--sp-3); /* 缩进代替卡框 */
+  background: none;
 }
 .bootbar-item { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.bootbar-item + .bootbar-item { border-top: 1px solid var(--hair-1); padding-top: var(--sp-2); } /* 行间发丝线 */
 .bootbar-item .ic { color: var(--warn); flex: none; margin-top: calc(var(--sp-1) / 2); }
 .bootbar-item-body { display: flex; flex-direction: column; gap: calc(var(--sp-1) / 2); min-width: 0; }
-.bootbar-item-line { color: var(--text-1); font-size: var(--fs-ui); line-height: var(--lh-ui); }
-.bootbar-item-note { color: var(--text-2); font-size: var(--fs-caption); line-height: 1.5; white-space: normal; }
+.bootbar-item-line { color: var(--text-2); font-size: var(--fs-ui); line-height: var(--lh-ui); }
+.bootbar-item-note { color: var(--text-3); font-size: var(--fs-caption); line-height: 1.5; white-space: normal; }
 /* 146 弧 C（复走查 2）：警告与信息分权重——warn 行文字琥珀成色（图标已有
    琥珀，文字同随），信息行保持原灰。注解（.bootbar-item-note）不分档，
    两档都灰——主句分层已足。 */

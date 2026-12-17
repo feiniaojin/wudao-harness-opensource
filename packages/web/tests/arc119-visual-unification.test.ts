@@ -306,13 +306,8 @@ describe("119 ③ — the radius census (one scale, every consumer classified)",
       ".approval .cmd, .permission-card .cmd",
       ".armed-branch",
       ".ask-card",
-      // 146 走查弧 A：摘要条（BootSummaryBar）的折叠头/明细面板——安静的
-      // 附着卡（无 elevation），归卡片族 md 档。12-16 用户报障追加展开态
-      // 融合形（头/身圆角相接成一张卡——仍是 md 档的两个半边）。
-      ".bootbar-detail",
-      ".bootbar-head",
-      ".bootbar[data-open=\"true\"] .bootbar-detail",
-      ".bootbar[data-open=\"true\"] .bootbar-head",
+      // 弧 G ①：摘要条入流为无圆角系统行，退出 md 档（.bootbar-head/
+      // .bootbar-detail 及展开态融合形全数退役）。
       ".branch-panel",
       ".cap-run",
       ".chat",

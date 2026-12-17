@@ -3,8 +3,16 @@
 // (原话): 点击供应商弹出的卡片，有一个「配置模型」和「编辑」按钮，用户很奇怪
 // 该点哪一个，**操作入口必须唯一**. This file is the behavioural home of that
 // rule: the modal opens AS the form — every field editable, models an inline
-// row list with a manual add + 「拉取 ▾」 pull, footer [取消] [保存], the
-// 切换到该供应商 switch, and the Key row's 删除 Key (confirm → settingsDeleteKey).
+// row list, footer [取消] [保存], and the Key row's 删除 Key (confirm →
+// settingsDeleteKey).（弧 G ④ 追加裁定：顶部「切换到该供应商」切换钮退役
+// ——使用/切换唯一入口=会话面模型选择器。）
+//
+// 用户指令 12-17 ——「模型」段改拉取先行的添加流（用户原话「新增模型那一张，
+// 哪怕没有模型也会展示空的模型名称和上下文，这不对，应该先拉取，然后再添加，
+// 然后再展示在已添加模型中」）：常驻添加行退役，默认只有「拉取模型 ▾」入口
+// 钮；点开是 /models 候选菜单，选一个候选即直接成行（带其 contextLength）。
+// 手动输入降为次级路径——菜单里「手动输入…」选项展开那行手输（提交后收回）；
+// 拉取失败（端点无 /models）时菜单给「手动输入…」退路，能力不丢。
 //
 // Replaces model-config-modal.test.tsx (deleted with the same commit): the
 // four model-editing paths it pinned (manual add / /models pick / row delete /
@@ -12,6 +20,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ProviderDetail } from "../src/components/ProviderDetail.js";
 import type { PersonaListResult, ProviderCard, WudaoClient as WudaoClientType } from "../src/protocol.js";
 // 2026-12-03 Task 10 — decl 钉（槽位预留 / 拉取菜单限高）需要样式表进 jsdom。
@@ -139,8 +149,6 @@ interface Harness {
 async function render(
   elCard: ProviderCard | null,
   opts: {
-    readonly currentProvider?: string;
-    readonly currentModel?: string;
     readonly models?: readonly string[];
     readonly opts?: FakeOpts;
     readonly draftId?: string;
@@ -169,9 +177,6 @@ async function render(
       card={elCard}
       draftId={opts.draftId}
       models={opts.models ?? (elCard !== null && elCard.defaultModel !== "" ? [elCard.defaultModel] : [])}
-      currentProvider={opts.currentProvider ?? elCard?.provider}
-      currentModel={opts.currentModel ?? elCard?.defaultModel ?? ""}
-      defaultModel={undefined}
       notify={notify}
       refresh={refresh}
     />,
@@ -206,21 +211,55 @@ describe("§2 单一表单 — the two doors are gone", () => {
 
 // --- the four model-editing paths (absorbed from ModelConfigModal) -------------
 
-describe("§2 模型 — manual add / pull / delete / save payload", () => {
-  it("manual add: typing a name + ＋ appends a row", async () => {
+/** 用户指令 12-17：走菜单展开手动输入行（次级路径的标准入口——拉取菜单的
+ *  「手动输入…」退路）。前置：拉取一次（fake client 秒回目录）。 */
+const openManualLane = async (h: Harness): Promise<void> => {
+  click(btnByText(h.container, "拉取模型 ▾"));
+  await flush();
+  click(btnByText(h.container, "手动输入…"));
+  await flush();
+};
+
+describe("§2 模型 — 拉取先行 / 手动退路 / 删除 / 保存载荷", () => {
+  // 用户指令 12-17 的地基钉：添加行默认退役——无模型时零空输入框在场，
+  // 只有「拉取模型 ▾」入口钮（有模型时同样退役，见下一钉）。
+  it("无模型时零空输入框在场——只显示「拉取模型」入口钮", async () => {
     const h = await render(card({ models: [], defaultModel: "" }));
+    expect(h.container.querySelector(".model-add")).toBeNull();
+    expect(h.container.querySelectorAll(".model-add input").length).toBe(0);
+    expect(h.container.querySelector("input[aria-label='模型名称']")).toBeNull();
+    expect(h.container.querySelector("input[aria-label='上下文窗口']")).toBeNull();
+    const entry = h.container.querySelector("button.model-pull-toggle") as HTMLButtonElement;
+    expect(entry).not.toBeNull();
+    expect(entry.textContent).toBe("拉取模型 ▾");
+  });
+
+  it("有模型时添加行同样默认退役——入口是「拉取模型 ▾」钮", async () => {
+    const h = await render(card());
+    expect(h.container.querySelector(".model-add")).toBeNull();
+    expect(btnByText(h.container, "拉取模型 ▾")).toBeTruthy();
+  });
+
+  it("manual add（次级路径）：菜单「手动输入…」展开手输行；＋ 成行且行收回", async () => {
+    const h = await render(card({ models: [], defaultModel: "" }));
+    await openManualLane(h);
     type(h.container.querySelector(".model-add-name") as HTMLInputElement, "llama3.3:70b");
     click(btnByText(h.container, "＋"));
     await flush();
     expect(h.container.querySelectorAll(".model-row").length).toBe(1);
     expect((h.container.querySelector(".model-row .model-row-name") as HTMLInputElement).value).toBe("llama3.3:70b");
+    // 提交后收回：添加行随提交退场（用户指令 12-17 的「然后再展示在已添加
+    // 模型中」——加完就回拉取先行的默认形）。
+    expect(h.container.querySelector(".model-add")).toBeNull();
   });
 
-  it("pull ▾: opens the catalog menu; picking fills the add row; ＋ appends it", async () => {
+  it("拉取模型 ▾ opens the catalog menu; picking a candidate appends the row DIRECTLY (its contextLength rides)", async () => {
     const h = await render(card({ models: [], defaultModel: "" }));
-    click(btnByText(h.container, "拉取 ▾"));
+    click(btnByText(h.container, "拉取模型 ▾"));
     await flush();
     expect(h.container.querySelector(".model-pull-menu")).not.toBeNull();
+    // 用户指令 12-17：菜单含「手动输入…」退路（次级路径不丢）。
+    expect(btnByText(h.container, "手动输入…")).toBeTruthy();
     // The catalog renders; the configured set is the LIVE rows (empty here).
     const opts = [...h.container.querySelectorAll(".model-pull-menu .model-pull-opt")] as HTMLButtonElement[];
     expect(opts.map((o) => o.querySelector(".model-pull-opt-name")?.textContent)).toEqual([
@@ -228,14 +267,14 @@ describe("§2 模型 — manual add / pull / delete / save payload", () => {
       "qwen3:32b",
       "llama3.3:70b",
     ]);
-    click(opts[1] as HTMLElement); // qwen3:32b
+    click(opts[2] as HTMLElement); // llama3.3:70b — the catalog carries 131072
     await flush();
-    // The pick fills the add row (name + the catalog's contextLength); ＋ appends it.
-    expect((h.container.querySelector(".model-add-name") as HTMLInputElement).value).toBe("qwen3:32b");
-    expect((h.container.querySelector(".model-add-ctx") as HTMLInputElement).value).toBe("");
-    click(btnByText(h.container, "＋"));
-    await flush();
+    // 选候选即成行——不经添加行、不再需要 ＋（contextLength 直接随行）。
     expect(h.container.querySelectorAll(".model-row").length).toBe(1);
+    expect((h.container.querySelector(".model-row .model-row-name") as HTMLInputElement).value).toBe("llama3.3:70b");
+    expect((h.container.querySelector(".model-row .model-row-ctx") as HTMLInputElement).value).toBe("131072");
+    // 菜单随选中收起。
+    expect(h.container.querySelector(".model-pull-menu")).toBeNull();
   });
 
   it("pull menu marks already-configured models disabled + 「已配置」(pin restored from the deleted modal test)", async () => {
@@ -243,7 +282,7 @@ describe("§2 模型 — manual add / pull / delete / save payload", () => {
     // pulling /models on a row that already carries qwen3:8b must NOT let the
     // user add it twice — the option is disabled and tagged.
     const h = await render(card()); // card carries qwen3:8b already
-    click(btnByText(h.container, "拉取 ▾"));
+    click(btnByText(h.container, "拉取模型 ▾"));
     await flush();
     const opts = [...h.container.querySelectorAll(".model-pull-menu .model-pull-opt")] as HTMLButtonElement[];
     const names = opts.map((o) => o.querySelector(".model-pull-opt-name")?.textContent);
@@ -261,8 +300,11 @@ describe("§2 模型 — manual add / pull / delete / save payload", () => {
     // save must materialize it — otherwise reordering rows in the form would
     // never change the default.
     const h = await render(card({ models: [], defaultModel: "" }));
+    await openManualLane(h);
     type(h.container.querySelector(".model-add-name") as HTMLInputElement, "alpha-model");
     click(btnByText(h.container, "＋"));
+    // 第二条经同一菜单退路（提交后手输行已收回）。
+    await openManualLane(h);
     type(h.container.querySelector(".model-add-name") as HTMLInputElement, "beta-model");
     click(btnByText(h.container, "＋"));
     await flush();
@@ -308,22 +350,25 @@ describe("§2 模型 — manual add / pull / delete / save payload", () => {
     // key and immediately pulls would probe with the STORED (wrong) one.
     const h = await render(card({ models: [], defaultModel: "" }));
     type(h.container.querySelector("input.key-input") as HTMLInputElement, "sk-pasted-unsaved");
-    click(btnByText(h.container, "拉取 ▾"));
+    click(btnByText(h.container, "拉取模型 ▾"));
     await flush();
     expect(h.client["settingsListModels"]).toHaveBeenCalledWith("ollama", { key: "sk-pasted-unsaved" });
   });
 
-  it("pull failure degrades — the error renders in place, manual add stays usable", async () => {
+  it("pull failure degrades — the error renders in place AND the menu keeps the 「手动输入…」 escape", async () => {
     const h = await render(card({ models: [], defaultModel: "" }), {
       opts: { listModels: { ok: false, state: "missing-key", message: "未配置 API Key" } },
     });
-    click(btnByText(h.container, "拉取 ▾"));
+    click(btnByText(h.container, "拉取模型 ▾"));
     await flush();
     const err = h.container.querySelector(".model-pull-error");
     expect(err).not.toBeNull();
     expect(err?.getAttribute("data-state")).toBe("missing-key");
     expect(err?.textContent).toContain("未配置 API Key");
-    // The manual channel is never blocked by a failed pull.
+    // 用户指令 12-17：拉取失败（端点无 /models）时菜单给「手动输入…」退路
+    // ——能力不丢；手输行照常可用。
+    click(btnByText(h.container, "手动输入…"));
+    await flush();
     type(h.container.querySelector(".model-add-name") as HTMLInputElement, "manual-model");
     expect(btnByText(h.container, "＋").disabled).toBe(false);
   });
@@ -355,29 +400,24 @@ describe("§2 模型 — manual add / pull / delete / save payload", () => {
   });
 });
 
-// --- §2.5 the switch button ----------------------------------------------------
-
-describe("§2.5 切换到该供应商", () => {
-  it("non-current + models present → enabled; click submits /provider <id> (behavioural)", async () => {
-    const h = await render(card(), { currentProvider: "deepseek", currentModel: "deepseek-v4-flash" });
-    const btn = btnByText(h.container, "切换到该供应商");
-    expect(btn.disabled).toBe(false);
-    click(btn);
-    await flush();
-    expect(h.client["submit"]).toHaveBeenCalledTimes(1);
-    expect(h.client["submit"]).toHaveBeenCalledWith("/provider ollama");
-  });
-
-  it("models empty → DISABLED (a model-less switch throws needs-model)", async () => {
-    const h = await render(card({ models: [], defaultModel: "" }), { currentProvider: "deepseek", models: [] });
-    const btn = btnByText(h.container, "切换到该供应商");
-    expect(btn.disabled).toBe(true);
-    expect(btn.title).toContain("还没有模型");
-  });
-
-  it("the CURRENT provider → the switch button is not rendered", async () => {
-    const h = await render(card(), { currentProvider: "ollama" });
+// --- §2.5 the switch button — 弧 G ④ 追加裁定：退役（缺席钉）--------------------
+// 用户裁定原话「不能决定是否使用是否替换当前」覆盖这枚钮；spec 写明使用/切换
+// 的唯一入口 = 输入框模型选择器。旧三钉（非当前可点提交 /provider、空模型
+// 禁用、当前供应商不渲染）反转为：任何模式下钮都不在场，submit 永不从本弹
+// 窗发出。
+describe("§2.5 切换到该供应商 — 弧 G ④ 追加：退场（纯信息维护）", () => {
+  it("no switch button in ANY mode (edit, non-current, model-less, or create); submit never fires", async () => {
+    const h = await render(card());
     expect(btnByTextLenient(h.container, "切换到该供应商")).toBeUndefined();
+    expect(h.container.querySelectorAll("button.detail-switch").length).toBe(0);
+    expect(h.client["submit"]).not.toHaveBeenCalled();
+    // Model-less rows change nothing — the old needs-model gate is gone with
+    // the button itself.
+    const bare = await render(card({ models: [], defaultModel: "" }), { models: [] });
+    expect(btnByTextLenient(bare.container, "切换到该供应商")).toBeUndefined();
+    // Create mode: same shape.
+    const created = await render(null, { draftId: "new-switch" });
+    expect(btnByTextLenient(created.container, "切换到该供应商")).toBeUndefined();
   });
 });
 
@@ -553,5 +593,53 @@ describe("2026-12-03 Task 10 — 保存滚顶 / 测试结果固定槽 / 拉取�
   it("拉取菜单限高自带滚动（16rem 帽，OpenRouter 级目录不撑爆弹框）", () => {
     expect(decl(".model-pull-menu", "max-height")).toBe("16rem");
     expect(decl(".model-pull-menu", "overflow-y")).toBe("auto");
+  });
+});
+
+// --- 弧 G ④ — Provider 页纯 CRUD（源缺席钉）-------------------------------------
+// 用户裁定：Provider 编辑页只维护供应商/模型信息（增删改查/拉取/密钥/端
+// 点），不能决定使用/切换——「当前」徽标、「使用」钮、「☆ 设为默认」从明
+// 细弹窗模型行退场；使用决策唯一入口=会话面模型选择器。源缺席钉照
+// walkthrough-146-arc-c.test.tsx 的 srcOf() 手法；DOM 级缺席钉在
+// provider-detail.test.tsx 的模型行套件。
+const srcOf = (rel: string): string => readFileSync(join(import.meta.dirname, "..", "src", rel), "utf8");
+
+describe("弧 G ④ — 模型行无「当前/使用/☆ 设为默认」——纯信息维护", () => {
+  it("「当前」「使用」「设为默认」字符串族在明细表单源缺席", () => {
+    const src = srcOf("components/provider-detail-form.tsx");
+    expect(src).not.toMatch(/当前会话正在使用/);
+    expect(src).not.toMatch(/设为默认/);
+    expect(src).not.toContain("onUseRow");
+    expect(src).not.toContain("onSetBootDefault");
+    // ModelSelector ☆ footer 仍在（使用决策的会话面入口未动）
+    const ms = srcOf("components/ModelSelector.tsx");
+    expect(ms).toContain("设为默认");
+  });
+
+  it("弧 G ④ 追加裁定：「切换到该供应商」钮在明细两源文件缺席（含 props 链）", () => {
+    // 用户裁定原话「不能决定是否使用是否替换当前」覆盖顶部切换钮；spec：
+    // 使用/切换的唯一入口 = 输入框模型选择器。currentProvider 缝随之整链拆除。
+    for (const rel of ["components/provider-detail-form.tsx", "components/ProviderDetail.tsx", "components/ProviderTab.tsx"]) {
+      const s = srcOf(rel);
+      expect(s).not.toContain("切换到该供应商");
+      expect(s).not.toContain("detail-switch");
+    }
+    expect(srcOf("components/ProviderDetail.tsx")).not.toContain("currentProvider");
+    expect(srcOf("components/ProviderTab.tsx")).not.toContain("currentProvider={currentProvider}");
+  });
+});
+
+// --- 弧 G 终审修 — 三轨模板 decl 钉（状态槽退场后无 9rem 死轨）------------------
+// Task 5 删 .model-row-state 后模板若仍四轨：✕ 被顶进 9rem 第三轨起始、
+// 1.9rem 末轨全空（错位 + ~10rem 死空间）。grid-template-columns 声明整值
+// 钉死三轨，防回潮；添加行同模板、按钮簇起轨随迁 2/-1。
+describe("弧 G 终审修 — 模型行/添加行三轨模板（无 9rem 死轨）", () => {
+  it("decl 钉：.model-row / .model-add 模板整值三轨", () => {
+    expect(decl(".model-row", "grid-template-columns")).toBe("minmax(0, 1fr) 8rem 1.9rem");
+    expect(decl(".model-add", "grid-template-columns")).toBe("minmax(0, 1fr) 8rem 1.9rem");
+  });
+
+  it("decl 钉：拉取/＋ 按钮簇起轨 2（三轨下占 ctx+✕ 两轨宽，自动排次行）", () => {
+    expect(decl(".model-add-actions", "grid-column")).toBe("2 / -1");
   });
 });

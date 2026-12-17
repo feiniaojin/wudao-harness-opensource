@@ -64,7 +64,7 @@ import { buildExpandedSkillMessage, buildSubstitutedSkillMessage, createSkillRea
 import { reconcileSkillCatalog } from "../services/skill-catalog.js";
 import type { LoadedSkill } from "../services/skills.js";
 import type { PluginCommand } from "../services/plugins.js";
-import { collectSessionRows, defaultSessionListFilter, isErrorTail, isUnfinishedTail, sessionNameSource } from "../services/session-list.js";
+import { collectSessionRows, driverSessionListFilter, isErrorTail, isUnfinishedTail, sessionNameSource } from "../services/session-list.js";
 // ω99-277: #2 — 会话全文搜索纯层（切换会话弹框的搜索车道；searchSessions 的引擎）。
 // 调研 137 A1：驱动装配换投影优先路径（raw-scan 保留为 fail-open 回落腿，
 // 语义/编排同源；SessionSearchHit 形状不变，server/web 零改动）。
@@ -3572,7 +3572,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     appendHistory,
     emit,
     sessionIo: {
-      collectSessionRows, defaultSessionListFilter, isUnfinishedTail, isErrorTail, sessionNameSource,
+      collectSessionRows, driverSessionListFilter, isUnfinishedTail, isErrorTail, sessionNameSource,
       // 调研 137 A1：投影优先（惰性建暖 + 增量 + fail-open 回落 raw-scan）。
       searchSessionFiles: searchSessionFilesWithProjection, countQuotaParkEntries,
       deleteSessionFile, sessionLeaseAlive, restoreSessionFile, listTrashedSessions,

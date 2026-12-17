@@ -78,7 +78,7 @@ describe("session meta sidecar — spec §5.3 #7（写入 + golden 对比）", (
       const size = (await stat(jsonl)).size;
       const meta = await readSessionMeta(dir, "sess7");
       expect(meta).toBeDefined();
-      expect(meta?.v).toBe(1);
+      expect(meta?.v).toBe(2); // P0 12-17 升版（workspaceRoot 改 sessionOwnerRoot 派生）
       expect(meta?.fullLogBytes).toBe(size);
       expect(typeof meta?.fullLogLines).toBe("number");
       expect((meta?.fullLogLines ?? 0) > 0).toBe(true);
@@ -147,17 +147,17 @@ describe("session meta sidecar — spec §5.3 #8（缺失 / 损坏 / bytes 不�
     }
   });
 
-  it("wrong-version meta (v:2) is treated as absent → fallback + rewrite at v1", async () => {
+  it("wrong-version meta (v:3) is treated as absent → fallback + rewrite at v2 (P0 12-17 升版)", async () => {
     const dir = await scratch("wudao-meta8c-");
     try {
       await seedSession(dir, "sess8c");
       await collectSessionRows(dir);
       const meta = await readSessionMeta(dir, "sess8c");
-      await writeFile(join(dir, "sess8c.meta.json"), JSON.stringify({ ...meta, v: 2 }), "utf8");
+      await writeFile(join(dir, "sess8c.meta.json"), JSON.stringify({ ...meta, v: 3 }), "utf8");
       expect(await readSessionMeta(dir, "sess8c")).toBeUndefined();
       const rows = await collectSessionRows(dir);
       expect(rows.find((r) => r.id === "sess8c")?.messages).toBe(2);
-      expect((await readSessionMeta(dir, "sess8c"))?.v).toBe(1);
+      expect((await readSessionMeta(dir, "sess8c"))?.v).toBe(2);
     } finally {
       await cleanup(dir);
     }

@@ -11,10 +11,13 @@
 // root matches THIS worktree; `--all` lifts the filter. Sessions without a
 // recorded root (pre-M58 files, forks of them) are unattributable and stay
 // visible under every filter.
+// P0 用户报障 12-17 — driver 面（web 列表/搜索/回收站）过滤根改当前 agent
+// 根，归属判定升级为 sessionOwnerRoot（agent_root 优先）：见
+// driverSessionListFilter / sessionOwnerRoot / sessionRootVisibility。
 import { truncateSafe } from "@wudao-org/core"; // 113-A4
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { stat, readFile } from "node:fs/promises";
+import { stat, readFile, realpath } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { createJsonlSessionStore, type AgentMessage, type SessionEntry, type SessionStore } from "@wudao-org/core";
 import { hardenedGitArgs } from "./git-hardened.js";
@@ -143,6 +146,11 @@ export async function ensureSessionName(
 /** The generic session-entry type recording where a session runs. */
 export const WORKSPACE_ROOT_ENTRY_TYPE = "workspace_root";
 
+/** 138 弧的根切换条目类型（agent-driver applyAgentRoot 落盘：
+ *  data.path = 切换后的新根，append-only、最后一条 wins——resume 按它
+ *  重放会话的当前根）。 */
+export const AGENT_ROOT_ENTRY_TYPE = "agent_root";
+
 /** Append-ready entry for the current workspaceRoot (generic {type,data}). */
 export function buildWorkspaceRootEntry(root: string): { type: string; data: { root: string } } {
   return { type: WORKSPACE_ROOT_ENTRY_TYPE, data: { root } };
@@ -174,6 +182,30 @@ export async function ensureWorkspaceRootEntry(
   const entries = await store.loadSessionEntries(sessionId);
   if (recordedWorkspaceRoot(entries) === workspaceRoot) return;
   await store.appendEntry(sessionId, buildWorkspaceRootEntry(workspaceRoot));
+}
+
+/** P0 用户报障 12-17 —— 会话的**归属根**（列表过滤的单一真相源）：这个会话
+ *  跑在哪个工作空间。最后一条 agent_root 条目优先（138 的重放真相源——
+ *  resume 按它恢复会话当前根）；即使其后又落了 workspace_root 也以
+ *  agent_root 为准——桌面 boot-adopt 形里 adopt 切根先落、延迟 boot 记账
+ *  的 workspace_root 后落，文件序不能倒挂归属。无 agent_root 则回落最后一
+ *  条 workspace_root（M58 的记录位）。两者皆无 → undefined（从未记录；
+ *  过滤时按「归启动根」处理）。坏形状静默跳过，绝不致命——与
+ *  recordedWorkspaceRoot 同纪律。 */
+export function sessionOwnerRoot(entries: readonly SessionEntry[]): string | undefined {
+  let agentPath: string | undefined;
+  let wsRoot: string | undefined;
+  for (const e of entries) {
+    if ("role" in e) continue;
+    if (e.type === AGENT_ROOT_ENTRY_TYPE) {
+      const p = (e.data as Partial<{ path: string }> | undefined)?.path;
+      if (typeof p === "string" && p !== "") agentPath = p;
+    } else if (e.type === WORKSPACE_ROOT_ENTRY_TYPE) {
+      const r = (e.data as Partial<{ root: string }> | undefined)?.root;
+      if (typeof r === "string" && r !== "") wsRoot = r;
+    }
+  }
+  return agentPath ?? wsRoot;
 }
 
 /** True when the directory lives inside a git worktree. The AUTHORITATIVE
@@ -210,6 +242,58 @@ export async function defaultSessionListFilter(
 ): Promise<string | undefined> {
   if (parseAllFlag(argv)) return undefined;
   return (await isInsideWorktree(cwd)) ? cwd : undefined;
+}
+
+/** P0 用户报障 12-17 —— DRIVER 面（web 会话列表 / 搜索 / 回收站）的过滤
+ *  根：**当前 agent 根**。用户拍板「不同会话本就属于不同空间，列表必须跟
+ *  着当前工作空间走」。--all（argv）提升语义与 defaultSessionListFilter 同
+ *  源；与它的差别是不做 worktree 门——桌面端的 flat store 挂在数据目录
+ *  （~/.wudao-desktop/workspace）上、永远不是 worktree，门一开过滤就永远
+ *  缺席，这正是本次报障的面。 */
+export async function driverSessionListFilter(
+  currentRoot: string,
+  argv: readonly string[] = process.argv.slice(2),
+): Promise<string | undefined> {
+  if (parseAllFlag(argv)) return undefined;
+  return currentRoot;
+}
+
+/** 会话列表过滤的三方契约（P0 12-17）：filterWorkspaceRoot = 当前 agent
+ *  根；filterBootRoot = 启动根（o.workspaceRoot——recorded=undefined 的
+ *  从未切根会话归它：当前根==启动根时可见，切走后不可见，与用户模型一
+ *  致）。不传 boot 根的老调用面（CLI --list-sessions / worktree 过滤）对
+ *  无记录会话 fail-open 保持可见（M58 既有语义）。 */
+export interface SessionListFilter {
+  readonly filterWorkspaceRoot?: string;
+  readonly filterBootRoot?: string;
+}
+
+/** 过滤比较的 realpath 归一（138 教训 + agentRootStatus 先例）：macOS
+ *  tmpdir 的 /var vs /private/var 之类 symlink 两侧不得假阴性；realpath
+ *  失败（路径已消亡等）回落原串比较。 */
+async function sameRootRealpath(a: string, b: string): Promise<boolean> {
+  const norm = (p: string): Promise<string> => realpath(p).catch(() => p);
+  return (await norm(a)) === (await norm(b));
+}
+
+/** 过滤谓词工厂（collectSessionRows / 搜索 / 回收站共用，杜绝三路漂
+ *  移）：undefined = 无过滤（恒可见）。owner 的判定按串 memo（一次列表里
+ *  重复出现的根只解析一次 realpath）。 */
+export function sessionRootVisibility(
+  opts: SessionListFilter,
+): ((ownerRoot: string | undefined) => Promise<boolean>) | undefined {
+  const filter = opts.filterWorkspaceRoot;
+  if (filter === undefined) return undefined;
+  const cache = new Map<string, boolean>();
+  return async (ownerRoot) => {
+    const owner = ownerRoot ?? opts.filterBootRoot; // 无记录 → 归启动根
+    if (owner === undefined) return true; // 无记录且调用面没给启动根 → fail-open
+    const memo = cache.get(owner);
+    if (memo !== undefined) return memo;
+    const ok = await sameRootRealpath(owner, filter);
+    cache.set(owner, ok);
+    return ok;
+  };
 }
 
 /** One --list-sessions / /resume-picker row. `name`/`model` empty = absent. */
@@ -290,9 +374,13 @@ function countNonEmptyLines(raw: Buffer): number {
  *  the same order `--continue` uses to find the most recent). M58 §C#7: a
  *  `filterWorkspaceRoot` hides sessions whose RECORDED root differs (see
  *  defaultSessionListFilter); sessions with no recording stay visible.
+ *  P0 用户报障 12-17：过滤语义升级——归属根按 sessionOwnerRoot（agent_root
+ *  优先，见其注释）；比较 realpath 归一；recorded=undefined 的会话归
+ *  filterBootRoot（当前根==启动根可见，切走隐藏）；调用面不传 boot 根时
+ *  对无记录会话 fail-open（M58 老语义保持）。
  *
  *  三文件 spec §1.3/§2.3 — the meta-sidecar fast path (lazy design): stat
- *  the jsonl; when `<id>.meta.json` exists, is v1, and its `fullLogBytes`
+ *  the jsonl; when `<id>.meta.json` exists, is v2, and its `fullLogBytes`
  *  equals stat().size, the row is built from the sidecar alone and the jsonl
  *  is NEVER read (93 real sessions were 9.9 MB / 17,950 lines / ~1.1 s per
  *  list). Anything else — missing, corrupt, wrong version, byte mismatch —
@@ -303,9 +391,10 @@ function countNonEmptyLines(raw: Buffer): number {
  *  stat (cheap, display-only). */
 export async function collectSessionRows(
   sessionsDir: string,
-  opts: { readonly filterWorkspaceRoot?: string } = {},
+  opts: SessionListFilter = {},
 ): Promise<SessionRow[]> {
   const store = createJsonlSessionStore(sessionsDir);
+  const visible = sessionRootVisibility(opts);
   const ids = await store.list();
   const rows: SessionRow[] = [];
   for (const id of ids) {
@@ -325,10 +414,7 @@ export async function collectSessionRows(
     const meta = await readSessionMeta(sessionsDir, id);
     if (meta !== undefined && (size < 0 || meta.fullLogBytes === size)) {
       // Fast path: the sidecar's byte coin matches the log — no jsonl read.
-      if (opts.filterWorkspaceRoot !== undefined) {
-        const recorded = meta.workspaceRoot;
-        if (recorded !== undefined && recorded !== opts.filterWorkspaceRoot) continue;
-      }
+      if (visible !== undefined && !(await visible(meta.workspaceRoot))) continue;
       rows.push(sessionRowFromMeta(id, mtime, meta));
       continue;
     }
@@ -364,10 +450,7 @@ export async function collectSessionRows(
         // cache refresh failure never breaks listing (read-only posture)
       }
     }
-    if (opts.filterWorkspaceRoot !== undefined) {
-      const recorded = derived.workspaceRoot;
-      if (recorded !== undefined && recorded !== opts.filterWorkspaceRoot) continue;
-    }
+    if (visible !== undefined && !(await visible(derived.workspaceRoot))) continue;
     rows.push(sessionRowFromMeta(id, mtime, derived));
   }
   return rows;

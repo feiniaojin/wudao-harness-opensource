@@ -21,7 +21,7 @@ import { formatDur } from "../protocol.js";
 import { Markdown } from "../markdown.js";
 import { AssistantReply } from "./AssistantReply.js";
 /** 墨玉 §D4 —— 回执（耗时/恢复类机器回执）走安静 meta 行，不是满宽小卡。 */
-import { isReceiptNotice } from "../receipt-shape.js";
+import { isReceiptNotice, receiptKind } from "../receipt-shape.js";
 import { ReasoningBlock } from "./LiveArea.js";
 import { TodoBoard } from "./TodoBoard.js";
 import { AttachmentImages, AttachmentFiles } from "./AttachmentImages.js";
@@ -316,14 +316,19 @@ function NoticeBubble({ entry }: { readonly entry: NoticeEntry }): React.JSX.Ele
   // StampedNotice），优先读；classifyNotice 退为兜底（wire 侧历史条目
   // 与运行时拼串仍可带前缀）。变体读点不随弧 D 人话化改动（stamped 优先
   // 契约保持——词典只管文本）。
+  // 墨玉 §D4 + 弧 L B：回执识别带上形别——"stats"（耗时统计）渲染为回合
+  // 收尾的 reply-meta 细线行，"event"（恢复/动作回执）保持居中安静事件行。
+  // 容器与胶囊同挂 data-receipt（stats 形要退 .entry-notice 的 sp-2 侧衬，
+  // 让细线与 reply-card 正文同宽——CSS 侧按形别落位）。
   const notice = noticeOf(entry);
+  const receipt = receiptKind(notice.text);
   return (
-    <div className="entry-notice">
+    <div className="entry-notice" data-receipt={receipt ?? undefined}>
       <span
         className="notice-bub"
         data-variant={notice.variant}
         data-multiline={notice.text.includes("\n") ? "" : undefined}
-        data-receipt={isReceiptNotice(notice.text) ? "" : undefined}
+        data-receipt={receipt ?? undefined}
         // 146 弧 D：翻译过的条目带原句悬停（持久化原文一悬即达）。
         {...(face.title !== undefined ? { title: face.title } : {})}
       >
@@ -431,11 +436,15 @@ export function groupToolRuns(history: readonly HistoryEntry[]): HistoryRow[] {
       const run = history.slice(i, j) as ToolEntry[];
       rows.push(run.length >= 2 ? { kind: "toolgroup", name: entry.name, entries: run } : { kind: "entry", entry });
       i = j;
-    } else if (entry.kind === "notice" && entry.card !== true) {
+    } else if (entry.kind === "notice" && entry.card !== true && !isReceiptNotice(entry.text)) {
       let j = i + 1;
       while (j < history.length) {
         const next = history[j] as HistoryEntry;
-        if (!(next.kind === "notice" && next.card !== true)) break;
+        // 弧 L B：回执（耗时统计/恢复事件）不进 noticerun 胶囊——回执是
+        // 回合级 meta，折进 bordered 卡会与运行时通知混容器（走查实见：
+        // 「耗时 2.8s」与「↪ 已恢复 …」同卡）；回执在段边界处断段，各自
+        // 成自己的行（stats=reply-meta 细线行 / event=事件行）。
+        if (!(next.kind === "notice" && next.card !== true && !isReceiptNotice(next.text))) break;
         j++;
       }
       const run = history.slice(i, j) as NoticeEntry[];
@@ -607,9 +616,9 @@ export const HistoryList = React.memo(function HistoryList({ history, onAction, 
    *  migrated into the bubble's action chain（LiveArea 的 ⏳ 行 ↩ 同缝）. */
   onRecallSteer?: (index: number, text: string) => void;
   /** 147 走查弧 E（问题 1）：true 时普通通知（card:true 的注入卡除外）不在
-   *  本列表渲染——高级面欢迎态的系统状态改走输入框上方的 BootSummaryBar
-   *  （可见性义务随迁；简洁面 SimpleHistoryList 146 弧 A 同款门）。缺省
-   *  false = 旧行为。 */
+   *  本列表渲染——高级面欢迎态的系统状态改走会话流内的 BootSummaryBar
+   *  （弧 G ① 已迁挂载位，措辞随迁——弧 G 终审修；可见性义务随迁；简洁面
+   *  SimpleHistoryList 146 弧 A 同款门）。缺省 false = 旧行为。 */
   hidePlainNotices?: boolean;
 }): React.JSX.Element {
   // 147 走查弧 E：hidePlainNotices 在分组/尾窗之前滤（与 SimpleHistoryList

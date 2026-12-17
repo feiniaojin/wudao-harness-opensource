@@ -284,7 +284,7 @@ function enqueueProjection<T>(key: string, job: () => Promise<T>): Promise<T> {
 export async function searchSessionFilesWithProjection(
   dir: string,
   q: string,
-  opts: { readonly filterWorkspaceRoot?: string } & SessionSearchCaps = {},
+  opts: import("../services/session-list.js").SessionListFilter & SessionSearchCaps = {},
 ): Promise<readonly SessionSearchHit[]> {
   const cacheDir = resolveSessionSearchTextCacheDir(resolveGlobalHome(), dir);
   const scan = async (file: string, id: string, qLower: string, perSession: number): Promise<readonly HitRow[]> => {

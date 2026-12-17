@@ -149,8 +149,11 @@ export async function restoreSessionFile(dir: string, id: string): Promise<Sessi
  * 构建复用 collectSessionRows（firstUser 折叠 / name / model 同款——前端
  * 行渲染零适配）。与 sessions()/searchSessions() 的双隐身对称：.trash 本
  * 就不在两车道的扫描面，本函数是唯一读它的人。`.trash` 不存在 → 空数组
- * （绝不建目录——拒答不留痕迹）。 */
-export async function listTrashedSessions(dir: string): Promise<readonly SessionRow[]> {
+ * （绝不建目录——拒答不留痕迹）。
+ * P0 用户报障 12-17：回收站面同语义过滤（opts 透传 collectSessionRows——
+ * 归属根=当前 agent 根才可见，recorded=undefined 归启动根）；不传 opts 保
+ * 持全列（老调用面零变化）。 */
+export async function listTrashedSessions(dir: string, opts: import("../services/session-list.js").SessionListFilter = {}): Promise<readonly SessionRow[]> {
   let names: readonly string[];
   try {
     names = await readdir(join(dir, ".trash"));
@@ -161,7 +164,7 @@ export async function listTrashedSessions(dir: string): Promise<readonly Session
   // collectSessionRows 的行构建原样复用（store 落在 .trash 上——loadSession
   // Entries/stat 都以它为根）；返回序是 store 的 oldest-first，这里翻成
   // mtime 降序（最近删/改的在前）再帽 20。
-  const rows = await collectSessionRows(join(dir, ".trash"));
+  const rows = await collectSessionRows(join(dir, ".trash"), opts);
   rows.sort((a, b) => b.mtime.getTime() - a.mtime.getTime());
   return rows.slice(0, 20);
 }

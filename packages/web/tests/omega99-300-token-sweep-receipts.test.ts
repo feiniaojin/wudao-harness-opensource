@@ -62,9 +62,10 @@ describe("ω99-300 令牌扫尾收据", () => {
     // （.mcm-opt 的 4px 分量已在弧内补全为 var(--sp-1)——全令牌，不入册。）
     // ω99-317（0.3.91 gate 清偿随源入册）：schedules 面板 .sch-act/.sch-badge
     // 两名——1px 竖向发丝线同族（.sch-act 原 2px 破栅格，已修为 1px 发丝形）。
+    // （弧 H：.model-use 规则随「使用」控件退役死 CSS 清账出册——census 行
+    // 与规则同批摘除。）
     expect(offenders).toEqual([
       ".fv-selchip padding: 1px var(--sp-1)",
-      ".provider-detail .model-row .model-use padding: 1px var(--sp-2)",
       ".sb-i .sb-act, .sb-arch-i .sb-act padding: 1px var(--sp-1)",
     ".sb-i .sb-follow padding: 1px var(--sp-1)",
       ".sb-i .sb-rename padding: 1px var(--sp-1)",

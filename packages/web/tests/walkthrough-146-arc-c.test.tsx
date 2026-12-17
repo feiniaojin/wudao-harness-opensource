@@ -170,9 +170,9 @@ describe("146 弧 C ①：[去信任] 行动入口（BootSummaryBar）", () => {
 // ② 警告成色（CSS 钉）
 // ---------------------------------------------------------------------------
 describe("146 弧 C ②：警告行成色（复走查 2）", () => {
-  it("warn 明细行文字琥珀（信息行保持 text-1 灰）——警告与信息不同权重", () => {
+  it("warn 明细行文字琥珀（信息行保持 text-2 灰——弧 G ① 流内行整体降一档）——警告与信息不同权重", () => {
     expect(decl('.bootbar-item[data-variant="warn"] .bootbar-item-line', "color")).toBe("var(--warn)");
-    expect(decl(".bootbar-item-line", "color")).toBe("var(--text-1)");
+    expect(decl(".bootbar-item-line", "color")).toBe("var(--text-2)");
   });
 
   it("[去信任] 钮样式：warn 描边透明底（克制形，不与主 CTA 抢）", () => {

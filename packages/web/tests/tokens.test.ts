@@ -221,7 +221,7 @@ function hexToRgb(hex: string): string {
 }
 
 describe("M64-visual §5 — composer/send token snapshot", () => {
-  it("the composer input card (119: --radius-md + elevation 中档, border retired) + the 34px circular send ride the tokens; .off = opacity .4; the accent resolves rgb(18, 168, 116)", () => {
+  it("the composer input card (119: --radius-md + elevation 中档, border retired) + the 34px circular send ride the tokens; .off = accent 幽灵面（弧 K）; the accent resolves rgb(18, 168, 116)", () => {
     // createElement, not JSX: this file is .ts (the §1 suite's home), and
     // esbuild only parses JSX in .tsx.
     const c = mount(
@@ -257,7 +257,15 @@ describe("M64-visual §5 — composer/send token snapshot", () => {
     expect(decl(".send", "width")).toBe("30px");
     expect(decl(".send", "height")).toBe("30px");
     expect(decl(".send", "border-radius")).toBe("var(--radius-sm)");
-    expect(decl(".send.off", "opacity")).toBe(".4");
+    // 弧 K（走查 1）：off 面从 opacity .4 整钮淡化改「accent 透明度既有
+    // 面」——底 --accent-weak + 字形 --accent（.pop .mi.on 的既有配对）。
+    // 淡化只动明度、色相活着（浅色实测 rgb(157,202,187) 薄荷实底仍读作
+    // 「可用」）；幽灵面与可用态构成形状级对照。--accent-weak/--accent
+    // 四主题块各自定义（下方 accent 三元组测试已钉 dark/light 解析），
+    // 规则只消费 token —— 主题自解析。
+    expect(decl(".send.off", "background")).toBe("var(--accent-weak)");
+    expect(decl(".send.off", "color")).toBe("var(--accent)");
+    expect(decl(".send.off", "pointer-events")).toBe("none");
     // The full chain: var(--accent) → the green default's hex → the browser
     // value the mockup specced. ω99-303: the green default lifted
     // #0E9F6E→#12A874 (4.25→4.71 on surface-2 as text); dark blue re-keys

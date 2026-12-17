@@ -34,10 +34,12 @@ describe("ω99-310 — 供应商术语统一：census 门", () => {
     // P5 T5.3 续（F2）随源演进：pickModel 随模型/持久化小族外提 use-model-defaults.ts。
     expect(srcOf("use-model-defaults.ts")).toContain("供应商 → ${provider}");
     expect(srcOf("components/Wizard.tsx")).toContain("供应商 → ${providerChoice}");
-    // 2026-12-01 §2.5: the list row's 应用 moved into the detail — both the
-    // detail's model row (card.provider) and the new 切换到该供应商 actuator
-    // pin the same receipt; ProviderTab no longer carries an apply lane.
-    expect(srcOf("components/ProviderDetail.tsx")).toContain("供应商 → ${card.provider}");
+    // 2026-12-01 §2.5: the list row's 应用 moved into the detail — the detail's
+    // switch button carried the same receipt. 弧 G ④ 追加裁定（2026-12-17）：
+    // that button retired (用户裁定「不能决定是否使用是否替换当前」) — the
+    // detail is now a pure information-maintenance surface, so the absence is
+    // pinned here; ProviderTab never carried an apply lane either way.
+    expect(srcOf("components/ProviderDetail.tsx")).not.toContain("供应商 → ${");
     expect(srcOf("components/ProviderTab.tsx")).not.toContain("供应商 → ${c.provider}");
   });
 

@@ -13,7 +13,7 @@ import { createInterface } from "node:readline";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { createJsonlSessionStore } from "@wudao-org/core";
-import { firstUserMessage, recordedWorkspaceRoot, sessionNameSource } from "../services/session-list.js";
+import { firstUserMessage, sessionOwnerRoot, sessionNameSource, sessionRootVisibility, type SessionListFilter } from "../services/session-list.js";
 import { truncate } from "../services/log.js";
 
 /** ω99-277 — 一条全文搜索命中：会话身份 + 消息元数据 + 带上下文的摘要行
@@ -146,7 +146,7 @@ export async function scanFile(file: string, qLower: string, perSession: number)
 export async function searchSessionFiles(
   dir: string,
   q: string,
-  opts: { readonly filterWorkspaceRoot?: string } & SessionSearchCaps = {},
+  opts: SessionListFilter & SessionSearchCaps = {},
 ): Promise<readonly SessionSearchHit[]> {
   return collectSessionSearchHits(dir, q, opts, (file, _id, qLower, perSession) => scanFile(file, qLower, perSession));
 }
@@ -156,7 +156,7 @@ export async function searchSessionFiles(
 export async function collectSessionSearchHits(
   dir: string,
   q: string,
-  opts: { readonly filterWorkspaceRoot?: string } & SessionSearchCaps,
+  opts: SessionListFilter & SessionSearchCaps,
   scan: SessionScanFn,
 ): Promise<readonly SessionSearchHit[]> {
   const query = q.trim();
@@ -164,6 +164,10 @@ export async function collectSessionSearchHits(
   const qLower = query.toLowerCase();
   const perSession = opts.perSession ?? DEFAULT_PER_SESSION;
   const total = opts.total ?? DEFAULT_TOTAL;
+  // P0 用户报障 12-17：与 collectSessionRows 同一过滤谓词（agent_root 优先
+  // 的归属根 + realpath 归一 + recorded=undefined 归启动根）——搜索不翻出
+  // 列表不显示的会话。
+  const visible = sessionRootVisibility(opts);
   const store = createJsonlSessionStore(dir);
   const ids = await store.list(); // 与 sessions() 同一可见集（含 pet.jsonl）
   if (ids.length === 0) return [];
@@ -188,10 +192,7 @@ export async function collectSessionSearchHits(
     } catch {
       continue; // 与命中行竞走的消失/不可读——诚实跳过
     }
-    if (opts.filterWorkspaceRoot !== undefined) {
-      const recorded = recordedWorkspaceRoot(entries);
-      if (recorded !== undefined && recorded !== opts.filterWorkspaceRoot) continue;
-    }
+    if (visible !== undefined && !(await visible(sessionOwnerRoot(entries)))) continue;
     const mtime = new Date(t).toISOString();
     const name = sessionNameSource(entries)?.name ?? "";
     const firstUser = truncate(firstUserMessage(entries) ?? "", 50);

@@ -39,7 +39,7 @@ import {
   releaseDraft,
 } from "../attachments.js";
 import type { ComposerImageDraft, ComposerImageInput, ComposerFileDraft, ComposerFileInput, SubmitWithImages } from "../attachments.js";
-import { IconArrowUp, IconClose, IconPaperclip, IconSlash } from "./icons.js";
+import { IconArrowUp, IconClose, IconPaperclip, IconSquare } from "./icons.js";
 import { Icon } from "./Icon.js";
 
 /** 2026-12-12 真机修复×4：JS rAF 呼吸星，大幅振幅版。macOS Reduce Motion
@@ -258,6 +258,17 @@ function growRows(text: string, cols: number): number {
   return Math.min(GROW_CAP, Math.max(1, n));
 }
 
+/** 弧 Q：工具行窄列阈值（px；25rem@16px 根的整档）。.composer-tools 实宽
+ *  低于此值 → data-narrow（slash/sideqa 两 chip 退役 + shield/effort 底线
+ *  上调语义档，落点见 20-composer.css 弧 Q 注）。推导（S 数）：全 chip 的
+ *  「零溢出」最低行宽 = 固定链 174.7（attach 31.7 + slash 26 + sideqa 59·
+ *  弧N + send 30 + 行距 6×4 + 右距 4）+ 三底线 220（pop-model 108·弧L +
+ *  shield 52 + effort 60）= 394.7px——低于它不退役会把发送钮推出卡缘（弧P
+ *  实测 SW=383>CW=303 的更糟形态）。400 ≥ 394.7 留 5.3px 亚像素余量；
+ *  高级面默认行 303 恒触发（chat 列 360 定宽）、760px buddy 行 444 富余
+ *  不触发。 */
+const TOOLS_NARROW_PX = 400;
+
 /** An @-mention token at a word boundary (the driver expands on submit —
  *  this only surfaces the hint). */
 function mentionToken(line: string): string | undefined {
@@ -299,6 +310,44 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
   // useId scopes to the composer instance, so two mounted composers can
   // never mint colliding row ids.
   const menuId = useId();
+
+  // --- 弧 Q —— 工具行窄列预算释放（结构性终章） ----------------------------
+  //
+  // 弧 P 审查活体复算坐实：1387px 高级面默认窗宽下右列行仅 303px，弧 P
+  // 固定链 282.7px → shield/effort 仅余 20.3px，0.625rem 护杠 = 裸箭头
+  // ▾ 收形。本弧结构性释放：ResizeObserver 侦测 .composer-tools 实宽，
+  // 窄于 TOOLS_NARROW_PX（推导见该常量注）挂 data-narrow——CSS 退役
+  // slash/sideqa 两 chip（85px 整段释放；S5 实测单砍 sideqa 仍溢出
+  // 17px 不够）并让 shield/effort 底线上调语义档（退役后 220 ≤ 221.3
+  // 可用，SW==CW 零溢出，pops 实测 52/108/61.3）。
+  // 退役可达性保底：slash → 键盘输入 /（同一 suggest 菜单，onSlashChip
+  // 本就只是「focus + 首字符 /」）；sideqa → /btw 命令（armed 态经
+  // sideAskArmed 受控对继续生效——146 走查弧 A 的 toolbarCompact 同款
+  // 纪律）；idle placeholder 既有「/help 查看命令」（app-consts
+  // COMPOSER_TIPS）已交代命令族入口——零文案改。
+  // 生命面：WKWebView macOS 12（Safari 13.1+）有 ResizeObserver；jsdom
+  // 没有——typeof 守卫降级恒宽态（弧 Q 测试 vi.stubGlobal 注入 mock 验
+  // 生命周期与阈值边界）；卸载 effect cleanup 里 disconnect。挂载面差异：
+  // 高级/buddy 都走 ChatColumn 的全行（slash/sideqa/pops 在）——高级面
+  // chat 列 360 定宽 → 行 303 恒触发；buddy 行随窗宽/侧栏态伸缩：760px
+  // 默认 444 富余不触发，最小窗 640 默认（侧栏自动收起）行 584 同样不
+  // 触发；仅「侧栏手动展开 + 窗 ≲716」行 <400 才触发——彼时 ws 皮腔
+  // （弧O 26px 底线）多吃 30px 预算，退役+语义底线后实测 SW=328>CW=324
+  // 残 4px（弧 P 同形 9px，只优不劣；弧 O 底线不动故不深修）。简洁面
+  // （SimpleComposer，toolbarCompact/slashChip 缺席）行内无两颗退役 chip
+  // 与两颗 pop——属性挂上也纯 no-op。
+  const toolsRef = useRef<HTMLDivElement>(null);
+  const [toolsNarrow, setToolsNarrow] = useState(false);
+  useEffect(() => {
+    const el = toolsRef.current;
+    if (el === null || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width ?? el.clientWidth;
+      setToolsNarrow(w < TOOLS_NARROW_PX);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // --- M79b §1: the image rail (browser-only drafts) -----------------------
   //
@@ -833,7 +882,9 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
           onCompositionEnd={() => { imeRef.current = imeEnd(imeRef.current, Date.now()); }}
           onKeyDown={onKeyDown}
         />
-        <div className="composer-tools">
+        {/* 弧 Q：data-narrow 挂 .composer-tools（窄列退役开关；宽态属性
+            缺席——字节同形零影响）。 */}
+        <div className="composer-tools" ref={toolsRef} data-narrow={toolsNarrow ? "true" : undefined}>
           {controlsLead}
           {/* 146 走查弧 A（问题 3）：附件双钮合一——一个「附件」chip 开一个
               不限类型的 picker，按类型分道（图片→图片轨，其余→文件轨；与
@@ -894,7 +945,9 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
               aria-pressed={sideArmed}
               title="顺便问：不打断主任务，旁路问一句（发送后自动切回主线）"
             >
-              顺便问
+              {/* 弧 L A：label 落 chip-label（可缩项三件套）。弧 N：sideqa 改
+                  flex:none 恒整词（收缩分配见 20-composer.css 弧 N 注）。 */}
+              <span className="chip-label">顺便问</span>
             </button>
           ) : null}
           {/* 0.3.13: the ONE mode switcher — the ShieldSelector dropdown
@@ -936,13 +989,12 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
           {/* ω99-234: #1 — 语言 chip 在此退役（迁设置页·偏好 tab，同一组件）：
               composer 行只留会话内高频旋钮（模型/强度/模式）；跨会话低频偏好
               不占每条消息都扫视的高频面（09-09 用户指令 ④）。 */}
-          {busy ? (
-            <button type="button" className="chip interrupt" onClick={onInterrupt} disabled={!connected}>
-              <IconSlash size={11} />
-              {/* ω99-152: 中文动作 + (Esc) 注记，与「保留 (Esc)」同款 */}
-              停止 (Esc)
-            </button>
-          ) : null}
+          {/* 弧 G ③：busy 且空输入 → 主钮=停止（■，onInterrupt；Esc 键路径
+              既有不动——钮位与键位同一出口，ω99-152 的中文动作语义随 chip
+              迁至钮位，(Esc) 注记退役）；busy 且非空 → 排队发送保形（插话
+              按钮入口不能被停止挤掉——spec 弧 G 自审裁定）。工具行独立
+              停止 chip 退役——busy 时凭空多出一个钮撑爆行宽的根治（行宽
+              零变化由弧 G ② 的工具行 nowrap 保证）。 */}
           <div className="composer-right">
             {controlsSuffix}
             {/* 会话流四修 Task8 + 2026-12-12 真机修复×3：busy 时图标换 sparkle
@@ -950,15 +1002,21 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
                 !important），改用 JS requestAnimationFrame 驱动呼吸——对
                 Reduce Motion 用户用更慢更柔和的节奏（关键状态指示器不能
                 完全静默）。双 aria 分流保持不变。 */}
-            <button
-              type="button"
-              className={`send${!busy && value.trim() === "" && images.length === 0 ? " off" : ""}`}
-              onClick={() => submit()}
-              disabled={!connected || sending || (value.trim() === "" && images.length === 0)}
-              aria-label={busy ? (value.trim() === "" && images.length === 0 ? "正在处理" : "排队发送") : "发送"}
-            >
-              {busy ? <BreathingStar /> : <IconArrowUp size={13} />}
-            </button>
+            {(() => {
+              const inputEmpty = value.trim() === "" && images.length === 0 && fileDrafts.length === 0;
+              const stopMode = busy && inputEmpty;
+              return (
+                <button
+                  type="button"
+                  className={`send${!busy && inputEmpty ? " off" : ""}`}
+                  onClick={stopMode ? onInterrupt : () => submit()}
+                  disabled={!connected || sending || (!busy && inputEmpty)}
+                  aria-label={stopMode ? "停止" : busy ? "排队发送" : "发送"}
+                >
+                  {stopMode ? <IconSquare size={13} /> : busy ? <BreathingStar /> : <IconArrowUp size={13} />}
+                </button>
+              );
+            })()}
           </div>
         </div>
       </div>

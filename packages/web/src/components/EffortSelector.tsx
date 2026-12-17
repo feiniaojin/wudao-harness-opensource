@@ -67,7 +67,10 @@ export function EffortSelector({
 
   return (
     <div
-      className="pop"
+      // 弧 P：pop-effort 是强度选择的 flex 项标记——20-composer.css 据此挂
+      // 皮腔底线（min-width，沿弧 L pop-model 的类名→底线同律；值与饱和
+      // 裁决见该注）。
+      className="pop pop-effort"
       ref={popRef}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
@@ -79,7 +82,9 @@ export function EffortSelector({
       <button
         type="button"
         ref={chipRef}
-        className={`chip${current !== null ? " sel" : ""}`}
+        // 弧 G ②：chip 挂 effort 类——composer 工具行的定宽落点（.composer-tools
+        // .chip.effort { width: 6.5rem }）；sel 条件类拼接不变。
+        className={`chip effort${current !== null ? " sel" : ""}`}
         disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -89,7 +94,9 @@ export function EffortSelector({
         }}
       >
         <IconBolt size={13} />
-        {current !== null ? effortTierLabel(current) : "强度"}
+        {/* 弧 J（缺陷 1 同族）：档名落 .chip-label（ShieldSelector 同因——
+            裸文本不可缩，窄窗画出描边外；省略号交给既有三件套）。 */}
+        <span className="chip-label">{current !== null ? effortTierLabel(current) : "强度"}</span>
         <span className="caret" aria-hidden={true}>▾</span>
       </button>
       {open ? (

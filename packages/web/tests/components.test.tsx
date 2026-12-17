@@ -196,9 +196,12 @@ describe("App conversation surface", () => {
     expect(text).toContain("检查中");
     expect(h.container.querySelector(".msg-user[data-queued] .bub")?.textContent).toContain("steer this");
     expect(h.container.querySelector(".msg-user[data-queued] .bub-qtag")?.textContent).toContain("排队中");
-    // ω99-152: interrupt chip 文案中文化（原 "interrupt (Esc)"）——
-    // 断言语义不变：busy 帧 ⇒ 中断 chip 可见。
-    expect(text).toContain("停止 (Esc)");
+    // 弧 G ③：busy 帧的停止 affordance 从工具行 chip 迁到发送主钮（ω99-152
+    // 的中文动作语义随迁——「停止」二字不丢，(Esc) 注记退役：Esc 键路径仍在，
+    // 钮位不再重复键提示）。空输入 ⇒ send 位即停止；chip.interrupt 退役。
+    const send = h.container.querySelector("button.send") as HTMLButtonElement;
+    expect(send.getAttribute("aria-label")).toBe("停止");
+    expect(h.container.querySelector(".chip.interrupt")).toBeNull();
   });
 
   it("the status bar renders the full segment set from one state frame", async () => {
@@ -1035,6 +1038,61 @@ describe("InputBox auto-grow (M75-ux2 §12)", () => {
   });
 });
 
+// 弧 G ③：发送钮两态——busy 且空输入 → 主钮=停止（onInterrupt；Esc 键路径
+// 既有不动，钮位与键位同一出口）；busy 且非空 → 排队发送保形（插话入口不能
+// 被停止挤掉——spec 弧 G 自审裁定）。工具行独立 interrupt chip 退役（busy 时
+// 凭空多出一个钮撑爆行宽的根治；busy 行宽零变化由弧 G ② 的 nowrap 保证）。
+describe("InputBox 发送钮两态（弧 G ③）", () => {
+  const mountBox = (busy: boolean, onSubmit: () => void, onInterrupt: () => void): HTMLElement =>
+    mount(
+      <InputBox
+        busy={busy}
+        mode="workspace"
+        commands={[]}
+        connected={true}
+        onShield={vi.fn()}
+        onSubmit={onSubmit}
+        onInterrupt={onInterrupt}
+        onCycleMode={vi.fn()}
+      />,
+    );
+
+  it("busy+空输入：主钮变停止（aria/接线）；busy+非空：排队发送保持", () => {
+    const onStop = vi.fn();
+    const onSend = vi.fn();
+    const c = mountBox(true, onSend, onStop);
+    const send = c.querySelector("button.send") as HTMLButtonElement;
+    // 停止态：aria/可点接线——stop 模式不因空输入禁用（旧「正在处理」死钮退役）。
+    expect(send.getAttribute("aria-label")).toBe("停止");
+    expect(send.disabled).toBe(false);
+    act(() => {
+      send.click();
+    });
+    expect(onStop).toHaveBeenCalled();
+    expect(onSend).not.toHaveBeenCalled();
+    // 工具行 interrupt chip 退役——不再凭空多出独立停止钮。
+    expect(c.querySelector(".chip.interrupt")).toBeNull();
+  });
+
+  it("busy+非空输入：排队发送保形——click 走 onSubmit，不走 onInterrupt", () => {
+    const onStop = vi.fn();
+    const onSend = vi.fn();
+    const c = mountBox(true, onSend, onStop);
+    const ta = c.querySelector("textarea.wudao-input") as HTMLTextAreaElement;
+    act(() => {
+      type(ta, "排队消息");
+    });
+    const send = c.querySelector("button.send") as HTMLButtonElement;
+    expect(send.getAttribute("aria-label")).toBe("排队发送");
+    act(() => {
+      send.click();
+    });
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend).toHaveBeenCalledWith("排队消息");
+    expect(onStop).not.toHaveBeenCalled();
+  });
+});
+
 // inkline Task 3 (spec §1.5) — 图标系统 v2: the six new glyphs ride the
 // unified 1.5 stroke, and icon slots carry SVG instead of bare Unicode.
 // The brief's @testing-library/react `render` is unavailable here (zero new
@@ -1042,11 +1100,11 @@ describe("InputBox auto-grow (M75-ux2 §12)", () => {
 // same tree; `container.querySelector("svg")` is the identical probe.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { IconSearch, IconArrowUp, IconSlash, IconShield, IconCheck } from "../src/components/icons.js";
+import { IconSearch, IconArrowUp, IconSlash, IconShield, IconCheck, IconSquare } from "../src/components/icons.js";
 
 describe("inkline icons v2", () => {
   it("ships the inkline glyphs at stroke 1.5 (Task8: IconSpinner retired with .spin)", () => {
-    for (const I of [IconSearch, IconArrowUp, IconSlash, IconShield, IconCheck]) {
+    for (const I of [IconSearch, IconArrowUp, IconSlash, IconShield, IconCheck, IconSquare]) {
       const container = mount(<I />);
       const svg = container.querySelector("svg");
       if (svg === null) throw new Error(`${I.name} rendered no svg`);

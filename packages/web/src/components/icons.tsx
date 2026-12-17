@@ -200,6 +200,16 @@ export function IconCheck(props: { size?: 16 | 13 | 11; className?: string }): R
     </svg>
   );
 }
+/** 弧 G ③：发送主钮停止态的字形（■ 圆角方块描边）——busy 空输入时主钮变
+ *  停止，工具行独立 interrupt chip（IconSlash 用位）退役。同 base() 律：
+ *  24 栅格、1.5 描边、currentColor，零依赖。 */
+export function IconSquare(props: { size?: 16 | 13 | 11; className?: string }): React.JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <rect x="5.25" y="5.25" width="13.5" height="13.5" rx="2.25" />
+    </svg>
+  );
+}
 // 会话流四修 Task8: 旧旋转图标退役——旋转不是本应用的工作语言，全应用
 // 「正在工作」符号统一为 <Icon name="sparkle" className="breathe" />（呼吸）。
 /** The 推理强度 chip's glyph (lucide zap) — the composer-chips arc's

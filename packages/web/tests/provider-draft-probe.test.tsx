@@ -62,7 +62,8 @@ const setInput = (container: HTMLElement, ariaLabel: string, value: string): voi
 };
 
 
-/** The full prop set ProviderDetail requires (mirrors provider-detail-form.test.tsx). */
+/** The full prop set ProviderDetail requires (mirrors provider-detail-form.test.tsx).
+ *  弧 G ④：currentModel/defaultModel props 已随模型行使用控件退役。 */
 const mountDetail = (client: WudaoClient): HTMLElement =>
   mount(
     <ProviderDetail
@@ -70,9 +71,6 @@ const mountDetail = (client: WudaoClient): HTMLElement =>
       card={null}
       draftId={undefined}
       models={[]}
-      currentProvider={undefined}
-      currentModel=""
-      defaultModel={undefined}
       notify={vi.fn()}
       refresh={vi.fn()}
       onClose={() => {}}

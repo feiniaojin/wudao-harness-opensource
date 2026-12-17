@@ -116,6 +116,16 @@
 .buddy-cell.buddy-main { position: relative; }
 .buddy-toggle { left: max(calc(var(--buddy-w, 260px) - 8px), 0px); }
 
+/* 弧 J（缺陷 2）——输入卡左右沟对齐会话流档：窄窗走查实见输入卡全出血
+   （左缘 0px 贴住 sb 分隔线、右缘 0px 贴窗缘；上方 .chat 内容却内收
+   sp-4），发送钮的内收又让右缘光学上读作留白——两侧沟不对称的观感来
+   源。修法：inputarea 侧 padding 归 sp-4（与 .chat 的 padding-inline 同
+   档 token），卡缘=会话流内容缘，左右沟同档对称；高级面（.ide-right）
+   同款结构同病（其 chat 列同 padding sp-4、卡同全出血），同修。宽窗不
+   变：.composer 的 max-width 居中吸收 padding，卡缘仍与 .chat 盒缘对齐。 */
+.buddy .inputarea,
+.ide-cell.ide-right .inputarea { padding-inline: var(--sp-4); }
+
 /* The sidebar interior (T8 墨线 §3): 「新对话」 the first citizen (28px +
    IconPlus + hairline), the 26px compact search row, the date-grouped 28px
    session rows, the ⚙/mode-note footer carrying the model row. The panel

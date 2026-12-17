@@ -4,7 +4,7 @@
 // 故字号按档位 var 名 pin）。两个面：
 //   1. 助手消息 = 署名行在卡外 + .reply-card 卡身（fs-body/1.55 正文），
 //      行内 code 走五件套 chip（surface-2 底 + line 边 + 5px 圆角 + mono
-//      + tok-str 色）。
+//      + text-1 色——弧 L C：tok-str 绿字收敛中性，且 nowrap 不跨行）。
 //   2. 代码块 = `.pre` 卡 + mono 头（.pre-file/.pre-ln）——头只在 meta
 //      带 file 时渲染，缺省不渲染（向后兼容的纯增量 prop）。
 import { afterEach, describe, expect, it, vi } from "vitest";

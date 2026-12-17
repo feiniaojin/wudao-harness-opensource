@@ -331,11 +331,15 @@
 .tabbar .tab:hover .tclose,
 .tabbar .tab .tclose:focus-visible { visibility: visible; }
 .tabbar .tab .tclose:hover { color: var(--text-1); background: var(--surface-2); }
+/* 弧 I（149 走查 B）：空态 + 靠条起点——它是「首个标签将落此」的占位
+   （AdvancedShell 同位注释），居中悬在空条上读作孤立浮标；起点 = .tab
+   的左内距 sp-3，与首标签图标同光学位（条右端归 tabbar-collapse）。 */
 .tabbar .tab-empty {
   flex: 1;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  padding-left: var(--sp-3);
   color: var(--text-3);
 }
 .tabbar .tabbar-collapse {

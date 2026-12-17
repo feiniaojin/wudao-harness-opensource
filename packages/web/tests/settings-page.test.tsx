@@ -162,7 +162,7 @@ const openTab = async (c: HTMLElement, id: "permissions" | "appearance" | "prefe
 };
 
 describe("the provider-row matrix", () => {
-  it("renders all four rows with the correct status dots, kind badges, and the 当前 tail mark", async () => {
+  it("renders all four rows with the correct status dots and kind badges — no 当前 mark (弧 G ④)", async () => {
     const h = await mountedPage();
     const cards = [...h.container.querySelectorAll(".provider-row")] as HTMLElement[];
     expect(cards.length).toBe(4);
@@ -174,9 +174,10 @@ describe("the provider-row matrix", () => {
     // §1.2 kind badge + the wudao custom-endpoint label.
     expect(card(h.container, "glm").querySelector(".row-kind")?.textContent).toContain("缺Key");
     expect(card(h.container, "wudao").querySelector(".row-name")?.textContent).toContain("兼容端点");
-    // The current provider wears the 当前 tail mark (the old 默认 badge folded
-    // into the tail; the kind badge is readiness, not nativity).
-    expect(card(h.container, "deepseek").querySelector(".row-current")?.textContent).toContain("当前");
+    // 弧 G ④（用户裁定「不管是当前还是使用都不应在 provider 页面」）：尾列
+    // 「✓ 当前」徽标退役——即使是 current provider（deepseek）也不戴标记。
+    expect(card(h.container, "deepseek").querySelector(".row-current")).toBeNull();
+    expect(h.container.querySelectorAll(".row-current").length).toBe(0);
     // Model lists ride the SELECTED card's detail TABLE (round 4: the chips
     // row is gone; round 5: the read-mode rows carry the name as text, so
     // textContent is the assertion again). 0.3.38: the detail is the pvd
@@ -404,10 +405,10 @@ describe("App wiring (M63 §B)", () => {
     expect(container.textContent).toContain("old turn");
   });
 
-  it("model chips ride the driver's /model matrix (same-provider switch from the page)", async () => {
+  it("the driver's /model matrix feeds the detail's model TABLE (rows render; 弧 G ④：no 使用 lane)", async () => {
     const h = await mountedPage();
-    // Re-mount with a status carrying a second same-provider model ROW (round
-    // 4: the table's 使用 lane is the switch surface — the model must be a
+    // Re-mount with a status carrying a second same-provider model ROW (the
+    // table is the registry's per-model surface — the model must be a
     // registry row, not a driver choice alone).
     const server = fakeServer();
     const client = connectedClient(server);
@@ -436,26 +437,19 @@ describe("App wiring (M63 §B)", () => {
     });
     // 0.3.38: OPEN deepseek's detail modal first (nothing auto-selects).
     await selectProvider(container, "deepseek");
-    // round 6 → 2026-12-01 §2: 使用 sits ON the editable row (the row's name
-    // is an INPUT; its value carries the model name).
+    // 2026-12-01 §2: the row's name is an INPUT; its value carries the model
+    // name（信息维护面保形）。
     expect((modelRow(container, "deepseek-r2").querySelector("input.model-row-name") as HTMLInputElement).value).toBe("deepseek-r2");
-    const use = [...container.querySelectorAll("button.model-use")].find(
-      (b) => b.getAttribute("aria-label") === "切换到 deepseek-r2",
-    ) as HTMLButtonElement;
-    expect(use).toBeDefined();
-    expect(use.disabled).toBe(false);
-    await act(async () => {
-      use.click();
-    });
-    const submitOp = opsOf(server).find((o) => o.op.op === "submit");
-    expect(submitOp?.op).toMatchObject({ text: "/model deepseek-r2" });
+    // 弧 G ④：使用决策控件退场——行上没有「使用」钮，同供应商切换也不从
+    // Provider 页发起（唯一入口=会话面模型选择器）。
+    expect(container.querySelectorAll("button.model-use").length).toBe(0);
+    expect(opsOf(server).find((o) => o.op.op === "submit")).toBeUndefined();
   });
 
-  // ui-review-r5 I2: the settings surface and the StatusBar picker told
-  // opposite stories — the picker switched cross-provider in-session (/provider,
-  // M63 §A) while the settings rows sat disabled behind a 「重启并指定
-  // --provider」 myth. The 使用 lane rides the SAME modelPickCommand lanes.
-  it("r5-I2: a CROSS-provider 使用 submits /provider (the picker's lane), enabled, with no restart copy anywhere", async () => {
+  // ui-review-r5 I2 的历史形（跨供应商 使用 → /provider + 无重启神话）随弧 G ④
+  // 的「使用」钮退役——反转为缺席钉。no-restart-myth 的语义仍保形：设置面
+  // 从不说「重启并指定 --provider」。
+  it("r5-I2（弧 G ④ 反转）: no 使用 button on a CROSS-provider row either — and no restart copy anywhere", async () => {
     const server = fakeServer();
     const client = connectedClient(server);
     // The session runs deepseek; the glm card's default (glm-4.6) is a
@@ -482,32 +476,22 @@ describe("App wiring (M63 §B)", () => {
     });
     // iter3: glm's rows render in its DETAIL — select the card first.
     await selectProvider(container, "glm");
-    // round 6: 使用 rides the one-line read row directly.
     expect(modelRow(container, "glm-4.6")).toBeTruthy();
-    const glmUse = [...container.querySelectorAll("button.model-use")].find(
-      (b) => b.getAttribute("aria-label") === "切换到 glm-4.6",
-    ) as HTMLButtonElement;
-    expect(glmUse).toBeDefined();
-    expect(glmUse.disabled).toBe(false); // clickable — the endpoint switch is in-session
-    expect(glmUse.title).toContain("切换到 glm"); // 144 P1：/provider 出清（title 说人话；lane 语义保留在括注）
-    await act(async () => {
-      glmUse.click();
-    });
-    const submitOp = opsOf(server).find((o) => o.op.op === "submit");
-    expect(submitOp?.op).toMatchObject({ text: "/provider glm glm-4.6" }); // 2026-12-03：跨端点点位携带所点模型（本用例点的是 glm-4.6 行）
-    // The receipt names the endpoint switch (and its fully cold cache).
-    await replyTo(server, "submit", "started");
-    expect(container.textContent).toContain("供应商 → glm"); // ω99-310: 称谓随设置面统一
+    // 弧 G ④：跨供应商行同样没有「使用」钮——切换决策归会话面模型选择器。
+    expect(container.querySelectorAll("button.model-use").length).toBe(0);
+    expect(opsOf(server).find((o) => o.op.op === "submit")).toBeUndefined();
     // No restart-myth copy anywhere on the page.
     expect(container.textContent).not.toContain("重启");
   });
 });
 
-// Review L5 — the page's identity badge follows the LIVE driver model, not
-// the env-derived settingsStatus.current (under `wudao ui --provider glm`
-// the env still names deepseek; the session runs glm).
+// Review L5 — the page-level identity plumbing follows the LIVE driver model,
+// not the env-derived settingsStatus.current (under `wudao ui --provider glm`
+// the env still names deepseek; the session runs glm). 弧 G ④：列表的「当前」
+// 徽标退役后，live 身份不再在 provider 页有任何可见承载面——本钉反转为
+// 缺席（strip 的缺席钉保形）。
 describe("live identity wins over env-derived (review L5)", () => {
-  it("the 默认 badge lands on the driver's provider when status.model exists", async () => {
+  it("弧 G ④ 反转: NO 当前 mark on ANY row — live driver state or not; the strip stays gone", async () => {
     const server = fakeServer();
     const client = connectedClient(server);
     const driverStatus = {
@@ -521,17 +505,16 @@ describe("live identity wins over env-derived (review L5)", () => {
     await act(async () => {
       const op = opsOf(server).find((o) => o.op.op === "settingsStatus");
       // settingsStatus.current says deepseek (env-derived default) — the
-      // live driver says glm.
+      // live driver says glm. Neither marks a row now.
       server.socket.serverSend({ t: "result", id: op?.id, ok: STATUS });
     });
     const glmCard = card(container, "glm");
     const dsCard = card(container, "deepseek");
-    // §1: the current provider wears the 当前 tail mark (was the 默认 badge).
-    expect(glmCard.querySelector(".row-current")?.textContent).toContain("当前");
+    // 弧 G ④：live 身份（glm）与 env 身份（deepseek）都不再给行戴标记。
+    expect(glmCard.querySelector(".row-current")).toBeNull();
     expect(dsCard.querySelector(".row-current")).toBeNull();
     // 0.3.31 ②: the strip that once carried the current-identity line in
-    // its title is GONE — the card-level 默认 tag above IS the current-
-    // identity mark now.
+    // its title is GONE.
     expect(container.querySelectorAll(".global-defaults").length).toBe(0);
   });
 });
@@ -540,7 +523,8 @@ describe("live identity wins over env-derived (review L5)", () => {
 // 会话内切换走 composer EffortSelector(/effort lane),默认档持久化走偏好 tab
 // (settingsSet model.defaultEffort,preferences-tab 套件已钉)。0.3.31 ②(用户:
 // 默认 deepseek/deepseek-v4-flash 也去掉)删掉了 strip 最后一行——strip 本体
-// 退场;boot 默认模型的设置/回显只在详情面板(☆ 设为默认 + 行级 默认 badge)。
+// 退场;boot 默认模型的设置/回显只在会话面模型选择器的默认模型 footer(弧 G ④
+// 后详情面板不再有 ☆/默认徽标)。
 describe("global-defaults strip: retired (0.3.31 ②)", () => {
   it("the strip never renders, written default or not — the joined 默认 <p>/<m> text exists nowhere", async () => {
     const h = await mountedPage();

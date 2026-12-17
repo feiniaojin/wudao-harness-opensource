@@ -379,9 +379,11 @@ describe("144 P4 ④ — ProviderDetail 拆分保帽（P2 遗留 998/1000 险位
     const form = srcOf("components/provider-detail-form.tsx");
     expect(form).toMatch(/className=\{`detail-field\$\{className !== undefined \? ` \$\{className\}` : ""\}`\}/);
     expect(form).toContain('<span className="detail-field-label">{label}</span>');
-    // 模型段的行渲染随段外提（主文件不再自带 .model-row JSX）。
-    expect(srcOf("components/ProviderDetail.tsx")).not.toContain('className={`model-row${live ? " live" : ""}`}');
-    expect(form).toContain('className={`model-row${live ? " live" : ""}`}');
+    // 模型段的行渲染随段外提（主文件不再自带 .model-row JSX）。弧 G ④：
+    // 「当前」徽标退役后行类不再有 live 条件——正钉随源演进为静态类名。
+    expect(srcOf("components/ProviderDetail.tsx")).not.toContain("className={`model-row");
+    expect(form).toContain('className="model-row"');
+    expect(form).not.toContain('" live"');
   });
 });
 

@@ -18,11 +18,18 @@ const cliSrcOf = (rel: string): string =>
   readFileSync(fileURLToPath(new URL(`../../engine/src/${rel}`, import.meta.url)), "utf8");
 
 describe("ω99-200 — provider 词族尾面：A 形态正钉", () => {
-  it("A1 ProviderDetail 应用回显：中文前缀与缓存全冷尾段共存在场（2026-12-01 §2.5: the 应用 actuator moved from the list row into the detail）", () => {
+  it("A1 ProviderDetail 切换回执：随「切换到该供应商」钮退役（弧 G ④ 追加裁定）——文件归零；词族存活面=会话面 use-model-defaults", () => {
     const detail = webSrcOf("components/ProviderDetail.tsx");
-    // ω99-310: 回执称谓随设置面统一为「供应商」（tab 名/卡头/删除回执同词）。
-    expect(detail).toContain("供应商 → ${card.provider}");
-    expect(detail).toContain("——下一轮起切换端点，历史将全部重新处理（缓存全冷）"); /* 144 P1：标点归一 */
+    // 2026-12-01 §2.5: the 应用 actuator moved from the list row into the
+    // detail. 弧 G ④ 追加（2026-12-17）：用户裁定「不能决定是否使用是否替换
+    // 当前」——该钮整体退役，回执随之消失；使用/切换唯一入口=会话面输入框
+    // 模型选择器。
+    expect(detail).not.toContain("供应商 → ${card.provider}");
+    expect(detail).not.toContain("——下一轮起切换端点，历史将全部重新处理（缓存全冷）");
+    // 词族存活钉（跨文件）：会话面 pickModel 的跨供应商回执仍在（ω99-310 B
+    // 同站正钉；Wizard 面自有一形）。中文前缀「供应商 → 」族不因本面退场失锚。
+    const umd = webSrcOf("use-model-defaults.ts");
+    expect(umd).toContain("供应商 → ${provider}");
   });
 
   it("A2 provider.ts 裸列表头：中文头串 + `← current` 标记存活（m659 同族断言法，源钉文件面）", () => {

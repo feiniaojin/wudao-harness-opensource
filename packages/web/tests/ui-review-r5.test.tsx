@@ -240,9 +240,9 @@ describe("ui-review-r5 I2 — no restart-myth copy", () => {
     expect(h.container.querySelector(".settings-page")).not.toBeNull();
     expect(h.container.textContent).not.toContain("重启");
     // iter3 (master-detail) + 0.3.24 round 4: glm's model TABLE renders in
-    // its DETAIL — select the glm card first, then the cross-provider row's
-    // 使用 is clickable and names its real lane. round 6: 使用 sits ON the
-    // one-line read row (the round-5 expansion card is gone).
+    // its DETAIL — select the glm card first. 弧 G ④：跨供应商行的「使用」
+    // 钮已退役——行渲染保形（信息维护），重启神话的缺席在「无使用钮」形状
+    // 下依然成立（设置面不再发起任何切换）。
     await act(async () => {
       const glmRow = [...h.container.querySelectorAll(".provider-row")].find((n) =>
         n.querySelector(".row-name")?.textContent?.includes("glm") === true,
@@ -254,11 +254,7 @@ describe("ui-review-r5 I2 — no restart-myth copy", () => {
         (n.querySelector("input.model-row-name") as HTMLInputElement | null)?.value === "glm-4.6",
       ),
     ).toBe(true);
-    const glmUse = [...h.container.querySelectorAll("button.model-use")].find(
-      (b) => b.getAttribute("aria-label") === "切换到 glm-4.6",
-    ) as HTMLButtonElement;
-    expect(glmUse).toBeDefined();
-    expect(glmUse.disabled).toBe(false);
-    expect(glmUse.title).toContain("切换到 glm"); /* 144 P1：/provider 出清 */
+    expect(h.container.querySelectorAll("button.model-use").length).toBe(0);
+    expect(h.container.textContent).not.toContain("重启");
   });
 });

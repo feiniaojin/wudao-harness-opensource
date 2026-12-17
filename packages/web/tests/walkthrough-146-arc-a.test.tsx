@@ -1,14 +1,17 @@
 // 146 真机走查弧 A — 欢迎屏焦点三件的确定性钉（docs/research/
 // 146-visual-walkthrough-1.md 主面问题 2/3/5）：
 //   ① 状态卡重做（问题 2）：欢迎面的系统通知收进输入框上方可折叠摘要条
-//      （BootSummaryBar）——折叠一行「N 个工具已就绪 · M 条注意」+ 图标化
-//      警告；明细里英文原文译人话、mcp__ 桥名等宽小字、内部词（小精灵）
-//      出清、树形字符（↳）弃用。
+//      （BootSummaryBar）——折叠一行「N 个工具已就绪 · M 条注意」（用户
+//      指令 12-17：折叠头行的前导图标全退役——叹号让用户以为软件出问题，
+//      状态语义由文案「N 条注意」与明细承载）；明细里英文原文译人话、
+//      mcp__ 桥名等宽小字、内部词（小精灵）出清、树形字符（↳）弃用。
 //   ② 工具行收敛（问题 3）：简洁面常驻控件 ≤4（含发送）——附件（双钮
 //      合一）+「⋯ 更多」+ 发送；次级控件（工作区/权限/模型/强度/顺便问）
 //      全收进 ⋯ 弹出；发送钮与主 CTA 同族（radius-sm + accent 同色）。
 //   ③ 垂直构图（问题 5）：问候块下沉（hero 不对称内边距）+ 摘要条贴输入框
 //      （.simple-composer 纵列）——整屏动线「问候→CTA→输入」一条线。
+// 弧 G ①（12-16 割裂感报障）：摘要条挂载位迁入会话流（hero 之下），①/③
+// 的「贴输入框」构图随之演进——装配钉与宽度钉已随迁（下文）。
 // 保持清单红线（同走查档）：色彩三系/欢迎层级（大问候→价值主张→主次双
 // CTA）/输入框本体质感——本套件同时钉「没动坏」。
 // @vitest-environment jsdom
@@ -27,6 +30,7 @@ import { BootSummaryBar } from "../src/components/BootSummaryBar.js";
 import { ComposerMore } from "../src/components/ComposerMore.js";
 import { SimpleMode } from "../src/components/SimpleMode.js";
 import { decl } from "./css-test-utils.js";
+import { stylesCss } from "./styles-source.js";
 import "../src/styles.css";
 import "../src/tokens.css";
 
@@ -139,14 +143,17 @@ describe("146 ① boot-digest — 工程原文译人话", () => {
 // ① BootSummaryBar — 折叠/展开钉
 // ---------------------------------------------------------------------------
 describe("146 ① BootSummaryBar — 可折叠摘要条", () => {
-  it("默认折叠：一行计数 + 图标化警告；工程原文（英文/工具名/树形字符）不在折叠行", () => {
+  it("默认折叠：一行计数（头行无图标）；工程原文（英文/工具名/树形字符）不在折叠行", () => {
     const c = mount(<BootSummaryBar notices={[TOOLS_NOTICE, TRUST_NOTICE]} />);
     const bar = c.querySelector(".bootbar") as HTMLElement;
     expect(bar).not.toBeNull();
     expect(bar.getAttribute("data-open")).toBe("false");
     expect(c.querySelector(".bootbar-head .bootbar-line")?.textContent).toBe("已加载 MiniMax 联网搜索等 3 个工具 · 1 条注意"); // 146 弧 C 点名形
-    expect(bar.querySelector("svg.ic")).not.toBeNull(); // 图标化（warn 三角）
-    expect(bar.getAttribute("data-variant")).toBe("warn");
+    // 用户指令 12-17：头行前导图标全退役（warn 三角与 ok 对勾两态都删——
+    // 叹号让用户以为软件出问题；状态语义由文案「N 条注意」与明细承载）。
+    // 折叠态无明细，全条零 svg.ic 才是钉（明细行内的 warn 三角另钉）。
+    expect(bar.querySelector("svg.ic")).toBeNull();
+    expect(bar.getAttribute("data-variant")).toBe("warn"); // data-variant 保留（语义通道不随图标走）
     expect(c.querySelector(".bootbar-detail")).toBeNull();
     expect(c.textContent).not.toContain("workspace not trusted");
     expect(c.textContent).not.toContain("mcp__");
@@ -164,6 +171,9 @@ describe("146 ① BootSummaryBar — 可折叠摘要条", () => {
     // 人话文案钉：英文原文译掉；onTrustAction 缺席挂载 → 指路文案兜底（含 /trust）。
     expect(detail.textContent).toContain("工作区尚未信任");
     expect(detail.textContent).toContain("/trust");
+    // 用户指令 12-17 的另一半：明细行内的 warn 三角保留（它是具体警示语境，
+    // 不是状态行门面——退役的只有折叠头行的前导图标）。
+    expect(detail.querySelector('.bootbar-item[data-variant="warn"] svg.ic')).not.toBeNull();
     // 工具名收进等宽小字（.bootbar-tool），不与人话同行抢行。
     const tools = [...detail.querySelectorAll(".bootbar-tool")] as HTMLElement[];
     expect(tools.map((t) => t.textContent)).toEqual(["mcp__MiniMax__web_search", "mcp__MiniMax__understand_image", "read_file"]);
@@ -197,33 +207,63 @@ describe("146 ① BootSummaryBar — 可折叠摘要条", () => {
     expect(c.querySelector(".bootbar-line")?.textContent).toBe(collapsedLine); // 收起恢复摘要句
   });
 
-  // 用户报障（12-16）：摘要条满宽顶到会话流两边——与 .chat/.composer 同律
-  // 限宽居中；简洁面 composer 本就全宽，摘要条随之全宽。
-  it("宽度同律：.bootbar 限宽 content-max+sp-8 居中；简洁面全宽", () => {
-    expect(decl(".bootbar", "max-width")).toBe("calc(var(--content-max) + var(--sp-8))");
-    expect(decl(".bootbar", "margin-left")).toBe("auto");
-    expect(decl(".simple .bootbar", "max-width")).toBe("none");
+  // 弧 G ①（Task 2）：摘要条入流后限宽族退役——流容器（.chat）限宽居中，
+  // 行满宽跟随；简洁面 .chat 本就全宽（arc119c 的 simple 门），「.simple
+  // .bootbar 全宽例外」随之消解。decl() 子串会串门（.bootbar-tool 自带
+  // max-width:100%、.bootbar-caret 自带 margin-left:auto）——规则级「不再
+  // 声明 X」按源文本执法（arc116b 的 .msg-user .bub 先例，先剥注释）。
+  it("宽度随流：.bootbar 不再自带限宽/居中（弧 G ① 拆除）", () => {
+    const STYLES = stylesCss.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(STYLES).not.toMatch(/\.bootbar\s*\{[^}]*max-width/s);
+    expect(STYLES).not.toMatch(/\.bootbar\s*\{[^}]*margin/s);
+    expect(STYLES).not.toMatch(/\.simple \.bootbar/);
   });
 
-  // 展开态构图：头行与明细融合为一张卡（圆角相接 + 发丝分界），不再是
-  // 两个漂浮盒。
-  it("展开态融合：gap 归零 + 头行只留上圆角 + 明细只留下圆角 + 发丝分界", () => {
-    expect(decl('.bootbar[data-open="true"]', "gap")).toBe("0");
-    expect(decl('.bootbar[data-open="true"] .bootbar-head', "border-radius")).toBe(
-      "var(--radius-md) var(--radius-md) 0 0",
-    );
-    expect(decl('.bootbar[data-open="true"] .bootbar-detail', "border-radius")).toBe(
-      "0 0 var(--radius-md) var(--radius-md)",
-    );
-    // css-test-utils 注：shorthand 在 CSSOM 不拆——border-top 钉整值。
-    expect(decl('.bootbar[data-open="true"] .bootbar-detail', "border-top")).toBe(
-      "1px solid var(--hair-1)",
-    );
+  // 弧 G ①：流内安静系统行——卡底/圆角/阴影全退役，text-3 caption 档。
+  it("流内行形态：无卡底无圆角，text-3 色阶 caption 档", () => {
+    // 弧 H 钉强度升级：旧钉 decl(".bootbar","background") 是 first-match
+    // 子串缝——.bootbar 自身不声明 background，读到的是 .bootbar-head 的
+    // 值，防不住家族其他成员带回卡底。升级为全族负向 census（同文件
+    // 「宽度随流」的源文本手法，先剥注释）：逐块扫 .bootbar 家族选择器，
+    // background 族声明（含 -color/-image 长手）只许 none/transparent；
+    // 白名单=两处有意底——.bootbar-tool（工具名 chip 的 surface-2 徽章
+    // 底，146 问题 2 的等宽小字 chip 形）与 .bootbar-act:hover（交互
+    // hover 档，非卡底）。新成员带底即红；两白名随各自形态退役须显式
+    // 重钉。
+    const STYLES = stylesCss.replace(/\/\*[\s\S]*?\*\//g, "");
+    const bgOffenders: string[] = [];
+    for (const m of STYLES.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const sel = (m[1] ?? "").trim();
+      if (!sel.includes(".bootbar")) continue;
+      for (const d of (m[2] ?? "").matchAll(/(?:^|;)\s*(background(?:-color|-image)?)\s*:\s*([^;]+)/g)) {
+        const value = (d[2] ?? "").trim();
+        if (value !== "none" && value !== "transparent") {
+          bgOffenders.push(`${sel} ${d[1] ?? ""}: ${value}`);
+        }
+      }
+    }
+    expect(bgOffenders.sort()).toEqual([
+      ".bootbar-act:hover background: var(--surface-2)",
+      ".bootbar-tool background: var(--surface-2)",
+    ]);
+    expect(decl(".bootbar-head", "background")).toBe("none");
+    expect(decl(".bootbar-head", "color")).toBe("var(--text-3)");
+    // decl() 对缺席声明抛错（css-test-utils 无 no-rule 辅助）——border-radius
+    // 缺席即「无圆角」钉，try/catch 手法。
+    let radiusGone = false;
+    try {
+      decl(".bootbar-head", "border-radius");
+    } catch {
+      radiusGone = true;
+    }
+    expect(radiusGone).toBe(true);
+    expect(decl(".bootbar-detail", "background")).toBe("none");
   });
 });
 
 // ---------------------------------------------------------------------------
-// ①+③ SimpleMode 欢迎面装配：摘要条贴输入框，史区不再悬浮通知卡
+// ①+③ SimpleMode 欢迎面装配：摘要条入会话流（弧 G ① 自「贴输入框」迁入），
+// 史区不再悬浮通知卡
 // ---------------------------------------------------------------------------
 describe("146 ①+③ SimpleMode — 欢迎面的摘要条装配与构图", () => {
   const MODE_PROPS = {
@@ -253,15 +293,24 @@ describe("146 ①+③ SimpleMode — 欢迎面的摘要条装配与构图", () =
     { kind: "notice", text: REASONING_NOTICE },
   ];
 
-  it("空会话：摘要条挂在输入卡正上方（.simple-composer 首位），史区零通知胶囊；hero 仍在", () => {
-    const c = mount(<SimpleMode {...MODE_PROPS} history={bootHistory} />);
-    const wrap = c.querySelector(".simple-composer") as HTMLElement;
-    expect(wrap).not.toBeNull();
-    const bar = wrap.querySelector(".bootbar") as HTMLElement;
-    expect(bar).not.toBeNull();
-    // 贴输入框：摘要条与输入卡是同一纵列的相邻两级。
-    expect(bar.nextElementSibling?.classList.contains("inputarea")).toBe(true);
-    // 悬浮孤卡退役：会话流里不再有 notice 胶囊（摘要条接手可见性义务）。
+  // 弧 G ①（Task 2）：摘要条挂载位迁入会话流——欢迎态在 hero 之下作为流
+  // 首条，不再贴输入卡（割裂感报障的根治：它属于会话流的系统输出）。
+  it("空会话：摘要条在会话流内（hero 之下、史区之前），不在 composer 区", () => {
+    const c = mount(
+      <SimpleMode
+        {...MODE_PROPS}
+        history={[...bootHistory, { kind: "notice", text: "注入预览", card: true, detail: "全文" } as HistoryEntry]}
+      />,
+    );
+    expect(c.querySelector(".chat .bootbar")).not.toBeNull(); // 流内
+    expect(c.querySelector(".simple-composer .bootbar")).toBeNull(); // 不再贴输入卡
+    const chat = c.querySelector(".chat") as HTMLElement;
+    const hero = c.querySelector(".chat > .hero") as HTMLElement | null; // EmptyHero 根类名 .hero（现场为准）
+    if (hero !== null) {
+      expect([...chat.children].indexOf(hero)).toBeLessThan([...chat.children].indexOf(c.querySelector(".bootbar") as HTMLElement));
+    }
+    expect(c.querySelector(".chat .msg-inject")).not.toBeNull(); // 既有钉保形
+    // 悬浮孤卡退役 + hero 仍在（随挂载位迁移保形）。
     expect(c.querySelector(".chat .notice-bub")).toBeNull();
     expect(c.querySelector(".chat .hero")).not.toBeNull();
   });
@@ -478,15 +527,11 @@ describe("146 ②+③ 发送钮与主 CTA 同族 · 欢迎屏构图（CSS）", (
     expect(decl(".hero", "padding")).toBe("var(--sp-4) var(--sp-4) calc(var(--sp-8) * 2)");
   });
 
-  it("摘要条贴输入框（问题 5）：.simple-composer 纵列 sp-1 收束，输入卡不再自带 sp-3 顶距", () => {
+  it("摘要条在会话流内（问题 5，弧 G ① 改述）：.simple-composer 纵列 sp-1 收束，输入卡不再自带 sp-3 顶距", () => {
     expect(decl(".simple .simple-composer", "display")).toBe("flex");
     expect(decl(".simple .simple-composer", "flex-direction")).toBe("column");
     expect(decl(".simple .simple-composer", "gap")).toBe("var(--sp-1)");
     expect(decl(".simple .simple-composer .composer", "margin-top")).toBe("0");
     expect(decl(".simple .simple-composer", "margin-top")).toBe("var(--sp-3)");
-  });
-
-  it("摘要条动效挂 P3 toast 语言：入场 toast-in 一档（dur-med + 单一 ease）", () => {
-    expect(decl(".bootbar", "animation")).toBe("toast-in var(--dur-med) var(--ease)");
   });
 });

@@ -51,16 +51,15 @@ describe("116 弧 B — adaptive content width (the dsh clamp recipe)", () => {
     expect(prop("--content-max")).toBe("clamp(680px, 64%, 920px)");
   });
 
-  it("every var(--content-max) consumer is in the census (7 sites, one formula family)", () => {
-    // census（随钉列出）：七位点两族——「+sp-8 派生」（2026-12-10 Task6 间距归档：32px 字面值 → var(--sp-8)，值不变）（.chat/.composer/.set-body
+  it("every var(--content-max) consumer is in the census (6 sites, one formula family)", () => {
+    // census（随钉列出）：六位点两族——「+sp-8 派生」（2026-12-10 Task6 间距归档：32px 字面值 → var(--sp-8)，值不变）（.chat/.composer/.set-body
     // 的 max-width）与「+32px 且让位 2.5rem 边距」的列内卡族（.approval/
-    // .permission-card/.ask-card 的 width）。12-16 用户报障追加 .bootbar
-    // （摘要条限宽同律——高级/buddy 面它与 .chat/.composer 同列居中）。
+    // .permission-card/.ask-card 的 width）。12-16 用户报障曾追加 .bootbar
+    // （摘要条限宽同律）——弧 G ①：摘要条入流，退出限宽族（位点 7→6）。
     const sites = [...stylesCss.matchAll(/var\(--content-max\)/g)];
-    expect(sites).toHaveLength(7);
+    expect(sites).toHaveLength(6);
     expect(decl(".chat", "max-width")).toBe("calc(var(--content-max) + var(--sp-8))");
     expect(decl(".composer", "max-width")).toBe("calc(var(--content-max) + var(--sp-8))");
-    expect(decl(".bootbar", "max-width")).toBe("calc(var(--content-max) + var(--sp-8))");
     expect(decl(".set-body", "max-width")).toBe("calc(var(--content-max) + var(--sp-8))");
     // 列内卡族的 min() 让位形（与 .chat 同源派生，窗口再窄也不贴边）。
     const inline = "min(calc(var(--content-max) + var(--sp-8)), calc(100% - 2.5rem))";

@@ -196,6 +196,9 @@ export function ChatColumn(props: {
             {...(heroLatest !== null ? { onResumeLatest, onAskFromHistory } : {})}
           />
         ) : null}
+        {/* 弧 G ①：高级/buddy 面同律——摘要条入流（简洁面 SimpleMode
+            同位；onTrustAction 缝不接，明细退指路文案兜底）。 */}
+        {welcomeEmpty && bootNotices.length > 0 ? <BootSummaryBar notices={bootNotices} /> : null}
         <HistoryList
           history={history}
           onAction={onErrorAction}
@@ -229,7 +232,8 @@ export function ChatColumn(props: {
           <PlanReview plan={status.planBoard} busy={busy} onSubmit={onSubmit} />
         ) : null}
         {/* 弧 C：LiveArea 是主车道的 live 面（副车道 v1 无 live 数据——车道
-            busy 由 composer 的 interrupt 位表达）。工具卡弧 Task 5：history
+            busy 由发送主钮两态表达——busy 空输入=停止、非空=排队发送，
+            弧 G ③ 后 interrupt chip 已退役）。工具卡弧 Task 5：history
             与 HistoryList 同源线程进来——LiveArea 的 busy 行 dedup
             （busyToolHasCard）要对着史判断「这次写是否已落卡」。 */}
         {status !== null && viewingMain && busy && ask === null ? (
@@ -309,11 +313,6 @@ export function ChatColumn(props: {
         // 的同款接线，byte 级不重不漏。onPick/onOpenOther 复用 App 级既有缝：
         // pick 只动文件面板根，AgentRootCard 在同一列内问 agent 是否跟随。
         <>
-          {/* 147 走查弧 E（问题 1）+ 148 弧 F（buddy 接线）：高级/buddy 面
-              欢迎态摘要条——贴输入框正上方（简洁面 146 弧 A 同位；
-              onTrustAction 缝不接——明细退指路文案兜底，简洁面 SimpleShell
-              的预填缝照旧）。零通知零渲染。 */}
-          {bootNotices.length > 0 ? <BootSummaryBar notices={bootNotices} /> : null}
           {/* ω99-316 (/btw 侧问): the advanced column's side-QA lane —
               ABOVE the composer, OUTSIDE its mount semantics (an ask
               takeover keeps the bubbles; they are not composer state). */}

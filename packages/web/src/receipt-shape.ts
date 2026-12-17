@@ -14,13 +14,29 @@
 // ——use-session-panels 的 notify 句式）。动因：摘要条折叠加到 buddy 后，
 // 空会话上的动作回执会被折进「N 条动态」（即时反馈闭环是保持项——回执
 // 必须可见）；ChatColumn/HistoryList 的折叠门据此豁免回执形。
+//
+// 弧 L B（走查三件之 2）——回执分两形，各有各的安静语言：
+//   "stats"  耗时统计（「耗时 … · 模型 … · 工具 … (N 次)」，run 落定的
+//            settle 收据）→ 回合收尾的 reply-meta 细线行（hair-1 上缘 +
+//            caption text-3，116 弧 B「回合分隔=留白+时间戳细线」同款）。
+//   "event"  恢复/动作回执（↩/↪ 已恢复、恢复车道 notify 族）→ 自己的
+//            事件行（居中安静行——恢复是发生过的「事件」，不是本回合的
+//            计量；绝不与耗时统计同卡）。
 export function isReceiptNotice(text: string): boolean {
+  return receiptKind(text) !== null;
+}
+
+/** 弧 L B：回执的形别。null = 不是回执（普通通知，各自成行/照旧折叠）。 */
+export function receiptKind(text: string): "stats" | "event" | null {
   const t = text.trimStart().replace(/^[↩↪]\s*/, "");
-  return (
-    t.startsWith("耗时 ") ||
+  if (t.startsWith("耗时 ")) return "stats";
+  if (
     t.startsWith("已恢复") ||
     t.startsWith("已存在同名会话") ||
     t.startsWith("回收站里已没有") ||
     t.startsWith("恢复失败：")
-  );
+  ) {
+    return "event";
+  }
+  return null;
 }

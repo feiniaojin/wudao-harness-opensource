@@ -380,7 +380,8 @@ describe("M64-visual §3 — deferred hex migration + red-discipline sweep", () 
     }
     expect([...dangerHovers].sort()).toEqual([
       ".approval .deny:hover:not(:disabled)",
-      ".composer .chip.interrupt:hover:not(:disabled)",
+      // 弧 G ③：interrupt chip 退役（停止位并入发送主钮）——弧 H 死 CSS
+      // 清账，规则与枚举行同批摘除。
       // ω99-55: the file-rail × — the image-rail ×'s file-lane twin.
       ".file-card .rm:hover",
       // M79b: the image-rail × — a small destructive affordance inside a

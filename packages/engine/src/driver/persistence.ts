@@ -104,8 +104,8 @@ type ReceiptAnchor = { readonly afterMessageIndex: number; readonly notice: { re
 /** 既有环上模块的值面（agent-driver 本就 import 它们，边在基线内；经
  *  sessionIo 袋注入，装配处结构校验，函数体逐字免改写）。 */
 export interface PersistenceSessionIo {
-  readonly collectSessionRows: (sessionsDir: string, opts?: { readonly filterWorkspaceRoot?: string }) => Promise<SessionRow[]>;
-  readonly defaultSessionListFilter: (cwd: string, argv?: readonly string[]) => Promise<string | undefined>;
+  readonly collectSessionRows: (sessionsDir: string, opts?: { readonly filterWorkspaceRoot?: string; readonly filterBootRoot?: string }) => Promise<SessionRow[]>;
+  readonly driverSessionListFilter: (currentRoot: string, argv?: readonly string[]) => Promise<string | undefined>;
   readonly isUnfinishedTail: (messages: readonly AgentMessage[]) => boolean;
   readonly isErrorTail: (messages: readonly AgentMessage[]) => boolean;
   readonly sessionNameSource: (entries: readonly import("@wudao-org/core").SessionEntry[]) => { name: string; source?: "derived" | "manual" | "llm" } | undefined;
@@ -113,7 +113,7 @@ export interface PersistenceSessionIo {
   readonly deleteSessionFile: (dir: string, id: string, opts?: { readonly guardIds?: readonly string[] }) => Promise<SessionDeleteResult>;
   readonly sessionLeaseAlive: (dir: string, id: string) => Promise<boolean>;
   readonly restoreSessionFile: (dir: string, id: string) => Promise<SessionRestoreResult>;
-  readonly listTrashedSessions: (dir: string) => Promise<readonly SessionRow[]>;
+  readonly listTrashedSessions: (dir: string, opts?: { readonly filterWorkspaceRoot?: string; readonly filterBootRoot?: string }) => Promise<readonly SessionRow[]>;
   readonly resumeEntries: (messages: readonly AgentMessage[], sessionId: string) => HistoryEntry[];
   readonly resumeEntriesAnchored: (messages: readonly AgentMessage[], sessionId: string, anchors: readonly ReceiptAnchor[]) => HistoryEntry[];
   readonly receiptNoticesFromEntries: (entries: readonly import("@wudao-org/core").SessionEntry[]) => HistoryEntry[];
@@ -271,7 +271,7 @@ export interface PersistenceHandlers {
 
 export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
   const { appendHistory, emit, sessionIo } = core;
-  const { collectSessionRows, defaultSessionListFilter, isUnfinishedTail, isErrorTail, sessionNameSource, searchSessionFiles, countQuotaParkEntries, deleteSessionFile, sessionLeaseAlive, restoreSessionFile, listTrashedSessions, resumeEntries, resumeEntriesAnchored, receiptNoticesFromEntries, receiptAnchorsFromEntries, rebaseAnchorsToWindow, chainFileIndexesFromEntries, scheduleRowsOf, lastRunsOf, loadSchedulesStore, SCHEDULES_SESSION_ID } = sessionIo;
+  const { collectSessionRows, driverSessionListFilter, isUnfinishedTail, isErrorTail, sessionNameSource, searchSessionFiles, countQuotaParkEntries, deleteSessionFile, sessionLeaseAlive, restoreSessionFile, listTrashedSessions, resumeEntries, resumeEntriesAnchored, receiptNoticesFromEntries, receiptAnchorsFromEntries, rebaseAnchorsToWindow, chainFileIndexesFromEntries, scheduleRowsOf, lastRunsOf, loadSchedulesStore, SCHEDULES_SESSION_ID } = sessionIo;
 
   // M53 review fix — record WHICH branch is active, as a session entry next
   // to the messages. The JSONL keeps trunk + abandoned + branch in file
@@ -922,23 +922,33 @@ export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
 
 
 
+  // P0 用户报障 12-17（用户拍板「不同会话本就属于不同空间，列表必须跟着
+  // 当前工作空间走」）：会话清单/搜索/回收站的**过滤根 = 当前 agent 根**
+  // （core.agentWorkspaceRoot 活视图——applyAgentRoot/resume 重放都会写它），
+  // --all（argv）提升全部；**目录仍是启动根的 .wudao/sessions**（flat
+  // store + recorded-root 过滤是既定架构，存储位置不动）。归属判定见
+  // sessionOwnerRoot/sessionRootVisibility：agent_root 优先、realpath 归一、
+  // recorded=undefined 归启动根（当前根==启动根时可见，切走后不可见）。
+  const sessionListFilterOpts = async (): Promise<{ readonly filterWorkspaceRoot: string; readonly filterBootRoot: string } | {}> => {
+    if (core.o.workspaceRoot === undefined) return {};
+    const filter = await driverSessionListFilter(core.agentWorkspaceRoot);
+    return filter !== undefined ? { filterWorkspaceRoot: filter, filterBootRoot: core.o.workspaceRoot } : {};
+  };
+
   const sessions = async (): Promise<readonly SessionRow[]> => {
     if (core.o.workspaceRoot === undefined) return [];
-    // M58 §C#7: the web picker shares the worktree filter (--all lifts).
-    const filter = await defaultSessionListFilter(core.o.workspaceRoot);
     return collectSessionRows(
       join(core.o.workspaceRoot, ".wudao", "sessions"),
-      filter !== undefined ? { filterWorkspaceRoot: filter } : {},
+      await sessionListFilterOpts(),
     );
   };
 
   const searchSessions = async (q: string): Promise<readonly SessionSearchHit[]> => {
     if (core.o.workspaceRoot === undefined) return [];
-    const filter = await defaultSessionListFilter(core.o.workspaceRoot);
     return searchSessionFiles(
       join(core.o.workspaceRoot, ".wudao", "sessions"),
       q.trim(),
-      filter !== undefined ? { filterWorkspaceRoot: filter } : {},
+      await sessionListFilterOpts(),
     );
   };
 
@@ -994,7 +1004,8 @@ export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
 
   const trashSessions = async (): Promise<readonly SessionRow[]> => {
     if (core.o.workspaceRoot === undefined) return [];
-    return listTrashedSessions(join(core.o.workspaceRoot, ".wudao", "sessions"));
+    // P0 12-17：回收站面同语义过滤（当前 agent 根）。
+    return listTrashedSessions(join(core.o.workspaceRoot, ".wudao", "sessions"), await sessionListFilterOpts());
   };
 
   const restoreSession = async (id: string): Promise<SessionRestoreResult> => {

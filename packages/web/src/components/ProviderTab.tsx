@@ -31,10 +31,12 @@
 // fixed-height single-line ROW list — five grid columns (dot / name / kind
 // badge / endpoint / tail), no wrap. The old flex-wrap cards made heights
 // vary with content, stranded the 应用 button at the bottom-right, and broke
-// URLs mid-string; that whole surface is gone. The per-row 应用 switch moved
-// into the detail (§2.5 切换到该供应商), so the list is a pure picker — one
-// click on a row opens the detail modal. Draft + invalid rows stay on the
-// old card DOM (provider-row-special), the minority cases outside the grid.
+// URLs mid-string; that whole surface is gone. The per-row 应用 switch once
+// moved into the detail (§2.5), then retired WITH the detail's 切换钮 in
+// 弧 G ④（追加裁定）——使用/切换唯一入口=会话面模型选择器，本列表与弹窗
+// 均为纯信息维护面；one click on a row opens the detail modal. Draft +
+// invalid rows stay on the old card DOM (provider-row-special), the minority
+// cases outside the grid.
 import { useEffect, useRef, useState } from "react";
 import type { DriverStatus, ProviderCard, SettingsStatus, UiClient } from "../protocol.js";
 import { useFocusTrap } from "../use-focus-trap.js";
@@ -50,10 +52,10 @@ import type { NoticeVariant } from "../notice-variant.js";
  *  2026-12-01 §2.5: blank names are filtered OUT. A preset-minted row (and
  *  any custom saved without a registry defaultModel) carries `""` — folding
  *  it in would make `length` read 1 on a provider with NO models, which
- *  (a) enables the detail's 切换到该供应商 gate on exactly the row that
- *  throws `needs-model`, and (b) makes the row tail claim "1 模型". The
- *  wizard already filtered at its call site (Wizard.tsx:113); the rule
- *  belongs here so no consumer can forget it. */
+ *  makes the row tail claim "1 模型"（弧 G ④ 追加：切换门已随切换钮退役，
+ *  行尾计数诚实是剩下的那条理由；Wizard 的过滤先例不变）. The wizard
+ *  already filtered at its call site (Wizard.tsx:113); the rule belongs
+ *  here so no consumer can forget it. */
 export function cardModels(card: ProviderCard, status: DriverStatus | null): readonly string[] {
   const fromChoices = (status?.model?.choices ?? [])
     .filter((c) => c.provider === card.provider)
@@ -152,8 +154,9 @@ export function ProviderTab({
 
   // The key lanes (settingsSaveKey / settingsTestConnection) moved to the
   // DETAIL with iter3's strict master-detail — the rows carry no keyrow. The
-  // 应用 switch lane moved to the detail too (§2.5 切换到该供应商): the list
-  // is a picker, not an actuator surface.
+  // 应用 switch lane once moved to the detail too (§2.5), then retired with
+  // the detail's 切换钮 in 弧 G ④（追加裁定）: the list is a picker, not an
+  // actuator surface — no switch decision lives on this tab at all.
 
   /** §6: an invalid row deletes from the ROW itself (it never becomes
    *  selectable, so the detail's delete button is unreachable for it — but
@@ -196,10 +199,10 @@ export function ProviderTab({
 
   // Review L5: the LIVE driver identity wins — settingsStatus.current is
   // env-derived, so under `wudao ui --provider glm` it would badge deepseek
-  // while the session actually runs glm. The env-derived values only stand
-  // in when the driver carries no identity meta (null status.model).
-  const currentProvider = status?.model?.provider ?? settings?.current.provider;
-  const currentModel = status?.model?.label ?? settings?.current.model ?? "";
+  // while the session actually runs glm. 弧 G ④（含追加裁定）：currentModel/
+  // currentProvider 透传随明细弹窗的「当前」徽标与顶部切换钮全部退役——
+  // provider 页不再持有任何 live 身份消费点，切换决策唯一入口=会话面
+  // 模型选择器。
 
   // --- §6 master-detail plumbing ---------------------------------------------
   const cards = settings?.providers ?? [];
@@ -251,9 +254,6 @@ export function ProviderTab({
                   card={null}
                   draftId={CREATE_DRAFT_ID}
                   models={[]}
-                  currentProvider={currentProvider}
-                  currentModel={currentModel}
-                  defaultModel={settings.defaultModel}
                   notify={notify}
                   refresh={refresh}
                   onCreated={(id) => {
@@ -276,9 +276,6 @@ export function ProviderTab({
                   client={client}
                   card={selected}
                   models={cardModels(selected!, status)}
-                  currentProvider={currentProvider}
-                  currentModel={currentModel}
-                  defaultModel={settings.defaultModel}
                   notify={notify}
                   refresh={refresh}
                   onClose={closeDetail}
@@ -343,9 +340,10 @@ export function ProviderTab({
                 推理档太靠下 → 上移). 0.3.26 ① (用户:默认推理强度可以去掉)
                 deleted its effort row; 0.3.31 ② (用户:默认 deepseek/… 也
                 去掉) deleted the 默认模型 row — with nothing left the strip
-                is GONE. The setting itself lives on in the detail pane:
-                ☆ 设为默认 on the model row, the 默认 badge marking the hit;
-                the strip's 当前-identity hint folded into that badge pair. */}
+                is GONE. The setting itself lives on in the session-side
+                ModelSelector's 设为默认(下次启动) footer（弧 G ④：明细模型
+                行的 ☆ 设为默认/默认徽标对已退役——使用决策唯一入口在会话
+                面）。 */}
             <div className="provider-master">
               <div className="provider-cards">
                 {draftNew ? (
@@ -400,7 +398,6 @@ export function ProviderTab({
                       </div>
                     );
                   }
-                  const isDefault = currentProvider === c.provider;
                   const isSelected = selected?.provider === c.provider;
                   // Selecting a REAL card drops the draft (iter5): the draft
                   // and the selection are one detail surface — picking
@@ -427,8 +424,10 @@ export function ProviderTab({
                           「陈旧脆弱」 root: ragged heights, the stranded
                           应用 button, URLs breaking mid-string). The kind
                           badge folds the old status word + key badge into
-                          one word; 默认 and the model count live in the
-                          tail. The whole row still opens the detail modal. */}
+                          one word; 弧 G ④（用户裁定「不管是当前还是使用都
+                          不应在 provider 页面」）：「✓ 当前」徽标退役，尾列只
+                          留模型计数。The whole row still opens the detail
+                          modal. */}
                       <span className={`dot ${c.status}`} title={DOT_TEXT[c.status]} />
                       <span className="row-name">{c.provider === "wudao" ? "兼容端点（wudao）" : c.label}</span>
                       <span className="row-kind">{rowKind(c)}</span>
@@ -436,7 +435,6 @@ export function ProviderTab({
                         {c.endpoint ?? "—"}
                       </span>
                       <span className="row-tail">
-                        {isDefault ? <span className="row-current">{"✓ 当前"}</span> : null}
                         <span className="row-models">{`${cardModels(c, status).length} 模型`}</span>
                       </span>
                     </div>

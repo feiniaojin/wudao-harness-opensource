@@ -69,23 +69,25 @@ describe("批2 — 弹窗尾行 flex-end 按钮", () => {
 });
 
 describe("批2 — 模型行网格沿用已修固定列", () => {
-  it(".model-row 四列固定（1fr / 8rem / 9rem / 1.9rem），state 列不逐行漂移", () => {
+  // 弧 G ④→终审修（弧 H 钉随迁）：状态槽（9rem state 列）随「当前/使用/
+  // ☆ 设为默认」退场——四轨收缩为三轨，✕ 回 1.9rem 尾轨。
+  it(".model-row 三列固定（1fr / 8rem / 1.9rem），name/ctx 列线不漂移", () => {
     expect(decl(".provider-detail .model-row", "grid-template-columns")).toBe(
-      "minmax(0, 1fr) 8rem 9rem 1.9rem",
+      "minmax(0, 1fr) 8rem 1.9rem",
     );
   });
   // 2026-12-10 真机反馈「供应商弹窗：模型名称/上下文长度区域凌乱，添加行与
   // 各行对不齐」——.model-add 原用 max-content×2 收尾，按钮簇宽度不同于行内
-  // 9rem+1.9rem，把共享的 1fr name 列与 8rem ctx 列顶到不同 x 位置。添加行
-  // 必须与 .model-row 同列线：两模板前两轨完全一致，拉取/＋包进 3/-1 右对齐
-  // flex span（.model-row-state 同款手法）。
-  it("热修：.model-add 与 .model-row 同列线（前两轨 1fr + 8rem 完全一致）", () => {
+  // 列块，把共享的 1fr name 列与 8rem ctx 列顶到不同 x 位置。添加行必须与
+  // .model-row 同列线：两模板完全一致；弧 G 终审修后按钮簇 span 起轨由
+  // 3/-1 改 2/-1（三轨下占 ctx+✕ 两轨宽，grid 自动排到次行）。
+  it("热修：.model-add 与 .model-row 同列线（模板完全一致）", () => {
     const rowTpl = decl(".provider-detail .model-row", "grid-template-columns");
     const addTpl = decl(".provider-detail .model-add", "grid-template-columns");
-    expect(addTpl).toBe("minmax(0, 1fr) 8rem 9rem 1.9rem");
+    expect(addTpl).toBe("minmax(0, 1fr) 8rem 1.9rem");
     // 钉住“共享同一列系统”本身：任一模板改轨，这里先红。
     expect(addTpl).toBe(rowTpl);
-    expect(decl(".provider-detail .model-add-actions", "grid-column")).toBe("3 / -1");
+    expect(decl(".provider-detail .model-add-actions", "grid-column")).toBe("2 / -1");
     expect(decl(".provider-detail .model-add-actions", "justify-content")).toBe("flex-end");
   });
 });

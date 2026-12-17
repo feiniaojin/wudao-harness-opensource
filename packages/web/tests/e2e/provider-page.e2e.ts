@@ -5,9 +5,10 @@
 //   3  点行 → 弹窗里找不到「编辑」「配置模型」（操作入口唯一）
 //   4  ＋Ollama → 出现 ollama 行，弹窗自动打开
 //   5  再点一次 → ollama-2（多实例）
-//   7  加模型 → 「切换到该供应商」由禁用变可用，且保存的行带上 defaultModel
-//       （解析层读的就是它——没有它，切换会被 needs-model 拒绝）
-//   8  点切换 → submit("/provider ollama")
+//   7  加模型 → 保存的行带上 defaultModel（解析层读的就是它——注册表语义，
+//       与切换无关；旧「切换按钮由禁用变可用」半场随弧 G ④ 追加裁定退役：
+//       切换钮不在了，使用/切换唯一入口=会话面输入框模型选择器）
+//   8  （随 7 退役：点切换 → submit("/provider ollama") 不再是本页行为）
 //   10 删除 Key → 确认 → settingsDeleteKey；卡片回读为缺 Key
 //
 // 未覆盖（需真实 Ollama 进程或真实凭据文件，留给手工/真机）：
@@ -138,7 +139,7 @@ describe("@e2e @slow 供应商页重建 — 手工清单的自动化钉", () => 
     await f.page.expectVisible(rowOf("ollama"));
   });
 
-  it("加模型 → 切换按钮由禁用变可用；点它 submit /provider <id>", async () => {
+  it("加模型 → 保存的行带上 defaultModel；切换钮已退役（弧 G ④ 追加）", async () => {
     const f = fx as E2EFixture;
     await openProviderTab(f);
     // Mint an Ollama row and press 保存 so it carries zero models (preset rows
@@ -148,38 +149,36 @@ describe("@e2e @slow 供应商页重建 — 手工清单的自动化钉", () => 
     // The modal opens only once the refreshed matrix carries the minted id.
     await f.page.expectVisible(".provider-detail");
 
-    // Model-less: the switch gate is DISABLED (a model-less switch throws
-    // needs-model server-side).
-    const switchBtn = ".provider-detail .detail-switch";
-    expect(await f.page.count(switchBtn)).toBe(1);
-    // 禁用态直接读属性（不去点：Playwright 会等可命中而挂住）。
-    expect(await f.page.attr(switchBtn, "disabled")).not.toBeNull();
+    // 弧 G ④ 追加裁定（用户「不能决定是否使用是否替换当前」）：明细弹窗的
+    // 切换钮整体退役——无模型时也不再有禁用态的门（使用/切换唯一入口=会话
+    // 面输入框模型选择器）。
+    expect(await f.page.count(".provider-detail .detail-switch")).toBe(0);
 
-    // Add a model by hand and save.
+    // Add a model by hand and save.（用户指令 12-17：手输是次级路径——经
+    // 拉取菜单的「手动输入…」退路展开，提交后收回。）
+    await f.page.click(".provider-detail button.model-pull-toggle");
+    await f.page.expectVisible(".provider-detail .model-pull-menu");
+    await f.page.click('.provider-detail button.model-pull-manual');
     await f.page.type(".model-add-name", "qwen3:8b");
     await f.page.click(".provider-detail button:has-text(\"＋\")");
     await f.page.click(".provider-detail button:has-text(\"保存\")");
     await waitFor("模型落表", () => ((f.driver.registry.get("ollama")?.["models"] as unknown[] | undefined)?.length ?? 0) === 1);
 
     // The saved row must carry defaultModel — this is the field the CLI's
-    // resolver reads when it answers `/provider ollama`. Without it the switch
-    // refuses needs-model (the Critical the final review caught: the preset
-    // row is minted WITHOUT defaultModel and the resolver read defaultModel
-    // only, so the documented next step — add a model — was a dead end).
+    // resolver reads when it answers `/provider ollama`（信息维护面的注册表
+    // 语义，与切换钮的去留无关）。
     expect(f.driver.registry.get("ollama")?.["defaultModel"]).toBe("qwen3:8b");
 
-    // Re-open from the list and confirm the gate flipped. The save refreshes
-    // the matrix; close the modal first if it is still up so the row is hit.
+    // Re-open from the list: still no switch button, and nothing ever left
+    // through submit from this page.
     if ((await f.page.count(".provider-detail")) > 0) {
       await f.page.click('.provider-detail button:has-text("取消")');
       await f.page.expectGone(".provider-detail");
     }
     await f.page.click(rowOf("ollama"));
     await f.page.expectVisible(".provider-detail");
-    expect(await f.page.attr(switchBtn, "disabled")).toBeNull();
-
-    await f.page.click(switchBtn);
-    await waitFor("submit 收到 /provider ollama", () => f.driver.submitted.some((l) => l === "/provider ollama"));
+    expect(await f.page.count(".provider-detail .detail-switch")).toBe(0);
+    expect(f.driver.submitted.filter((l) => l.startsWith("/provider"))).toEqual([]);
   });
 
   it("删除 Key → 确认 → settingsDeleteKey(provider)；卡片回读为缺 Key", async () => {

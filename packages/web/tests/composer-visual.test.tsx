@@ -63,7 +63,7 @@ describe("inkline Task 7 — the composer card shell (spec §2)", () => {
     expect(c.querySelector(".composer .right")).toBeNull();
   });
 
-  it("send button 28px square-round, disabled `.off` (.4) when empty — gone on input, back after submit", async () => {
+  it("send button 28px square-round, disabled `.off` (弧 K accent 幽灵面) when empty — gone on input, back after submit", async () => {
     const c = mount(<InputBox {...INPUT_PROPS} />);
     const send = c.querySelector("button.send") as HTMLButtonElement;
     expect(send).not.toBeNull();
@@ -95,20 +95,21 @@ describe("inkline Task 7 — the composer card shell (spec §2)", () => {
     expect(send.className).toBe("send");
   });
 
-  // 2026-12-10 会话流四修 Task8 — 发送钮忙碌态：busy 时图标换 sparkle 呼吸
-  // 星（全应用唯一工作符号），双 aria 分流——有输入 =「排队发送」可点（点击
-  // 走既有 submit，Task4/5 的排队语义）；无输入 =「正在处理」纯指示，仍
-  // disabled（空稿不可提交）但不 `.off` 死灰（忙不是闲空，四态不破）。
-  it("Task8 busy — the send button becomes the breathing sparkle: armed=排队发送 clickable, empty=正在处理 indicator (no .off dim)", async () => {
+  // 2026-12-10 会话流四修 Task8 — 发送钮忙碌态（弧 G ③ 两态化随迁）：
+  // busy 且空输入 = 主钮即「停止」（IconSquare 方钮，可点走 onInterrupt——
+  // 旧「正在处理」disabled 死钮退役：停止是主动作不是指示）；busy 且有
+  // 输入 =「排队发送」可点（sparkle 呼吸星保形，点击走既有 submit，
+  // Task4/5 的排队语义）。忙不是闲空：两态都不 `.off` 死灰（四态不破）。
+  it("Task8 busy (弧 G ③ 两态) — empty=停止 on the send seat (clickable IconSquare); armed=排队发送 sparkle clickable", async () => {
     const c = mount(<InputBox {...INPUT_PROPS} busy={true} />);
     const send = c.querySelector("button.send") as HTMLButtonElement;
-    // 无输入：纯指示——呼吸星 + 正在处理；disabled 仍在，`.off` 死灰退位。
+    // 无输入：停止位——方钮 + 停止；可点（停止必须能按），`.off` 死灰退位。
     expect(send.className).toBe("send");
-    expect(send.disabled).toBe(true);
-    expect(send.getAttribute("aria-label")).toBe("正在处理");
-    // 2026-12-12 真机修×3：BreathingStar 是 JS rAF 驱动的 span 包裹（macOS Reduce
-    // Motion 下 CSS 动画被灭灯）——星 svg 在 span 内，class 不再带 .breathe。
-    expect(send.querySelector("span > svg.ic")).not.toBeNull();
+    expect(send.disabled).toBe(false);
+    expect(send.getAttribute("aria-label")).toBe("停止");
+    // IconSquare 是裸 svg（无 BreathingStar 的 span rAF 壳）——rect 描边在场。
+    expect(send.querySelector("span > svg.ic")).toBeNull();
+    expect(send.querySelector("svg rect")).not.toBeNull();
     // 有输入：排队发送——可点，点击即排队（onSubmit 收到草稿）。
     const input = c.querySelector("textarea.wudao-input") as HTMLTextAreaElement;
     await act(async () => {
@@ -116,6 +117,9 @@ describe("inkline Task 7 — the composer card shell (spec §2)", () => {
     });
     expect(send.disabled).toBe(false);
     expect(send.getAttribute("aria-label")).toBe("排队发送");
+    // 2026-12-12 真机修×3：BreathingStar 是 JS rAF 驱动的 span 包裹（macOS Reduce
+    // Motion 下 CSS 动画被灭灯）——星 svg 在 span 内，class 不再带 .breathe。
+    expect(send.querySelector("span > svg.ic")).not.toBeNull();
     await act(async () => {
       send.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -325,9 +329,30 @@ describe("inkline Task 7 → 146 走查弧 A — SimpleComposer: the chip toolba
     expect(c.querySelector(".ctxmeter-legend")).toBeNull();
   });
 
-  it("the send button stands `.off` on the empty draft (spec §2: .4)", () => {
+  it("the send button stands `.off` on the empty draft (弧 K: accent 幽灵面)", () => {
     const c = mount(<SimpleComposer {...COMPOSER_PROPS} />);
     expect(c.querySelector(".composer-right .send")?.classList.contains("off")).toBe(true);
+  });
+
+  // 弧 K（走查 1/2 decl 钉）——简洁面输入位的两处走查打磨入册：
+  // ① off 面：.send.off 改 accent 幽灵面（--accent-weak 底 + --accent 字
+  //    形 + pointer-events 冻结）——opacity .4 的整钮淡化把饱和绿留在钮位
+  //    （走查读作「可用」）。两态语义（弧 G ③：busy 停止/排队不带 .off，
+  //    T15 门在上面单独钉）零触碰。
+  // ② 图标钮对：📎 附件与 ⋯ 更多统一 .chip 家族静息形——hair-1 在白卡上
+  //    近隐形，密字形（回形针）把描边吃掉读作裸图标、疏字形（⋯）读作
+  //    描边盒。两钮静息底升 surface-2 嵌面（.file-card/.img-thumb 的既有
+  //    小件面），描边仍全局 hair-1；作用域钉 .simple（⋯ 仅简洁面装配，
+  //    advanced 文本 chip 族保持弧 E 透明静息——不引入行内第二静息档）。
+  it("弧 K decl 钉 — .send.off 幽灵面三声明 + 图标钮对 surface-2 静息嵌面（.simple 作用域）", () => {
+    const css = stylesCss;
+    expect(css).toMatch(/\.send\.off \{ background: var\(--accent-weak\); color: var\(--accent\); pointer-events: none; \}/);
+    expect(css).toMatch(
+      /\.simple \.composer-tools \.chip\.attach,\s*\.simple \.composer-tools \.chip\.more \{ background: var\(--surface-2\); \}/,
+    );
+    // 旧 opacity 手法随弧 K 退役——淡化面不许回潮（规则文本里不再有
+    // .send.off 的 opacity 声明）。
+    expect(css).not.toMatch(/\.send\.off\s*\{[^}]*opacity/s);
   });
 
   it("Task6: while busy NO lane chips ride the tools row — the busy placeholder carries the queue semantics", () => {

@@ -14,7 +14,7 @@ import { lastModelState } from "./run.js";
 import {
   firstUserMessage,
   sessionNameSource,
-  recordedWorkspaceRoot,
+  sessionOwnerRoot,
   isUnfinishedTail,
   isErrorTail,
   collapseFirstUser,
@@ -23,9 +23,13 @@ import {
 
 /** Spec §1.3 — the sidecar's persisted shape. Absent fields are OMITTED
  *  (never `undefined` in JSON). The ctx.* fields of the spec's example are
- *  step 3's territory and deliberately not modeled here. */
+ *  step 3's territory and deliberately not modeled here.
+ *  P0 用户报障 12-17 — v: 2：workspaceRoot 的派生从「最后一条
+ *  workspace_root」升级为 sessionOwnerRoot（agent_root 优先的归属根）。
+ *  v 是升级门：所有 v1 sidecar 携带旧派生值，读侧一律拒收 → 首列回落
+ *  全量读、按新派生重写 v2——旧语义的缓存绝不复活，迁移一次性自愈。 */
 export interface SessionMeta {
-  readonly v: 1;
+  readonly v: 2;
   /** Bytes of `<id>.jsonl` at derivation time — THE validity coin: a list
    *  re-derives (full read + rewrite) whenever stat().size differs. */
   readonly fullLogBytes: number;
@@ -66,7 +70,7 @@ export async function readSessionMeta(sessionsDir: string, id: string): Promise<
   // Shape gate: v + the numeric trio are load-bearing (v gates upgrades, the
   // numbers feed the row and the byte check). Anything else degrades to a
   // row-default, not a rejection.
-  if (m.v !== 1) return undefined;
+  if (m.v !== 2) return undefined;
   if (typeof m.fullLogBytes !== "number" || typeof m.fullLogLines !== "number" || typeof m.messages !== "number") {
     return undefined;
   }
@@ -98,9 +102,10 @@ export function deriveSessionMeta(entries: readonly SessionEntry[], fullLogBytes
   const named = sessionNameSource(entries);
   const firstUser = firstUserMessage(entries);
   const last = lastModelState(entries);
-  const root = recordedWorkspaceRoot(entries);
+  // P0 12-17：归属根（agent_root 优先）——列表/搜索/回收站过滤的单一真相。
+  const root = sessionOwnerRoot(entries);
   return {
-    v: 1,
+    v: 2,
     fullLogBytes,
     fullLogLines,
     ...(named !== undefined ? { name: named.name, ...(named.source !== undefined ? { nameSource: named.source } : {}) } : {}),

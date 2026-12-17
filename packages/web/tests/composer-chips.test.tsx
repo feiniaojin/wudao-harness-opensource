@@ -9,6 +9,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { InputBox } from "../src/components/InputBox.js";
+// 弧 G ②：本套件加钉 CSS 定宽契约——styles.css 挂载进 jsdom（vite
+// css:true），decl() 经 CSSOM 读声明值（var() 不解析，按声明钉）。
+import "../src/styles.css";
+import { decl } from "./css-test-utils.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -120,5 +124,86 @@ describe("InputBox composer chips (model + 推理强度)", () => {
     expect(
       model.compareDocumentPosition(effortChip!) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+});
+
+describe("弧 G ②——工具行 nowrap + chip 定宽（值变宽度不变，行内零 reflow）", () => {
+  it("工具行 nowrap + chip 定宽", () => {
+    expect(decl(".composer-tools", "flex-wrap")).toBe("nowrap");
+    expect(decl(".composer-tools .chip.model", "width")).toBe("11rem");
+    expect(decl(".composer-tools .chip.shield", "width")).toBe("4.5rem");
+    expect(decl(".composer-tools .chip.effort", "width")).toBe("6.5rem");
+    expect(decl(".composer-tools .chip.attach", "position")).toBe("relative");
+    expect(decl(".composer-tools .chip.attach .n", "position")).toBe("absolute");
+    // 徽标形态钉（非 brief 原值的显式裁决）：surface-2 底 + accent 数字走
+    // .sig-glyph 徽标语——实底 accent 会触墨玉 §A2 配额（≤12）且逆 116 弧 A
+    // 「计数去 accent」；帽归 sm 档（119 census 的徽标族，999px 已退役）。
+    expect(decl(".composer-tools .chip.attach .n", "background")).toBe("var(--surface-2)");
+    expect(decl(".composer-tools .chip.attach .n", "color")).toBe("var(--accent)");
+    expect(decl(".composer-tools .chip.attach .n", "border-radius")).toBe("var(--radius-sm)");
+  });
+
+  it("定宽类名接线：shield/effort chip 由组件挂类，CSS 定宽才有落点", () => {
+    const c = mount(
+      <InputBox
+        {...BASE}
+        modelLabel="m"
+        modelProvider="deepseek"
+        modelChoices={[{ provider: "deepseek", model: "m", source: "registry" }]}
+        onPickModel={vi.fn()}
+        efforts={["high"]}
+        effort="high"
+        onPickEffort={vi.fn()}
+      />,
+    );
+    // ShieldSelector 的收起 chip 挂 shield（sel 条件类保留，不受影响）。
+    expect(c.querySelector(".composer-tools .chip.shield[data-mode]")).not.toBeNull();
+    // EffortSelector 的收起 chip 挂 effort。
+    expect(c.querySelector(".composer-tools .chip.effort")).not.toBeNull();
+  });
+});
+
+describe("弧 J——buddy 窄窗走查：工具行溢出桥（缺陷 1）+ 输入卡左右沟（缺陷 2）", () => {
+  it("缺陷 1：ws-chip-wrap→chip 的 max-width 桥（12rem 定宽不再画出 wrap 外盖到右邻）", () => {
+    // 根因（760px 走查实见）：nowrap 行收缩的是 .ws-chip-wrap（flex 项，
+    // min-width:0），wrap 是普通块、其内 .chip.work 定宽 12rem 不随缩——chip
+    // 从 wrap 内容盒溢出，盖到 📎 / / 顺便问 诸钮上（pill 文字尾部与回形针/
+    // 斜杠字形同位叠压）。桥 = .pop .chip 的 max-width:100% 同律：chip 追随
+    // wrap 收缩，溢出交给 .chip-label 既有省略号通道。弧 G ③ 的 nowrap/定宽
+    // 语义保形（宽窗仍 12rem 整）。
+    expect(decl(".composer-tools .ws-chip-wrap .chip.work", "max-width")).toBe("100%");
+    expect(decl(".composer-tools .chip.work", "width")).toBe("12rem"); // 弧 G ③ 定宽不动
+    expect(decl(".composer-tools", "flex-wrap")).toBe("nowrap"); // 弧 G ③ nowrap 不动
+  });
+
+  it("缺陷 1 同族：shield/effort 档名落 .chip-label（裸文本是不可缩匿名项，画出描边外）", () => {
+    const c = mount(
+      <InputBox
+        {...BASE}
+        modelLabel="m"
+        modelProvider="deepseek"
+        modelChoices={[{ provider: "deepseek", model: "m", source: "registry" }]}
+        onPickModel={vi.fn()}
+        efforts={["high"]}
+        effort="high"
+        onPickEffort={vi.fn()}
+      />,
+    );
+    // 走查实见（同帧）：shield/effort 的 .pop 收到 39px 级时档名与 ▾ 画出
+    // chip 描边外、叠到邻 chip 边框——档名下沉 .chip-label 专属 flex 项后走
+    // 既有省略号三件套（model chip 的 ω99-296 同律）。
+    expect(c.querySelector(".composer-tools .chip.shield .chip-label")).not.toBeNull();
+    expect(c.querySelector(".composer-tools .chip.effort .chip-label")).not.toBeNull();
+    expect(decl(".composer-tools .chip .chip-label", "text-overflow")).toBe("ellipsis");
+  });
+
+  it("缺陷 2：buddy/高级面输入卡侧沟归 sp-4（与会话流 padding 同档，左右对称）", () => {
+    // 走查实见：输入卡全出血（左缘 0px 贴 sb 分隔线、右缘 0px 贴窗缘），
+    // 而上方 .chat 内容内收 sp-4——发送钮的内收又让右缘光学读作留白。
+    // 修法：inputarea 侧 padding 归 sp-4，卡缘=会话流内容缘；高级面
+    // （.ide-right）同款结构同病同修；simple 面零改（其沟由 .simple 容器
+    // 提供，.simple .inputarea padding-inline:0 覆写不受本规则辖）。
+    expect(decl(".ide-cell.ide-right .inputarea", "padding-inline")).toBe("var(--sp-4)");
+    expect(decl(".inputarea", "padding")).toBe("var(--sp-1) 0 var(--sp-1)"); // 基座纵向节奏不动
   });
 });

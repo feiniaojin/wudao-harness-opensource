@@ -5,19 +5,24 @@
 // 「编辑」 opened an inline read/edit toggle, 「配置模型」 opened a SECOND modal
 // (ModelConfigModal) that owned the model rows. Each carried its own draft /
 // save / mirror machinery. Both are DELETED: this component owns every field,
-// always editable, and the models are an inline row list (manual add + the
-// 「拉取 ▾」 /models pull) absorbing what ModelConfigModal did.
+// always editable, and the models are an inline row list (the fetch-first add
+// flow — 「拉取模型 ▾」 /models pull, manual via the menu's 「手动输入…」)
+// absorbing what ModelConfigModal did.
 //
 // Shape (§2.2):
 //   接入   名称 / 端点 / 协议 / API Key (+ 删除 Key on a credentials key)
-//   模型   row list (name + ctx per row, ☆ 使用 ✕) + an add row
+//   模型   row list (name + ctx per row, ✕——弧 G ④ 纯信息维护) + 拉取先行的
+//          添加流（用户指令 12-17：常驻添加行退役）
 //   行为   Persona 绑定 / 推理档绑定
-//   footer [取消] [保存]; top 「切换到该供应商」 (non-current, non-empty models)
+//   footer [取消] [保存]
+//   （弧 G ④ 追加裁定：§2.5 顶部切换钮退役——用户裁定原话「不能决定是否
+//    使用是否替换当前」；使用/切换的唯一入口 = 会话面输入框模型选择器，
+//    Provider 页纯信息维护。）
 //
 // 2026-12-03 §1 三段式: the form root became 体+尾 two segments — every form
 // group rides .pvd-body (the dialog's ONLY scroll region), the commit row
-// rides .pvd-foot (fixed, forever reachable); the identity head + switch
-// button sit above the body, outside the scroll.
+// rides .pvd-foot (fixed, forever reachable); the identity head sits above
+// the body, outside the scroll.
 //
 // Create and edit are the SAME component (§2.4): card === null → the create
 // form (id + 推理格式 rows appear), 保存 = creates. ProviderTab keys it and
@@ -30,7 +35,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { PersonaSummary, ProviderCard, TestConnectionResult, UiClient } from "../protocol.js";
 import { PERSONA_LAYER_CHOICES, qualifyPersonaSpec, splitPersonaSpec } from "../persona-schema.js";
-// 模型行的即时动作（☆ 使用）保持行内即时生效（§2.6:不参与保存）。
 import { DOT_TEXT, KEY_SOURCE_TEXT } from "./ProviderTab.js";
 import {
   EFFORT_FOLLOW_GLOBAL,
@@ -50,7 +54,7 @@ import {
 // 144 P4 §4（拆分保帽）：字段基元 + 「模型」段外提 provider-detail-form.tsx
 //（DOM 逐字节随迁；添加/拉取本地状态随段入居，draft 变更经回调回本文件
 // 的 editDraft 单一道）。
-import { DetailField, ModelManagerSection, modelUseSubmit } from "./provider-detail-form.js";
+import { DetailField, ModelManagerSection } from "./provider-detail-form.js";
 import type { NoticeVariant } from "../notice-variant.js";
 
 const EMPTY_DRAFT: DetailDraft = {
@@ -67,9 +71,6 @@ export function ProviderDetail({
   card,
   draftId,
   models,
-  currentProvider,
-  currentModel,
-  defaultModel,
   notify,
   refresh,
   onClose,
@@ -81,14 +82,9 @@ export function ProviderDetail({
   /** The create draft's client-side id (only meaningful when card === null). */
   draftId?: string;
   /** The probe model list (cardModels: the driver's /model choices for this
-   *  provider + the profile default). 测试连接's model pick rides it; the
-   *  switch button's enable gate reads its emptiness (§2.5). */
+   *  provider + the profile default). 测试连接's model pick rides it.
+   *  （弧 G ④ 追加：切换钮退役后，空列表不再喂任何 enable 门。） */
   models: readonly string[];
-  /** The live identity (status.model wins over settings.current). */
-  currentProvider: string | undefined;
-  currentModel: string;
-  /** The configured BOOT default (settings.defaultModel) — the ☆/★ marks. */
-  defaultModel?: { readonly provider: string; readonly model: string } | null;
   notify: (text: string, variant?: NoticeVariant) => void;
   refresh: () => void;
   /** Closes the hosting dialog (取消 / a create's success hand-off). */
@@ -299,26 +295,6 @@ export function ProviderDetail({
       .catch((e: unknown) => notify(`删除失败：${errText(e)}`, "warn"));
   };
 
-  /** The switch lane (原卡片「应用」的孪生): submit → receipt on success. */
-  const submitCommand = (line: string, receipt: string): void => {
-    client
-      .submit(line)
-      .then(() => notify(receipt))
-      .catch((e: unknown) => notify(`${errText(e)}`, "warn"));
-  };
-
-  /** ☆ 设为默认 — the ModelSelector footer's exact lane (model.defaultModel). */
-  const setBootDefault = (name: string): void => {
-    if (card === null) return;
-    client
-      .settingsSet("model.defaultModel", { provider: card.provider, model: name })
-      .then(() => {
-        notify(`已设为默认:${card.provider}/${name} —— 下次启动 wudao ui 生效`);
-        refresh();
-      })
-      .catch((e: unknown) => notify(`默认模型保存失败：${errText(e)}`, "warn"));
-  };
-
   // --- §2 model manager lanes --------------------------------------------------
   // 144 P4 §4（拆分保帽）：「模型」段（行渲染 + 添加行 + /models 拉取）外提
   // provider-detail-form.tsx 的 ModelManagerSection——添加/拉取的本地状态随
@@ -464,9 +440,9 @@ export function ProviderDetail({
       .finally(() => setPending(null));
   };
 
-  // 144 P4 §4：isLiveModel/isBootDefault/fallbackWindow/crossProvider 随
-  // 「模型」段外提（provider-detail-form.tsx 内自算）；boundId 留此（行为
-  // 段的未注册 persona 选项）。
+  // 144 P4 §4：fallbackWindow 随「模型」段外提（provider-detail-form.tsx
+  // 内自算）；弧 G ④ 后 isLiveModel/isBootDefault/crossProvider 已随徽标/
+  // 星标/使用钮退役；boundId 留此（行为段的未注册 persona 选项）。
   const boundId = typeof draft.persona === "string" ? splitPersonaSpec(draft.persona).id : null;
 
   const keyPlaceholder =
@@ -477,8 +453,6 @@ export function ProviderDetail({
         : card !== null && card.keyless === true
           ? "可选 —— 本地服务可空，粘贴则随保存写入（0600）"
           : "粘贴 API Key——随「保存」写入本机凭据文件（0600）";
-
-  const switchDisabled = models.length === 0;
 
   return (
     <div className="provider-detail">
@@ -507,27 +481,11 @@ export function ProviderDetail({
         )}
       </div>
 
-      {/* §2.5 切换入口 — non-current only; disabled on an empty model list (a
-          model-less switch throws needs-model, so the gate protects a novice). */}
-      {!isCreate && card.provider !== currentProvider ? (
-        <button
-          type="button"
-          className="ctl detail-switch"
-          disabled={switchDisabled}
-          title={switchDisabled ? "该供应商还没有模型——先添加模型再切换" : `切换到 ${card.provider}（跨供应商：端点更换，缓存全冷）`} /* 144 P1：/provider 出清 */
-          onClick={() =>
-            submitCommand(
-              `/provider ${card.provider}`,
-              `供应商 → ${card.provider}——下一轮起切换端点，历史将全部重新处理（缓存全冷）`,
-            )
-          }
-        >
-          {"切换到该供应商"}
-        </button>
-      ) : null}
-
+      {/* 弧 G ④ 追加裁定（用户原话「不能决定是否使用是否替换当前」）：§2.5
+          顶部切换钮随使用决策控件整体退役——使用/切换唯一入口=会话面输入框
+          模型选择器；本弹窗纯信息维护。 */}
       {/* 2026-12-03 §1 三段式：.pvd-body 是弹框的唯一滚动区——长模型列表只
-          在这里溢出；.detail-head/切换钮在体之上、提交排在 .pvd-foot，头尾
+          在这里溢出；.detail-head 在体之上、提交排在 .pvd-foot，头尾
           恒可见（小窗 1000×700 里保存不会被顶出视口）。 */}
       <div className="pvd-body" ref={bodyRef}>
         <div className="detail-group">
@@ -662,24 +620,17 @@ export function ProviderDetail({
   
         {/* 144 P4 §4（拆分保帽）：「模型」段外提 ModelManagerSection——
             DOM 逐字节随迁；添加/拉取本地状态段内自居，draft 行变更经
-            onRowChange/onRowRemove/onAddRow 回 editDraft 单一道。 */}
+            onRowChange/onRowRemove/onAddRow 回 editDraft 单一道。弧 G ④：
+            段已纯信息维护（无使用/当前/设为默认缝）。 */}
         <ModelManagerSection
           client={client}
           card={card}
           isCreate={isCreate}
           rows={draft.rows}
           keyDraft={keyDraft}
-          currentProvider={currentProvider}
-          currentModel={currentModel}
-          defaultModel={defaultModel}
           onRowChange={setRow}
           onRowRemove={removeRow}
           onAddRow={addRow}
-          onUseRow={(name: string): void => {
-            if (card === null) return;
-            modelUseSubmit(card, currentProvider, name, submitCommand);
-          }}
-          onSetBootDefault={setBootDefault}
         />
 
         <div className="detail-group">
@@ -771,7 +722,8 @@ export function ProviderDetail({
           在 .pvd-body 之外——滚动永远够不到它。 */}
       <div className="pvd-foot">
         {!clean ? <span className="detail-unsaved">{"未保存的修改"}</span> : null}
-        {/* 144 P2：create 守卫的禁用保存给 title 错因（detail-switch 同款先例）。 */}
+        {/* 144 P2：create 守卫的禁用保存给 title 错因（旧 §2.5 切换钮的
+            同款先例，该钮已随弧 G ④ 追加裁定退役）。 */}
         <button
           type="button"
           className="ctl detail-save"

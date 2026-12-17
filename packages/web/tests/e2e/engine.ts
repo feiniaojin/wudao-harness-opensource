@@ -29,6 +29,9 @@ export interface PwContext {
 export interface PwPage {
   goto(url: string, opts?: Record<string, unknown>): Promise<unknown>;
   click(selector: string, opts?: Record<string, unknown>): Promise<void>;
+  /* e2e 旧账（sidebar-archive）：hover 显形钮（.sb-ops 系 pointer-events 门）
+     需要「先真悬停行再点」的两步真指针路径——PwPage 补 hover 面。 */
+  hover(selector: string, opts?: Record<string, unknown>): Promise<void>;
   fill(selector: string, text: string, opts?: Record<string, unknown>): Promise<void>;
   press(selector: string, key: string, opts?: Record<string, unknown>): Promise<void>;
   /** 2026-12-03 Task 11: 小视口用例（桌面主窗非最大化的形状）需要改视口。 */

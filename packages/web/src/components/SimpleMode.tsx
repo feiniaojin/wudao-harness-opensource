@@ -237,10 +237,10 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
   // 线程化下去）。
   const [sideAskArmed, setSideAskArmed] = useState(false);
 
-  // 146 走查弧 A（问题 2）：欢迎面（会话为空）的普通系统通知收进输入框上
-  // 方的可折叠摘要条——不再以工程原文挤在欢迎屏史区成悬浮大卡。card:true
+  // 146 走查弧 A（问题 2）：欢迎面（会话为空）的普通系统通知收进可折叠
+  // 摘要条——不再以工程原文挤在欢迎屏史区成悬浮大卡。card:true
   // 的注入卡是内容不是系统状态，照旧在史区渲染。非空面零改（通知照旧走
-  // 会话流的胶囊族）。
+  // 会话流的胶囊族）。弧 G ①：摘要条挂载位迁入会话流（hero 之下）。
   const empty = isConversationEmpty(history);
   const bootNotices = empty
     ? history.filter((e) => e.kind === "notice" && e.card !== true).map((e) => (e as { kind: "notice"; text: string }).text)
@@ -292,10 +292,16 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
         {/* The hero rides ABOVE the history when the conversation is empty;
             the history list still renders — notices (receipts, errors) must
             stay visible behind the hero, or a submit failure on a fresh
-            session would be invisible. 146 走查弧 A（问题 2）：欢迎面的普通
-            通知改走输入框上方的摘要条（SimpleHistoryList 的 hidePlainNotices
-            门）——可见性义务由摘要条接手，不再是史区一叠悬浮卡。 */}
+            session would be invisible. 146 走查弧 A（问题 2）+ 弧 G ①：欢迎
+            面的普通通知改走会话流内的摘要条（hero 之下的流首条，
+            SimpleHistoryList 的 hidePlainNotices 门）——可见性义务由摘要条
+            接手，不再是史区一叠悬浮卡。 */}
         {empty ? <EmptyHero /> : null}
+        {/* 弧 G ①：摘要条入流——欢迎态在 hero 之下作为流首条（割裂感
+            报障的根治：它属于会话流的系统输出，不是输入卡的附件）。 */}
+        {empty && bootNotices.length > 0 ? (
+          <BootSummaryBar notices={bootNotices} {...(onTrustAction !== undefined ? { onTrustAction } : {})} />
+        ) : null}
         <SimpleHistoryList history={history} onSubmit={onSubmit} notify={notify} busyTools={status?.live.busyTools ?? []} queued={status?.queued} onSteerNow={onSteerNow} onRecallSteer={onRecallSteer} onOpenFile={onOpenFile} hidePlainNotices={empty} />
         {status?.planBoard != null ? (
           <PlanReview plan={status.planBoard} busy={busy} onSubmit={onSubmit} />
@@ -390,7 +396,6 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
           onFilesChange={onFilesChange}
           onFileSeedApplied={onFileSeedApplied}
           controlsMore={morePanel}
-          summaryBar={empty && bootNotices.length > 0 ? <BootSummaryBar notices={bootNotices} {...(onTrustAction !== undefined ? { onTrustAction } : {})} /> : undefined}
           {...(imageSeed !== undefined ? { imageSeed } : {})}
           {...(fileSeed !== undefined ? { fileSeed } : {})}
           {...(draft !== undefined ? { draft } : {})}
@@ -443,9 +448,9 @@ export function SimpleHistoryList({ history, onSubmit, notify, busyTools = [], q
   /** The queued bubble's 撤销 — the EXISTING recallSteer CAS seam. */
   readonly onRecallSteer?: (index: number, text: string) => void;
   /** 146 走查弧 A（问题 2）：true 时普通通知（card:true 的注入卡除外）不在
-   *  本列表渲染——欢迎面的系统状态改走输入框上方的 BootSummaryBar（可见性
-   *  义务随迁：折叠行计数 + 明细都在摘要条里，非空面零改）。缺省 false =
-   *  旧行为。 */
+   *  本列表渲染——欢迎面的系统状态改走会话流内的 BootSummaryBar（hero 之下
+   *  的流首条；弧 G ① 迁入。可见性义务随迁：折叠行计数 + 明细都在摘要条里，
+   *  非空面零改）。缺省 false = 旧行为。 */
   readonly hidePlainNotices?: boolean;
 }): React.JSX.Element {
   // 133 #9（deepagents 8ea734a80 形）— 长史 resume 只挂尾窗（简洁面的单元
