@@ -53,6 +53,23 @@ async function seedCompacted(root: string, id: string): Promise<{ window: AgentM
 
 const settle = () => new Promise((r) => setTimeout(r, 120)); // fire-and-forget heal/rebuild writes
 
+/** P0 二修 12-18（钉随迁）→ P0-5 用户裁定 12-19（补记账加门）——resume 的
+ * 归属 re-point 尾行：resumeFn 在时钟决策之后落 ensureWorkspaceRootEntry
+ * (store, id, agentWorkspaceRoot)，且**仅当归属根来自会话自身条目**（真命中）
+ * 才落。本文件夹具会话从未记录根 → 加门后尾部恒空（纯兜底采纳不落盘）；
+ * #17「全量日志逐字节不变」的本义是 append-only（无改写），随源演进为：
+ * 原字节仍是**前缀** + 尾部若非空则恰是这条归属行。 */
+async function expectLogAppendOnly(root: string, id: string, logBefore: string): Promise<string> {
+  const sessionsDir = join(root, ".wudao", "sessions");
+  const after = await readFile(join(sessionsDir, `${id}.jsonl`), "utf8");
+  expect(after.startsWith(logBefore)).toBe(true); // 原字节仍是前缀——append-only 纪律原样
+  const tail = after.slice(logBefore.length);
+  if (tail !== "") {
+    expect(tail).toBe(`${JSON.stringify({ type: "workspace_root", data: { root } })}\n`); // 尾部恰是归属行，无其他私货
+  }
+  return tail;
+}
+
 describe("resume reads the ctx view first (§2.3/§3.2)", () => {
   it("#13 crash A: full log appends the ctx missed → reconciled tail, ctx healed, systemPrompt bytes reproduced", async () => {
     const root = await newWorkspace();
@@ -74,9 +91,10 @@ describe("resume reads the ctx view first (§2.3/§3.2)", () => {
       await settle();
       const healed = await readCtxFile(sessionsDir, "ca");
       expect(healed!.messages).toEqual([...window, ...missed]);
-      expect(healed!.header.fullLogBytes).toBe((await stat(join(sessionsDir, "ca.jsonl"))).size); // accounting baseline is current
-      // #17 the full log is byte-identical through the whole scenario
-      expect(await readFile(join(sessionsDir, "ca.jsonl"), "utf8")).toBe(logBefore);
+      // P0 二修 12-18（钉随迁）：对账基线=**对账时刻**的日志尺寸——归属
+      // re-point 尾行在对账之后落（resumeFn 尾部），恰差这一行的字节。
+      const tail13 = await expectLogAppendOnly(root, "ca", logBefore);
+      expect(healed!.header.fullLogBytes).toBe((await stat(join(sessionsDir, "ca.jsonl"))).size - Buffer.byteLength(tail13)); // accounting baseline is current
       driver.dispose();
     } finally {
       await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -103,7 +121,7 @@ describe("resume reads the ctx view first (§2.3/§3.2)", () => {
       const rebuilt = await readCtxFile(sessionsDir, "cb");
       expect(rebuilt).toBeDefined(); // §3.1 row 4: fallback + rebuild
       expect(rebuilt!.messages[0]?.content).toBe(`${SUMMARY_MARKER} frozen`);
-      expect(await readFile(join(sessionsDir, "cb.jsonl"), "utf8")).toBe(logBefore); // #17
+      await expectLogAppendOnly(root, "cb", logBefore); // #17（P0 二修 12-18 钉随迁：前缀不变 + 归属 re-point 尾行）
       driver.dispose();
     } finally {
       await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -132,7 +150,7 @@ describe("resume reads the ctx view first (§2.3/§3.2)", () => {
       expect(rebuilt).toBeDefined();
       expect(rebuilt!.messages[0]?.content).toBe(`${SUMMARY_MARKER} fresh summary`); // rebuilt to the NEW window
       expect(rebuilt!.messages).toEqual([fresh[0]!, fresh[1]!]); // last-window shape: summary + after
-      expect(await readFile(join(sessionsDir, "cc.jsonl"), "utf8")).toBe(logBefore); // #17
+      await expectLogAppendOnly(root, "cc", logBefore); // #17（P0 二修 12-18 钉随迁：前缀不变 + 归属 re-point 尾行）
       driver.dispose();
     } finally {
       await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -158,7 +176,7 @@ describe("resume reads the ctx view first (§2.3/§3.2)", () => {
       expect(driver.state.systemPrompt).toBe("BOOT-PROMPT"); // no snapshot → boot prompt untouched
       await settle();
       expect(await readCtxFile(sessionsDir, "nc")).toBeUndefined(); // no window → no lazy ctx
-      expect(await readFile(join(sessionsDir, "nc.jsonl"), "utf8")).toBe(logBefore); // #17
+      await expectLogAppendOnly(root, "nc", logBefore); // #17（P0 二修 12-18 钉随迁：前缀不变 + 归属 re-point 尾行）
       driver.dispose();
     } finally {
       await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -192,7 +210,7 @@ describe("resume reads the ctx view first (§2.3/§3.2)", () => {
       expect(driver.state.messages.some((m) => m.content === `${SUMMARY_MARKER} one`)).toBe(false);
       expect(driver.state.messages.some((m) => m.content === `${SUMMARY_MARKER} two`)).toBe(false);
       expect(driver.state.systemPrompt).toBe("PET-SNAPSHOT");
-      expect(await readFile(join(sessionsDir, "pet.jsonl"), "utf8")).toBe(logBefore); // #17
+      await expectLogAppendOnly(root, "pet", logBefore); // #17（P0 二修 12-18 钉随迁：前缀不变 + 归属 re-point 尾行）
       driver.dispose();
     } finally {
       await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -233,7 +251,7 @@ describe("resume reads the ctx view first (§2.3/§3.2)", () => {
       const rebuilt = await readCtxFile(sessionsDir, "rw");
       expect(rebuilt).toBeDefined();
       expect(rebuilt!.messages).toEqual([...window, continued]);
-      expect(await readFile(join(sessionsDir, "rw.jsonl"), "utf8")).toBe(logBefore); // #17
+      await expectLogAppendOnly(root, "rw", logBefore); // #17（P0 二修 12-18 钉随迁：前缀不变 + 归属 re-point 尾行）
       driver.dispose();
     } finally {
       await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

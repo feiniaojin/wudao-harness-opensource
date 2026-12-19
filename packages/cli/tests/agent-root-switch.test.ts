@@ -572,7 +572,10 @@ describe("workspace-ux B2 — agentRootSwitch (idle immediate / busy → settle)
     await driver.panelRootSet(link);
     await driver.agentRootSwitch(rootB);
     // 138b：bootRoot（会话锚）是加性字段——直读 boot 根（未切换过）。
-    expect(await driver.agentRootStatus()).toEqual({ panelRoot: link, agentRoot: rootB, bootRoot: rootA, aligned: true });
+    // P0-4 用户裁定 12-18（会话切根不牵动上下文）：contextRoot 不随确认卡
+    // 改绑牵动——移动的是本会话的根，新会话默认空间保持用户原上下文
+    // （boot-adopt 走 bootRootAdopt 专用通道，不再借用 agentRootSwitch）。
+    expect(await driver.agentRootStatus()).toEqual({ contextRoot: rootA, panelRoot: link, agentRoot: rootB, bootRoot: rootA, aligned: true });
     driver.dispose();
   });
 });

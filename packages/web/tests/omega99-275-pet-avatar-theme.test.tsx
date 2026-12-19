@@ -103,7 +103,7 @@ describe("ω99-275 ② 助手消息头像=小精灵当前肤", () => {
     const c = mount(<AssistantReply>正文</AssistantReply>);
     expect(c.querySelector(".msg-a .sig-avatar")).not.toBeNull();
     expect(c.querySelector(".msg-a .sig-glyph")).toBeNull(); // 悟字退役（.sig-glyph 规则保留给 HistoryList 的「注」徽标）
-    expect(decl(".sig-avatar", "width")).toBe("20px");
+    expect(decl(".sig-avatar", "width")).toBe("38px"); // 用户令 12-18：38px（30 仍小）
     expect(decl(".sig-avatar", "background-size")).toBe("200% auto");
     expect(decl(".sig-avatar", "background-position")).toBe("0 center");
   });

@@ -201,7 +201,7 @@ import { extractFileReceipt } from "./file-receipt.js";
 import type {
   HistoryEntry, LiveState, DriverStatus, AgentDriverOptions, DriverPersonaContext, BranchLeaf,
   MemoryEntryMirror, FileTreeResult, FileReadResult, FileWriteResult, FileRevertResult,
-  CtxInfoResult, PanelRootSetResult, AgentRootStatusResult, AgentRootSwitchResult,
+  CtxInfoResult, PanelRootSetResult, AgentRootStatusResult, AgentRootSwitchResult, ContextRootSetResult,
 } from "./types.js";
 /** The driver's public face (what submit() did with a line). Frontends use it
  *  to decide their own follow-up UI (e.g. skip naming a session for a review
@@ -569,6 +569,12 @@ export interface AgentDriver {
    *  panelRoot (the view) vs agentRoot (the LIVE workspaceRoot, cwd
    *  fallback) and whether they still agree. */
   agentRootStatus(): Promise<AgentRootStatusResult>;
+  /** P0-3 用户裁定 12-18（工作区=会话配置）—— chip 的纯上下文切换：只改
+   *  工作区上下文根（列表过滤根 + 新会话默认根）。有会话打开时不动会话根
+   *  （不 append agent_root、活根不变——乙）；空对话时活根随上下文一起落
+   *  （boot-adopt 既有行为等价，归属由首条 user 轮延迟记账定格）。busy-safe
+   *  BY DESIGN（上下文根不碰任何 run 的立足面）。显式改绑走 agentRootSwitch。 */
+  contextRootSet(path: string): Promise<ContextRootSetResult>;
   /** workspace-ux B2: switch the agent's workspace root (PROTOCOL
    *  "agentRootSwitch") — the confirm-card action behind panelRootSet. Idle →
    *  applies NOW ({applied:true}); busy → parks until the run's settle seam
@@ -579,6 +585,13 @@ export interface AgentDriver {
    *  `<workspace_changed>` MetaNote on the next first model call. The system
    *  prompt, the session id, and every .wudao anchor are NEVER touched. */
   agentRootSwitch(path: string): Promise<AgentRootSwitchResult>;
+  /** P0-4 用户裁定 12-18（会话切根不牵动上下文）——boot-adopt 的显式通道
+   *  （OPTIONAL、host-side only：adoptBootWorkspace 的桌面「上次工作区」与
+   *  车道默认根落地；不上 wire op 面——用户的改绑入口是 agentRootSwitch、
+   *  chip 是 contextRootSet）。活根+上下文根一起走（boot 时=活根的既有行为
+   *  等价），agent_root 照落（resume/fork 继承）。boot 恒 idle：busy 拒绝，
+   *  adoptBootWorkspace 的 catch 静默回落 boot 根。 */
+  bootRootAdopt?(path: string): Promise<AgentRootSwitchResult>;
   /** M76-ux2 §8: the ctx hover's breakdown (PROTOCOL "ctxInfo") — the
    *  serialized prompt's section estimates (system / tool schemas / messages)
    *  plus availableTokens against the configured context window. Read-only

@@ -378,7 +378,21 @@ export interface AgentRootStatusResult {
   /** 138 续（2026-11-03 用户令）：boot 根（会话锚）——工作区菜单「默认空
    * 间」钉项的落点。可选：老 server 缺席 → 钉项不渲染，字节不变。 */
   readonly bootRoot?: string;
+  /** P0-3 用户裁定 12-18（工作区=会话配置）——工作区上下文根：chip 纯上下
+   *  文切换（contextRootSet）的目标、会话列表过滤根、新会话默认根。可选：
+   *  老 server 缺席；agentRoot（会话自己的绑定根）与它分离是正常态（乙：
+   *  当前对话保持打开）。 */
+  readonly contextRoot?: string;
   readonly aligned: boolean;
+}
+
+/** P0-3 用户裁定 12-18（工作区=会话配置）— the contextRootSet reply：`contextRoot`
+ *  = 落定后的上下文根；`movedSessionRoot` = 空对话时活根随上下文一起落的等价
+ *  既有行为位（true = boot-adopt 形，无会话可改绑；false = 有会话打开，纯上
+ *  下文——会话根未动，前端据此武装「会话跟随」确认卡）。 */
+export interface ContextRootSetResult {
+  readonly contextRoot: string;
+  readonly movedSessionRoot: boolean;
 }
 
 /** workspace-ux B2 — the agentRootSwitch reply: `applied` = the switch

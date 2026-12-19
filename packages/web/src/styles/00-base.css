@@ -354,7 +354,7 @@ summary:active, [role="button"]:active {
    裁切契约不变——200% auto 取左帧，裸帧直出无框）。 */
 .sig-avatar {
   flex: 0 0 auto;
-  width: 20px; height: 20px;
+  width: 38px; height: 38px; /* 用户令 12-18：38px（30 仍小） */
   background-size: 200% auto;
   background-position: 0 center;
   background-repeat: no-repeat;
@@ -560,9 +560,9 @@ summary:active, [role="button"]:active {
    116 弧 B：该行升格为回合收尾——hair-1 上缘细线 + 时间戳文案（dsh「回合
    分隔=留白+时间戳细线」），卡片边框退役后它是回合边界的唯一标记。 */
 .reply-card .reply-meta {
+  /* 用户令 12-18：上缘细线退役（横线全面出清——回合分隔改纯留白）。 */
   margin-top: var(--sp-3);
-  padding-top: var(--sp-2);
-  border-top: 1px solid var(--hair-1);
+  padding-top: 0;
   font-size: var(--fs-caption);
   color: var(--text-3);
 }
@@ -664,36 +664,104 @@ summary:active, [role="button"]:active {
   color: var(--text-3);
   padding: var(--sp-1) var(--sp-2);
 }
-/* 弧 L B（走查三件之 2）——回执分形，各归其位：
-   · stats（耗时统计）= 回合收尾的 reply-meta 细线行——116 弧 B「回合分隔
-     =留白+时间戳细线」同款语言（hair-1 上缘 + caption text-3），左起与
-     reply-card 正文对齐（.entry-notice 的 sp-2 侧衬在该形退役，细线与
-     正文同宽；上方 entry-gap sp-2 + 本行 margin-top sp-1 = sp-3，恰是
-     .reply-card .reply-meta 的回合收尾节奏）。发丝线 ::before/::after
-     在该形退役——上缘细线就是那条线，不叠双线。
-   · event（↩/↪ 已恢复等动作回执）= 自己的居中安静事件行（上方 data-receipt
-     基形不动）——恢复是发生过的事件，不是本回合的计量，绝不与耗时统计
-     同卡（折叠门豁免见 groupToolRuns 弧 L 注）。 */
-.notice-bub[data-receipt="stats"] {
-  display: block;
-  align-self: stretch;
-  text-align: left;
-  margin-top: var(--sp-1);
-  padding: var(--sp-2) 0 0;
-  border-top: 1px solid var(--hair-1);
+/* 弧 L B（走查三件之 2）——回执分两形，各有各的安静语言：
+   · stats（耗时统计）= 用户终裁 12-18 回合总结卡 v5a 粗环（下方 .tsum 族，
+     解析成形时升卡；解析失败回落 event 同款的居中安静行兜底）。
+   · event（↩/↪ 已恢复等动作回执）= 自己的居中安静事件行（上方
+     data-receipt 基形）——恢复是发生过的事件，不是本回合的计量，绝不与
+     耗时统计同卡（折叠门豁免见 groupToolRuns 弧 L 注）。
+   旧 stats 细线行族（reply-meta 形 + 12-17 data-after-reply 去线规则 +
+   T2 的 mono 覆写）随卡整体退役——卡自成边界，无上缘线可去（12-18
+   横线出清令在 stats 面由卡天然达成）。 */
+/* —— 用户终裁 12-18 回合总结卡 v5a 粗环（终形参照 /tmp/turncard-v5.html
+   的 v5a 段，取代 v4a 绿钩+分段条）：白卡柔影 + 64px 双色粗环 + 耗时清单
+   （色点/名称/mono 时长/次数纯灰字/行尾灰百分比）。环取代绿钩的视觉位：
+   SVG stroke 弧（浅绿底环 + 深绿=模型弧 + 中绿=工具弧，弧长=占比，环心
+   空无一物）；分段占比条随本裁定整体退役。
+   白卡与工具产物卡同构：surface 底 + radius-md + elev-2 轻柔影（116「elev
+   消费面 border:0」成文律——描边在影里，无 border-top）。
+   色档：头行计时/模型弧/模型色点=主绿 var(--accent)（浅色值与原型
+   green-deep 逐字同值；[data-accent] 换色时卡随行——与用户气泡同律）；
+   工具中绿档 token 表无位（弧 T2 裁定不扩门），按 T1 祖母绿族就近取值：
+   暗侧 var(--ok)（ok 的暗色亮绿档），浅侧 rgb(var(--accent-rgb) / .68)
+   （T1 vivid 主强调的通道洗形，洗在白卡 ≈ 原型的中绿 green-400）；浅绿
+   底环=既有 var(--accent-weak)（官网浅调绿的 alpha 对偶，两主题通用）。
+   弧体/色点是非文字角色，不受 4.5:1 文字门辖；头行 16px mono
+   accent-as-text 两主题均过 4.5（tokens 注记既有算值）。注：注释里不写
+   hex 字面量——shell-visual 的 raw-sheet 门不剥注释。 */
+.tsum {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  margin-top: var(--sp-2);
+  padding: var(--sp-4) var(--sp-6);
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--elev-2);
 }
-.notice-bub[data-receipt="stats"]::before,
-.notice-bub[data-receipt="stats"]::after { content: none; }
-.entry-notice[data-receipt="stats"] { padding: 0; }
-/* 用户报障 12-17（横线太多）：stats 行紧跟 reply 回合时（JS 判前驱行挂
-   data-after-reply——CSS 相邻选择器跨不过 .entry 包裹与 entry-gap）——上方
-   .reply-meta 已画过同一条回合收尾细线，stats 自己的上缘线退役（相邻
-   meta 族只留组顶一条线，不再 ·16.0s 上下双线）。 */
-.entry-notice[data-after-reply] .notice-bub[data-receipt="stats"] {
-  border-top: 0;
-  margin-top: calc(var(--sp-1) / 2);
-  padding-top: 0;
+/* 64px 双色粗环（viewBox 88 栅格、r 34、stroke 16px 加粗——几何在 JSX
+   属性，色在 CSS）；rotate(-90deg) 把 0° 拨到 12 点，模型弧从顶顺时针。 */
+.tsum-ring {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
 }
+.tsum-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.tsum-ring-bg { stroke: var(--accent-weak); }
+.tsum-ring-m { stroke: var(--accent); }
+.tsum-ring-t { stroke: var(--ok); }
+.tsum-main { flex: 1; min-width: 0; }
+.tsum-top {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin-bottom: calc(var(--sp-2) + var(--sp-1) / 2);
+}
+.tsum-top .tsum-title { font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--text-1); }
+.tsum-top .tsum-total {
+  font-family: var(--mono);
+  font-size: var(--fs-title);
+  font-weight: var(--fw-strong);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+/* 耗时清单行：色点 + 名称 + mono 时长 + 次数（纯灰字无胶囊）+ 行尾灰
+   百分比（margin-left:auto 靠右；与弧同口径=该段 ms/(模型+工具)）。 */
+.tsum-li {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--sp-2) + var(--sp-1) / 2);
+  font-variant-numeric: tabular-nums;
+}
+.tsum-sw {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+/* 模型色点的主绿声明（青玉配额枚举制——总数仍 ≤12 不扩门；弧的
+   stroke: var(--accent) 非实底不计入配额正则）。 */
+.tsum-sw-m { background: var(--accent); }
+.tsum-sw-t { background: var(--ok); }
+.tsum-nm { font-size: var(--fs-ui); color: var(--text-2); }
+.tsum-dur { font-family: var(--mono); font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--text-1); }
+.tsum-count {
+  font-family: var(--mono);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
+  color: var(--text-2);
+  margin-left: var(--sp-2);
+}
+.tsum-pct {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+/* 浅色侧工具中绿档（见上方 .tsum 注记的就近取值交代）。 */
+[data-theme="light"] .tsum-ring-t { stroke: rgb(var(--accent-rgb) / .68); }
+[data-theme="light"] .tsum-sw-t { background: rgb(var(--accent-rgb) / .68); }
 .notice-bub[data-variant="warn"] { color: var(--warn); }
 .notice-bub[data-variant="ok"] { color: var(--ok); }
 
@@ -999,9 +1067,10 @@ button.inject-head { cursor: pointer; }
 .pre-head { padding: var(--sp-2) var(--sp-3); }
 .pre.has-pre-head .pre-copy { top: calc(var(--sp-8) + var(--sp-2)); }
 
-/* 数字统计等宽（弧 T2）：耗时回执行=机器计量行——数字/单位入 mono 档；
-   event 恢复回执=人话事件行（↩ 已恢复…），不在此列。 */
-.notice-bub[data-receipt="stats"] { font-family: var(--mono); }
+/* 数字统计等宽（弧 T2）：耗时回执=机器计量，mono 已随 12-18 回合总结卡
+   v5a 入 .tsum 族（头行/时长/次数各自声明 var(--mono)）——旧 stats 行的
+   mono 覆写随细线形退役；event 恢复回执=人话事件行（↩ 已恢复…），
+   不在此列。 */
 
 /* —— 弧 T5 用户裁定 12-17 会话流主题色（加法覆写块）——
    官网视觉语言的会话流收口：用户气泡升 accent 语义（官网最大视觉锚点
@@ -1047,3 +1116,19 @@ button.inject-head { cursor: pointer; }
    随 has-pre-head 下移避让照旧。 */
 .pre-head { justify-content: flex-start; gap: var(--sp-2); }
 .pre-lang { margin-left: auto; }
+
+/* --- 用户报障 12-18（方案C）——「命令改动」回执的原位展开形态 ------------ */
+.cmd-receipt {
+  display: flex; align-items: center; gap: var(--sp-2);
+  width: 100%; padding: var(--sp-1) var(--sp-2);
+  border: 0px; border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2); font-family: var(--font); font-size: var(--fs-caption);
+  line-height: var(--lh-ui); cursor: pointer; text-align: left;
+}
+.cmd-receipt-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmd-toggle { margin-left: auto; flex: none; color: var(--text-3); font-size: var(--fs-caption); }
+.cmd-file { font-family: var(--mono); font-size: var(--fs-caption); color: var(--text-2); padding: 0 var(--sp-2); }
+.cmd-files { padding-top: var(--sp-1); }
+.cmd-files-full { max-height: 240px; overflow-y: auto; padding-top: var(--sp-1); }
+.cmd-all { border: 0; background: none; color: var(--accent); font-size: var(--fs-caption); padding: var(--sp-1) var(--sp-2); cursor: pointer; text-align: left; }

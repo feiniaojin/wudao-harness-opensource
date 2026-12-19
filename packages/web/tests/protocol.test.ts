@@ -490,6 +490,9 @@ describe("ω-3a reconnect replay (mutation idempotency)", () => {
       { op: "settingsCreatePreset", preset: "ollama" },
       { op: "switchWorkspace", path: "/w" },
       { op: "panelRootSet", path: "/w" },
+      // P0-3（12-18 工作区=会话配置）：chip 的纯上下文切换——driver 状态写
+      //（过滤根/新会话默认根），vaulted 同族。
+      { op: "contextRootSet", path: "/w" },
       { op: "agentRootSwitch", path: "/w" },
       { op: "attachmentSave", inputs: [] },
       // ω99-55: the file lane's save writes content-addressed objects —
@@ -736,7 +739,7 @@ describe("ω-3a reconnect replay (mutation idempotency)", () => {
     // 2026-12-01 provider-page rebuild: settingsDeleteKey (read — the
     // converging credentials delete, settingsDeleteProvider precedent)
     // joined the reads above → 81 + 1.
-    expect(actions.size).toBe(86); // doc-138 提交框历史读 op（85→86，读） // 会话流四修 steerNow op（84→85，写） // 2026-12-09 草稿探活 op（83→84） // M85-pet §2 工具栏四 op 入表（77→81，写）；settingsDeleteKey 入读表（81→82）；settingsCreatePreset 入写表（82→83，重放不收敛=新 id）
+    expect(actions.size).toBe(87); // P0-3（12-18 工作区=会话配置）contextRootSet 入写表（86→87，写） // doc-138 提交框历史读 op（85→86，读） // 会话流四修 steerNow op（84→85，写） // 2026-12-09 草稿探活 op（83→84） // M85-pet §2 工具栏四 op 入表（77→81，写）；settingsDeleteKey 入读表（81→82）；settingsCreatePreset 入写表（82→83，重放不收敛=新 id）
 
     // Report-86 review M1 (report 89 item 1): the count pin above is
     // RUNTIME-only — a new ClientOp action that never enters the lists trips

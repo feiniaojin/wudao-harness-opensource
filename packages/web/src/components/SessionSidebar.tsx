@@ -169,19 +169,9 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
   /* ω99-235: 小精灵行点击的提示 toast（该行不可 resume——精灵会话在精灵窗口
      活着，租约互斥）。瞬态：一次显示一个窗口期，定时自隐；unmount 清理。 */
   const [petToast, setPetToast] = useState(false);
-  /* 用户需求 12-17 全部会话出口 — 列表范围切换的 UI 本地态（React state，
-     不落盘不进 server 状态）：「空间」（默认，P0 的按当前工作空间过滤）|
-     「全部」（跨空间全显——切走后列表请求带 scope:"all"，行尾补工作区名
-     后缀）。切档即重取：rows 归零回骨架（148 弧 F 的诚实加载态），绝不拿
-     旧范围的行冒充新范围。 */
-  const [scope, setScope] = useState<"workspace" | "all">("workspace");
-  const switchScope = (next: "workspace" | "all"): void => {
-    if (next === scope) return;
-    setRows(null); // 骨架回位——新范围的行在路上
-    setFailed(false);
-    setLoadTimedOut(false); // 载限重臂（与 retry() 同族）
-    setScope(next);
-  };
+  /* P0-3 追加裁定 12-18（第三条）——列表**恒全量**：「空间|全部」toggle
+     退役（无 scope state、无切换、无请求参数）；行尾工作区名后缀从「全部」
+     态的条件渲染改为恒在场（全部展示时它是区分归属的唯一线索）。 */
   const petToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showPetToast = (): void => {
     setPetToast(true);
@@ -208,7 +198,7 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
   useEffect(() => {
     let cancelled = false;
     client
-      .sessions(scope === "workspace" ? undefined : { scope })
+      .sessions()
       .then((r) => {
         if (!cancelled) {
           setRows(r);
@@ -232,8 +222,8 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
     /* ω99-150: sessionsEpoch joins the deps — App bumps it after a /rename
        lands, so the list re-reads the store's new name (refreshEpoch 范式).
        ω99-243: loadEpoch joins too — the failed row's retry bumps it.
-       用户需求 12-17：scope joins — 范围切换即换过滤参数重取。 */
-  }, [client, activeSessionId, sessionsEpoch, loadEpoch, scope]);
+       P0-3 追加裁定 12-18：scope 退役（列表恒全量，无过滤参数）。 */
+  }, [client, activeSessionId, sessionsEpoch, loadEpoch]);
 
   /* 148 走查弧 F（九件之 1）：载限计时——在途 15s 后 setLoadTimedOut；
    * deps 只挂 loadEpoch（重取重臂）——rows 落盘后 timedOut 无渲染位
@@ -372,32 +362,8 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
         <IconSearch size={11} />
         <span>搜索会话…</span>
       </div>
-      {/* 用户需求 12-17 全部会话出口 — 会话列表头行：右缘两个小 text toggle
-          （26px 行、caption 档，.sb 既有控件语言）。「空间」=默认（P0 的按
-          当前工作空间过滤——本次出口不动默认语义）；「全部」=跨空间全显
-          （buddy 模式历史会话找回的出口，行尾补工作区名后缀）。切换是 UI
-          本地态：不落盘、不进 server 状态，只换本列表的请求参数。 */}
-      <div className="sb-scope" role="group" aria-label="会话列表范围">
-        <button
-          type="button"
-          className={`sb-scope-b${scope === "workspace" ? " on" : ""}`}
-          aria-pressed={scope === "workspace"}
-          title="只看当前工作空间的会话"
-          onClick={() => switchScope("workspace")}
-        >
-          空间
-        </button>
-        <span className="sb-scope-sep" aria-hidden={true}>|</span>
-        <button
-          type="button"
-          className={`sb-scope-b${scope === "all" ? " on" : ""}`}
-          aria-pressed={scope === "all"}
-          title="列出所有工作空间的会话"
-          onClick={() => switchScope("all")}
-        >
-          全部
-        </button>
-      </div>
+      {/* P0-3 追加裁定 12-18（第三条）——「空间|全部」toggle 退役：列表恒
+          全量（engine 缺省不再过滤），工作区归属由行尾后缀承载。 */}
       <div className="sb-list" role="list">
         {/* ω99-243 S1: 首载在途 = 3 行 CSS 骨架（role=status 让读屏知道
             在等；骨架行自身 aria-hidden）。不是「暂无会话」的谎言。
@@ -457,10 +423,11 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
                   }
                   onResume(r.id);
                 };
-                /* 用户需求 12-17 全部会话出口 — 「全部」态的行尾工作区名
-                   后缀（caption 灰字 basename(ownerRoot)）：跨空间同名会话
-                   靠它分辨归属；「空间」态/无记录根的行不渲染。 */
-                const wsName = scope === "all" ? workspaceSuffix(r.ownerRoot) : undefined;
+                /* P0-3 追加裁定 12-18 — 列表恒全量：行尾工作区名后缀
+                   （caption 灰字 basename(ownerRoot)）恒在场——跨空间同名
+                   会话靠它分辨归属（全部展示时它是唯一线索）；无记录根的行
+                   不渲染。 */
+                const wsName = workspaceSuffix(r.ownerRoot);
                 return (
                 /* ω99-150: the editing row swaps the button for a DIV — an
                    input cannot nest inside a button (interactive-in-
@@ -683,9 +650,9 @@ export function SessionSidebar({ client, activeSessionId, onResume, onNewChat, o
                   }}
                 >
                   <span className="sb-t">{sessionTitle(r)}</span>
-                  {/* 用户需求 12-17 全部会话出口 — 归档箱行同后缀（「全部」
-                      态的归档箱同样跨空间，同名的归档会话同样要分辨）。 */}
-                  {scope === "all" && workspaceSuffix(r.ownerRoot) !== undefined ? (
+                  {/* P0-3 追加裁定 12-18 — 归档箱行同后缀（列表恒全量，
+                      同名的归档会话同样要分辨归属）。 */}
+                  {workspaceSuffix(r.ownerRoot) !== undefined ? (
                     <span className="sb-space" title={r.ownerRoot}>{workspaceSuffix(r.ownerRoot)}</span>
                   ) : null}
                   <span className="sb-when">{relativeTime(r.mtime)}</span>

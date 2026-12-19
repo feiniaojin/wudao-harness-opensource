@@ -3,7 +3,9 @@
 // tool turns fold to one line, marker/system messages drop, a divider heads it.
 import { describe, it, expect } from "vitest";
 import type { AgentMessage } from "@wudao-org/core";
-import { resumeEntries } from "../src/tui/resume.js";
+import { resumeEntries, resumeEntriesAnchored, receiptAnchorsFromEntries } from "../src/tui/resume.js";
+import { skillCatalogEntryText, skillCatalogDeltaText } from "../src/skill-catalog.js";
+import type { LoadedSkill } from "@wudao-org/engine/services/skills";
 
 const SESSION = "wudao-mfoobar-abcdef12";
 
@@ -222,5 +224,111 @@ describe("resumeEntries", () => {
     // 缺席者零噪音：不产生 reasoning 键（老 JSONL / 非推理模型）。
     expect(entries[1]).toEqual({ kind: "assistant", text: "无思考的一轮" });
     expect("reasoning" in (entries[1] as object)).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 用户报障 12-18（skill_catalog 条目泄漏 + 回合总结卡排在回复之前）
+// ---------------------------------------------------------------------------
+// 实录（wudao-mxr33yna 形）：散文轮的文件序是 user → run_stats_receipt →
+// [language]/[reasoning-language]/[skill_catalog entry] 帧 → assistant——收据在
+// 驱动收束缝落盘，本回合消息由宿主 onRunComplete 尾随落盘。旧投影把帧当
+// 真人 user 行整块直出，收据按裸文件位号插到回复之前。修后契约：
+//   ① skill_catalog entry/delta 帧不进可见历史（模型面 state.messages 保留）；
+//   ② 收据读侧重建——锚点吞并同回合尾随行，归位到回复之后。
+const sk = (name: string): LoadedSkill => ({
+  name,
+  description: `${name} does things`,
+  filePath: `/ws/.claude/skills/${name}/SKILL.md`,
+  relPath: `.claude/skills/${name}/SKILL.md`,
+  content: `---\nname: ${name}\ndescription: ${name} does things\n---\nbody`,
+});
+
+describe("用户报障 12-18 —— skill_catalog 帧不进恢复视图；收据归位到回合尾", () => {
+  it("entry/delta 帧按不可见元数据滤除（流里零 skill-catalog-state/available_skills 文本）", () => {
+    const messages = [
+      u("你好"),
+      u(skillCatalogEntryText([sk("humanize-zh")])!),
+      a("你好！我在这儿。"),
+      u("再来一次"),
+      u(skillCatalogDeltaText({ added: [sk("short-drama")], removed: ["humanize-zh"] })!),
+      a("好的。"),
+    ];
+    const flat = JSON.stringify(resumeEntries(messages, SESSION));
+    expect(flat.includes("skill-catalog-state")).toBe(false);
+    expect(flat.includes("<available_skills>")).toBe(false);
+    expect(flat.includes("[skill_catalog entry]")).toBe(false);
+    expect(flat.includes("[skill_catalog delta]")).toBe(false);
+    // 真人轮与回复 1:1 保留。
+    expect(JSON.parse(JSON.stringify(resumeEntries(messages, SESSION))).slice(1)).toEqual([
+      { kind: "user", text: "你好" },
+      { kind: "assistant", text: "你好！我在这儿。" },
+      { kind: "user", text: "再来一次" },
+      { kind: "assistant", text: "好的。" },
+    ]);
+  });
+
+  it("帧不拆工具轮：帧后的工具卡照常渲染（入参 + 配对结果预览）", () => {
+    const messages: AgentMessage[] = [
+      u("看看状态"),
+      u(skillCatalogEntryText([sk("humanize-zh")])!),
+      {
+        role: "assistant", content: "",
+        toolCalls: [{ id: "c1", name: "shell", arguments: { command: "git status --short" } }],
+      },
+      { role: "tool", toolCallId: "c1", name: "shell", content: "$ git status --short\n M a.ts\n[exit 0]" },
+      a("改了一处"),
+    ];
+    const tools = resumeEntries(messages, SESSION).filter((e) => e.kind === "tool");
+    expect(tools).toEqual([{
+      kind: "tool",
+      name: "shell",
+      summary: "git status --short",
+      resultPreview: "$ git status --short\n M a.ts\n[exit 0]",
+    }]);
+  });
+});
+
+describe("用户报障 12-18 —— 收据锚点读侧重建（总结卡排在回复之前）", () => {
+  // 用户实录文件形（散文轮）：收据先落，帧与回复尾随。
+  const proseTurnFile = () => [
+    { type: "wudao_meta", data: { formatVersion: 1 } },
+    u("你好"),
+    { type: "run_stats_receipt", data: { text: "耗时 1.6s · 模型 1.5s" } },
+    u("[language: respond in Chinese]"),
+    u("[reasoning-language: 全部思考文本从第一个字起使用简体中文]"),
+    u(skillCatalogEntryText([sk("humanize-zh")])!),
+    a("你好！我在这儿。"),
+    { type: "change_manifest", data: { head: "abc" } },
+  ];
+
+  it("resume 后视图序 = user → assistant → 总结卡（收据吞并同回合尾随行）", () => {
+    const file = proseTurnFile();
+    const messages = file.filter((e): e is AgentMessage => "role" in e);
+    const anchors = receiptAnchorsFromEntries(file as never[]);
+    const out = resumeEntriesAnchored(messages, SESSION, anchors);
+    expect(out.map((e) => e.kind)).toEqual(["divider", "user", "assistant", "notice"]);
+    expect((out[3] as { text: string }).text).toBe("耗时 1.6s · 模型 1.5s");
+    expect(JSON.stringify(out).includes("skill-catalog-state")).toBe(false);
+  });
+
+  it("已按序落盘的文件（工具轮屏障形）锚点不变——读侧重建零回归", () => {
+    const file = [
+      u("跑一下"),
+      {
+        role: "assistant" as const, content: "",
+        toolCalls: [{ id: "c1", name: "shell", arguments: { command: "echo hi" } }],
+      },
+      { role: "tool" as const, toolCallId: "c1", name: "shell", content: "hi\n[exit 0]" },
+      a("跑完了"),
+      { type: "run_stats_receipt", data: { text: "耗时 2s" } },
+      u("下一问"),
+      a("下一答"),
+    ];
+    const messages = file.filter((e): e is AgentMessage => "role" in e);
+    const anchors = receiptAnchorsFromEntries(file as never[]);
+    const out = resumeEntriesAnchored(messages, SESSION, anchors);
+    // 收据仍在它自己的回合尾（跑完了一答之后、下一问之前），不被后续轮吞并。
+    expect(out.map((e) => e.kind)).toEqual(["divider", "user", "tool", "assistant", "notice", "user", "assistant"]);
   });
 });

@@ -170,6 +170,12 @@ export function useSessionPanels(opts: {
     setSessionsEpoch((e) => e + 1);
   }, [status?.sessionName]);
 
+  // P0 二修 12-18 的第六触发者（切根 → 侧栏重取）随 P0-3 追加裁定 12-18
+  //（第三条：列表恒全量）**整段退役**：列表不再按任何根过滤——contextRoot/
+  // agentRoot 的跨帧变化与列表内容无关，重取是纯噪音（255 W2 零多余重读纪
+  // 律反过来要求缺席；钉的反转见 p0-agentroot-sessions-refresh）。列表的新
+  // 鲜度仍由其余触发者管：rename/delete/restore/sessionName/精灵刷新。
+
   // M85-final I-1 — 小精灵归档轮换的主窗刷新信号（spec §1 语义 A 的呈现
   // 缺口补口）：petNewSession 归档回执非 null 时主车道 sessionName 不动、
   // pet 帧无变化信号——已打开的侧栏不会重取，「精灵 · …」归档行要等某次
@@ -333,20 +339,19 @@ export function useSessionPanels(opts: {
           setViewLane(null);
           return;
         }
-        if (route.kind === "view-lane") {
-          setViewLane(route.laneId);
+        // 用户裁定 12-19（侧栏点击 = 切主车道）：旧 lane-routing（open-lane
+        // → resume(id, sid) 开副车道）导致主车道活跃会话不变 → chip/模型/
+        // 工作空间全停在旧值。侧栏是「切到这个会话」的主入口，resume 不带
+        // sid → 主车道切换 → SessionRuntime 重放 → chip 跟随。副车道 TAB
+        // 有自己的切换入口，不走这里。车道 busy 拒绝同主车道路径。
+        setViewLane(null);
+        if (busy) {
+          notify("运行中无法 切换会话（任务进行中）", "warn", { transient: true });
           return;
         }
-        const sid = route.laneId;
-        setViewLane(sid); // 乐观切视角；lane 快照到位前 viewingMain 兜底渲染主车道
-        const backToMain = (): void => setViewLane((cur) => (cur === sid ? null : cur)); // 拒答回主视图（已另点他行的视图不动）
-        void client
-          .resume(id, sid) // 车道的 reset 重放帧（同一 sid）收据化这次采纳
-          .then((outcome) => resumeNotify(outcome, backToMain))
-          .catch((e: unknown) => {
-            backToMain();
-            resumeFailed(e);
-          });
+        void client.resume(id).then((outcome: { readonly ok: boolean }) => {
+          resumeNotify(outcome as Parameters<typeof resumeNotify>[0]);
+        }, resumeFailed);
         return;
       }
       // ui-review-r2 I2: the busy refusal the 📋 picker and the typed /resume
@@ -357,7 +362,38 @@ export function useSessionPanels(opts: {
         return;
       }
       setResumeRows(null);
-      void client.resume(id).then(resumeNotify, resumeFailed);
+      void client.resume(id).then((outcome: { readonly ok: boolean }) => {
+        resumeNotify(outcome as Parameters<typeof resumeNotify>[0]);
+        // 用户报障 12-19（chip 不跟随——最终根治）：resume 成功后开一个
+        // **临时 SSE 连接**拉第一个状态帧（含正确 agentRoot），直接写
+        // chip DOM。绕过 React 状态层和 op 端点（两者均有可靠性问题）。
+        // 连接用完即关（拿到帧 or 3 秒超时）。500ms 延迟让引擎 settle。
+        if (outcome.ok) {
+          setTimeout(() => {
+            try {
+              const token = window.location.hash.slice(1);
+              if (token === "") return;
+              const es = new EventSource(`${window.location.origin}/events?t=${token}`);
+              const done = (): void => { es.close(); };
+              es.addEventListener("message", (e: MessageEvent<string>) => {
+                try {
+                  const d = JSON.parse(e.data) as { t?: string; state?: { agentRoot?: string } };
+                  if (d.t === "state" && typeof d.state?.agentRoot === "string" && d.state.agentRoot !== "") {
+                    const name = d.state.agentRoot.split("/").filter(Boolean).pop() ?? d.state.agentRoot;
+                    const chip = document.querySelector(".chip.work .chip-label");
+                    if (chip instanceof HTMLElement && chip.textContent !== name) {
+                      chip.textContent = name;
+                      chip.closest(".chip.work")?.setAttribute("title", d.state.agentRoot);
+                    }
+                    done();
+                  }
+                } catch { /* non-JSON frame — ignore */ }
+              });
+              setTimeout(done, 3000);
+            } catch { /* SSE 不可用 — 事件+帧直读仍在 */ }
+          }, 500);
+        }
+      }, resumeFailed);
     },
     [view.capable, status, lanes, busy, client, notify, setViewLane, setResumeRows],
   );

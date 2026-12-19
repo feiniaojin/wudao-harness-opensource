@@ -40,7 +40,7 @@ function makeSeams(sessionsDir: string) {
   const seams = createSessionPersistenceSeams({
     store,
     loadedRef,
-    workspaceRoot: sessionsDir,
+    getLiveRoot: () => sessionsDir,
     sessionsDir,
     sessionId: "sess",
     liveConfig: { provider: "p", model: "m", reasoningEffort: undefined } as never,

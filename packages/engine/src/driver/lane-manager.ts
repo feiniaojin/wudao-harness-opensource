@@ -148,15 +148,24 @@ async function loadLaneHistory(sessionsDir: string, sessionId: string): Promise<
  * WUDAO_BOOT_WORKSPACE（桌面端 main.rs 读 recent-workspaces 首行下发；只有
  * 它设置——CLI/TUI 的 cwd 约定零变化）应用到一条刚落地的会话。boot 会话与
  * 新开副车道共用；有史会话不走（resume 的 agent_root 重放自会带会话自己
- * 的根，后到覆盖）。失效路径由 agentRootSwitch 的 exists+is-dir 类型化守卫
- * 拒绝——静默回落 boot 根，永不挡启动。 */
+ * 的根，后到覆盖）。失效路径由 bootRootAdopt/agentRootSwitch 的 exists+
+ * is-dir 类型化守卫拒绝——静默回落 boot 根，永不挡启动。
+ * P0-4 用户裁定 12-18（会话切根不牵动上下文）：boot-adopt 与用户改绑分道
+ * ——driver 提供 bootRootAdopt（活根+上下文一起走的 boot 专用通道）时优先
+ * 出线；agentRootSwitch 已不牵动上下文（它只移本会话的根），仅作无该通道
+ * 的旧驱动面的回落腿。 */
 export async function adoptBootWorkspace(
-  driver: { agentRootSwitch(path: string): Promise<unknown> },
+  driver: {
+    agentRootSwitch(path: string): Promise<unknown>;
+    /** P0-4 — the driver's boot-adopt channel（host-side only；engine driver 恒有）。 */
+    bootRootAdopt?(path: string): Promise<unknown>;
+  },
   bootRoot: string | undefined,
   sessionRoot: string,
 ): Promise<void> {
   if (bootRoot === undefined || bootRoot === "" || bootRoot === sessionRoot) return;
-  await driver.agentRootSwitch(bootRoot).catch(() => undefined);
+  const adopt = driver.bootRootAdopt ?? ((path: string) => driver.agentRootSwitch(path));
+  await adopt(bootRoot).catch(() => undefined);
 }
 
 export function createLaneManager(props: LaneManagerOptions): LaneManager {
@@ -193,7 +202,15 @@ export function createLaneManager(props: LaneManagerOptions): LaneManager {
       });
       // 138 续：全新副车道（无史）从上次工作区起步——主车道 boot-adopt 的
       // 同一条 env。resume 的重放在其后到达时自带会话根，覆盖成立。
-      if (history === undefined) await adoptBootWorkspace(session.driver, process.env.WUDAO_BOOT_WORKSPACE, base.workspaceRoot);
+      // P0-3（12-18 工作区=会话配置）：新开车道（零史会话——web 忙时「新对
+      // 话」的车道形）的默认根=主车道**上下文根**（用户当前的 chip 选择；
+      // 读失败/缺席回落 WUDAO_BOOT_WORKSPACE——桌面「上次工作区」恰是 boot
+      // 时的上下文根）。有史会话不走（resume 的 agent_root 重放自会带会话
+      // 自己的根，后到覆盖）。
+      if (history === undefined) {
+        const mainCtx = await main.driver.agentRootStatus().then((r) => r.contextRoot).catch(() => undefined);
+        await adoptBootWorkspace(session.driver, mainCtx ?? process.env.WUDAO_BOOT_WORKSPACE, base.workspaceRoot);
+      }
       lanes.set(sessionId, { session });
       return session.driver;
     },

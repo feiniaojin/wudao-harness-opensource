@@ -12,7 +12,7 @@
 
 import { providerPort } from "../ports/provider-port.js";
 import { companionPort } from "../ports/companion-port.js";
-import type { AgentHooks, AgentMessage, AgentState, FileHistory, LoopEvent, LoopOptions, ModelClient, PrefixLedger, ReadStateTable, SessionLeaseBox, WorldState } from "@wudao-org/core";
+import type { AgentHooks, AgentMessage, AgentState, FileHistory, LoopEvent, LoopOptions, ModelClient, PrefixLedger, ReadStateTable, SessionEntry, SessionLeaseBox, WorldState } from "@wudao-org/core";
 import { createJsonlSessionStore, applyLatestSummaryWindow, manualCompact, compactionRetentionFor, resolveCompactionThresholdTokens, planCompaction, chainForTurn, commonPrefixLength, listBranchLeaves, nodeKey, renderBranchTree, activeBranchLeafKey, resumeChain, SUMMARY_MARKER, estimateTokens, estimateTokensBreakdown, truncateSafe, SESSION_ID_RE, sessionLeaseBoxFor, repairOrphanedToolCalls, forkPredatesCompaction, branchSummaryNote, worldStateDiff, toModelToolDefinition, reconcileCtx, writeCtxFile, latestSummaryWindow, messageEntryId, replaceSystemPrompt } from "@wudao-org/core";
 
 
@@ -29,6 +29,9 @@ import { formatCompactedLine, truncate } from "../services/log.js";
 import { join } from "node:path";
 import { stat } from "node:fs/promises";
 import { buildActiveBranchEntry, buildRewindTurnEntry, windowChainFromEntries } from "../services/session-entry.js";
+import { ensureWorkspaceRootEntry } from "../services/session-list.js";
+import type { SessionRuntimeFields } from "./session-runtime.js";
+import { sessionRootFromEntries } from "./session-runtime.js";
 
 /** contract.ts SubmitOutcome / ResumeOutcome 的同形镜像（环纪律见文件头注）。 */
 type SubmitOutcome = "started" | "steered" | "notice" | "noop" | "cleared" | "frontend";
@@ -168,8 +171,22 @@ export interface PersistenceCore {
   get state(): AgentState;
   get busy(): boolean;
   get modelLive(): { provider?: string; model?: string; effort?: string };
+  /** 用户裁定 12-19（会话级状态架构收敛）——会话运行时的换入缝三件（重放块
+   *  收敛后的唯一读侧入口；旧的单字段 setter 与 bootModelLive/bootMode/
+   *  restoreMode 随 resume 内联重放退役——见 agent-driver swapSessionRuntime）。 */
+  readonly swapSessionRuntime: (fields: SessionRuntimeFields) => { readonly rootMoved: boolean };
+  /** 同 id 链轮换（/switch 分支）的 keep 运行时：当前字段原样（identity 换入）。 */
+  readonly currentSessionRuntime: () => SessionRuntimeFields;
+  /** 采纳会话的运行时构建（entries 缺席=无记录基线；session-runtime.ts 纯函数
+   *  的驱动侧包装——boot 基线/上下文根的读点在 driver 闭包里）。 */
+  readonly adoptedSessionRuntime: (entries: readonly SessionEntry[] | undefined, messages: readonly AgentMessage[]) => SessionRuntimeFields;
+  /** 采纳路（调用侧未持条目）的异步自读重放：读会话自身 JSONL → 重建 →
+   *  id 未再轮换才换入（TUI 选卡 loadHistory 等）。 */
+  readonly replaySessionRuntimeFromFile: (id: string) => void;
   get agentWorkspaceRoot(): string;
-  set agentWorkspaceRoot(v: string);
+  /** P0-3（12-18 工作区=会话配置）：工作区上下文根的只读活视图——列表过滤
+   *  根与 resume 无记录回落读它（chip 纯上下文切换/applyAgentRoot 写它）。 */
+  get workspaceContextRoot(): string;
   get compactionAbort(): { readonly signal: AbortSignal } | null;
   set compactionAbort(v: { readonly signal: AbortSignal } | null);
   get driverObj(): { resume(id: string): Promise<ResumeOutcome> };
@@ -217,7 +234,9 @@ export interface PersistenceCore {
   readonly sessionStore: ReturnType<typeof createJsonlSessionStore> | undefined;
   readonly sessionLeases: SessionLeaseBox | undefined;
   readonly agentRootBox: { current?: string } | undefined;
-  readonly setSessionId: (id: string) => void;
+  /** 用户裁定 12-19（会话级状态架构收敛）：可选 runtime——显式给（采纳路的
+   *  重放/无记录基线）整体换入；缺省=新会话语义（boot 默认+上下文根）。 */
+  readonly setSessionId: (id: string, runtime?: SessionRuntimeFields) => void;
   readonly resetHistory: () => void;
   readonly rebuildSnapshotCatalog: (entries: readonly import("@wudao-org/core").SessionEntry[]) => void;
   readonly clearSkillHooks: (why: string) => void;
@@ -237,7 +256,7 @@ export interface PersistenceCore {
 
 export interface PersistenceHandlers {
   readonly recordActiveBranch: (leafKey: string) => void;
-  readonly loadHistoryFn: (messages: readonly AgentMessage[], id: string, receiptNotices?: readonly HistoryEntry[], anchors?: readonly ReceiptAnchor[]) => void;
+  readonly loadHistoryFn: (messages: readonly AgentMessage[], id: string, receiptNotices?: readonly HistoryEntry[], anchors?: readonly ReceiptAnchor[], preloadedEntries?: readonly SessionEntry[]) => void;
   readonly rewindTo: (target: number | "last" | "list") => Promise<string>;
   readonly rewindTurn: (n?: number) => Promise<string>;
   readonly editTargets: () => readonly { readonly n: number; readonly index: number; readonly text: string }[];
@@ -296,7 +315,7 @@ export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
   // 消息交错的位置受宿主持久化时序影响（宿主尾部消息经 onRunComplete 异步
   // 落盘，可能晚于收据行），按邻接消息交错会把收据放回它概括的回答之前；
   // 尾端并入对三消费者（面板逐条 run 分组/胶囊/chip 计数）零语义损失。
-  const loadHistoryFn = (messages: readonly AgentMessage[], id: string, receiptNotices: readonly HistoryEntry[] = [], anchors?: readonly ReceiptAnchor[]): void => {
+  const loadHistoryFn = (messages: readonly AgentMessage[], id: string, receiptNotices: readonly HistoryEntry[] = [], anchors?: readonly ReceiptAnchor[], preloadedEntries?: readonly SessionEntry[]): void => {
     // M53 §1: a wholesale swap disarms any pending /edit — the branch point
     // belonged to the conversation being replaced. P2-10: it also ends any
     // rewind window — the adopted chain lands on a file leaf.
@@ -326,7 +345,16 @@ export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
     // #48: route through core.setSessionId (as its own contract claims) — the
     // sessionIdBox AND the lease rotation both follow the adopted id (the
     // old bare assignment left the box stale on resume).
-    core.setSessionId(id);
+    //
+    // 用户裁定 12-19（会话级状态架构收敛）——换 sessionId 的统一重放入口：
+    // 消息（上方换血）与模型/强度/护盾/活根（setSessionId 的 runtime 参——
+    // resume 传已载条目=同步重放；TUI 选卡等未持条目=先落无记录基线，紧随
+    // 的异步自读重放覆盖）同缝落地，「消息每次只发当前会话——模型/工作空间
+    // 一样」。同 id 的链轮换（/switch 分支//edit 重放形）不在此列——会话没
+    // 换，运行时保持当前值（identity 换入零帧零落地，绝不让基线闪断模型面）。
+    const sameSession = core.sessionId === id;
+    core.setSessionId(id, sameSession ? core.currentSessionRuntime() : core.adoptedSessionRuntime(preloadedEntries, messages));
+    if (!sameSession && preloadedEntries === undefined) core.replaySessionRuntimeFromFile(id);
     core.resetHistory();
     // The adopted session's OWN name (a swap changed the conversation — the
     // previous session's name never survives it; a nameless id reads null).
@@ -923,35 +951,39 @@ export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
 
 
   // P0 用户报障 12-17（用户拍板「不同会话本就属于不同空间，列表必须跟着
-  // 当前工作空间走」）：会话清单/搜索/回收站的**过滤根 = 当前 agent 根**
-  // （core.agentWorkspaceRoot 活视图——applyAgentRoot/resume 重放都会写它），
-  // --all（argv）提升全部；**目录仍是启动根的 .wudao/sessions**（flat
-  // store + recorded-root 过滤是既定架构，存储位置不动）。归属判定见
-  // sessionOwnerRoot/sessionRootVisibility：agent_root 优先、realpath 归一、
-  // recorded=undefined 归启动根（当前根==启动根时可见，切走后不可见）。
+  // 当前工作空间走」）→ P0-3 追加裁定 12-18（第三条）：**列表恒全量**——
+  // 「空间|全部」toggle 退役，缺省不再按工作空间过滤；过滤根的判定机器
+  // （sessionOwnerRoot/sessionRootVisibility：agent_root 优先、realpath 归
+  // 一、recorded=undefined 归启动根）**保留为能力**，只经 sessions 的
+  // scope:"workspace" 显式选用。目录仍是启动根的 .wudao/sessions（flat
+  // store 是既定架构，存储位置不动）。P0-3 首裁的「过滤根=上下文根」就此
+  // 作废——contextRoot 只剩「新会话默认根」职责（agent-driver 的轮换/记账
+  // 缝读它）。
   const sessionListFilterOpts = async (): Promise<{ readonly filterWorkspaceRoot: string; readonly filterBootRoot: string } | {}> => {
     if (core.o.workspaceRoot === undefined) return {};
-    const filter = await driverSessionListFilter(core.agentWorkspaceRoot);
+    const filter = await driverSessionListFilter(core.workspaceContextRoot);
     return filter !== undefined ? { filterWorkspaceRoot: filter, filterBootRoot: core.o.workspaceRoot } : {};
   };
 
   const sessions = async (opts?: { readonly scope?: "workspace" | "all" }): Promise<readonly SessionRow[]> => {
     if (core.o.workspaceRoot === undefined) return [];
-    // 用户需求 12-17 全部会话出口 — scope:"all" 显式不过滤（跨空间全显，
-    // web 侧栏「全部」态的列表源）；缺省保持 P0 的按当前 agent 根语义，
-    // --all(argv) 提升语义不变（sessionListFilterOpts 内部已处理）。
+    // P0-3 追加裁定 12-18：缺省=全量（列表恒全量）；scope:"workspace" 显式
+    // 启用过滤能力（过滤根=上下文根——机器同 P0-3 首裁，供未来按空间收窄
+    // 的调用面；--all(argv) 提升语义不变）。
     return collectSessionRows(
       join(core.o.workspaceRoot, ".wudao", "sessions"),
-      opts?.scope === "all" ? {} : await sessionListFilterOpts(),
+      opts?.scope === "workspace" ? await sessionListFilterOpts() : {},
     );
   };
 
   const searchSessions = async (q: string): Promise<readonly SessionSearchHit[]> => {
     if (core.o.workspaceRoot === undefined) return [];
+    // P0-3 追加裁定：搜索与列表同可见面（「列表不显示的会话搜索也不翻出」
+    // 这条 12-17 相干律随之升级为「同全量」）。
     return searchSessionFiles(
       join(core.o.workspaceRoot, ".wudao", "sessions"),
       q.trim(),
-      await sessionListFilterOpts(),
+      {},
     );
   };
 
@@ -1007,8 +1039,9 @@ export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
 
   const trashSessions = async (): Promise<readonly SessionRow[]> => {
     if (core.o.workspaceRoot === undefined) return [];
-    // P0 12-17：回收站面同语义过滤（当前 agent 根）。
-    return listTrashedSessions(join(core.o.workspaceRoot, ".wudao", "sessions"), await sessionListFilterOpts());
+    // P0-3 追加裁定 12-18：回收站与列表同全量可见面（过滤能力只留在
+    // sessions 的 scope:"workspace"）。
+    return listTrashedSessions(join(core.o.workspaceRoot, ".wudao", "sessions"));
   };
 
   const restoreSession = async (id: string): Promise<SessionRestoreResult> => {
@@ -1132,43 +1165,25 @@ export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
       // (ω99-217 #1 续 → 118 续修 09-27 → 收据窗口换算)：resume 路径的锚定
       // 交错（此前尾端并入是收据堆底部的残余路径）。锚点从同批已载条目计算，
       // 经窗口坐标系换算后由 loadHistoryFn 的第五参（anchors）传入交错重建。
-      loadHistoryFn(messages, id, [], windowedAnchors);
-      // 09-17 用户报障修复：恢复会话时恢复最后的工作区——从消息链尾部扫
-      // 描最后一条 <workspace_changed path="..."> MetaNote，core.agentRootBox 对
-      // 齐（用户每次恢复后不用再手动切目录）。零 workspace_changed 条目=
-      // 行为不变（默认工作区保持）。
-      // 138：会话的根从 agent_root 条目重放（岔轮复制 JSONL → 新会话同源
-      // 继承）。两变量一起齐：core.agentRootBox 喂工具边界，core.agentWorkspaceRoot
-      // 是 driver 自读面（git 分支/钩子/快照）——旧代码只齐 box，driver
-      // 自身仍读 boot 根。旧会话（无条目）兜底扫消息链的投影残迹（历史
-      // 上从未落盘，通常零命中——零条目=行为不变，默认工作区保持）。
-      {
-        let resumedRoot: string | undefined;
-        for (let i = entries.length - 1; i >= 0; i -= 1) {
-          const e = entries[i] as { type?: string; data?: { path?: string } };
-          if (e?.type === "agent_root" && typeof e.data?.path === "string" && e.data.path !== "") {
-            resumedRoot = e.data.path;
-            break;
-          }
-        }
-        if (resumedRoot === undefined && core.agentRootBox !== undefined) {
-          for (let i = core.state.messages.length - 1; i >= 0; i -= 1) {
-            const m = core.state.messages[i];
-            if (m === undefined || m.role !== "user") continue;
-            const wm = /<workspace_changed path="([^"]+)">/.exec(String(m.content));
-            if (wm !== null) {
-              resumedRoot = wm[1]!;
-              break;
-            }
-          }
-        }
-        if (resumedRoot !== undefined) {
-          core.agentWorkspaceRoot = resumedRoot;
-          if (core.agentRootBox !== undefined) core.agentRootBox.current = resumedRoot;
-          core.armFileWatch(core.agentWorkspaceRoot);
-          core.refreshGitBranch();
-        }
-      }
+      //
+      // 用户裁定 12-19（会话级状态架构收敛）——resume 的会话级重放不再各自
+      // 内联：第五参传已载 entries，loadHistoryFn 的 setSessionId(runtime) 同
+      // 步换入重放后的运行时（模型/强度/护盾/活根——session-runtime.ts 的纯
+      // 重放函数，语义与原内联块逐字对齐）。
+      loadHistoryFn(messages, id, [], windowedAnchors, entries);
+      // P0-5 用户裁定 12-19（resume 污染止血）：resumedRoot 是否来自**会话自身
+      // 条目**（agent_root/MetaNote/workspace_root 真命中）——下方补记账的加门
+      // 位（纯兜底采纳只动内存活根，不落盘）。与 loadHistoryFn 内的重放读同一
+      // 纯函数（sessionRootFromEntries），同输入同结论——这里只要布尔位。
+      // P0-3 用户裁定 12-18（工作区=会话配置）：会话的**归属根**链（agent_root
+      // → MetaNote 残迹 → workspace_root → 兜底 bootRoot——P0-5：无记录回
+      // bootRoot 不回 contextRoot，「B 上下文点开无记录老会话把活根拉到 B」
+      // 的事故形就此关死）。contextRoot 本身不动（列表留在用户上下文——乙）。
+      const resumedRootFromRecord = sessionRootFromEntries(
+        entries,
+        messages,
+        { scanMessageNotes: core.agentRootBox !== undefined },
+      ).fromRecord;
       // M61 §3: a still-active goal restores on resume (counters reset).
       if (core.goalController !== undefined) core.goalController.restoreFromEntries(entries);
       // ω99-249: the core.live GoalState restores too (counters kept as
@@ -1246,6 +1261,21 @@ export function buildPersistence(core: PersistenceCore): PersistenceHandlers {
       core.sessionStartHook("resume");
       // M63-B: the adoption ENDED the previous session.
       core.sessionEndHook("resume");
+      // P0 二修 12-18 → P0-5 用户裁定 12-19（补记账加门）—— resume 的归属
+      // re-point 只对**有真相源的会话**落：resumedRoot 来自会话自身条目
+      // （agent_root/workspace_root/MetaNote 命中）时 ensure 补写对齐（re-point
+      // 冗余但无害——归属仍以 agent_root 为准）；纯兜底采纳（bootRoot 推定）
+      // **只动内存活根，不落盘**——P0-2 引入此写的动机（无记录 owner=
+      // undefined → 归启动根 → 在真实工作区列表被藏）已随 P0-3「列表恒全
+      // 量」消失，对无记录会话只剩污染作用（12-19 事故的永久写点）。best-
+      // effort：失败不挡 resume。
+      // **位置纪律（钉随迁弧修实踩）**：必须落在缓存时钟决策点**之后**——
+      // 133 时钟把 mtime 读作「上次缓存承载请求」，这次 append 会刷新它；
+      // 先写后判把冷窗误读成刚用过（arc133-cache-clock-resume 两红实踩）。
+      // 同根复跑 no-op（ensureWorkspaceRootEntry），不二次刷新。
+      try {
+        if (resumedRootFromRecord) await ensureWorkspaceRootEntry(store, id, core.agentWorkspaceRoot);
+      } catch { /* 归属记账失败静默——会话自身的记录仍是真相源 */ }
       return { ok: true };
     } catch {
       // An unreadable/corrupt session file degrades to not-found for the

@@ -28,7 +28,7 @@ import {
 } from "../protocol/wire.js";
 export type { LongtermMemoryEntryWire };
 import type { SlashCommandInfo } from "../protocol/slash.js";
-import type { SettingsStatus, SaveKeyResult, DeleteKeyResult, TestConnectionResult, ProbeDraftPayload, ProbeDraftResult, SettingsSetResult, SaveProviderResult, DeleteProviderResult, ListModelsResult, CreatePresetResult, RecentWorkspacesResult, FileTreeResult, FileReadResult, FileWriteResult, FileRevertResult, SideQuestionResult, PanelRootSetResult, AgentRootStatusResult, AgentRootSwitchResult, CtxInfoResult, RecapPayload, SessionAnatomyResult } from "../protocol/ops.js";
+import type { SettingsStatus, SaveKeyResult, DeleteKeyResult, TestConnectionResult, ProbeDraftPayload, ProbeDraftResult, SettingsSetResult, SaveProviderResult, DeleteProviderResult, ListModelsResult, CreatePresetResult, RecentWorkspacesResult, FileTreeResult, FileReadResult, FileWriteResult, FileRevertResult, SideQuestionResult, PanelRootSetResult, AgentRootStatusResult, AgentRootSwitchResult, ContextRootSetResult, CtxInfoResult, RecapPayload, SessionAnatomyResult } from "../protocol/ops.js";
 import { WS_OPEN, type WebSocketLike } from "../ports/socket-factory.js";
 export interface WudaoClientOptions {
   readonly url: string;
@@ -934,6 +934,13 @@ export class WudaoClient {
    *  re-appends it. */
   agentRootSwitch(path: string): Promise<AgentRootSwitchResult> {
     return this.sendOp<AgentRootSwitchResult>({ op: "agentRootSwitch", path });
+  }
+  /** P0-3 用户裁定 12-18（工作区=会话配置）：chip 的纯上下文切换——只改上
+   *  下文根（列表过滤根+新会话默认根）；有会话打开时不 append agent_root、
+   *  不动活根（movedSessionRoot=false，前端据此武装「会话跟随」确认卡）；
+   *  空对话时活根随上下文一起落（movedSessionRoot=true）。 */
+  contextRootSet(path: string): Promise<ContextRootSetResult> {
+    return this.sendOp<ContextRootSetResult>({ op: "contextRootSet", path });
   }
 
   /** M76-ux2 §8: the ctx hover's breakdown — the serialized prompt's section

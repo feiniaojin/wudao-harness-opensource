@@ -1,9 +1,13 @@
-// 用户需求 12-17 全部会话出口 — sessions 的 scope:"all" 参数面（engine 层）：
+// 用户需求 12-17 全部会话出口 → P0-3 追加裁定 12-18（第三条：**列表恒全
+// 量**）——sessions 的 scope 参数面（engine 层）：
 //   1. SessionRow.ownerRoot：行携带归属根（sessionOwnerRoot 派生、sidecar
 //      workspaceRoot 同源）——sidecar 快路径与全量读 fallback 两路同形；
-//   2. driver.sessions() 缺省保持 P0 的按当前 agent 根过滤（默认语义不动）；
-//   3. driver.sessions({ scope: "all" }) 跨空间全显（web 侧栏「全部」态的
-//      列表源），行带 ownerRoot 供前端渲染工作区名后缀。
+//   2. driver.sessions() **缺省=全量**（「空间|全部」toggle 退役，列表不再
+//      按工作空间过滤）；
+//   3. driver.sessions({ scope: "workspace" }) 是保留的过滤**能力**（过滤根
+//      =上下文根，机器同 P0-3 首裁——供未来按空间收窄的调用面）；
+//   4. 行带 ownerRoot 供前端渲染工作区名后缀（全量展示时区分归属的唯一线
+//      索）。
 import { describe, it, expect } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -80,10 +84,10 @@ describe("SessionRow.ownerRoot（用户需求 12-17 全部会话出口）", () =
 });
 
 // ---------------------------------------------------------------------------
-// 2/3. driver 集成 —— 缺省按当前根；scope:"all" 跨空间全显
+// 2/3. driver 集成 —— 缺省全量；scope:"workspace" 过滤能力
 // ---------------------------------------------------------------------------
 
-describe("driver sessions() scope 参数（用户需求 12-17 全部会话出口）", () => {
+describe("driver sessions() scope 参数（P0-3 第三条：列表恒全量）", () => {
   async function makeDriver(root: string, box: { current: string }): Promise<AgentDriver> {
     const scripted = createScriptedModel([{ role: "assistant", content: "ok" }]);
     const model: ModelClient = {
@@ -99,7 +103,7 @@ describe("driver sessions() scope 参数（用户需求 12-17 全部会话出口
     });
   }
 
-  it("缺省=当前根过滤（P0 语义不动）；scope:\"all\"=全显且行带 ownerRoot", async () => {
+  it("缺省=全量（列表恒全量）；scope:\"workspace\"=过滤能力（上下文根）；行带 ownerRoot", async () => {
     const { root: a, dir, cleanup } = await tmpSessions();
     const b = await mkdtemp(join(tmpdir(), "wudao-all-rootb-"));
     const box = { current: a };
@@ -109,19 +113,16 @@ describe("driver sessions() scope 参数（用户需求 12-17 全部会话出口
       await seedSession(dir, "sB", [wsRoot(a), agentRoot(b)]);
       await seedSession(dir, "legacy");
 
-      // 缺省：当前根==启动根 A → A 的会话 + 无记录（归启动根）可见。
+      // 缺省：恒全量——跨空间全显，行带 ownerRoot（后缀的线索）。
       const def = await driver.sessions();
-      expect(new Set(def.map((r) => r.id))).toEqual(new Set(["sA", "legacy"]));
-
-      // 「全部」：跨空间全显（buddy 模式历史会话找回的出口）。
-      const all = await driver.sessions({ scope: "all" });
-      expect(new Set(all.map((r) => r.id))).toEqual(new Set(["sA", "sB", "legacy"]));
-      const by = new Map(all.map((r) => [r.id, r]));
+      expect(new Set(def.map((r) => r.id))).toEqual(new Set(["sA", "sB", "legacy"]));
+      const by = new Map(def.map((r) => [r.id, r]));
       expect(by.get("sA")?.ownerRoot).toBe(a);
       expect(by.get("sB")?.ownerRoot).toBe(b); // agent_root 优先——切根后的归属
       expect(by.get("legacy")?.ownerRoot).toBeUndefined();
 
-      // scope:"workspace" 显式 = 缺省（不过滤参数被显式拒绝的歧义面）。
+      // scope:"workspace"：过滤能力（当前上下文根==启动根 A → A 的会话 +
+      // 无记录（归启动根）可见；B 的藏）。
       const ws = await driver.sessions({ scope: "workspace" });
       expect(new Set(ws.map((r) => r.id))).toEqual(new Set(["sA", "legacy"]));
     } finally {
@@ -130,7 +131,7 @@ describe("driver sessions() scope 参数（用户需求 12-17 全部会话出口
     }
   });
 
-  it("切根后缺省=新根；scope:\"all\" 仍全显（两态互不渗漏）", async () => {
+  it("切上下文后缺省仍全量；scope:\"workspace\" 跟随上下文根（能力与全量互不渗漏）", async () => {
     const { root: a, dir, cleanup } = await tmpSessions();
     const b = await mkdtemp(join(tmpdir(), "wudao-all-rootb2-"));
     const box = { current: a };
@@ -139,19 +140,24 @@ describe("driver sessions() scope 参数（用户需求 12-17 全部会话出口
       await seedSession(dir, "sA", [wsRoot(a)]);
       await seedSession(dir, "sB", [wsRoot(a), agentRoot(b)]);
 
+      // P0-4 用户裁定 12-18（会话切根不牵动上下文）：改绑（agent_root 落账、
+      // 活根移动）与切上下文（contextRootSet——空对话=活根随上下文一起落）
+      // 分两步钉；过滤根只随后者走。
       const sw = await driver.agentRootSwitch(b);
       expect(sw.applied).toBe(true);
+      const ctx = await driver.contextRootSet(b);
+      expect(ctx.contextRoot).toBe(b);
       await until(async () => {
         const rows = await driver.sessions();
         return rows.some((r) => r.id === driver.getSessionId());
-      }, "active session visible under the new root");
+      }, "active session visible in the all list");
 
       const def = await driver.sessions();
-      expect(new Set(def.map((r) => r.id))).toEqual(new Set(["sB", driver.getSessionId()]));
-      expect(def.map((r) => r.id)).not.toContain("sA");
+      expect(new Set(def.map((r) => r.id))).toEqual(new Set(["sA", "sB", driver.getSessionId()]));
 
-      const all = await driver.sessions({ scope: "all" });
-      expect(new Set(all.map((r) => r.id))).toEqual(new Set(["sA", "sB", driver.getSessionId()]));
+      const ws = await driver.sessions({ scope: "workspace" });
+      expect(new Set(ws.map((r) => r.id))).toEqual(new Set(["sB", driver.getSessionId()]));
+      expect(ws.map((r) => r.id)).not.toContain("sA");
     } finally {
       await cleanup();
       await rm(b, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

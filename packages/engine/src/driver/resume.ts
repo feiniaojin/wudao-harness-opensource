@@ -8,6 +8,7 @@
 import { parseTodoBoard } from "@wudao-org/core";
 import type { AgentMessage, SessionEntry, ToolCall, ToolResultMessage } from "@wudao-org/core";
 import { summarizeToolCall, truncate } from "../services/log.js";
+import { SKILL_CATALOG_DELTA_MARKER, SKILL_CATALOG_ENTRY_MARKER } from "../services/skill-catalog.js";
 import type { HistoryEntry } from "./agent-driver.js";
 
 /** Folded-turn result preview cap (spec: last result, first 80 chars). */
@@ -33,8 +34,15 @@ function isMarkerUserMessage(content: string): boolean {
     // 重建时按标记滤除——与 system note 同族。
     content.startsWith("[language:") ||
     content.startsWith("[reasoning-language:") ||
-    // 141 #2：技能目录 entry/delta 是持久 user-turn 提醒，必须在重开历史中
-    // 保留（announcedSkillCatalog 依靠这两种帧重建已宣告态）。
+    // 用户报障 12-18（skill_catalog 条目泄漏）：141 #2 的技能目录
+    // entry/delta 帧是持久 user-turn 提醒，此前曾在重开视图中整块直出
+    //（[skill_catalog entry] + skill-catalog-state JSON + <available_skills>
+    // 清单）。它们必须留在 state.messages（announcedSkillCatalog 依靠这两种
+    // 帧在**模型面**重建已宣告态——resume 载入链原样保留，本投影只管可见
+    // 历史）；视图投影按标记滤除，与 language/reasoning 块同族。旧会话已落
+    // 盘的帧同样在此滤掉（append-only——盘上字节不动）。
+    content.startsWith(SKILL_CATALOG_ENTRY_MARKER) ||
+    content.startsWith(SKILL_CATALOG_DELTA_MARKER) ||
     // Plan8.6 —— 伴侣轮的注入指令是模型的工作指令，不是人对它说的话（用户令
     // 09-11「念头不应该输出给我」）。它必须留在 state.messages 里（下一拍
     // 的模型输入需要它），但历史面投影必须滤掉——否则重启后宠物窗会把念头
@@ -183,11 +191,12 @@ export function resumeEntries(messages: readonly AgentMessage[], sessionId: stri
 }
 
 // 118 报障修复（回合收据堆底）：resume 的交错读侧——收据不再尾部追加，而是
-// 按 JSONL 文件序插到各自回合的消息之后。锚点语义：afterMessageIndex = 该收据
-// 条目在文件里之前出现的消息条目数（role 携带者计数）；交错 walk 以
-// entryStarts 为键——收据落在「吸收了它的锚点消息的那条视图条目」之后、下一条
-// 视图条目之前。同锚点多枚收据保持文件相对序（walk 稳定推进）。纯函数：同
-// messages + 同 anchors → 同 entries。
+// 按 JSONL 文件序插到各自回合的消息之后。锚点语义：afterMessageIndex = 该
+// 收据所属回合最后一条消息的序号（receiptAnchorsFromEntries 的文件位号 +
+// 12-18 同回合尾随行读侧重建——宿主消息行晚于收据行落盘时向前吞并）；交错
+// walk 以 entryStarts 为键——收据落在「吸收了它的锚点消息的那条视图条目」
+// 之后、下一条视图条目之前。同锚点多枚收据保持文件相对序（walk 稳定推进）。
+// 纯函数：同 messages + 同 anchors → 同 entries。
 export function resumeEntriesAnchored(
   messages: readonly AgentMessage[],
   sessionId: string,
@@ -341,17 +350,46 @@ export interface ReceiptAnchor {
 /** Walk the session file's entries in order and anchor every replayable
  *  receipt to the message count at its file position. Non-decreasing
  *  afterMessageIndex by construction (one forward pass); receipts sharing a
- *  position keep their file relative order. */
+ *  position keep their file relative order.
+ *  用户报障 12-18（回合总结卡排在回复之前）：settle 收据在驱动收束缝落盘，
+ *  而本回合的机器 user 帧（language/reasoning-language/skill_catalog 族）与
+ *  assistant 正文由宿主 onRunComplete 异步尾随落盘——纯散文轮（无工具，无
+ *  pre-dispatch 屏障）的文件序因此是 user → 收据 → 机器帧 → assistant。按
+ *  裸文件位号锚定会把收据插到回复之前。读侧重建：从收据行向前扫描，把同
+ *  回合的尾随消息行（机器 user 帧 / tool / assistant）计入锚点，直到下一
+ *  条真人 user 行（不以 "[" 起头——editTargets/网页 editTargetAt 同族判据，
+ *  机器帧全部 "[" 起头是写侧契约）或文件尾；收据归位到其回合最后一条消息
+ *  之后。已按序落盘的文件（工具轮的屏障形、收据本就在回合尾）向前扫描
+ *  立即停在下一回合的真人 user 行，锚点不变。泛型条目（非 role 行）跳过。
+ *  收据无跨边界稳定 id，扫描只移动锚点位号、不重排收据间的文件相对序。 */
 export function receiptAnchorsFromEntries(entries: readonly SessionEntry[]): ReceiptAnchor[] {
   const out: ReceiptAnchor[] = [];
   let messages = 0;
-  for (const e of entries) {
+  for (let i = 0; i < entries.length; i += 1) {
+    const e = entries[i]!;
     if ("role" in e) {
       messages += 1;
       continue;
     }
     const notice = receiptNoticeFromEntry(e);
-    if (notice !== undefined) out.push({ afterMessageIndex: messages, notice });
+    if (notice === undefined) continue;
+    // 12-18 读侧重建：吞掉同回合尾随行（宿主晚于收据落盘的消息）。
+    let extended = messages;
+    for (let j = i + 1; j < entries.length; j += 1) {
+      const m = entries[j]!;
+      if (!("role" in m)) continue; // 泛型条目不占消息位号
+      if (m.role === "assistant" || m.role === "tool") {
+        extended += 1;
+        continue;
+      }
+      // user 行：机器帧（"[" 起头）属同回合尾随；真人行开下一回合。
+      if ((m as AgentMessage).content.startsWith("[")) {
+        extended += 1;
+        continue;
+      }
+      break;
+    }
+    out.push({ afterMessageIndex: extended, notice });
   }
   return out;
 }

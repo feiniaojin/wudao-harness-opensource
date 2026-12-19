@@ -8,10 +8,14 @@
 //   2. 列表/搜索/回收站过滤根 = 当前 agent 根；realpath 归一比较（138 教训：
 //      symlink 的 /var vs /private/var 不得假阴性）；recorded=undefined 的会话
 //      归启动根——当前根==启动根时可见，切走后不可见；--all 提升全部。
-//   3. driver 集成：agentRootSwitch 后 sessions() = 新根的会话；活跃会话
-//      （agent_root 跟随切根的那条）不再自我消失。
+//   3. driver 集成：agentRootSwitch 后 sessions({scope:"workspace"}) = 新根
+//      的会话；活跃会话（agent_root 跟随切根的那条）不再自我消失。
 // 存储目录不动（启动根 .wudao/sessions——flat store + recorded-root 过滤
 // 是既定架构）。
+// P0-3 追加裁定 12-18（第三条：列表恒全量）：driver.sessions() 缺省已改
+// 全量——本文件的 driver 集成面换 scope:"workspace"（保留的过滤能力，过
+// 滤根=上下文根）钉同一机器；纯函数面（1/2/3 的 collectSessionRows 族）
+// 不受影响。
 import { describe, it, expect } from "vitest";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -231,7 +235,7 @@ describe("searchSessionFiles + listTrashedSessions filter (P0 12-17)", () => {
 // 5. driver 集成：切根后 sessions() 跟着当前根走；活跃会话不再自我消失
 // ---------------------------------------------------------------------------
 
-describe("driver sessions() follows the agent root (P0 12-17)", () => {
+describe('driver sessions({scope:"workspace"}) follows the context root (P0 12-17 → P0-3)', () => {
   async function makeDriver(root: string, box: { current: string }): Promise<AgentDriver> {
     const scripted = createScriptedModel([{ role: "assistant", content: "ok" }]);
     const model: ModelClient = {
@@ -247,7 +251,7 @@ describe("driver sessions() follows the agent root (P0 12-17)", () => {
     });
   }
 
-  it("agentRootSwitch 后列表=新根的会话；活跃会话可见；旧根/无记录会话隐藏", async () => {
+  it("agentRootSwitch 只改会话归属（agent_root 跟随），上下文根（scope 过滤根）不动；contextRootSet 才切过滤根", async () => {
     const { root: a, dir, cleanup } = await tmpSessions();
     const b = await mkdtemp(join(tmpdir(), "wudao-p0-rootb-"));
     const box = { current: a };
@@ -257,23 +261,31 @@ describe("driver sessions() follows the agent root (P0 12-17)", () => {
       await seedSession(dir, "sB", [wsRoot(a), agentRoot(b)]);
       await seedSession(dir, "legacy");
 
-      // 切根前：当前根==启动根 A → A 的会话 + 无记录（归启动根）可见。
-      const before = await driver.sessions();
+      // 切根前：上下文根==启动根 A → A 的会话 + 无记录（归启动根）可见。
+      const before = await driver.sessions({ scope: "workspace" });
       expect(new Set(before.map((r) => r.id))).toEqual(new Set(["sA", "legacy"]));
 
-      // 切根到 B（idle 立即生效；agent_root 条目 best-effort 落盘）。
+      // P0-4 用户裁定 12-18（会话切根不牵动上下文）：确认卡切根到 B——本会
+      // 话的根（agent_root 落账、活根移动），但 contextRoot（过滤根）留 A。
       const sw = await driver.agentRootSwitch(b);
       expect(sw.applied).toBe(true);
-      await until(async () => {
-        const rows = await driver.sessions();
-        return rows.some((r) => r.id === driver.getSessionId());
-      }, "active session visible under the new root");
+      expect((await driver.agentRootStatus()).contextRoot).toBe(a);
+      // scope 视图不动：仍=A 的会话；活跃会话归属已随 agent_root 落 B（A 下隐藏）。
+      const after = await driver.sessions({ scope: "workspace" });
+      expect(new Set(after.map((r) => r.id))).toEqual(new Set(["sA", "legacy"]));
+      expect(after.map((r) => r.id)).not.toContain("sB");
 
-      const after = await driver.sessions();
-      // 活跃会话（agent_root 跟随到 B）不再自我消失；列表=新根 B 的会话。
-      expect(new Set(after.map((r) => r.id))).toEqual(new Set(["sB", driver.getSessionId()]));
-      expect(after.map((r) => r.id)).not.toContain("sA");
-      expect(after.map((r) => r.id)).not.toContain("legacy");
+      // chip 显式切上下文（空对话 → 活根随上下文一起落；活根已是 B）后，
+      // 过滤根=B：B 的会话 + 活跃会话可见。
+      const ctx = await driver.contextRootSet(b);
+      expect(ctx.movedSessionRoot).toBe(true);
+      expect(ctx.contextRoot).toBe(b);
+      await until(async () => {
+        const rows = await driver.sessions({ scope: "workspace" });
+        return rows.some((r) => r.id === driver.getSessionId()) && rows.some((r) => r.id === "sB");
+      }, "context switch moves the filter root to B");
+      const scoped = await driver.sessions({ scope: "workspace" });
+      expect(new Set(scoped.map((r) => r.id))).toEqual(new Set(["sB", driver.getSessionId()]));
     } finally {
       await cleanup();
       await rm(b, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -289,13 +301,17 @@ describe("driver sessions() follows the agent root (P0 12-17)", () => {
     const driver = await makeDriver(a, box);
     try {
       await seedSession(dir, "sReal", [wsRoot(real)]);
+      // P0-4：确认卡切根（活根+归属）不牵动上下文——scope 仍 A，sReal 不显。
       const sw = await driver.agentRootSwitch(link);
       expect(sw.applied).toBe(true);
+      expect((await driver.sessions({ scope: "workspace" })).some((r) => r.id === "sReal")).toBe(false);
+      // chip 切上下文到同一 symlink：过滤根跟到真身 → sReal 可见。
+      await driver.contextRootSet(link);
       await until(async () => {
-        const rows = await driver.sessions();
+        const rows = await driver.sessions({ scope: "workspace" });
         return rows.some((r) => r.id === "sReal");
       }, "realpath-recorded session visible via symlink switch");
-      const rows = await driver.sessions();
+      const rows = await driver.sessions({ scope: "workspace" });
       expect(rows.map((r) => r.id)).toContain("sReal");
     } finally {
       await cleanup();

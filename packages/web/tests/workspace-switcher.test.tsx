@@ -235,6 +235,11 @@ async function drain(h: AppHarness, recents: readonly { path: string; lastUsed: 
         ok = { panelRoot: ROOT, agentRoot: ROOT, aligned: true };
       } else if (f.op.op === "panelRootSet") {
         ok = { root: f.op.path };
+      } else if (f.op.op === "contextRootSet") {
+        // P0-3：纯上下文切换的第二跳——空对话形（moved=true，零确认卡）。
+        ok = { contextRoot: f.op.path, movedSessionRoot: true };
+      } else if (f.op.op === "agentRootSwitch") {
+        ok = { applied: true, queued: false };
       }
       h.server.socket.serverSend({ t: "result", id: f.id, ok });
     }
@@ -384,20 +389,24 @@ describe("App wiring (M75-ux1 §1/§2)", () => {
     expect(opFrames(h).some((f) => f.op.op === "panelRootSet" && f.op.path === "/w/proj-b")).toBe(true);
     expect(opFrames(h).some((f) => f.op.op === "recentWorkspaces" && f.op.add !== undefined)).toBe(false);
     expect(opFrames(h).some((f) => f.op.op === "switchWorkspace")).toBe(false);
-    // 137：agent 根跟随出线——只应答 agentRootSwitch（fileTree 重取留给本测
-    // 自定义的 proj-b 目录应答，不能被 drain 的空 entries 吃掉）。
+    // P0-3（12-18 工作区=会话配置）：第二跳是 contextRootSet（纯上下文切
+    // 换——fileTree 重取留给本测自定义的 proj-b 目录应答，不能被 drain 的
+    // 空 entries 吃掉）。欢迎态=空对话 → movedSessionRoot=true，活根随上下
+    // 文落定，零确认卡；agentRootSwitch 不出线（显式改绑只在确认卡）。
     for (let i = 0; i < 4; i += 1) {
       await act(async () => {
         for (const f of opFrames(h)) {
-          if (h.answered.has(f.id) || f.op.op !== "agentRootSwitch") continue;
+          if (h.answered.has(f.id) || f.op.op !== "contextRootSet") continue;
           h.answered.add(f.id);
-          h.server.socket.serverSend({ t: "result", id: f.id, ok: { applied: true, queued: false } });
+          h.server.socket.serverSend({ t: "result", id: f.id, ok: { contextRoot: "/w/proj-b", movedSessionRoot: true } });
         }
       });
     }
+    expect(opFrames(h).some((f) => f.op.op === "agentRootSwitch")).toBe(false);
+    expect(h.container.querySelector(".approval.agent-root")).toBeNull();
     expect(h.container.querySelector(".chat .notice-bub")).toBeNull(); // 147 弧 E：欢迎态通知不进史区（12-18：系统通知行组直读）
     // 147 弧 E（receipts 重录）→ 12-18：系统通知行组去卡片化，行组直读。
-    expect(h.container.querySelector(".sysnotes")?.textContent).toContain("工作区已切换（agent 工作目录已跟随）→ /w/proj-b");
+    expect(h.container.querySelector(".sysnotes")?.textContent).toContain("工作区已切换 → /w/proj-b");
     // The switcher follows the receipt: basename label, full-path tooltip.
     expect(h.container.querySelector(".ws-switcher .tree-root")?.textContent).toContain("proj-b");
     expect(h.container.querySelector(".ws-switcher")?.getAttribute("title")).toBe("/w/proj-b");
@@ -542,7 +551,7 @@ describe("WorkspaceChip + controlsLead（极简工作空间切换）", () => {
 describe("simple-mode workspace switch（App wiring）", () => {
   const RECENTS = [{ path: "/w/proj-b", lastUsed: "2026-08-26T00:00:00Z" }];
 
-  it("极简模式：工作区收进「⋯ 更多」弹出（146 弧 A 工具行收敛），分节头带当前根 basename；选 recents → 两根一起切（137：无确认卡）", async () => {
+  it("极简模式：工作区收进「⋯ 更多」弹出（146 弧 A 工具行收敛），分节头带当前根 basename；选 recents → 纯上下文切换（P0-3：contextRootSet；空对话无确认卡）", async () => {
     const h = await connectedSimpleApp(RECENTS);
     // 146 走查弧 A：WorkspaceChip 退役，工作区切换是「⋯ 更多」弹出的分节。
     const more = h.container.querySelector(".composer-tools button.chip.more") as HTMLButtonElement;
@@ -555,12 +564,13 @@ describe("simple-mode workspace switch（App wiring）", () => {
       .find((mi) => mi.getAttribute("title") === "/w/proj-b") as HTMLButtonElement;
     expect(row).not.toBeUndefined();
     click(row);
-    // 137 两跳链：panelRootSet 回执后 agentRootSwitch 才出线——逐轮排空。
+    // P0-3 两跳链：panelRootSet 回执后 contextRootSet 才出线——逐轮排空。
     for (let i = 0; i < 4 && opFrames(h).some((f) => !h.answered.has(f.id)); i += 1) {
       await drain(h, [], "simple");
     }
     expect(opFrames(h).some((f) => f.op.op === "panelRootSet" && f.op.path === "/w/proj-b")).toBe(true);
-    expect(opFrames(h).some((f) => f.op.op === "agentRootSwitch" && f.op.path === "/w/proj-b")).toBe(true);
+    expect(opFrames(h).some((f) => f.op.op === "contextRootSet" && f.op.path === "/w/proj-b")).toBe(true);
+    expect(opFrames(h).some((f) => f.op.op === "agentRootSwitch")).toBe(false); // 空对话形：会话根未被隐式改写
     // 确认卡退役：不再升起。
     expect(h.container.querySelector(".approval.agent-root")).toBeNull();
   });

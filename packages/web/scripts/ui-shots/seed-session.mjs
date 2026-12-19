@@ -76,6 +76,25 @@ const lines = [
   { role: "tool", toolCallId: "call_b1", name: "bash", isError: true, content: "FAIL tests/arc119-radius.test.ts > 圆角令牌\nAssertionError: expected \"20px\" to be \"14px\"" },
   { role: "assistant", effort: "medium", stopReason: "end", content: answer2 },
   { type: "run_stats_receipt", data: { text: "耗时 31.7s · 模型 6.9s · 工具 24.8s (3 次)" } },
+  // 用户报障 12-18（方案C）真机复拍腿：一段 shell-only 轮——命令改动收据
+  // 走 Task 1 后的新格式（目录分布摘要，文件名不平铺）+ changes 载荷
+  // （web 侧 CmdChangeReceipt 原位展开的数据源）。12 文件同目录 d：摘要
+  // 形恰为「命令改动 12 文件 · d 12」，展开态见前 10 + 「其余 2 个文件」。
+  { role: "user", content: "把 d 目录下这批草稿文件统一改成 kebab-case 命名" },
+  {
+    role: "assistant", effort: "medium", stopReason: "tool_calls",
+    reasoning: "批量重命名走一条 shell：for 循环按序号重排即可，改完让收据说话。",
+    toolCalls: [{ id: "call_c1", name: "shell", arguments: { command: 'for f in d/file-*.txt; do mv "$f" "$(echo "$f" | tr "A-Z_" "a-z-")"; done' } }],
+  },
+  { role: "tool", toolCallId: "call_c1", name: "bash", content: "renamed 12 files under d/" },
+  { role: "assistant", effort: "low", stopReason: "end", content: "改完了——12 个文件统一成小写连字符命名，收据在会话里可展开核对。" },
+  {
+    type: "turn_diff_receipt",
+    data: {
+      text: "命令改动 12 文件 · d 12",
+      changes: Array.from({ length: 12 }, (_, i) => ({ path: `d/file-${i}.txt`, op: "modified", writes: 1 })),
+    },
+  },
   { role: "user", content: "好，谢谢" },
   { role: "assistant", effort: "low", stopReason: "end", content: answer3 },
   { type: "run_stats_receipt", data: { text: "耗时 2.8s · 模型 2.6s" } },

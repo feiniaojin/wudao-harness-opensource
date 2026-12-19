@@ -92,7 +92,7 @@ interface Notice {
 async function resumeAndCollect(
   id: string,
   sessionMeta: { provider?: string; model?: string },
-): Promise<{ notices: Notice[]; prewarms: number }> {
+): Promise<{ notices: Notice[]; prewarms: number; model: { label?: string; provider?: string } | null }> {
   const calls: ModelInput[] = [];
   const notices: Notice[] = [];
   const driver = createAgentDriver({
@@ -110,7 +110,9 @@ async function resumeAndCollect(
     });
     expect(await driver.resume(id)).toEqual({ ok: true });
     await wait(50);
-    return { notices, prewarms: calls.filter((c) => c.querySource === RESUME_PREWARM_QUERY_SOURCE).length };
+    // 状态帧的模型面在 dispose 前采样（重放后的身份——chip 同源读 modelLive）。
+    const model = driver.getStatus().model as { label?: string; provider?: string } | null;
+    return { notices, prewarms: calls.filter((c) => c.querySource === RESUME_PREWARM_QUERY_SOURCE).length, model };
   } finally {
     driver.dispose();
   }
@@ -150,12 +152,22 @@ describe("133 top1 — resume 缓存时钟决策点（集成）", () => {
     expect(prewarms).toBe(1);
   });
 
-  it("身份变化（台账 glm-5.3 vs 进程 deepseek-chat）→ 独立通知，照常预热", async () => {
+  it("身份随会话重放（用户裁定 12-19 输入框设置=会话级）→ 台账=自身记录 → 无身份变化通知，照常预热", async () => {
+    // 随迁（resume 重放模型/强度/护盾弧）：resume 现在先把 core.modelLive 重放
+    // 成会话自身台账的最后身份（modelLive.provider/model ← 最后一条
+    // model_change/provider_change），缓存时钟的 currentIdentity 读点随之读到
+    // 重放后的值——进程 boot 身份（sessionMeta deepseek/deepseek-chat）不再参与
+    // 比较。原钉「台账 glm-5.3 vs 进程 deepseek-chat → 身份变化通知」就此反
+    // 转：身份对齐（都是 glm-5.3）→ 无通知；预热不受影响。chip/状态帧同源
+    // 读 modelLive，随重放显示会话自己的模型。
     await seedSession("clockident1", [modelChange("glm-5.3"), ...bigHistory()], 4);
-    const { notices, prewarms } = await resumeAndCollect("clockident1", { provider: "deepseek", model: "deepseek-chat" });
+    const { notices, prewarms, model } = await resumeAndCollect("clockident1", { provider: "deepseek", model: "deepseek-chat" });
     const ident = notices.filter((n) => n.text.includes("推理档"));
-    expect(ident.length).toBe(1);
-    expect(ident[0]!.text).toContain("deepseek/deepseek-chat");
-    expect(prewarms).toBe(1); // identity 不并入 offer——预热不受影响
+    expect(ident.length).toBe(0); // 会话自己的记录=要用的身份——没有「身份变化」可言
+    expect(prewarms).toBe(1); // 身份不并入 offer——预热不受影响
+    // 状态帧的模型面读的是重放后的身份（会话自己的 glm-5.3，不是 boot 的
+    // deepseek-chat）。
+    expect(model?.label).toBe("glm-5.3");
+    expect(model?.provider).toBe("glm-code");
   });
 });

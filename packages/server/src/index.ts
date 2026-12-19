@@ -1841,6 +1841,25 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
           );
           return;
         }
+        // P0-3 用户裁定 12-18（工作区=会话配置）— chip 的纯上下文切换：同
+        // panelRootSet 的 op 契约（auth-gated、恰好一个 result、driver 端口
+        // OPTIONAL）。形状门只在 server——存在性/目录校验与「会话打开」判
+        // 据都在 driver handler（agent-driver.ts contextRootSet）。
+        case "contextRootSet": {
+          if (opts.driver.contextRootSet === undefined) {
+            reply(undefined, "context root ops not supported by this driver");
+            return;
+          }
+          if (typeof o.path !== "string" || o.path === "") {
+            reply(undefined, "contextRootSet path must be a non-empty string");
+            return;
+          }
+          void opts.driver.contextRootSet(o.path).then(
+            (result) => reply(result),
+            (err) => reply(undefined, errText(err)),
+          );
+          return;
+        }
         // workspace-ux B2 — the agent-root switch: same op contract as
         // panelRootSet (auth-gated, exactly one result, optional on the
         // driver port). Shape validation only: the exists-and-directory

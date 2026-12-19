@@ -6,8 +6,9 @@
 //      大先缩（顺便问一节弧 N 修正：改 flex:none 恒整词）；nowrap 语义
 //      不动（弧 G ②）。
 //   B. 回复尾 stats 两种视觉语言（一条裸文本、一条边框圆角卡且与
-//      「↪ 已恢复 …」混同容器）→ stats=reply-meta 细线行（116 弧 B 语言）、
-//      恢复事件独立事件行、回执不进 noticerun 胶囊。
+//      「↪ 已恢复 …」混同容器）→ stats=回合总结卡（12-18 用户裁定，v5a
+//      终形粗环；细节钉见 turn-summary-card）、恢复事件独立事件行、回执
+//      不进 noticerun 胶囊。
 //   C. 内联代码跨行断裂（token 拆两行成两个半盒）+ tok-str 绿字抢焦 →
 //      nowrap + 色收敛 text-1（既有 mono 嵌面 surface-2 语言，不新增色）。
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -60,7 +61,7 @@ describe("弧 L A —— 模型 chip 可读底线（窄列先缩低频 chip）",
   });
 });
 
-describe("弧 L B —— 回执分形：stats=reply-meta 细线行；恢复事件独立事件行", () => {
+describe("弧 L B —— 回执分形：stats=回合总结卡 v4a；恢复事件独立事件行", () => {
   it("receiptKind：耗时=stats；恢复族（含 ↩/↪ 前缀与 notify 句式）=event；非回执 null", () => {
     expect(receiptKind(STATS)).toBe("stats");
     expect(receiptKind("耗时 2.8s · 模型 2.6s")).toBe("stats");
@@ -88,7 +89,7 @@ describe("弧 L B —— 回执分形：stats=reply-meta 细线行；恢复事�
     // 无回执的连续段折叠契约不动（真机裁定 2026-12-10）。
     expect(groupToolRuns([notice("a"), notice("b")]).map((r) => r.kind)).toEqual(["noticerun"]);
   });
-  it("渲染：耗时走 data-receipt=\"stats\" 细线行、恢复走 \"event\" 事件行，无 notice-cluster", () => {
+  it("渲染：耗时走 v4a 回合总结卡（.tsum）、恢复走 \"event\" 事件行，无 notice-cluster 混卡", () => {
     const c = mount(
       <HistoryList
         history={[
@@ -101,7 +102,7 @@ describe("弧 L B —— 回执分形：stats=reply-meta 细线行；恢复事�
       />,
     );
     expect(c.querySelectorAll(".notice-cluster")).toHaveLength(1); // 只折纯通知段（两条 warn）
-    const stats = c.querySelector('.entry-notice[data-receipt="stats"]');
+    const stats = c.querySelector('.tsum[data-receipt="stats"]');
     expect(stats?.textContent).toContain("耗时 31.7s");
     expect(stats?.closest(".notice-cluster")).toBeNull(); // 绝不与恢复事件/通知同卡
     const event = c.querySelector('.entry-notice[data-receipt="event"]');
@@ -111,18 +112,9 @@ describe("弧 L B —— 回执分形：stats=reply-meta 细线行；恢复事�
     expect(c.querySelector(".notice-cluster")?.textContent).not.toContain("已恢复");
   });
 
-  // 用户报障 12-17（横线太多）：stats 紧跟 reply 回合 → 挂 data-after-reply
-  // （CSS 去上缘细线，不再 ·16.0s 上下双线）；跟在非 reply 之后则不挂。
-  it("渲染：stats 紧跟 assistant 回合挂 data-after-reply；跟在 user 后不挂", () => {
-    const after = mount(
-      <HistoryList
-        history={[
-          { kind: "assistant", text: "改完了。" },
-          notice(STATS),
-        ]}
-      />,
-    );
-    expect(after.querySelector('.entry-notice[data-receipt="stats"]')?.getAttribute("data-after-reply")).toBe("");
+  // 12-17 的 data-after-reply（stats 紧跟 reply 去上缘细线）随 v4a 卡退役——
+  // 卡自成边界无上缘线可去；紧跟 reply 与跟在 user 后渲染同一张卡。
+  it("渲染：stats 在任意位置渲染同一张卡（data-after-reply prop 与属性均已退役）", () => {
     const mid = mount(
       <HistoryList
         history={[
@@ -133,27 +125,31 @@ describe("弧 L B —— 回执分形：stats=reply-meta 细线行；恢复事�
         ]}
       />,
     );
-    const rows = mid.querySelectorAll('.entry-notice[data-receipt="stats"]');
-    expect(rows[0]?.getAttribute("data-after-reply")).toBe("");
+    const rows = mid.querySelectorAll('.tsum[data-receipt="stats"]');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.getAttribute("data-after-reply")).toBeNull();
     expect(rows[1]?.getAttribute("data-after-reply")).toBeNull();
   });
 
-  it("CSSOM：data-after-reply 的 stats 行上缘细线退役（相邻 meta 族只留组顶一条）", () => {
-    // css-test-utils 注：shorthand 在 CSSOM 不拆——border-top 钉整值。
-    expect(decl('.entry-notice[data-after-reply] .notice-bub[data-receipt="stats"]', "border-top")).toBe("0");
-    expect(decl('.notice-bub[data-receipt="stats"]', "border-top")).toContain("1px solid var(--hair-1)");
-  });
-  it("CSSOM：stats 形=reply-meta 细线行（hair-1 上缘 + 左起 + 发丝线退役）；容器侧衬退役与正文同宽", () => {
-    expect(decl('.notice-bub[data-receipt="stats"]', "border-top")).toBe("1px solid var(--hair-1)");
-    expect(decl('.notice-bub[data-receipt="stats"]', "display")).toBe("block");
-    expect(decl('.notice-bub[data-receipt="stats"]', "text-align")).toBe("left");
-    expect(decl('.notice-bub[data-receipt="stats"]', "padding")).toBe("var(--sp-2) 0 0");
-    expect(decl('.notice-bub[data-receipt="stats"]::before', "content")).toBe("none");
-    expect(decl('.notice-bub[data-receipt="stats"]::after', "content")).toBe("none");
-    expect(decl('.entry-notice[data-receipt="stats"]', "padding")).toBe("0");
+  it("CSSOM：旧 stats 细线行族整体退役（12-18 横线出清在 stats 面由卡天然达成）", () => {
+    // 旧族的四条规则（stats 形/::before/::after/容器侧衬/data-after-reply
+    // 去线/T2 mono 覆写）全数不在 sheet——decl 对无规则选择器抛错即钉。
+    expect(() => decl('.notice-bub[data-receipt="stats"]', "border-top")).toThrow();
+    expect(() => decl('.entry-notice[data-receipt="stats"]', "padding")).toThrow();
+    expect(() => decl('.entry-notice[data-after-reply]', "padding")).toThrow();
     // event 形保持居中安静行（墨玉 §D4 基形不动）。
     expect(decl(".notice-bub[data-receipt]", "align-self")).toBe("center");
     expect(decl(".notice-bub[data-receipt]", "background")).toBe("none");
+  });
+
+  // 12-18 横线出清令（「这个提示两边都有横向，去掉，太丑了」）随本弧吸收：
+  // `.reply-meta`（· 16.0s 思考行）自己的上缘细线也退役——回合分隔改纯
+  // 留白；arc116b 的源正则钉已随迁。.md code.inline 的 hair-1 描边是内联
+  // 代码语言不是横线，不在出清列（负向钉钉其不动）。
+  it("CSSOM：reply-meta 上缘细线退役（回合分隔=纯留白）；内联代码描边不动", () => {
+    expect(() => decl(".reply-card .reply-meta", "border-top")).toThrow();
+    expect(decl(".reply-card .reply-meta", "padding-top")).toBe("0");
+    expect(decl(".md code.inline", "border")).toBe("1px solid var(--hair-1)");
   });
 });
 

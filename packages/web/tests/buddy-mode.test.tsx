@@ -74,16 +74,16 @@ function mountSidebar(over: Partial<Parameters<typeof SessionSidebar>[0]> = {}):
 // citizen button, the 26px compact search row, date-grouped 28px session
 // rows with the .on selected state, and the footer model row.
 describe("T8 墨线 §3 — SessionSidebar shell", () => {
-  it("the .sb shell: .sb-new button (IconPlus svg) first, then .sb-search div, .sb-scope range toggle, .sb-list (note + settings, NO model row)", async () => {
+  it("the .sb shell: .sb-new button (IconPlus svg) first, then .sb-search div, .sb-list (note + settings, NO model row)", async () => {
     const c = mountSidebar();
     await act(async () => {});
     const sb = c.querySelector(".sb");
     expect(sb).not.toBeNull();
     // M85 §3：三公民（.sb-new + .sb-search + .sb-list）——.sb-f 底行整体
-    // 退役（右上已有配置入口，用户令）。契约由四元素改三元素。
-    // 用户需求 12-17 全部会话出口：.sb-search 与 .sb-list 之间插 .sb-scope
-    //（列表头行的「空间|全部」范围切换——默认「空间」不动 P0 语义）。
-    expect([...(sb?.children ?? [])].map((k) => k.className)).toEqual(["sb-new", "sb-search", "sb-scope", "sb-list"]);
+    // 退役（右上已有配置入口，用户令）。
+    // P0-3 追加裁定 12-18（第三条：列表恒全量）：.sb-scope 范围切换退役——
+    // 契约回三元素。
+    expect([...(sb?.children ?? [])].map((k) => k.className)).toEqual(["sb-new", "sb-search", "sb-list"]);
     const newBtn = c.querySelector(".sb-new");
     expect(newBtn?.tagName).toBe("BUTTON");
     expect(newBtn?.querySelector("svg")).not.toBeNull(); // IconPlus

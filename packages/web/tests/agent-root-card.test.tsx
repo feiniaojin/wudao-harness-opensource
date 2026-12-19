@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
-// 137（2026-11-02 用户报障「点击切换工作空间后没有真正切换过来」）——选
-// 目录 = 一次点击两个根一起动：panelRootSet（文件面板）之后 agentRootSwitch
-//（agent 工作目录）立即跟发。idle 立即生效；busy 由 driver 排队到本轮收束
-//（排队态以通知说明，不中途换根）。B3 时代的两步确认卡退役：pick 不再 arm
-// 任何卡，任何分支都不出现 .approval.agent-root。旧的 switchWorkspace 流程
-// 维持退役：任何分支都不出线。
+// P0-3 用户裁定 12-18（工作区=会话配置）—— chip 选目录 = **纯上下文切换**：
+// panelRootSet（文件面板）+ contextRootSet（上下文根：列表过滤根+新会话默认
+// 根）。137 时代的「一次点击两个根一起动」（直发 agentRootSwitch）退役——
+// 有会话打开时它会隐式改写会话的绑定根，裁定禁止。新链路：
+//   - movedSessionRoot=false（有会话打开——乙）：会话根不动，「会话跟随」确
+//     认卡武装；卡的「切换」答 = agentRootSwitch（显式改绑通道：append
+//     agent_root + 移活根，原语义保留），「保持」答 = 关卡。
+//   - movedSessionRoot=true（空对话/boot-adopt 形）：活根随上下文落定，零卡。
+// 旧的 switchWorkspace 流程维持退役：任何分支都不出线。
 import { afterEach, describe, expect, it } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -70,15 +73,18 @@ const opFrames = (h: Harness): OpFrame[] =>
     .clientFrames()
     .filter((f): f is OpFrame => typeof f === "object" && f !== null && "op" in f && "id" in f);
 
-/** What drain() answers the two scriptable ops with. */
+/** What drain() answers the scriptable ops with. */
 interface Script {
-  /** The agentRootSwitch reply (default: the idle land). */
+  /** The contextRootSet reply's movedSessionRoot（有会话打开=false 缺省）。 */
+  readonly moved?: boolean;
+  /** The agentRootSwitch reply（确认卡的「切换」答；default: the idle land）。 */
   readonly switchResult?: { applied: boolean; queued: boolean };
 }
 
 /** Answer pending ops: settingsStatus (advanced shell), fileTree (empty),
  *  recentWorkspaces (the scripted list), agentRootStatus, panelRootSet (echo
- *  the path), agentRootSwitch (scripted), everything else a bare ok. */
+ *  the path), contextRootSet (scripted moved), agentRootSwitch (scripted),
+ *  everything else a bare ok. */
 async function drain(h: Harness, script: Script = {}, recents: readonly { path: string; lastUsed: string }[] = []): Promise<void> {
   await act(async () => {
     for (const f of opFrames(h)) {
@@ -103,6 +109,8 @@ async function drain(h: Harness, script: Script = {}, recents: readonly { path: 
         ok = { panelRoot: ROOT, agentRoot: ROOT, aligned: true };
       } else if (f.op.op === "panelRootSet") {
         ok = { root: f.op.path };
+      } else if (f.op.op === "contextRootSet") {
+        ok = { contextRoot: f.op.path, movedSessionRoot: script.moved ?? false };
       } else if (f.op.op === "agentRootSwitch") {
         ok = script.switchResult ?? { applied: true, queued: false };
       }
@@ -151,7 +159,7 @@ async function pickOther(h: Harness, script: Script = {}): Promise<void> {
   click(h.container.querySelector(".ws-switcher"));
   await drain(h, script, [{ path: PICK, lastUsed: "t" }]); // the open-time recents fetch
   click(h.container.querySelector(".ws-menu .ws-item"));
-  // 137 的链是两跳（panelRootSet 回执后才发 agentRootSwitch）——逐轮排空，
+  // P0-3 的链是两跳（panelRootSet 回执后才发 contextRootSet）——逐轮排空，
   // 直到没有新帧（每轮 act 内解析上一轮回执触发的下一跳）。
   for (let i = 0; i < 4 && opFrames(h).some((f) => !h.answered.has(f.id)); i += 1) {
     await drain(h, script);
@@ -167,47 +175,91 @@ const noticeText = (h: Harness): string => {
   return h.container.querySelector(".sysnotes")?.textContent ?? "";
 };
 
-describe("137 — 选目录一次切换两个根（workspace-ux B3 确认卡退役）", () => {
-  it("idle pick → panelRootSet 与 agentRootSwitch 先后出线、同一路径；无确认卡；成功通知在场", async () => {
+describe("P0-3 — chip 纯上下文切换 + 会话跟随确认卡（agentRootSwitch=显式改绑）", () => {
+  it("idle pick（有会话打开）→ panelRootSet 与 contextRootSet 先后出线、同路径；agentRootSwitch 不出线；确认卡武装；上下文回执在场", async () => {
     const h = await connectedApp({}, [{ path: PICK, lastUsed: "t" }]);
     expect(card(h)).toBeNull(); // pick 前：无卡
     await pickOther(h);
     const panel = opFrames(h).find((f) => f.op.op === "panelRootSet");
-    const agent = opFrames(h).find((f) => f.op.op === "agentRootSwitch");
+    const ctx = opFrames(h).find((f) => f.op.op === "contextRootSet");
     expect(panel?.op.path).toBe(PICK);
-    expect(agent?.op.path).toBe(PICK); // 同一路径跟随，agent 根不再留在旧目录
-    expect(card(h)).toBeNull(); // 两步确认卡不再 arm
-    expect(noticeText(h)).toContain("工作区已切换（agent 工作目录已跟随）");
+    expect(ctx?.op.path).toBe(PICK); // 同一路径——上下文根（列表/新会话默认根）
+    // 会话根未被隐式改写：确认卡路径的 agentRootSwitch 未被 pick 直发。
+    expect(opFrames(h).some((f) => f.op.op === "agentRootSwitch")).toBe(false);
+    expect(card(h)).not.toBeNull(); // 「会话跟随」确认卡武装（乙：当前对话保持打开）
+    expect(noticeText(h)).toContain("工作区上下文已切换");
+    expect(noticeText(h)).toContain("当前会话仍在原工作区运行");
     // 旧流程维持退役。
     expect(opFrames(h).some((f) => f.op.op === "switchWorkspace")).toBe(false);
   });
 
-  it("busy pick → agentRootSwitch 回 {queued:true}：排队通知在场，无卡（driver 在轮界落地）", async () => {
+  it("卡的「会话跟随切换」答 → agentRootSwitch 出线（显式改绑通道）；applied → 卡收起", async () => {
+    const h = await connectedApp({}, [{ path: PICK, lastUsed: "t" }]);
+    await pickOther(h);
+    expect(card(h)).not.toBeNull();
+    click(h.container.querySelector(".approval.agent-root .btns .allow"));
+    for (let i = 0; i < 3 && opFrames(h).some((f) => !h.answered.has(f.id)); i += 1) {
+      await drain(h);
+    }
+    const agent = opFrames(h).find((f) => f.op.op === "agentRootSwitch");
+    expect(agent?.op.path).toBe(PICK); // 显式改绑：append agent_root + 移活根（driver 侧）
+    expect(card(h)).toBeNull(); // applied → 卡收起
+  });
+
+  it("卡的「会话留在原工作区」答 → agentRootSwitch 永不出线；保持回执在场", async () => {
+    const h = await connectedApp({}, [{ path: PICK, lastUsed: "t" }]);
+    await pickOther(h);
+    expect(card(h)).not.toBeNull();
+    click(h.container.querySelector(".approval.agent-root .btns .deny"));
+    await flush();
+    expect(opFrames(h).some((f) => f.op.op === "agentRootSwitch")).toBe(false);
+    expect(card(h)).toBeNull();
+    expect(noticeText(h)).toContain("当前会话仍在这个工作区运行");
+    expect(noticeText(h)).toContain("列表与新会话已按新上下文");
+  });
+
+  it("空对话 pick（movedSessionRoot=true，boot-adopt 等价）→ 活根随上下文落定，零确认卡", async () => {
+    const h = await connectedApp({ moved: true }, [{ path: PICK, lastUsed: "t" }]);
+    await pickOther(h, { moved: true });
+    expect(opFrames(h).some((f) => f.op.op === "contextRootSet" && f.op.path === PICK)).toBe(true);
+    expect(opFrames(h).some((f) => f.op.op === "agentRootSwitch")).toBe(false); // 无会话可改绑，活根已在 contextRootSet 内落定
+    expect(card(h)).toBeNull(); // 两根本就一起动——零卡
+    expect(noticeText(h)).toContain("工作区已切换");
+    expect(noticeText(h)).not.toContain("确认卡");
+  });
+
+  it("busy pick → 上下文立即落（busy-safe），卡武装；卡的「切换」答 busy 排队（queued 卡态，轮界落地）", async () => {
     const h = await connectedApp();
     sendState(h, { busy: true });
     await flush();
     await pickOther(h, { switchResult: { applied: false, queued: true } });
+    expect(opFrames(h).some((f) => f.op.op === "contextRootSet" && f.op.path === PICK)).toBe(true); // 纯上下文 busy-safe，立即生效
+    expect(card(h)).not.toBeNull(); // 会话跟随待确认
+    click(h.container.querySelector(".approval.agent-root .btns .allow"));
+    for (let i = 0; i < 3 && opFrames(h).some((f) => !h.answered.has(f.id)); i += 1) {
+      await drain(h, { switchResult: { applied: false, queued: true } });
+    }
     expect(opFrames(h).some((f) => f.op.op === "agentRootSwitch" && f.op.path === PICK)).toBe(true);
-    expect(card(h)).toBeNull();
-    expect(noticeText(h)).toContain("工作区切换已排队——当前任务结束后生效");
+    expect(card(h)).not.toBeNull(); // queued 卡态：等待收束缝
+    expect(card(h)?.textContent).toContain("已排队");
     expect(opFrames(h).some((f) => f.op.op === "switchWorkspace")).toBe(false);
   });
 
-  it("agentRootSwitch 失败 → 面板已切的失败通知（不静默），无卡可答", async () => {
+  it("contextRootSet 失败 → 面板已切的失败通知（不静默），无卡可答", async () => {
     const h = await connectedApp();
     click(h.container.querySelector(".ws-switcher"));
     await drain(h, {}, [{ path: PICK, lastUsed: "t" }]);
     click(h.container.querySelector(".ws-menu .ws-item"));
-    // panelRootSet 正常回，agentRootSwitch 以 driver 的类型化错误拒绝。
+    // panelRootSet 正常回，contextRootSet 以 driver 的类型化错误拒绝。
     for (let round = 0; round < 4; round += 1) {
       await act(async () => {
         for (const f of opFrames(h)) {
           if (h.answered.has(f.id)) continue;
           h.answered.add(f.id);
-          const ok = f.op.op === "panelRootSet" ? { root: f.op.path } : [];
-          if (f.op.op === "agentRootSwitch") {
+          if (f.op.op === "contextRootSet") {
             h.server.socket.serverSend({ t: "result", id: f.id, err: "no such directory: /w/proj-b" });
           } else {
+            const ok = f.op.op === "panelRootSet" ? { root: f.op.path } : [];
             h.server.socket.serverSend({ t: "result", id: f.id, ok });
           }
         }
@@ -216,11 +268,11 @@ describe("137 — 选目录一次切换两个根（workspace-ux B3 确认卡退�
     await flush();
     expect(card(h)).toBeNull();
     const text = noticeText(h); // 一次展开（helper 是 toggle，二次调用会收起）
-    expect(text).toContain("agent 工作目录切换失败");
+    expect(text).toContain("工作区上下文切换失败");
     expect(text).toContain("文件面板已切到 /w/proj-b");
   });
 
-  it("panelRootSet 失败 → 原失败通知，agentRootSwitch 不出线", async () => {
+  it("panelRootSet 失败 → 原失败通知，contextRootSet 不出线", async () => {
     const h = await connectedApp();
     click(h.container.querySelector(".ws-switcher"));
     await drain(h, {}, [{ path: PICK, lastUsed: "t" }]);
@@ -239,7 +291,7 @@ describe("137 — 选目录一次切换两个根（workspace-ux B3 确认卡退�
       });
     }
     await flush();
-    expect(opFrames(h).some((f) => f.op.op === "agentRootSwitch")).toBe(false);
+    expect(opFrames(h).some((f) => f.op.op === "contextRootSet")).toBe(false);
     expect(noticeText(h)).toContain("切换失败");
   });
 });

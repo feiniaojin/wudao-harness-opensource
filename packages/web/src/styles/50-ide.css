@@ -176,34 +176,9 @@
   cursor: pointer;
 }
 .sb-search:hover { background: var(--surface); border-color: var(--hair-1); }
-/* 用户需求 12-17 全部会话出口 — 会话列表头行的范围切换（.sb-scope）：右缘
-   两个小 text toggle，「空间」（默认，P0 的按当前工作空间过滤）|「全部」
-   （跨空间全显）。26px 行、caption 档——.sb-search 同族 quiet 语言；态位
-   text-1（on）/text-3（off）；分隔竖线 text-3。按钮走 UA 重置三件
-   （146 弧 B 纪律）。间距全走 sp 令牌（4 倍数门）。 */
-.sb-scope {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: calc(var(--sp-1) / 2);
-  height: 26px;
-  margin: var(--sp-1) var(--sp-2) 0;
-  padding: 0 var(--sp-2);
-}
-.sb-scope-b {
-  padding: 0 calc(var(--sp-1) / 2);
-  border: 0;
-  background: transparent;
-  color: var(--text-3);
-  font-family: inherit;
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-caption);
-  line-height: 1;
-  cursor: pointer;
-}
-.sb-scope-b:hover { color: var(--text-2); background: var(--surface); }
-.sb-scope-b.on { color: var(--text-1); cursor: default; }
-.sb-scope-sep { color: var(--text-3); font-size: var(--fs-caption); line-height: 1; }
+/* P0-3 追加裁定 12-18（第三条）——「空间|全部」范围切换（.sb-scope 家族）
+   退役：列表恒全量，工作区归属由行尾后缀承载。规则整段移除（无消费面，
+   不留死样式）。 */
 .sb-list {
   flex: 1;
   min-height: 0;
@@ -466,28 +441,15 @@
    帽 chip——accent 实底 + accent-ink 文字（主按钮同款强信号对，对比度由
    tokens 钉），一眼可见哪条托付有新进展。16px 高（height 非间距门辖属性，
    .sb-i 32px 同注）、radius-sm chip 档角（119：胶囊帽退役，归 6/8/12 scale）；
-   间距全走 sp 令牌（4 倍数门）。仅非活跃行渲染；归档箱行永不渲染。 */
-.sb-i .sb-unread {
-  flex: none;
-  margin-left: var(--sp-1);
-  display: inline-flex;
-  align-items: center;
-  height: 16px; /* height 非间距门辖属性（.sb-i 32px 同注） */
-  padding: 0 var(--sp-1);
-  border-radius: var(--radius-sm); /* 119：徽标归 chip 档（胶囊帽退役） */
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: var(--fs-caption);
-  font-weight: var(--fw-strong);
-  line-height: 1;
-  white-space: nowrap;
-}
-
-/* ω99-251 — 等待授权徽标（.sb-await）：与 .sb-unread 同一视觉语言
-   （215 家族同形：16px 圆帽 chip、accent 实底、caption 600——等待授权不是
+   间距全走 sp 令牌（4 倍数门）。仅非活跃行渲染；归档箱行永不渲染。
+   ω99-251 — 等待授权徽标（.sb-await）：与 .sb-unread 同一视觉语言（215
+   家族同形：16px 圆帽 chip、accent 实底、caption 600——等待授权不是
    新概念，是会话列表的一种状态），差异只在词（「等你授权」收益向短词）。
    与未读互斥渲染（同一行恰一枚状态徽标——等待压过未读，组件层裁决）；
-   pet 行/归档箱行永不；证据落定即随下一轮行消失。 */
+   pet 行/归档箱行永不；证据落定即随下一轮行消失。
+   12-18 回合总结卡弧：两规则字节全同，合并为分组选择器一条——让渡一个
+   青玉配额位给 v4a 卡的主绿族（弧 T5 的字节冗余交易同款，零视觉变化）。 */
+.sb-i .sb-unread,
 .sb-i .sb-await {
   flex: none;
   margin-left: var(--sp-1);

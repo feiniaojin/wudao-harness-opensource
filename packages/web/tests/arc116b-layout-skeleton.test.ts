@@ -7,9 +7,10 @@
 //      styles 里不得再有 720px 内容定宽残留（视口断点不在此列）；
 //   ② 对话区去框化：assistant 回复 .reply-card 平铺裸底（零 border/零底/零
 //      radius/零 padding，显式退役声明）；用户气泡中性形不动；工具卡/回执卡
-//      （.toolcard/.act）保留 hair-1 框——框是机器回执的语言；回合分隔改由
-//      留白（.msg-user 上方加档）+ 卡尾时间戳细线（.reply-meta 的 hair-1
-//      上缘）承担；
+//      （.toolcard/.act）保留 hair-1 框——框是机器回执的语言；回合分隔曾由
+//      留白 + 卡尾时间戳细线（.reply-meta 的 hair-1 上缘）承担——12-18 横线
+//      出清令退役细线，回合分隔改纯留白（随 v4a 回合总结卡弧吸收，见
+//      turn-summary-card）；
 //   ③ 回合信息层级：顶栏 34px 高度不动、实底 surface 带退役（透明画布 +
 //      hair-1 底缘），为第三弧玻璃化铺路；
 //   ④ 审计红线——信息结构不变：折叠/全文能力（展开/收起 toggle、注入卡
@@ -133,10 +134,13 @@ describe("116 弧 B — the de-framed conversation surface", () => {
     expect(stylesCss).not.toMatch(/\.msg-user \.bub\s*\{[^}]*\bborder(?:\s*:|-width|-style|-color)/s);
   });
 
-  it("the turn seam is whitespace + the timestamp hairline (回合分隔=留白+时间戳细线)", () => {
-    // 卡尾 meta 行（· 2.1s / 换腿回执）升格为回合收尾：hair-1 上缘细线。
-    // border-top 带 var() → raw-sheet 钉原文（.sb-i.on 的先例）。
-    expect(stylesCss).toMatch(/\.reply-card \.reply-meta\s*\{[^}]*border-top:\s*1px solid var\(--hair-1\);/s);
+  it("the turn seam is pure whitespace (回合分隔=纯留白——12-18 横线出清令随 v4a 弧吸收)", () => {
+    // 卡尾 meta 行（· 2.1s / 换腿回执）曾升格 hair-1 上缘细线；12-18 用户令
+    // 「横线全面出清」退役之（回合分隔改纯留白）。border-top 带 var() →
+    // raw-sheet 钉原文（.sb-i.on 的先例）；退役 = 源正则不命中 + 生效规则
+    // 无 border-top 声明（decl 对缺声明抛错）。
+    expect(stylesCss).not.toMatch(/\.reply-card \.reply-meta\s*\{[^}]*border-top:/s);
+    expect(() => decl(".reply-card .reply-meta", "border-top")).toThrow();
     expect(decl(".reply-card .reply-meta", "color")).toBe("var(--text-3)");
     expect(decl(".reply-card .reply-meta", "font-size")).toBe("var(--fs-caption)");
     // 用户气泡行 = 回合首行：上方加档留白（回合间 > 回合内），非首回合也同形

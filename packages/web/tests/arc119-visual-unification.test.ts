@@ -363,6 +363,9 @@ describe("119 ③ — the radius census (one scale, every consumer classified)",
       //（6-8 档的令牌位，用户裁定；见 sm 档 spot 不变量）。
       ".toolcard",
       ".toolgroup",
+      // 用户裁定 12-18 回合总结卡（v5a 终形）：白卡与工具产物卡同构
+      // （surface + elev-2 + md 档）——stats 回执的卡身入本档。
+      ".tsum",
       ".wizard-provider-card",
       "details.reasoning", // 2026-12-10 Task3（D 语言 .think）：思考带=微底色圆角带（md 档）
     ]);
@@ -389,6 +392,8 @@ describe("119 ③ — the radius census (one scale, every consumer classified)",
       ".filetree .tree-spin",
       ".jump-bottom",
       ".segctl-dot",
+      // 12-18 回合总结卡 v5a：清单 8px 色点（v4a 绿钩圆随 v5a 粗环退役）。
+      ".tsum-sw",
       "input.wudao-switch::before",
     ]);
   });

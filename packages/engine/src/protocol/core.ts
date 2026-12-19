@@ -238,6 +238,17 @@ export interface DriverStatus {
    *  server, non-repo, read failure) renders NOTHING — the zero-noise
    *  gate, no placeholder. */
   readonly gitBranch?: string | null;
+  /** P0 二修 12-18（记账根随 agent 根）——主车道当前 agent 根（会话列表
+   *  过滤根/侧栏切根重拉触发者）。OPTIONAL：老服务端 absent；值不变时消费
+   *  方静默（ω99-255 sessionName 同形纪律）。P0-3（12-18 工作区=会话配置）
+   *  后活根=当前会话的绑定根（chip 纯上下文切换不动它）——列表过滤根改看
+   *  contextRoot。 */
+  readonly agentRoot?: string;
+  /** P0-3 用户裁定 12-18（工作区=会话配置）——工作区**上下文根**的镜像：chip
+   *  纯上下文切换（contextRootSet）改它；管①会话列表过滤根②新会话默认根
+   *  （新对话/clear 轮换落它）。web 盯它的跨帧变化 bump sessionsEpoch 重取
+   *  会话列表（过滤根信号源）。OPTIONAL：老服务端 absent；值不变时静默。 */
+  readonly contextRoot?: string;
   /** M85-pet §2 — the pet lane's workspace pair (server 从 pet 车道的
    *  agentRootStatus 派生合并进状态帧 pet 字段：name=basename、path=全路径)。
    *  OPTIONAL 且只在 pet 字段上出现（主车道状态不携带——主窗工作区面走
@@ -605,11 +616,20 @@ export type ClientOp =
    *  dual-root snapshot. Neither touches the session: busy-safe by design. */
   | { op: "panelRootSet"; path: string }
   | { op: "agentRootStatus" }
+  /** P0-3 用户裁定 12-18（工作区=会话配置）：chip 的**纯上下文切换**——只改
+   *  工作区上下文根（会话列表过滤根 + 新会话默认根）。有会话打开时**不动
+   *  会话根**（不 append agent_root、活根不变——当前对话保持打开、继续在原
+   *  根跑工具）；空对话时活根随上下文一起落（boot-adopt 既有行为等价）。
+   *  显式改绑当前会话的工作空间走 agentRootSwitch（确认卡「会话跟随」路
+   *  径，原语义保留）。busy-safe：纯上下文无破坏面，立即生效。 */
+  | { op: "contextRootSet"; path: string }
   /** workspace-ux B2: switch the AGENT's workspace root (the confirm-card
    *  action after a panelRootSet) — idle applies now ({applied:true}); busy
    *  parks until the run's settle seam ({queued:true} — the in-flight run
    *  keeps the old root throughout). The driver appends the landing notice
-   *  to the history channel itself; the caller never re-appends it. */
+   *  to the history channel itself; the caller never re-appends it.
+   *  P0-3（12-18 工作区=会话配置）：这是**显式改绑**通道（append agent_root
+   *  + 移活根）——用户自由切换会话工作空间的入口，原语义保留。 */
   | { op: "agentRootSwitch"; path: string }
   /** M76-ux2 §8: the ctx hover's breakdown (PROTOCOL "ctxInfo") — read-only
    *  over live driver state; errors on an old server (the StatusBar falls

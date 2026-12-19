@@ -156,6 +156,9 @@ async function drain(h: Harness, recents: readonly { path: string; lastUsed: str
         ok = { applied: true, queued: false };
       } else if (f.op.op === "panelRootSet") {
         ok = { root: f.op.path };
+      } else if (f.op.op === "contextRootSet") {
+        // P0-3：纯上下文切换的第二跳——有会话打开形（moved=false → 卡武装）。
+        ok = { contextRoot: f.op.path, movedSessionRoot: false };
       }
       h.server.socket.serverSend({ t: "result", id: f.id, ok });
     }
@@ -359,7 +362,7 @@ describe("ui-review-r2 I3 — Enter-safe dialogs", () => {
 // I4 — the workspace-switch gate, retired by workspace-ux B1.
 // ---------------------------------------------------------------------------
 describe("ui-review-r2 I4 — the workspace pick (workspace-ux B1: panel re-root, no gate)", () => {
-  it("busy: a recent pick re-roots the panel immediately — no confirm, no switchWorkspace, the run untouched", async () => {
+  it("busy: a recent pick re-roots the panel + context immediately — no modal, no switchWorkspace, the run untouched; 会话跟卡武装（P0-3）", async () => {
     const h = await connectedApp([{ path: "/w/proj-b", lastUsed: "t" }]);
     sendState(h, { busy: true });
     click(h.container.querySelector(".ws-switcher"));
@@ -367,20 +370,22 @@ describe("ui-review-r2 I4 — the workspace pick (workspace-ux B1: panel re-root
     click(h.container.querySelector(".ws-menu .ws-item"));
     await drain(h); // the panelRootSet reply + the remounted tree's fetches
     // The old r2 premise (the navigate kills the run) is gone: a view-root
-    // switch disrupts nothing, so no confirm ever opens.
+    // switch disrupts nothing, so no confirm modal ever opens.
     expect(h.container.querySelector(".modal-card")).toBeNull();
     expect(hasOp(h, (o) => o.op === "panelRootSet" && o.path === "/w/proj-b")).toBe(true);
     expect(hasOp(h, (o) => o.op === "switchWorkspace")).toBe(false);
-    // 137：agent 根跟发出线；busy 由 driver 排队（不中断运行）。排空第二跳。
+    // P0-3（12-18 工作区=会话配置）：第二跳是 contextRootSet（纯上下文，
+    // busy-safe 立即落）；agentRootSwitch 不被 pick 直发（显式改绑只在
+    // 「会话跟随」确认卡——乙：运行中的会话根不被隐式改写）。排空第二跳。
     for (let i = 0; i < 4 && opFrames(h).some((f) => !h.answered.has(f.id)); i += 1) {
       await drain(h);
     }
-    expect(hasOp(h, (o) => o.op === "agentRootSwitch" && o.path === "/w/proj-b")).toBe(true);
-    // Still busy — nothing was interrupted（本 harness 答 applied:true → 成功
-    // 文案；排队文案由 agent-root-card.test.tsx 的 busy 用例钉）。
-    // 147 弧 E（receipts 重录）：高级面欢迎态通知进摘要条明细。
-    // 12-18：系统通知行组去卡片化——通知文本行组直读。
-    expect(h.container.querySelector(".sysnotes")?.textContent).toContain("工作区已切换（agent 工作目录已跟随）→ /w/proj-b");
+    expect(hasOp(h, (o) => o.op === "contextRootSet" && o.path === "/w/proj-b")).toBe(true);
+    expect(hasOp(h, (o) => o.op === "agentRootSwitch")).toBe(false);
+    // 会话跟卡武装（movedSessionRoot=false——有会话打开）；运行未被中断。
+    expect(h.container.querySelector(".approval.agent-root")).not.toBeNull();
+    // 147 弧 E（receipts 重录）→ 12-18：系统通知行组直读——上下文回执。
+    expect(h.container.querySelector(".sysnotes")?.textContent).toContain("工作区上下文已切换");
   });
 
   it("an unsent draft survives a pick (no navigate anymore); the label follows the receipt", async () => {

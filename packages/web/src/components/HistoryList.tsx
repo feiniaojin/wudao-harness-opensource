@@ -51,13 +51,21 @@ import { recoveryFor } from "./SimpleErrorCard.js";
 // 走 DiffText 分色（Q2 裁定：同一信息两处一套视觉；数据门=结构化 changes
 // 在场，非 diff 来源（meta_note 等）零视觉变化——不走分色器，形态照旧）。
 import { DiffText } from "./DiffText.js";
+// 用户报障 12-18（方案C）：命令改动族回执的原位展开形态（摘要直出 +
+// 前10/全部清单；识别门=前缀契约 + changes 在场——旧史平铺形照旧走
+// 上面的 NoticeBubble/ω99-288 分色路径）。
+import { CMD_RECEIPT_RE, CmdChangeReceipt } from "./CmdChangeReceipt.js";
+// 用户终裁 12-18 回合总结卡 v5a 粗环：stats 回执（解析成形时）升白卡柔影
+// （双色环 + 耗时清单）；解析失败回退旧纯文本行。
+import { TurnSummaryCard } from "./TurnSummaryCard.js";
+import { parseTurnStats } from "../turn-summary.js";
 // 133 #9 — 长史 resume 渲染水合（尾窗+哨兵 IO+点击兜底）。
 import { useHistoryTailWindow, historyHydrateLabel } from "../use-history-hydration.js";
 
 type ToolEntry = Extract<HistoryEntry, { kind: "tool" }>;
 type NoticeEntry = Extract<HistoryEntry, { kind: "notice" }>;
 
-export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, onOpenFile, forkN, fork, onForkTurn, notify, running, showSigName, statsAfterReply }: {
+export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, onOpenFile, forkN, fork, onForkTurn, notify, running }: {
   entry: HistoryEntry;
   /** statecover B1 — the error entry's recovery lane. When wired (the App
    *  passes its submit seam with a STABLE identity), an actionable recovery
@@ -88,11 +96,8 @@ export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, on
    * streaming frames re-render nothing unless the running-edit set itself
    * changed. */
   running?: boolean;
-  /** 墨玉 §D6：true 才显示署名名（会话首回合；其余回合只留头像）。 */
-  showSigName?: boolean;
-  /** 用户报障 12-17（横线太多）：本条 stats 回执紧跟 reply 回合——上缘细线
-   *  退役（.reply-meta 已画过回合收尾线，相邻 meta 族只留组顶一条）。 */
-  statsAfterReply?: boolean;
+  /** 12-17 的 statsAfterReply（紧跟 reply 去上缘细线）已随 12-18 回合总结卡
+   *  v4a 退役——卡自成边界无上缘线可去，prop 与 CSS 规则一并清。 */
 }): React.JSX.Element {
   switch (entry.kind) {
     case "user":
@@ -116,7 +121,7 @@ export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, on
       // （降级）作答」；主模型作答=字段缺席整行省略（零噪音，老 server
       // 不变）。与耗时同款 dim meta 形，不新开视觉语言。
       return (
-        <AssistantReply showName={showSigName !== false}>
+        <AssistantReply>
           {/* 挂载点 trim 门（spec §1，评审 C1）：存量 " " 脏数据在挂载点就被
               拦下，ReasoningBlock 组件体首行的 early return 退为纵深防御。 */}
           {entry.reasoning !== undefined && entry.reasoning.trim() !== "" ? <ReasoningBlock text={entry.reasoning} defaultOpen={true} /> : null}
@@ -145,7 +150,15 @@ export const HistoryItem = React.memo(function HistoryItem({ entry, onAction, on
       // 设计语言。0.3.9（用户裁定边界）：胶囊专属 harness 内部状态
       // （与模型上下文无关）；模型可见的注入上下文（card:true）走
       // 回复卡——它是对话内容，不是游离在会话之外的机器文本。
-      return entry.card === true ? <InjectedCard entry={entry} /> : <NoticeBubble entry={entry} statsAfterReply={statsAfterReply} />;
+      // 用户报障 12-18（方案C）：命令改动族（前缀契约 + changes 在场）走
+      // 原位展开形态；旧格式史条（文本含文件名、无 changes 或前缀不符）照旧。
+      return entry.card === true ? (
+        <InjectedCard entry={entry} />
+      ) : entry.changes !== undefined && CMD_RECEIPT_RE.test(entry.text) ? (
+        <CmdChangeReceipt text={entry.text} changes={entry.changes} />
+      ) : (
+        <NoticeBubble entry={entry} />
+      );
     case "divider":
       return <div className="entry-divider">{`${SEP}${SEP} ${entry.text} ${SEP}${SEP}`}</div>;
     case "error": {
@@ -296,7 +309,7 @@ const noticeOf = (entry: NoticeEntry): ClassifiedNotice => {
   return stamped.variant !== undefined ? { variant: stamped.variant, text: entry.text } : classifyNotice(entry.text);
 };
 
-function NoticeBubble({ entry, statsAfterReply }: { readonly entry: NoticeEntry; readonly statsAfterReply?: boolean }): React.JSX.Element {
+function NoticeBubble({ entry }: { readonly entry: NoticeEntry }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   // 146 走查弧 D（终审验证说明的后续）：渲染期人话——旧英文 boot 史条过
   // boot-digest 词典换人话形（append-only：盘上原文不动，原句经 title 悬停
@@ -322,14 +335,20 @@ function NoticeBubble({ entry, statsAfterReply }: { readonly entry: NoticeEntry;
   // StampedNotice），优先读；classifyNotice 退为兜底（wire 侧历史条目
   // 与运行时拼串仍可带前缀）。变体读点不随弧 D 人话化改动（stamped 优先
   // 契约保持——词典只管文本）。
-  // 墨玉 §D4 + 弧 L B：回执识别带上形别——"stats"（耗时统计）渲染为回合
-  // 收尾的 reply-meta 细线行，"event"（恢复/动作回执）保持居中安静事件行。
-  // 容器与胶囊同挂 data-receipt（stats 形要退 .entry-notice 的 sp-2 侧衬，
-  // 让细线与 reply-card 正文同宽——CSS 侧按形别落位）。
+  // 墨玉 §D4 + 弧 L B：回执识别带上形别——"stats"（耗时统计）与 "event"
+  // （恢复/动作回执）。容器与胶囊同挂 data-receipt（event 形退 .entry-notice
+  // 的 sp-2 侧衬走居中安静行——CSS 侧按形别落位）。
   const notice = noticeOf(entry);
   const receipt = receiptKind(notice.text);
+  // 用户终裁 12-18 回合总结卡 v5a：stats 回执解析成形（formatRunStats 四形
+  // 时长全收）时升白卡——engine 侧文本零改动；解析失败（畸形/未知方言）回
+  // 落下方旧纯文本行，零形变（不回填、不半卡）。
+  if (receipt === "stats") {
+    const stats = parseTurnStats(notice.text);
+    if (stats !== null) return <TurnSummaryCard stats={stats} />;
+  }
   return (
-    <div className="entry-notice" data-receipt={receipt ?? undefined} data-after-reply={statsAfterReply === true && receipt === "stats" ? "" : undefined}>
+    <div className="entry-notice" data-receipt={receipt ?? undefined}>
       <span
         className="notice-bub"
         data-variant={notice.variant}
@@ -645,11 +664,6 @@ export const HistoryList = React.memo(function HistoryList({ history, onAction, 
   // frame that changes no history re-renders zero rows instead of rebuilding
   // the pipeline per delta.
   const rows = useMemo(() => groupToolRuns(visible), [visible]);
-  // 墨玉 §D6：会话首回合的 assistant historyKey——只有那一轮显示署名名。
-  const firstAssistantKey = useMemo(() => {
-    const first = visible.findIndex((e) => e.kind === "assistant");
-    return first < 0 ? null : historyKey(visible[first]!, first);
-  }, [visible]);
   // ω99-258: grouped rows consume ≥1 history entries each — the user rows'
   // editTargetAt needs the HISTORY index, so carry a per-row offset (computed
   // on the rows identity, zero extra passes on streaming frames).
@@ -720,7 +734,6 @@ export const HistoryList = React.memo(function HistoryList({ history, onAction, 
                       entry={row.entry}
                       onAction={onAction}
                       onOpenFile={onOpenFile}
-                      showSigName={key === firstAssistantKey}
                       /* ω99-258: the fork face rides plain entry rows only — a
                        * group is tool/notice traffic, never a user turn. */
                       forkN={onForkTurn !== undefined && row.entry.kind === "user" ? editTargetAt(visible, rowOffsets[i] ?? i) : null}
@@ -735,15 +748,6 @@ export const HistoryList = React.memo(function HistoryList({ history, onAction, 
                        *  (the shared EditCard's ◐/✓) — other rows render
                        *  undefined and bail as before. */
                       running={runningEditPaths !== undefined && row.entry.kind === "edit" ? runningEditPaths.has(row.entry.path) : undefined}
-                      /* 用户报障 12-17（横线太多）：stats 回执紧跟 reply 回合时
-                       * 去自己的上缘细线（.reply-meta 已画）。 */
-                      statsAfterReply={
-                        row.entry.kind === "notice"
-                        && receiptKind(row.entry.text) === "stats"
-                        && vi > 0
-                        && visible[vi - 1] !== undefined
-                        && (visible[vi - 1] as { kind?: string }).kind === "assistant"
-                      }
                     />}
             </div>
           </React.Fragment>

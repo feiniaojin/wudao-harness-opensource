@@ -235,6 +235,11 @@ export interface UiDriverPort {
    *  payload root — NEVER the system prompt, the session id, or any .wudao
    *  anchor. */
   agentRootSwitch?(path: string): Promise<unknown>;
+  /** P0-3 用户裁定 12-18（工作区=会话配置）：chip 的纯上下文切换（PROTOCOL
+   *  "contextRootSet"）——只改上下文根（列表过滤根+新会话默认根）；有会话
+   *  打开时不 append agent_root、不动活根（乙）。OPTIONAL like its siblings
+   *  — 无该方法的 driver 干净拒答（老宿主降级）。 */
+  contextRootSet?(path: string): Promise<unknown>;
   /** M76-ux2 §8: the ctx hover's breakdown (PROTOCOL "ctxInfo") — the
    *  serialized prompt's per-section token estimates + the free remainder
    *  (the StatusBar ctx segment's tooltip data). Read-only over driver

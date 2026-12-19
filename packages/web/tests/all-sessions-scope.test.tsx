@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-// 用户需求 12-17 全部会话出口 — 侧栏「空间|全部」范围切换的 web 面钉：
-//   1. 切换在场：.sb-scope 组两个 text toggle，默认「空间」on（P0 默认语义
-//      不动——本弧只加出口）；
-//   2. 请求参数：默认 sessions() 无参；切「全部」→ { scope: "all" }；切回
-//      「空间」→ 无参（UI 本地态，不落盘不进 server 状态，只换请求参数）；
-//   3. 行可读性：「全部」态行尾带工作区名后缀（basename(ownerRoot) caption
-//      灰字）；「空间」态不显；无 ownerRoot 的行（旧 server/无记录）不显。
+// 用户需求 12-17 全部会话出口 → P0-3 追加裁定 12-18（第三条：**列表恒全
+// 量**）——「空间|全部」范围切换退役。钉反转为缺席面：
+//   1. 切换缺席：.sb-scope 组不再渲染（无 scope state、无切换）；
+//   2. 请求参数：sessions() 恒无参（engine 缺省已改全量；无 scope 变换）；
+//   3. 行可读性：工作区名后缀（basename(ownerRoot) caption 灰字）**恒在
+//      场**——全部展示时它是区分归属的唯一线索；无 ownerRoot 的行（旧
+//      server/无记录）不显。
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -33,7 +33,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-/** A sessions-op client double — records every call's scope opts. */
+/** A sessions-op client double — records every call's opts. */
 const scopeClient = (rows: readonly SessionRow[]): { sessions: ReturnType<typeof vi.fn> } => ({
   sessions: vi.fn(() => Promise.resolve(rows)),
 });
@@ -58,73 +58,38 @@ function mountSidebar(over: Partial<Parameters<typeof SessionSidebar>[0]> = {}):
   return mount(<SessionSidebar {...props} />);
 }
 
-describe("侧栏「空间|全部」范围切换（用户需求 12-17 全部会话出口）", () => {
-  it("切换在场：.sb-scope 组（aria-label 会话列表范围）两个 text toggle；默认「空间」on、「全部」off", async () => {
+describe("P0-3 第三条：侧栏列表恒全量（「空间|全部」toggle 退役）", () => {
+  it("切换缺席：.sb-scope 组不渲染（无 scope state、无切换按钮）", async () => {
     const c = mountSidebar();
     await act(async () => {});
-    const group = c.querySelector(".sb-scope");
-    expect(group).not.toBeNull();
-    expect(group?.getAttribute("role")).toBe("group");
-    expect(group?.getAttribute("aria-label")).toBe("会话列表范围");
-    const btns = [...c.querySelectorAll(".sb-scope-b")] as HTMLButtonElement[];
-    expect(btns.map((b) => b.textContent)).toEqual(["空间", "全部"]);
-    expect(btns[0]?.classList.contains("on")).toBe(true);
-    expect(btns[0]?.getAttribute("aria-pressed")).toBe("true");
-    expect(btns[1]?.classList.contains("on")).toBe(false);
-    expect(btns[1]?.getAttribute("aria-pressed")).toBe("false");
+    expect(c.querySelector(".sb-scope")).toBeNull();
+    expect(c.querySelectorAll(".sb-scope-b")).toHaveLength(0);
   });
 
-  it("请求参数：默认无参（P0 语义的字节同形）；点「全部」→ { scope: \"all\" }；切回「空间」→ 无参", async () => {
+  it("请求参数：sessions() 恒无参（engine 缺省已改全量；无任何 scope 变换）", async () => {
     const client = scopeClient([
       row({ id: "current-0001", name: "当前空间会话" }),
       row({ id: "cross-000002", name: "别的空间会话", ownerRoot: "/ws/buddy" }),
     ]);
-    const c = mountSidebar({ client });
+    mountSidebar({ client });
     await act(async () => {});
     expect(client.sessions).toHaveBeenCalledTimes(1);
-    expect(client.sessions).toHaveBeenCalledWith(undefined);
-
-    const btns = [...c.querySelectorAll(".sb-scope-b")] as HTMLButtonElement[];
-    await act(async () => {
-      btns[1]!.click(); // 「全部」
-    });
-    await act(async () => {});
-    expect(client.sessions).toHaveBeenLastCalledWith({ scope: "all" });
-    // 态位翻转：全部 on、空间 off
-    expect(btns[0]!.classList.contains("on")).toBe(false);
-    expect(btns[1]!.classList.contains("on")).toBe(true);
-
-    await act(async () => {
-      btns[0]!.click(); // 切回「空间」
-    });
-    await act(async () => {});
-    expect(client.sessions).toHaveBeenLastCalledWith(undefined);
-    expect(btns[0]!.classList.contains("on")).toBe(true);
-    expect(btns[1]!.classList.contains("on")).toBe(false);
+    expect(client.sessions.mock.calls[0]).toEqual([]); // 零参调用（非 {scope} 变换）
   });
 
-  it("「全部」态行尾带工作区名后缀（basename 灰字）；「空间」态不显；无 ownerRoot 的行不显", async () => {
+  it("行尾工作区名后缀恒在场（basename 灰字，title=全路径）；无 ownerRoot 的行不显", async () => {
     const client = scopeClient([
-      row({ id: "current-0001", name: "当前空间会话" }), // 无 ownerRoot（当前空间的行本就无后缀需求）
+      row({ id: "current-0001", name: "当前空间会话" }), // 无 ownerRoot
       row({ id: "cross-000002", name: "别的空间会话", ownerRoot: "/Users/me/ws/buddy" }),
-      row({ id: "legacy-000003", name: "无记录会话" }), // 全部态但无 ownerRoot
+      row({ id: "legacy-000003", name: "无记录会话" }), // 无 ownerRoot
     ]);
     const c = mountSidebar({ client });
-    await act(async () => {});
-
-    // 「空间」态：即使行带 ownerRoot 也不显后缀（后缀是「全部」态的语言）。
-    expect(c.querySelectorAll(".sb-space")).toHaveLength(0);
-
-    const btns = [...c.querySelectorAll(".sb-scope-b")] as HTMLButtonElement[];
-    await act(async () => {
-      btns[1]!.click(); // 「全部」
-    });
     await act(async () => {});
     const spaces = [...c.querySelectorAll(".sb-space")] as HTMLElement[];
     expect(spaces).toHaveLength(1); // 只有带 ownerRoot 的行
     expect(spaces[0]?.textContent).toBe("buddy"); // basename，不是全路径
     expect(spaces[0]?.getAttribute("title")).toBe("/Users/me/ws/buddy"); // 悬停给全路径
-    // 行本体仍渲染三个会话（「全部」全显）
+    // 行本体仍渲染三个会话（恒全显）
     expect(c.querySelectorAll(".sb-i")).toHaveLength(3);
   });
 });

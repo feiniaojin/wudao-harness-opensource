@@ -98,6 +98,10 @@ describe("墨玉 §A2 —— 青玉配给", () => {
     // 弧 T5 用户裁定 12-17 会话流主题色：用户气泡入册（官网绿色用户块
     // 锚点），配额位由 button.wudao.primary:disabled 的字节冗余退役让渡
     // （与基值逐字节相等，零视觉变化）——总数仍 ≤12，不扩门。
+    // 12-18 回合总结卡（v5a 终形）：主绿消费面=模型色点（实底一条声明，
+    // 环弧走 stroke 不计配额正则），配额位由 .sb-unread/.sb-await 的字节
+    // 冗余合并让渡（50-ide，弧 T5 同款交易——两规则体逐字节相等，零视觉
+    // 变化）。
     const solid = stylesCode.match(/background: var\(--accent\);/g) ?? [];
     expect(solid.length).toBeLessThanOrEqual(12);
     // 禁用形态：聚焦环带 accent（旧 composer 环的真身）。
@@ -140,13 +144,16 @@ describe("墨玉 §D —— 形", () => {
     expect(decl(".notice-bub[data-receipt]", "background")).toBe("none");
     expect(decl(".notice-bub[data-receipt]", "color")).toBe("var(--text-3)");
   });
-  it("署名只在首回合（D6）：showName=false 时不渲染名字、只留头像", () => {
-    const first = mount(createElement(AssistantReply, null, "正文"));
-    expect(first.querySelector(".sig-name")?.textContent).toBe("悟道Harness");
-    unmount();
-    const later = mount(createElement(AssistantReply, { showName: false, children: "正文" }));
-    expect(later.querySelector(".sig-name")).toBeNull();
-    expect(later.querySelector(".sig-avatar")).not.toBeNull();
+  it("署名恒显（用户令 12-18）：每条 assistant 回复都带「悟道Harness」名（旧 D6 首回合门退役）", () => {
+    const c = mount(
+      <div>
+        <AssistantReply><p>第一条</p></AssistantReply>
+        <AssistantReply><p>第二条</p></AssistantReply>
+      </div>,
+    );
+    const names = c.querySelectorAll(".sig-name");
+    expect(names).toHaveLength(2);
+    for (const n of [...names]) expect(n.textContent).toBe("悟道Harness");
   });
 });
 

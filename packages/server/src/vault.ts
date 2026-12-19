@@ -52,6 +52,9 @@ export function isVaultedMutation(o: Record<string, unknown>): boolean {
     case "settingsCreatePreset":
     case "switchWorkspace":
     case "panelRootSet":
+    // P0-3（12-18 工作区=会话配置）：chip 的纯上下文切换是 driver 状态写
+    //（过滤根/新会话默认根）——重放 join 原执行，vaulted 同族。
+    case "contextRootSet":
     case "agentRootSwitch":
     case "attachmentSave":
     // ω99-55: the file lane's save writes content-addressed objects — a

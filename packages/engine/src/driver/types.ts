@@ -391,6 +391,10 @@ export interface AgentRootStatusResult {
    * 数据目录）——工作区菜单「默认空间」钉项的落点，切走后一键回默认。
    * 可选：老 server 缺席 → 前端不渲染钉项，字节不变。 */
   readonly bootRoot?: string;
+  /** P0-3 用户裁定 12-18（工作区=会话配置）——工作区上下文根：chip 纯上下
+   *  文切换（contextRootSet）的目标、会话列表过滤根、新会话默认根。可选：
+   *  老 server 缺席；agentRoot（会话自己的绑定根）与它分离是正常态。 */
+  readonly contextRoot?: string;
   readonly aligned: boolean;
 }
 
@@ -401,6 +405,15 @@ export interface AgentRootStatusResult {
 export interface AgentRootSwitchResult {
   readonly applied: boolean;
   readonly queued: boolean;
+}
+
+/** P0-3 用户裁定 12-18（工作区=会话配置）— the contextRootSet reply：`contextRoot`
+ *  = 落定后的上下文根；`movedSessionRoot` = 空对话时活根随上下文一起落的等价
+ *  既有行为位（true = boot-adopt 形，无会话可改绑；false = 有会话打开，纯上
+ *  下文——会话根未动，前端据此武装「会话跟随」确认卡）。 */
+export interface ContextRootSetResult {
+  readonly contextRoot: string;
+  readonly movedSessionRoot: boolean;
 }
 
 /** The status channel: a full, small snapshot rebuilt on every change. It must
@@ -435,6 +448,15 @@ export interface DriverStatus {
   readonly planBoard: string | null;
   /** The conversation's current session id (rotates on loadHistory/resume). */
   readonly sessionId: string;
+  /** P0 二修 12-18 —— 当前 agent 根的镜像（249 goal?/253 gitBranch? 同款
+   * 可选状态面）：web 盯它的跨帧变化 bump sessionsEpoch 重取会话列表——
+   * agentRootSwitch 落地（idle/排队收束）都 emit 状态帧。老消费者忽略。 */
+  readonly agentRoot?: string;
+  /** P0-3 用户裁定 12-18（工作区=会话配置）——工作区**上下文根**的镜像：chip
+   *  纯上下文切换（contextRootSet）改它；管①会话列表过滤根②新会话默认根
+   *  （新对话/clear 轮换落它）。web 盯它的跨帧变化 bump sessionsEpoch 重取
+   *  会话列表（过滤根信号源）。老消费者忽略。 */
+  readonly contextRoot?: string;
   /** M45: the sidecar's run state — classifier checks made this run and the
    *  breaker flag (the status-bar `sidecar N` / `🛡✕` segments). Null when
    *  this session has no sidecar (disabled, non-auto usage). */

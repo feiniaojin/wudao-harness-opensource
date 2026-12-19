@@ -2027,7 +2027,14 @@ describe("AgentDriver — channels (M43-A §1)", () => {
       // ω99-255: #5 — `sessionName` joined (the cached session name — the
       // auto-title//rename face; null when nameless — the 16→17 same-form
       // evolution).
-      "bg", "boardProgress", "busy", "cachePercent", "ctxTokens", "gitBranch", "goal", "language", "live", "memorySignature", "mode", "model", "pendingPermission", "planBoard", "queued", "sessionId", "sessionName", "sidecar",
+      // P0 二修 12-18: `agentRoot` joined (the current agent root mirror — the
+      // web sidebar's post-root-switch refetch signal; present whenever
+      // workspaceRoot is — the 18→19 same-form evolution).
+      // P0-3 用户裁定 12-18（工作区=会话配置）: `contextRoot` joined (the
+      // workspace context-root mirror — the new-session default root / the
+      // scope:"workspace" filter capability's read root — the 19→20 same-form
+      // evolution).
+      "agentRoot", "bg", "boardProgress", "busy", "cachePercent", "contextRoot", "ctxTokens", "gitBranch", "goal", "language", "live", "memorySignature", "mode", "model", "pendingPermission", "planBoard", "queued", "sessionId", "sessionName", "sidecar",
     ]);
     // Streaming safety: no field references the transcript (an assistant_delta
     // must not be able to reship O(history) entries).

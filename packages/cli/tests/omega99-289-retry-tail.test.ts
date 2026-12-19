@@ -230,8 +230,13 @@ describe("ω99-289 — continueSession 错误臂（先全门后变异）", () =>
       // 零 history 重建：采纳时的 ↪ 已恢复 notice 原样在（重建会整面换掉它）。
       const notices = h.driver.getHistory().filter((e) => e.kind === "notice").map((e) => (e as { text: string }).text);
       expect(notices.some((t) => t.startsWith("↪ 已恢复"))).toBe(true);
-      // 盘上零新增行：文件字节原样（append-only 之外连追加都没有）。
-      expect(readFileSync(path, "utf8")).toBe(before);
+      // 盘上零新增行（P0 二修 12-18 钉随迁）：拒答的「零成本」指模型调用/
+      // 历史重建/伪造轮次——采纳本身照 resume 语义落一条归属 re-point 行
+      // （机器见 persistence.ts resumeFn 尾；owner 归采纳时的 agent 根）。
+      // 原字节仍是前缀，尾部**恰**这一行——无任何伪造的 user/retry 行。
+      const after289 = readFileSync(path, "utf8");
+      expect(after289.startsWith(before)).toBe(true);
+      expect(after289.slice(before.length)).toBe(`${JSON.stringify({ type: "workspace_root", data: { root } })}\n`);
       h.driver.dispose();
     } finally {
       rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

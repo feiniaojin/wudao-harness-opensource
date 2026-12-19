@@ -135,26 +135,29 @@ describe("ω99-307 — Buddy 模式 composer 的工作区 chip（#457）", () =>
     await act(async () => {
       h.server.socket.serverSend({ t: "result", id: switchOp?.id, ok: { root: "/Users/u/work/proj-y" } });
     });
-    // 137：一次点击两个根一起动——agentRootSwitch 跟在 panelRootSet 后出线
-    //（第二跳；panel 回执后才发，需再排一轮）。回执后 chip 标签随新根。
-    let agentOp = opFrames(h).find((o) => o.op.op === "agentRootSwitch");
+    // P0-3（12-18 工作区=会话配置）：第二跳是 contextRootSet（纯上下文切换
+    //——panel 回执后才发，需再排一轮）。回执后 chip 标签随新根。
+    let ctxOp = opFrames(h).find((o) => o.op.op === "contextRootSet");
     await act(async () => {
-      if (agentOp === undefined) return;
-      h.server.socket.serverSend({ t: "result", id: agentOp.id, ok: { applied: true, queued: false } });
+      if (ctxOp === undefined) return;
+      h.server.socket.serverSend({ t: "result", id: ctxOp.id, ok: { contextRoot: "/Users/u/work/proj-y", movedSessionRoot: true } });
     });
-    if (agentOp === undefined) {
-      // 上一轮 act 内才发出——再排一轮拿到帧并应答。
+    if (ctxOp === undefined) {
+      // 上一轮 act 内才发出——再排一轮拿到帧并应答（空对话形 moved=true：
+      // 活根随上下文落定，零确认卡）。
       await act(async () => {
-        agentOp = opFrames(h).find((o) => o.op.op === "agentRootSwitch");
-        h.server.socket.serverSend({ t: "result", id: agentOp?.id, ok: { applied: true, queued: false } });
+        ctxOp = opFrames(h).find((o) => o.op.op === "contextRootSet");
+        h.server.socket.serverSend({ t: "result", id: ctxOp?.id, ok: { contextRoot: "/Users/u/work/proj-y", movedSessionRoot: true } });
       });
     }
-    expect(agentOp?.op).toMatchObject({ path: "/Users/u/work/proj-y" });
-    expect(h.container.textContent).toContain("工作区已切换（agent 工作目录已跟随）→ /Users/u/work/proj-y");
+    expect(ctxOp?.op).toMatchObject({ path: "/Users/u/work/proj-y" });
+    // 会话根未被隐式改写：pick 不直发 agentRootSwitch（显式改绑只在确认卡）。
+    expect(opFrames(h).some((o) => o.op.op === "agentRootSwitch")).toBe(false);
+    expect(h.container.textContent).toContain("工作区已切换 → /Users/u/work/proj-y");
     expect(
       (h.container.querySelector(".buddy .composer-tools .chip.work") as HTMLButtonElement | null)?.textContent,
     ).toContain("proj-y");
-    // B3 确认卡退役：任何分支都不再升起。
+    // 空对话形（movedSessionRoot=true）：两根本就一起动——零确认卡。
     expect(h.container.querySelector(".approval.agent-root")).toBeNull();
   });
 

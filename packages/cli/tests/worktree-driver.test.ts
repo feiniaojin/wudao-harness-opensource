@@ -199,6 +199,28 @@ describe("P1-7 — /worktree driver E2E (turn-boundary switch, session root pinn
     driver.dispose();
   });
 
+  // P0-4 用户裁定 12-18（会话切根不牵动上下文）——/worktree 是会话私事：
+  // enter/exit 只移本会话的操作根，绝不牵动上下文根（新对话的默认空间）。
+  // 修复前 applyAgentRoot 无条件拖 contextRoot 进 worktree → 新对话跟着落
+  // worktree（事故）。
+  it("P0-4 — enter never drags the context root; a /clear rotation lands back on the user's context", async () => {
+    const box = { current: repo };
+    const { driver } = makeWorktreeDriver(repo, box, {
+      script: [{ role: "assistant", content: "x" }],
+    });
+    driver.submit("/worktree enter fix-x");
+    await untilNotice(driver, "已进入 worktree fix-x", "enter receipt"); // ω99-166f-i: 钉随源演进
+    expect(box.current).not.toBe(repo);
+    // worktree 只移活根；上下文根（新会话默认根）留在用户的原根。
+    expect((await driver.agentRootStatus()).contextRoot).toBe(repo);
+    expect(driver.getStatus().contextRoot).toBe(repo);
+    // 新对话（/clear 轮换）落用户上下文（原根），不落 worktree。
+    expect(driver.submit("/clear")).toBe("cleared");
+    await until(async () => (await driver.agentRootStatus()).agentRoot === repo, "rotation returns to the user's context");
+    expect((await driver.agentRootStatus()).contextRoot).toBe(repo);
+    driver.dispose();
+  });
+
   it("exit remove (idle, clean): root returns AND the tree + branch are deleted", async () => {
     const box = { current: repo };
     const { driver } = makeWorktreeDriver(repo, box, {

@@ -930,10 +930,19 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
 
   // ω99 拆分运动 弧 B: the driver's nine persistence seams (verbatim extract —
   // the two mutable boot-persistence bindings ride persistState above).
+  // P0-3（12-18 工作区=会话配置）注记：记账根仍走活视图（agentRootBox）——
+  // 在所有绑定时刻（freshBoot 首条 user 轮/轮换段首条 user 轮）活根≡上下文根
+  // （空对话的 chip 切换活根随上下文落、/clear 轮换点活根对齐上下文根），故
+  // 「新会话默认落 contextRoot」经由活根传递成立，无需第二读根。P0-4（会话
+  // 切根不牵动上下文）补：武装段在首条 user 轮前被用户显式改绑（agentRoot
+  // Switch//worktree——会话自己的根）时，绑定记会话自己的根——正是「会话
+  // 保存自己的目录」的加严裁定形态（条目自自身存储读取，全局变化不追溯）。
+  // 原注：P0 二修 12-18：记账根改走活视图（agentRootBox——applyAgentRoot/resume
+  // 重放都写它；缺省盒钉启动根=行为等价），启动根不再作为新会话归属。
   const persistenceSeams = createSessionPersistenceSeams({
     store,
     loadedRef,
-    workspaceRoot,
+    getLiveRoot: () => agentRootBox.current ?? workspaceRoot,
     sessionsDir,
     sessionId,
     liveConfig,

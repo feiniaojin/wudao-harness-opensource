@@ -1750,6 +1750,9 @@ export function withSettingsOps(driver: AgentDriver, deps: SettingsOpsDeps): UiD
     // workspace-ux B2: the agent-root switch (the confirm-card action) — the
     // driver owns the switchable root, the busy queue, and the notice/note.
     agentRootSwitch: (path) => driver.agentRootSwitch(path),
+    // P0-3（12-18 工作区=会话配置）：chip 的纯上下文切换——driver 拥有上
+    // 下文根与「会话打开」判据；movedSessionRoot 告知前端是否武装确认卡。
+    contextRootSet: (path) => driver.contextRootSet(path),
     // M76-ux2 §8: the ctx hover's breakdown rides the same wrapped port.
     ctxInfo: () => driver.ctxInfo(),
     // 140：会话解剖（监控面板的提示词/消息全量读）。

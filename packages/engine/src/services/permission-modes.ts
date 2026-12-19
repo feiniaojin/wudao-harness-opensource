@@ -15,6 +15,11 @@ import { DOC_SUITE_READ_TOOLS, DOC_SUITE_EDIT_TOOLS } from "../doc/doc-suite.js"
 
 export type Mode = "workspace" | "ask" | "auto" | "plan";
 
+/** 用户裁定 12-19（护盾=会话级）——mode_change 条目读侧的形状门：手改/损坏
+ *  的 JSONL 档名绝不落进 driver 的 Mode 位（fail-closed 回落启动默认档）。 */
+export const isMode = (v: string): v is Mode =>
+  v === "workspace" || v === "ask" || v === "auto" || v === "plan";
+
 // 0.3.12（用户裁定，对齐 Claude Code 模式设计）— 三档权限制，read-out 四档
 // 退役。档位语义（用户原话）：
 //   workspace  工作空间本来就应该可读写（默认档）：工作区文件读写自由，

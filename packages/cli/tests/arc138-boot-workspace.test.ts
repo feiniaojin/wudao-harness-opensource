@@ -50,4 +50,41 @@ describe("138 续 — adoptBootWorkspace", () => {
     await expect(adoptBootWorkspace(r.driver as never, process.env[KEY], "/w/desktop-workspace")).resolves.toBeUndefined();
     expect(r.calls).toEqual(["/w/deleted-dir"]);
   });
+
+  // P0-4 用户裁定 12-18（会话切根不牵动上下文）——boot-adopt 与用户改绑分
+  // 道：driver 提供 bootRootAdopt（活根+上下文一起走的 boot 专用通道）时优
+  // 先出线，agentRootSwitch 不再被 boot 借用（它已不牵动上下文）。
+  it("P0-4 — bootRootAdopt 在场时优先出线，agentRootSwitch 不再被借用", async () => {
+    process.env[KEY] = "/w/last-used";
+    const calls: string[] = [];
+    const driver = {
+      agentRootSwitch(path: string) {
+        calls.push(`switch:${path}`);
+        return Promise.resolve({ applied: true, queued: false });
+      },
+      bootRootAdopt(path: string) {
+        calls.push(`adopt:${path}`);
+        return Promise.resolve({ applied: true, queued: false });
+      },
+    };
+    await adoptBootWorkspace(driver as never, process.env[KEY], "/w/desktop-workspace");
+    expect(calls).toEqual(["adopt:/w/last-used"]);
+  });
+
+  it("P0-4 — bootRootAdopt 拒绝（路径失效/busy）→ 静默回落 boot 根，绝不抛（同款纪律）", async () => {
+    process.env[KEY] = "/w/deleted-dir";
+    const calls: string[] = [];
+    const driver = {
+      agentRootSwitch(path: string) {
+        calls.push(`switch:${path}`);
+        return Promise.resolve({ applied: true, queued: false });
+      },
+      bootRootAdopt(path: string) {
+        calls.push(`adopt:${path}`);
+        return Promise.reject(new Error("no such directory: /w/deleted-dir"));
+      },
+    };
+    await expect(adoptBootWorkspace(driver as never, process.env[KEY], "/w/desktop-workspace")).resolves.toBeUndefined();
+    expect(calls).toEqual(["adopt:/w/deleted-dir"]);
+  });
 });

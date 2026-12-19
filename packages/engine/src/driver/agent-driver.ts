@@ -14,7 +14,7 @@ import { open, readFile, readdir, realpath, rename, stat, writeFile } from "node
 import { basename, dirname, extname, join, relative, sep } from "node:path";
 import { randomUUID } from "node:crypto";
 import { runAgentLoop, observeRun, createOtlpExporterFromEnv, resolveWorkspacePath, repairOrphanedToolCalls, parseTodoBoard, estimateTokens, estimateTokensBreakdown, toModelToolDefinition, createJsonlSessionStore, applySummaryMarkers, applyLatestSummaryWindow, manualCompact, compactionRetentionFor, compactionOpportunity, resolveCompactionThresholdTokens, planCompaction, classifyCacheClock, usagePrefixFingerprint, shouldTrustUsage, chainForTurn, commonPrefixLength, listBranchLeaves, nodeKey, renderBranchTree, activeBranchLeafKey, resumeChain, SUMMARY_MARKER, replaceSystemPrompt, sessionLeaseBoxFor, SESSION_ID_RE, readStateEntry, isValidImageBlock, isValidFileBlock, clearTier, isQuotaParkError, createStreamPreemptChannel, microcompact, cumulativeModifiedFiles, activeToolsOf, goalTokensTotal, StopCoordinator, persistentShellRuntime, DEFAULT_TODO_STALE_INTERVAL_TURNS, DEFAULT_TODO_STALE_COOLDOWN_TURNS } from "@wudao-org/core"
-import type { AgentHooks, AgentMessage, AgentState, FileHistory, IdentifiedOutputDelta, LoopEvent, LoopOptions, ModelClient, NotificationKind, PermissionDecision, ReadStateTable, SessionLeaseBox, SessionStartSource, Terminal, Tool, ImageBlock, FileBlock, SpoofInspection, RosterPluginAgent, StreamPreemptChannel, WorldState } from "@wudao-org/core";
+import type { AgentHooks, AgentMessage, AgentState, FileHistory, IdentifiedOutputDelta, LoopEvent, LoopOptions, ModelClient, NotificationKind, PermissionDecision, ReadStateTable, SessionEntry, SessionLeaseBox, SessionStartSource, Terminal, Tool, ImageBlock, FileBlock, SpoofInspection, RosterPluginAgent, StreamPreemptChannel, WorldState } from "@wudao-org/core";
 import { renderTurnDiff } from "../services/turn-diff-render.js";
 import { truncate, formatCompactedLine, modelLabel, RESULT_PREVIEW_CHARS } from "../services/log.js";
 // ω99-41: streaming deltas accumulate in chunk buffers (linear) and fold into
@@ -36,9 +36,11 @@ import { withSnapshotCapture, snapshotIndexFromEntries, latestAfterShaByPath, sh
 // ——settle 缝把足迹 merge 进 changes（cmd 归因标记）+ command_footprint 泛型
 // 条目；读侧回放（changes[].cmd 的 resume 重建）在 resume.ts 的白名单。
 import { withCommandFootprint, type CommandFootprint } from "../services/cmd-footprint.js";
+// 用户报障 12-18（方案C）: shell-only 轮收据文本收敛——目录分布摘要纯函数
+// （changes 载荷零改动，文本只是展示摘要）。
+import { cmdChangeSummaryText } from "../services/cmd-receipt.js";
 import { buildPlanPrompt, buildPlanRevisionPrompt, buildPlanExecutionPrompt, parsePlanReviewInput, createTodoBoardSource, PLAN_REVIEW_HINT, appendPlanApprovalTrace } from "../services/plan.js";
 import { modeLabel, type Mode } from "../services/permission.js";
-import { readGlobalSettings, saveGlobalSettings } from "../services/settings-layer.js";
 // ω99-56 — the file-edits approval gate (deslop): a pure helper module over
 // the permission pipeline's own receipt machinery (see approval-gate.ts).
 import { createApprovalGateState } from "../services/approval-gate.js";
@@ -259,7 +261,7 @@ export type {
   HistoryEntry, LiveState, RuleGate, PendingPermission, FileTreeEntry, FileTreeResult,
   FileReadResult, FileWriteResult, FileRevertResult, BranchLeaf, MemoryEntryMirror,
   CtxInfoResult, PanelRootSetResult, AgentRootStatusResult, AgentRootSwitchResult,
-  DriverStatus, DriverPersonaContext, AgentDriverOptions, SessionAnatomyResult,
+  ContextRootSetResult, DriverStatus, DriverPersonaContext, AgentDriverOptions, SessionAnatomyResult,
 } from "./types.js";
 export type { SubmitOutcome, DriverExtensionSwap, ResumeOutcome, AgentDriver } from "./contract.js";
 export { notePreview, formatMs, formatRunStats } from "./format.js";
@@ -267,7 +269,7 @@ export { modeSteeringNote } from "./mode-steering.js";
 import type {
   HistoryEntry, LiveState, RuleGate, PendingPermission, FileTreeEntry, FileTreeResult, MemoryEntryMirror,
   FileReadResult, FileWriteResult, FileRevertResult, BranchLeaf, CtxInfoResult,
-  PanelRootSetResult, AgentRootStatusResult, AgentRootSwitchResult, DriverStatus,
+  PanelRootSetResult, AgentRootStatusResult, AgentRootSwitchResult, ContextRootSetResult, DriverStatus,
   DriverPersonaContext, AgentDriverOptions, SessionAnatomyResult,
 } from "./types.js";
 import type { SubmitOutcome, DriverExtensionSwap, ResumeOutcome, AgentDriver } from "./contract.js";
@@ -303,6 +305,12 @@ import { buildPersistence, type PersistenceCore, type PersistenceSessionIo } fro
 import { buildLanes, type LanesCore } from "./lanes.js";
 // 内核架构弧 P3 T3.5 —— 斜杠命令族外提件（纯搬家）。
 import { buildCommands, type CommandsCore } from "./commands.js";
+// 用户裁定 12-19（会话级状态架构收敛）—— SessionRuntime：模型/强度/护盾/
+// 活根的会话级持有者 + JSONL 重放纯函数（换 sessionId 的统一换入缝消费）。
+import {
+  replaySessionModelLive, replaySessionMode, sessionRootFromEntries,
+  type SessionRuntime, type SessionRuntimeFields,
+} from "./session-runtime.js";
 
 export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
   // Runtime-mutable truth (the hook's refs). The snapshot objects handed out
@@ -396,18 +404,60 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
   // session store keep reading o.workspaceRoot; the agent-root switch is B2's
   // own op). fileTree/fileRead resolve every path against this root.
   let panelRoot = opts.workspaceRoot ?? process.cwd();
-  // workspace-ux B2: the agent's SWITCHABLE workspace root — what the builtin
-  // file tools resolve against, where shell runs, and what this
-  // driver's file-shaped reads (diff previews, git-risk warnings, /init's
-  // AGENTS.md probe) use. Starts at opts.workspaceRoot (cwd when absent) and
-  // moves ONLY through agentRootSwitch — idle immediately, busy at the run's
-  // settle seam (see pendingAgentRoot). o.workspaceRoot stays the SESSION
-  // anchor (the JSONL store, spill, settings/memory writes) — the workspace
-  // root is not a session concept, so the switch never touches any of those.
-  let agentWorkspaceRoot = opts.workspaceRoot ?? process.cwd();
-  // 138 续：boot 根的只读镜像（会话锚；agentWorkspaceRoot 会随切换走，这
-  // 个不跟——agentRootStatus 的 bootRoot 字段读它）。
-  const bootRoot = agentWorkspaceRoot;
+  // 用户裁定 12-19（会话级状态架构收敛）—— activeSession：会话级可变状态
+  // 的唯一持有者（与消息同生命周期；见 driver/session-runtime.ts 头注）。
+  // 模型/强度/护盾/活根收进一个对象，换 sessionId（resume/loadHistory 采纳、
+  // /clear 轮换）只经 setSessionId→swapSessionRuntime **整个换掉**——「消息
+  // 每次只发当前会话，模型/工作空间一样」。boot 默认是只读基线
+  // （bootModelLive/bootMode/bootRoot，构造时快照——任何切换发生前的启动
+  // 默认）。字段写（/model //effort /provider /setMode /worktree 确认卡）只
+  // 写当前会话的 activeSession + 落对应 JSONL 条目——绝不写回 boot 基线。
+  // sessionId（id 权威，有自己的轮换漏斗）与 activeSession.id 在 swap 缝
+  // 一起盖印，结构上不分离。
+  let sessionId = opts.sessionId ?? newSessionId();
+  let activeSession: SessionRuntime = {
+    id: sessionId,
+    // workspace-ux B2: the agent's SWITCHABLE workspace root — what the
+    // builtin file tools resolve against, where shell runs, and what this
+    // driver's file-shaped reads (diff previews, git-risk warnings, /init's
+    // AGENTS.md probe) use. Starts at opts.workspaceRoot (cwd when absent)
+    // and moves ONLY through agentRootSwitch / session swaps — idle
+    // immediately, busy at the run's settle seam (see pendingAgentRoot).
+    // o.workspaceRoot stays the SESSION anchor (the JSONL store, spill,
+    // settings/memory writes) — the workspace root is not a session-store
+    // concept, so the switch never touches any of those.
+    agentWorkspaceRoot: opts.workspaceRoot ?? process.cwd(),
+    // M55 §B7 (/model, /effort): the live model-state overlay（同 provider 的
+    // /model 与 /effort 落这里；/provider 重建换整个对象）。0.3.31：必须从
+    // 解析后的配置起播（sessionMeta），不能空——空 provider 位会让 /model
+    // 的跨 provider 守卫敞开（kimi-400）。
+    modelLive: { ...opts.sessionMeta },
+    // 护盾档（P0-5 起 setMode 只写本会话；boot 链=CLI 旗标 > 持久默认档 >
+    // "workspace"，session.ts 解析后传入）。
+    mode: opts.mode ?? "workspace",
+  };
+  // 138 续：boot 根的只读镜像（会话锚；活根会随切换走，这个不跟——
+  // agentRootStatus 的 bootRoot 字段读它）。
+  const bootRoot = activeSession.agentWorkspaceRoot;
+  // 用户裁定 12-19（护盾=会话级）——mode 的 boot 基线（构造时快照）：换
+  // sessionId 无记录回落它，不是「保持上一个会话翻到的档」。
+  const bootMode: Mode = activeSession.mode;
+  // 用户裁定 12-19（所有输入框设置=会话级）——activeSession.modelLive 的 boot 基线：构造时
+  // 快照（任何切换发生前的启动默认）。换 sessionId 按会话自身条目逐位覆盖，
+  // 无记录回落它——绝不吃「上一个会话切到的值」（A 切 X → 打开 B：B 是
+  // 启动默认，不是 X）。
+  const bootModelLive: { readonly provider?: string; readonly model?: string; readonly effort?: string } = { ...activeSession.modelLive };
+  // P0-3 用户裁定 12-18（工作区=会话配置）——工作区**上下文根**：管**新会话
+  // 默认根**（新对话/clear 轮换落它：记账+活根；scope:"workspace" 过滤能力
+  // 也读它——追加裁定第三条后列表缺省恒全量，过滤职责只剩能力面）。boot 时
+  // =活根（既有行为等价）。P0-4 用户裁定 12-18（会话切根不牵动上下文）后，
+  // 唯二合法的变更缝：contextRootSet（chip 显式切上下文）与 boot-adopt
+  // （bootRootAdopt：桌面上次工作区/车道默认根）——确认卡 agentRootSwitch、
+  // /worktree enter/exit、排队收束**只移本会话的根，不再牵动它**（「A 会话
+  // 切换工作空间，不允许影响到其他会话」）；resume 重放也不动它（乙：打开
+  // 的 A 会话在 B 上下文下不被牵动）。有会话打开（state.messages 非空）时
+  // chip 切换不动活根——当前对话继续在它自己的绑定根跑工具。
+  let workspaceContextRoot = activeSession.agentWorkspaceRoot;
   // ω99-253: #3 — the branch face's cached read (declared with the
   // workspace-root family it belongs to). The VALUE rides DriverStatus
   // verbatim; the read itself runs at exactly three seams — boot (below,
@@ -425,7 +475,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     // agent root — the same root the 224 workspace anchor shows.
     if (o.workspaceRoot === undefined) return;
     const seq = ++gitBranchSeq;
-    void gitBranchReader(agentWorkspaceRoot).then(
+    void gitBranchReader(activeSession.agentWorkspaceRoot).then(
       (name) => {
         if (seq !== gitBranchSeq) return; // superseded by a later read
         if (name === gitBranch) return; // unchanged — no frame
@@ -474,8 +524,6 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       }
     })();
   };
-  let mode: Mode = opts.mode ?? "workspace";
-  let sessionId = opts.sessionId ?? newSessionId();
   // 125 项 1/项 2（codex 窗口链/WorldState 差分）— the session's window-chain
   // bookkeeping, rebuilt from the session entries at boot/resume (the
   // windowChainFromEntries 同族读取) and advanced at every compact boundary
@@ -510,8 +558,99 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       activeTools: activeToolsOf(state.messages),
     };
   };
+  // 用户裁定 12-19（会话级状态架构收敛）—— 会话运行时的**统一换入缝**：整个
+  // 换掉 activeSession（id 在此与 sessionId 盖印合一）。三件的落地副作用收在
+  // 这里（此前散在 resume 重放//clear 对齐/applyAgentRoot 三处，逐缝各自记得）：
+  // 活根 → agentRootBox（工具边界）+ FileChanged 重挂 + git 分支面重读 + 移动
+  // 才 emit（55233a47「chip 随会话根刷新」纪律：raw 串不等才发帧，值不变零帧）；
+  // 护盾 → landMode 的 record=false 臂（emit+ω99-233 引导注记+M64-A peer tier
+  // 跟随；换入不重复落 mode_change 条目）。activeSession.modelLive 是纯叠加位，消费者惰性读。
+  // 字段写侧（/model //effort //provider //worktree 确认卡/setMode）不经过本缝
+  // ——它们写的是**当前**会话的字段（activeSession.X = …），语义不变。
+  const swapSessionRuntime = (fields: SessionRuntimeFields): { readonly rootMoved: boolean } => {
+    const prevRoot = activeSession.agentWorkspaceRoot;
+    const prevMode = activeSession.mode;
+    const prevModel = activeSession.modelLive;
+    const root = fields.agentWorkspaceRoot;
+    activeSession = { id: sessionId, ...fields };
+    // 活根落地（同值也不省略 box 对齐；watch/branch 面重读——resume 同款既有
+    // 纪律：根被解析过就重新对 footing，移动才发帧）。
+    if (agentRootBox !== undefined) agentRootBox.current = root;
+    armFileWatch(root);
+    refreshGitBranch();
+    // 护盾落地（同值零动作——peer tier/引导注记只随真变化走；landMode 自带
+    // emit）。
+    if (fields.mode !== prevMode) landMode(fields.mode, false);
+    // 状态帧闭环（异步自读重放的落地形）：根或模型身份（provider/model/
+    // effort 任一位）变化都要有自己的帧——getStatus 是 cache-then-serve，
+    // 不 emit 订阅者永远读旧快照（chip 停在旧值——55233a47 同族纪律）。
+    // 同值换入零帧（值不变零帧纪律 255 同形）。
+    const rootMoved = root !== prevRoot;
+    const modelMoved =
+      fields.modelLive.model !== prevModel.model
+      || fields.modelLive.provider !== prevModel.provider
+      || fields.modelLive.effort !== prevModel.effort;
+    if (rootMoved || modelMoved) emit();
+    return { rootMoved };
+  };
+  /** 同 id 链轮换（/switch 分支）的 keep 运行时：当前字段原样再换入——会话
+   * 没换，模型/护盾/活根保持（identity 换入：值不变 → 零帧零档位副作用）。 */
+  const currentSessionRuntime = (): SessionRuntimeFields => ({
+    modelLive: activeSession.modelLive,
+    agentWorkspaceRoot: activeSession.agentWorkspaceRoot,
+    mode: activeSession.mode,
+  });
+  /** 新会话（/clear 轮换、public setSessionId 采纳无重放）的 fresh 运行时：
+   * 模型/护盾回落启动默认（boot 基线），根落**上下文根**（P0-3 用户裁定
+   * 12-18：新对话默认根——用户当前 chip 选择，不继承上一会话的切根）。 */
+  const freshSessionRuntime = (): SessionRuntimeFields => ({
+    modelLive: { ...bootModelLive },
+    agentWorkspaceRoot: workspaceContextRoot,
+    mode: bootMode,
+  });
+  /** 采纳会话（loadHistory/resume 换 sessionId）的运行时：从会话自身条目重放
+   * （agent_root → MetaNote 残迹 → workspace_root 归属链 + model_change/
+   * thinking_level_change/mode_change，session-runtime.ts 的纯函数），无记录
+   * 回落启动默认 + 会话锚（P0-5：无记录回 bootRoot，不是进程级 contextRoot
+   * ——「B 上下文点开无记录老会话把活根拉到 B」的事故形就此关死）。
+   * entries 缺席=同步段先落无记录基线（调用侧的异步自读重放随后覆盖）。 */
+  const adoptedSessionRuntime = (
+    entries: readonly SessionEntry[] | undefined,
+    messages: readonly AgentMessage[],
+  ): SessionRuntimeFields => {
+    if (entries === undefined) {
+      return {
+        modelLive: { ...bootModelLive },
+        agentWorkspaceRoot: o.workspaceRoot ?? activeSession.agentWorkspaceRoot,
+        mode: bootMode,
+      };
+    }
+    const rootInfo = sessionRootFromEntries(entries, messages, { scanMessageNotes: agentRootBox !== undefined });
+    return {
+      modelLive: replaySessionModelLive(entries, bootModelLive),
+      agentWorkspaceRoot: rootInfo.root ?? o.workspaceRoot ?? activeSession.agentWorkspaceRoot,
+      mode: replaySessionMode(entries) ?? bootMode,
+    };
+  };
+  /** 采纳路（TUI 选卡 loadHistory 等——调用侧未持条目）的异步自读重放：读
+   * 会话自身 JSONL → 重建运行时 → id 未再轮换才换入（竞态守卫：读盘期间又
+   * 换了会话则弃置）。失败静默——保持无记录基线（与 resume 兜底同语义）。 */
+  const replaySessionRuntimeFromFile = (id: string): void => {
+    if (o.workspaceRoot === undefined && sessionStore === undefined) return;
+    void (async () => {
+      try {
+        const store = sessionStore ?? createJsonlSessionStore(join(o.workspaceRoot as string, ".wudao", "sessions"));
+        const entries = await store.loadSessionEntries(id);
+        if (sessionId !== id) return; // 读盘期间 id 已再轮换——弃置
+        if (entries.length === 0) return; // 零条目=全新会话——保持 fresh/无记录基线（P0-3 语义不被空文件覆盖）
+        swapSessionRuntime(adoptedSessionRuntime(entries, state.messages));
+      } catch {
+        /* best-effort — 无记录基线保持 */
+      }
+    })();
+  };
   // Every id change routes through here so the optional hook box never goes stale.
-  const setSessionId = (id: string): void => {
+  const setSessionId = (id: string, runtime?: SessionRuntimeFields): void => {
     sessionId = id;
     if (sessionIdBox !== undefined) sessionIdBox.current = id;
     // fix-round-1（Task 2 High，2f2e91aa 移植）：缓存状态快照不得活过 id 轮换。getStatus()
@@ -534,6 +673,12 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     // 三文件 spec §4.2: the guard is session-scoped — a fresh id starts
     // fresh (the adopted session's own runs re-trip it if pathological).
     compactionNoProgress.current = false;
+    // 用户裁定 12-19（会话级状态架构收敛）：id 轮换=会话边界——会话级三件
+    // （模型/护盾/活根）随 id **换血**。显式 runtime（loadHistory/resume 采纳
+    // 的重放/无记录基线）整体换入；缺省=新会话语义（/clear 轮换、public
+    // setSessionId）——回落启动默认（模型/护盾）+ 上下文根（新会话默认根），
+    // 绝不吃「上一个会话切到的值」。
+    swapSessionRuntime(runtime ?? freshSessionRuntime());
   };
   let lastPromptTokens = 0;
   // 弧 B1：报告时刻的前缀指纹（与 lastPromptTokens 同生命周期，run 边界不重置——报告值就是跨 run 有效的占用真相）
@@ -572,14 +717,8 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
   // surfaces therefore switch to their window faces. The next submit (or any
   // swap/resume) clears it.
   let rewoundCutKey: string | null = null;
-  // M55 §B7 (/model, /effort): the live model-state overlay (switches land
-  // here so /status and the bare listings reflect them even before the
-  // frontend's setOptions refresh arrives), and a switch parked while a run
-  // is in flight — applied at run settle, so it takes effect NEXT turn, never
-  // mid-run (a run's requests must stay provider-consistent).
-  let modelLive: { provider?: string; model?: string; effort?: string } = { ...opts.sessionMeta };
   let pendingModelApply: ModelSelection | null = null;
-  // 推理档三级配置 S4 (/language): the session language tier — modelLive's
+  // 推理档三级配置 S4 (/language): the session language tier — activeSession.modelLive's
   // twin. /language (or setLanguage) mutates it per-knob; the per-submit
   // seam re-folds resolveLanguagePreference(env, undefined, languageLive)
   // so the spec chain (ablation > session > settings/env) holds on EVERY
@@ -812,7 +951,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       skillHooksCompiled = buildConfiguredHooks(settings, {
         // workspace-ux B2: the overlay's hooks run where the agent runs —
         // the SWITCHABLE root (cwd fallback is identical to the old shape).
-        workspaceRoot: agentWorkspaceRoot,
+        workspaceRoot: activeSession.agentWorkspaceRoot,
         // M63-C R1: the FULL fire runtime — the overlay's payloads carry the
         // §2 common fields (incl. the live prompt_id), `if` gates on the
         // session mode, mcp_tool entries work, asyncRewake reaches the lane.
@@ -905,7 +1044,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
   // 泊车显示律（报障 2026-12-13「提示下一轮生效但界面不切」）的单值源：
   // busy 期切换停泊后，显示面立即显示停泊选择——显示 = 下一条请求将用什
   // 么；收束落地或被守卫丢弃时回正（丢弃路径本就有 notice，停泊槽清空后
-  // 两处消费方自动回落 modelLive）。effort 不 overlay：provider 泊车的
+  // 两处消费方自动回落 activeSession.modelLive）。effort 不 overlay：provider 泊车的
   // effort 重置在落地时才算得出；pendingModelApply 的 model/provider 可选
   // （effort-only 泊车两者皆空 → 显示面不动）。消费方有两处——状态帧
   // buildStatus 的 model 块与 TUI 状态行 snapshotForStatusline 的
@@ -925,12 +1064,22 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       queued: [...queued],
       boardProgress,
       ctxTokens,
-      mode,
+      mode: activeSession.mode,
       cachePercent,
       bg: bgPoll.get(),
       pendingPermission,
       planBoard,
       sessionId,
+      // P0 二修 12-18 —— 切根后侧栏列表的刷新信号源：当前 agent 根的镜像
+      // （applyAgentRoot/resume 重放都写 activeSession.agentWorkspaceRoot；idle 与排队落
+      // 地两条路都 emit）。web 盯它的跨帧变化 bump sessionsEpoch 重取——
+      // 修复前切根只换过滤根、列表不重拉，用户看到旧根的行。
+      agentRoot: activeSession.agentWorkspaceRoot,
+      // P0-3（12-18 工作区=会话配置）：上下文根镜像（新会话默认根/过滤能力
+      // 的读根——追加裁定第三条后列表恒全量，web 不再盯它重取）。与
+      // agentRoot 分离是正常态：chip 纯上下文切换只动它；resume/会话切换只
+      // 动 agentRoot。
+      contextRoot: workspaceContextRoot,
       // M45: read live from the sidecar instance (the same one the gate layer
       // classifies through) — every setGating poke rebuilds this snapshot.
       sidecar: o.sidecar !== undefined ? { checks: o.sidecar.checks(), breakerOpen: o.sidecar.breakerOpen() } : null,
@@ -938,21 +1087,21 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       // from the same source /model reads. Absent identity meta → null (the
       // web simply hides the clickable segment).
       model:
-        pendingLabel === undefined && modelLive.model === undefined && o.statusline === undefined
+        pendingLabel === undefined && activeSession.modelLive.model === undefined && o.statusline === undefined
           ? null
           : {
             // 泊车显示律：label/provider 停泊选择优先（见 buildStatus 头注）。
-            label: pendingLabel ?? modelLive.model ?? o.statusline?.model ?? "unset",
+            label: pendingLabel ?? activeSession.modelLive.model ?? o.statusline?.model ?? "unset",
             // The live switch state first; the frontend's statusline meta is
-            // the fallback until the first switch rewrites modelLive.
-            ...(pendingProv !== undefined || modelLive.provider !== undefined || o.statusline?.provider !== undefined
-              ? { provider: pendingProv ?? modelLive.provider ?? o.statusline?.provider }
+            // the fallback until the first switch rewrites activeSession.modelLive.
+            ...(pendingProv !== undefined || activeSession.modelLive.provider !== undefined || o.statusline?.provider !== undefined
+              ? { provider: pendingProv ?? activeSession.modelLive.provider ?? o.statusline?.provider }
               : {}),
             // S5: the session-effective effort rides the same block (absent
             // when neither a switch nor boot meta set one — the env tier
             // stays settingsStatus's to report).
-            ...(modelLive.effort !== undefined && modelLive.effort !== ""
-              ? { effort: modelLive.effort }
+            ...(activeSession.modelLive.effort !== undefined && activeSession.modelLive.effort !== ""
+              ? { effort: activeSession.modelLive.effort }
               : {}),
             choices: (o.availableModels ?? availableModels()).map((c) => ({
               provider: c.provider,
@@ -1209,7 +1358,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
   // 「进 auto」契约常量——首问即带契约，无需等切换；resume 到 auto 档会话
   // 同享（resume 重建 driver 时 opts.mode 即该档——行为正确非边界）。
   // /clear 随队列一起清（M80 pre-clear 纪律：排队注记是 pre-clear 上下文）。
-  if (mode === "auto") metaNotes.push({ text: AUTO_MODE_CONTRACT, source: "权限档位" });
+  if (activeSession.mode === "auto") metaNotes.push({ text: AUTO_MODE_CONTRACT, source: "权限档位" });
   const prober: ExternalChangeProber | null =
     opts.readState !== undefined && opts.workspaceRoot !== undefined
       ? createExternalChangeProber({
@@ -1287,7 +1436,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     get busy() { return busy; },
     get pendingPermission() { return pendingPermission; },
     set pendingPermission(v) { pendingPermission = v; },
-    get agentWorkspaceRoot() { return agentWorkspaceRoot; },
+    get agentWorkspaceRoot() { return activeSession.agentWorkspaceRoot; },
     get initRun() { return initRun; },
     get planRun() { return planRun; },
     approvalGate,
@@ -1604,7 +1753,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       const retention = compactionRetentionFor(o.tools);
       // ω-1b: the loop-level generic large-result backstop. The spill anchor
       // follows o.workspaceRoot — the SESSION anchor the store/spill/settings
-      // writes already read (NOT agentWorkspaceRoot, which the B2 switch can
+      // writes already read (NOT activeSession.agentWorkspaceRoot, which the B2 switch can
       // move mid-session). Absent anchor → backstop off (resolver contract).
       const genericShaping = resolveGenericShapingRuntime(
         o.workspaceRoot !== undefined ? join(o.workspaceRoot, ".wudao", "spill", sessionId) : undefined,
@@ -1652,9 +1801,9 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
         // requests (admission clips keep ownership).
         outputLimitRecovery: {
           // 0.5.7 — 分级阶梯优先（GLM: 48k→64k→96k→128k），单档兜底。
-          ...(providerPort().outputEscalationLadderFor(modelLive.provider) !== undefined
-            ? { ladder: providerPort().outputEscalationLadderFor(modelLive.provider) }
-            : { escalateTo: providerPort().outputLimitEscalateFor(modelLive.provider) }),
+          ...(providerPort().outputEscalationLadderFor(activeSession.modelLive.provider) !== undefined
+            ? { ladder: providerPort().outputEscalationLadderFor(activeSession.modelLive.provider) }
+            : { escalateTo: providerPort().outputLimitEscalateFor(activeSession.modelLive.provider) }),
         },
         gates: plan ? { ...(o.gates ?? {}), plan: true } : o.gates,
         // M53 §5: the --no-loop-safety ablation seam (core stays env-free).
@@ -1677,7 +1826,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
                 // compactionNoProgress above) — cross-run by construction.
                 noProgressGuard: compactionNoProgress,
                 // 借鉴弧 B1：压缩经济学定价（catalog > env > 缺省；显式值优先）。
-                ...(o.compaction.cachePricing === undefined ? { cachePricing: resolveSessionCachePricing(modelLive.provider, modelLive.model ?? o.model.modelId) } : {}),
+                ...(o.compaction.cachePricing === undefined ? { cachePricing: resolveSessionCachePricing(activeSession.modelLive.provider, activeSession.modelLive.model ?? o.model.modelId) } : {}),
                 classifySkillRead: createSkillReadClassifier(o.skills ?? []),
                 // 调研引入弧 A3 (prime #3685 形): 压缩时刻的未完成工作快照 —
                 //  运行中子代理（registry）+ 后台化工具任务（detach lane）+
@@ -1718,13 +1867,13 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
                 // ω99-245: #9 — THIS read is the effort window PIN (codex
                 // session/reasoning_effort.rs 四转移的本地形态): ①变更=轮界
                 // 事件（运行中 /effort 只停泊 pendingModelApply，收束才落地）；
-                // ②本 read = 采样建 pin——run 内 modelLive 不再变，采样与压缩
+                // ②本 read = 采样建 pin——run 内 activeSession.modelLive 不再变，采样与压缩
                 // 共用同一快照；③压缩只读快照绝不写状态（摘要失败走静态回退，
                 // pin 与停泊双存活——R4 失败路径钉）；④收束落地后下一 run 重
                 // 读 = 重建基线。空闲 /compact 读 live 值是正确面：无采样窗口
                 // 打开，用户最新意图即基线（裁定见 omega99-245 报告 §一）。
-                ...(o.compaction.reasoningEffort === undefined && modelLive.effort !== undefined && modelLive.effort !== ""
-                  ? { reasoningEffort: modelLive.effort }
+                ...(o.compaction.reasoningEffort === undefined && activeSession.modelLive.effort !== undefined && activeSession.modelLive.effort !== ""
+                  ? { reasoningEffort: activeSession.modelLive.effort }
                   : {}),
                 // 125 项 1（codex 窗口链）: the rotation identity — read at run
                 // start (baseWindowCount = boundaries landed so far, this
@@ -1760,8 +1909,8 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
         // it as persistence-only metadata, so cache-report can attribute an
         // effort-switch cold turn later. Same read-at-run-start rule and
         // same guard as the compaction thread above (empty = unset).
-        ...(modelLive.effort !== undefined && modelLive.effort !== ""
-          ? { effortSent: modelLive.effort }
+        ...(activeSession.modelLive.effort !== undefined && activeSession.modelLive.effort !== ""
+          ? { effortSent: activeSession.modelLive.effort }
           : {}),
         signal: ac.signal,
         // M63-C §3: the skill-position overlay composes OVER the configured
@@ -1850,7 +1999,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
           if (!catalogBoundary) return;
           catalogBoundary = false;
           if (o.workspaceRoot !== undefined) {
-            const fresh = await refreshLiveSkillsAt(agentWorkspaceRoot ?? o.workspaceRoot,
+            const fresh = await refreshLiveSkillsAt(activeSession.agentWorkspaceRoot ?? o.workspaceRoot,
               o.configChangeSkills === undefined ? undefined : () => o.configChangeSkills!.decide("skills", o.configChangeSkills!.path));
             if (fresh !== undefined) o = { ...o, skills: fresh };
           }
@@ -1990,13 +2139,13 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       // ω99-86 (53 停泊债清偿): arm the live-effort box for THIS run — the
       // task tool's spawn site reads box.get() so every child dispatched
       // inside the run carries the SAME current effort level this run's own
-      // requests/trail carry (modelLive.effort, read through the closure at
+      // requests/trail carry (activeSession.modelLive.effort, read through the closure at
       // spawn time — a mid-run setter change stays live for later spawns of
       // the same run, exactly like the loopOptions seam above). Cleared at
       // the run's finally seam (below) so an idle-period spawn reads an
       // unarmed slot — the documented 79-style degradation.
       if (o.effortLiveBox !== undefined) {
-        o.effortLiveBox.get = () => modelLive.effort;
+        o.effortLiveBox.get = () => activeSession.modelLive.effort;
       }
       // M49 §2: the run's review trigger facts — tool-call count and success
       // (interrupted / aborted / errored runs never spawn a review).
@@ -2306,7 +2455,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
                 // stashes toolMeta in time for the preview entry.
                 // workspace-ux B2: the diff preview resolves from the LIVE
                 // agent root — the same boundary write_file itself uses.
-                const existing = await readExistingForDiff(agentWorkspaceRoot, ev.input);
+                const existing = await readExistingForDiff(activeSession.agentWorkspaceRoot, ev.input);
                 if (existing !== undefined) {
                   appendHistory({
                     kind: "edit",
@@ -2951,7 +3100,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
               } else {
                 // workspace-ux B2: /init's overwrite probe reads the LIVE agent
                 // root (that is where the draft would land).
-                const hasExisting = o.workspaceRoot !== undefined && hasExistingAgentsMd(agentWorkspaceRoot);
+                const hasExisting = o.workspaceRoot !== undefined && hasExistingAgentsMd(activeSession.agentWorkspaceRoot);
                 initDraft = { content: draft, hasExisting };
                 appendHistory({ kind: "notice", text: formatInitPreview({ draft, hasExisting }) });
               }
@@ -3056,8 +3205,10 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
             }
             // ω99-319: shell-only 轮的收据文本（netFiles 空时 netRender.text 为
             // ""——给非空替代行；收益语，不写实现术语）。
+            // 用户报障 12-18（方案C）：收据文本收敛——目录分布摘要，文件名
+            // 永不平铺（完整清单在 changes 载荷，改动面板照旧消费）。
             const receiptText =
-              netFiles.length > 0 ? netRender.text : `命令改动 ${fpRows.size} 文件：${[...fpRows.keys()].join(" · ")}`;
+              netFiles.length > 0 ? netRender.text : cmdChangeSummaryText([...fpRows.keys()]);
             appendHistory({
               kind: "notice",
               text: receiptText,
@@ -3323,7 +3474,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
             if (pendingAgentRoot !== null) {
               const pendingRoot = pendingAgentRoot;
               pendingAgentRoot = null;
-              if (!(await sameAgentRoot(pendingRoot.path, agentWorkspaceRoot))) {
+              if (!(await sameAgentRoot(pendingRoot.path, activeSession.agentWorkspaceRoot))) {
                 await applyAgentRoot(pendingRoot.path, pendingRoot.extRescan);
               }
               // P1-7 (96 队列): the /worktree op parked WITH this switch
@@ -3497,6 +3648,33 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     };
   };
 
+  // 用户裁定 12-19（所有输入框设置=会话级）——护盾档的统一落地面：setMode
+  // （用户切换，record=true）与 resume 重放（restoreMode 缝，record=false）
+  // 共用同一纪律（变量+emit+ω99-233 引导注记+M64-A peer tier 跟随）。写侧：
+  // 切换落 mode_change 条目（append-only，与 model_change 同族的
+  // record-where-it-happened——读侧 resume 重放扫最后一条）；重放不重复记账。
+  // best-effort——条目写失败不回滚（本会话档位已生效，仅下次 resume 回落
+  // 启动默认）。P0-5 语义保持：全局 defaultMode 零写入（设置页是唯一写口）。
+  const landMode = (next: Mode, record: boolean): void => {
+    const prev = activeSession.mode;
+    activeSession.mode = next;
+    emit();
+    // ω99-233: 进/出 auto 的模型侧引导（见 modeSteeringNote 注记）——
+    // 追加语义（append-only、随下次首个模型调用单次冲刷），M24 零代价；
+    // 不进 appendHistory notice（UI 已有 modechip 示档）。
+    const note = modeSteeringNote(next, prev);
+    if (note !== null) metaNotes.push({ text: note, source: "权限档位" });
+    // M64-A fix: the peer tier follows the LIVE mode (the classification
+    // matrix and the registry entry both) — shift+tab flips it for every
+    // driver-based frontend.
+    void o.peer?.setTier(next === "auto" ? "bypass" : "normal").catch(() => {});
+    if (record && o.workspaceRoot !== undefined) {
+      const store = sessionStore ?? createJsonlSessionStore(join(o.workspaceRoot as string, ".wudao", "sessions"));
+      void store.appendEntry(sessionId, { type: "mode_change", data: { mode: next, at: new Date().toISOString() } })
+        .catch(() => { /* best-effort：本会话档位已生效，仅 resume 重放回落启动默认 */ });
+    }
+  };
+
   // 内核架构弧 P3 T3.3 —— 会话存取/恢复/压缩触发族外提至
   // driver/persistence.ts（纯搬家：/rewind /compact /edit /tree /switch
   // 命令面、loadHistory/resume/continueSession/会话清单与回收站、压缩恢复
@@ -3506,9 +3684,20 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     get sessionId() { return sessionId; },
     get state() { return state; },
     get busy() { return busy; },
-    get modelLive() { return modelLive; },
-    get agentWorkspaceRoot() { return agentWorkspaceRoot; },
-    set agentWorkspaceRoot(v) { agentWorkspaceRoot = v; },
+    get modelLive() { return activeSession.modelLive; },
+    // 用户裁定 12-19（会话级状态架构收敛）——会话运行时的换入缝三件：换
+    // sessionId 的统一入口（loadHistory/resume 采纳经 setSessionId(runtime)
+    // 内部走 swap；这里暴露给 persistence 的是采纳路的构建/自读/换入面）。
+    // 旧的单字段 setter（modelLive/agentWorkspaceRoot）与 restoreMode/
+    // bootModelLive/bootMode 随重放块收敛退役——写侧只写当前会话的字段。
+    swapSessionRuntime,
+    currentSessionRuntime,
+    adoptedSessionRuntime,
+    replaySessionRuntimeFromFile,
+    get agentWorkspaceRoot() { return activeSession.agentWorkspaceRoot; },
+    // scope:"workspace" 过滤能力与 resume 无记录回落读它。
+    // 列表过滤根与 resume 无记录回落读它。
+    get workspaceContextRoot() { return workspaceContextRoot; },
     get compactionAbort() { return compactionAbort; },
     set compactionAbort(v) { compactionAbort = v; },
     get driverObj() { return driverObj; },
@@ -3710,7 +3899,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     set personaManualLayerOn(v) { personaManualLayerOn = v; },
     personaRecordChainRef: { get chain() { return personaRecordChain; }, set chain(v) { personaRecordChain = v; } },
     get applyAgentRoot() { return applyAgentRoot; },
-    get agentWorkspaceRoot() { return agentWorkspaceRoot; },
+    get agentWorkspaceRoot() { return activeSession.agentWorkspaceRoot; },
   };
   const {
     memoryAuditStore, memoryListFn, memoryDecideFn, memoryEditFn, runSkillFork,
@@ -3730,8 +3919,8 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       validateProviderName, providerRows, formatProviderList, recordProviderChange,
       envOnlyProviderResolver, borrowedKeyPoolNote, PROVIDER_SWITCH_CACHE_NOTE,
     },
-    get modelLive() { return modelLive; },
-    set modelLive(v) { modelLive = v; },
+    get modelLive() { return activeSession.modelLive; },
+    set modelLive(v) { activeSession.modelLive = v; },
     get pendingModelApply() { return pendingModelApply; },
     set pendingModelApply(v) { pendingModelApply = v; },
     get pendingProviderApply() { return pendingProviderApply; },
@@ -3899,7 +4088,22 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
         }
         const from = sessionId;
         clearConversation();
+        // P0-3 用户裁定 12-18（工作区=会话配置）：新对话默认落**上下文根**——
+        // 轮换点把活根对齐 workspaceContextRoot（新段的归属记账由
+        // pendingRootSegment 延迟到首条 user 轮落 workspace_root=活根，同值）。
+        // 用户裁定 12-19（会话级状态架构收敛）：轮换=换 sessionId——setSessionId
+        // 缺省 runtime 即 fresh 运行时（模型/强度/护盾回落启动默认 + 根落上下
+        // 文根），整个换掉 activeSession；本块只剩人可见/模型可见的两条回执
+        // （移动才发——symlink 同目录形的冗余迁移不值一条噪音回执）。移动走
+        // 统一换入缝的同步 footing（box/watch/branch + <workspace_changed>
+        // MetaNote——新会话首次模型调用的诚实工作目录告知，M24 前缀纪律：投
+        // 影通道，永不落盘）。contextRoot 本身不动（用户的上下文不随轮换漂移）。
+        const prevRoot = activeSession.agentWorkspaceRoot;
         setSessionId(newSessionId());
+        if (activeSession.agentWorkspaceRoot !== prevRoot) {
+          appendHistory({ kind: "notice", text: `工作区上下文已随新会话切换 → ${basename(activeSession.agentWorkspaceRoot)} (${activeSession.agentWorkspaceRoot})` });
+          metaNotes.push({ text: `<workspace_changed path="${activeSession.agentWorkspaceRoot}">`, source: "工作区变更" });
+        }
         // 前缀账本（评审修 3）：/clear = 整段历史替换 + 轮换——声明
         // history_rewrite 并重置主链（下一调用回到 first/session_start）。
         o.prefixLedger?.declare("history_rewrite");
@@ -4058,7 +4262,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       case "status": {
         // M55 §B7: the live overlay (initial sessionMeta + any /model //effort
         // switches) — /status shows what the NEXT request will carry.
-        const meta = modelLive;
+        const meta = activeSession.modelLive;
         const keySnapshot = o.statusline?.keys?.snapshot();
         appendHistory({
           kind: "notice",
@@ -4066,7 +4270,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
             version: VERSION,
             provider: meta.provider,
             model: meta.model,
-            mode: modeLabel(mode),
+            mode: modeLabel(activeSession.mode),
             sessionId,
             ctx: ctxTokens === null ? null : { used: ctxTokens.used, window: ctxTokens.window },
             ...(keySnapshot !== undefined ? { keys: keySnapshot } : {}),
@@ -4102,7 +4306,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
               const agg = aggregateCostLedger(readCostLedger(root));
               let balance: WalletBalanceOutcome | undefined;
               try {
-                balance = await fetchWalletBalance({ provider: modelLive.provider });
+                balance = await fetchWalletBalance({ provider: activeSession.modelLive.provider });
               } catch (err) {
                 balance = { balanceError: err instanceof Error ? err.message : String(err) };
               }
@@ -4197,13 +4401,13 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
             // P1-7: the review reads the tree the agent works in — the LIVE
             // operation root (a /worktree enter must review the worktree's
             // diff, not the original repo's).
-            const diff = await collectUncommittedDiff(createGitFn(agentWorkspaceRoot));
+            const diff = await collectUncommittedDiff(createGitFn(activeSession.agentWorkspaceRoot));
             if (!diff.repo) {
               appendHistory({ kind: "notice", text: `（${security ? "安全审查" : "审查"}不可用——不是 git 仓库）` }); // ω99-166c-iv: #18
               return;
             }
             if (!hasReviewableContent(diff)) {
-              appendHistory({ kind: "notice", text: formatNoDiffNotice(agentWorkspaceRoot) });
+              appendHistory({ kind: "notice", text: formatNoDiffNotice(activeSession.agentWorkspaceRoot) });
               return;
             }
             if (busy) {
@@ -4378,7 +4582,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
           appendHistory({ kind: "notice", text: "（export 不可用——无工作区）" }); // ω99-166d-ii: #25（括号 notice 族中文化）
           return "notice";
         }
-        const meta = modelLive;
+        const meta = activeSession.modelLive;
         void prepareExport({
           workspaceRoot: o.workspaceRoot,
           sessionId,
@@ -4414,7 +4618,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
         // P1-7: /init's probe reads the LIVE operation root — a worktree
         // enter means the draft targets the worktree's tree.
         return submitCore(
-          buildInitPrompt({ workspaceRoot: agentWorkspaceRoot, hasExisting: hasExistingAgentsMd(agentWorkspaceRoot) }),
+          buildInitPrompt({ workspaceRoot: activeSession.agentWorkspaceRoot, hasExisting: hasExistingAgentsMd(activeSession.agentWorkspaceRoot) }),
           false,
         );
       }
@@ -4534,7 +4738,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
           if (review?.kind === "approve") {
             const d = initDraft;
             initDraft = null;
-            void applyInitDraft({ workspaceRoot: agentWorkspaceRoot, draft: d.content })
+            void applyInitDraft({ workspaceRoot: activeSession.agentWorkspaceRoot, draft: d.content })
               .then((r) => appendHistory({ kind: "notice", text: r.notice }))
               .catch((err) => {
                 appendHistory({ kind: "notice", text: `⚠️ /init 写入失败：${err instanceof Error ? err.message : String(err)}` }); // ω99-166c-i: #30 failed 回执中文化（write→写入；/init 斜杠 token 原样；err 三元原样）。
@@ -4613,7 +4817,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     queueRef,
     systemSteerQueue,
     metaNotes,
-    get modelLive() { return modelLive; },
+    get modelLive() { return activeSession.modelLive; },
     get lastPromptTokens() { return lastPromptTokens; },
     set lastPromptTokens(v) { lastPromptTokens = v; },
     get lastUsageFingerprint() { return lastUsageFingerprint; },
@@ -4713,16 +4917,27 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
   // recents record is best-effort, same discipline as panelRootSet. o.workspaceRoot
   // (the SESSION anchor) is deliberately NOT written.
   const agentRootBox = opts.agentRootBox;
-  const applyAgentRoot = async (path: string, extRescan = false): Promise<void> => {
-    agentWorkspaceRoot = path;
+  const applyAgentRoot = async (path: string, extRescan = false, contextAdopt = false, bootAdopt = false): Promise<void> => {
+    activeSession.agentWorkspaceRoot = path;
+    // P0-4 用户裁定 12-18（会话切根不牵动上下文）：上下文根**只**随两类缝动
+    // ——contextRootSet（chip 显式切上下文：contextAdopt 臂）与 boot-adopt
+    // （bootRootAdopt 通道：桌面上次工作区/车道默认根，boot 时=活根的既有行
+    // 为等价）。确认卡 agentRootSwitch//worktree 只移本会话的根——「A 会话切
+    // 换工作空间，不允许影响到其他会话」：新会话默认空间保持用户原上下文。
+    // resume 重放不经过本缝（列表/上下文留在用户的上下文——乙）。
+    if (contextAdopt || bootAdopt) workspaceContextRoot = path;
     if (agentRootBox !== undefined) agentRootBox.current = path;
-    armFileWatch(agentWorkspaceRoot);
+    armFileWatch(activeSession.agentWorkspaceRoot);
     // 138（2026-11-03 用户报障「岔开会话后工作目录没带过去」）：根切换落
     // 一条 agent_root 会话条目——MetaNote 是纯投影（M24 前缀纪律，永不落
     // 盘），此前 resume 扫消息链找 <workspace_changed> 是死路：条目不在消
     // 息里，岔轮/恢复永远回落 boot 根。append-only JSONL 不受压缩改写，
     // 最后一条 agent_root 就是会话的当前根。best-effort：写失败不挡切换。
-    if (o.workspaceRoot !== undefined) {
+    // P0-3（12-18 工作区=会话配置）：contextAdopt（空对话的 chip 切换）不落
+    // agent_root——空会话的归属由首条 user 轮的延迟记账（workspace_root=活根）
+    // 在**创建时**定格；agentRootSwitch（确认卡）//worktree/boot-adopt
+    // （bootRootAdopt）的显式改绑照旧落 agent_root（138 的重放真相源）。
+    if (o.workspaceRoot !== undefined && !contextAdopt) {
       void (sessionStore ?? createJsonlSessionStore(join(o.workspaceRoot, ".wudao", "sessions")))
         .appendEntry(sessionId, { type: "agent_root", data: { path, at: new Date().toISOString() } })
         .catch(() => { /* best-effort — the switch itself already landed */ });
@@ -4731,7 +4946,15 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     // must not fail the switch — but it is AWAITED so the op's receipt
     // implies the row landed (the switcher menu reads it right after).
     await recordRecentWorkspace(path).catch(() => undefined);
-    appendHistory({ kind: "notice", text: `agent 工作目录已切换 → ${basename(path)} (${path})` });
+    appendHistory({
+      kind: "notice",
+      // P0-3（12-18 工作区=会话配置）：contextAdopt 臂的回执述上下文切换（活
+      // 根随空会话的默认根落定）；显式改绑臂（确认卡//worktree）保持「agent
+      // 工作目录已切换」——它确实移了会话的工作目录。
+      text: contextAdopt
+        ? `工作区上下文已切换 → ${basename(path)} (${path})——新会话将从这里开始`
+        : `agent 工作目录已切换 → ${basename(path)} (${path})`,
+    });
     metaNotes.push({ text: `<workspace_changed path="${path}">`, source: "工作区变更" });
     // P1-7 (96 队列): a /worktree switch additionally re-roots the extension
     // face (hard constraint 5 — the same turn boundary as the root itself).
@@ -4843,7 +5066,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       return languageFold();
     },
     getEffort(): string | undefined {
-      return modelLive.effort !== undefined && modelLive.effort !== "" ? modelLive.effort : undefined;
+      return activeSession.modelLive.effort !== undefined && activeSession.modelLive.effort !== "" ? activeSession.modelLive.effort : undefined;
     },
     keyRefreshPending(): boolean {
       // 0.3.32c kimi-401: either same-name carve-out leg — the wizard
@@ -4886,7 +5109,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     // withPersona(createProvider(liveConfig, …)) 表达式，persona 链跟随与
     // 窗口重算都在缝里）；provider 未变仅换 model 不重建（provider client
     // 持 liveConfig 活引用，/model 的既定语义）；effort 校验后随所选车道
-    // 落 modelLive + liveConfig（onModelSwitch 缝）。空对象 no-op。
+    // 落 activeSession.modelLive + liveConfig（onModelSwitch 缝）。空对象 no-op。
     configureModel(cfg: { provider?: string; model?: string; effort?: string }): void {
       if (cfg.provider === undefined && cfg.model === undefined && cfg.effort === undefined) return;
       // Per-knob fail-closed：坏 effort 档只拒那一档（回执说明），其余档照常。
@@ -4896,7 +5119,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
         if (v.ok) effort = v.level;
         else appendHistory({ kind: "notice", text: `⚠️ 模型配置：${v.error}——推理档未变` });
       }
-      const curProvider = modelLive.provider ?? o.statusline?.provider;
+      const curProvider = activeSession.modelLive.provider ?? o.statusline?.provider;
       if (cfg.provider !== undefined && cfg.provider !== curProvider) {
         const seam = o.onProviderSwitch;
         if (seam === undefined) {
@@ -4906,7 +5129,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
           if (cfg.model !== undefined || effort !== undefined) {
             applyModelSwitch(
               { ...(cfg.model !== undefined ? { model: cfg.model } : {}), ...(effort !== undefined ? { effort } : {}) },
-              `模型配置 → ${curProvider ?? "?"}/${cfg.model ?? modelLive.model ?? "?"}`,
+              `模型配置 → ${curProvider ?? "?"}/${cfg.model ?? activeSession.modelLive.model ?? "?"}`,
             );
           }
           return;
@@ -4937,7 +5160,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
             ...(cfg.provider !== undefined ? { provider: cfg.provider } : {}),
             ...(effort !== undefined ? { effort } : {}),
           },
-          `模型 → ${cfg.provider ?? curProvider ?? "?"}/${cfg.model ?? modelLive.model ?? "?"}`,
+          `模型 → ${cfg.provider ?? curProvider ?? "?"}/${cfg.model ?? activeSession.modelLive.model ?? "?"}`,
         );
       }
     },
@@ -4945,7 +5168,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       return historyOut;
     },
     getMode(): Mode {
-      return mode;
+      return activeSession.mode;
     },
     getSessionId(): string {
       return sessionId;
@@ -5302,17 +5525,44 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       emit();
       return { root: panelRoot };
     },
+    // P0-3 用户裁定 12-18（工作区=会话配置）—— chip 的**纯上下文切换**。只改
+    // workspaceContextRoot（列表过滤根 + 新会话默认根）；「会话打开」判据 =
+    // state.messages 非空（用户轮在 submit 起点同步落 messages——busy 必非空，
+    // 空+busy 不可达；空对话的 chip 切换=boot-adopt 既有行为等价）：
+    //   - 有会话打开：**不动活根、不 append agent_root**（乙：当前对话保持打开、继续在自己的绑定根跑工具）；movedSessionRoot=false——前端据此武
+    //     装「会话跟随」确认卡（其「切换」答 = agentRootSwitch 显式改绑通道）。
+    //   - 空对话：活根随上下文一起落（applyAgentRoot 的 contextAdopt 臂——全
+    //     footing 迁移，不落 agent_root；归属由首条 user 轮的延迟记账定格）。
+    // busy-safe BY DESIGN：上下文根不碰任何 run 的立足面（纯视图变量），立即
+    // 生效不排队——与 panelRootSet 同纪律。校验同 panelRootSet 的类型化双拒。
+    async contextRootSet(path: string): Promise<ContextRootSetResult> {
+      const st = await stat(path).catch(() => undefined);
+      if (st === undefined) throw new Error(`no such directory: ${path}`);
+      if (!st.isDirectory()) throw new Error(`not a directory: ${path}`);
+      if (state.messages.length > 0) {
+        workspaceContextRoot = path;
+        await recordRecentWorkspace(path).catch(() => undefined);
+        appendHistory({
+          kind: "notice",
+          text: `工作区上下文已切换 → ${basename(path)} (${path})——当前会话仍在 ${basename(activeSession.agentWorkspaceRoot)} 运行（工具目录未动）`,
+        });
+        emit();
+        return { contextRoot: workspaceContextRoot, movedSessionRoot: false };
+      }
+      await applyAgentRoot(path, false, true);
+      return { contextRoot: workspaceContextRoot, movedSessionRoot: true };
+    },
     async agentRootStatus(): Promise<AgentRootStatusResult> {
       // workspace-ux B2: agentRoot is the SWITCHABLE root (agentRootSwitch's
       // variable — cwd fallback unchanged). aligned compares REALPATHS (raw
       // strings are stored/reported as given): a symlinked pick — macOS
       // tmpdir's /var vs /private/var — must not false-negative the flag.
       const norm = async (p: string): Promise<string> => realpath(p).catch(() => p);
-      const [panelReal, agentReal] = await Promise.all([norm(panelRoot), norm(agentWorkspaceRoot)]);
+      const [panelReal, agentReal] = await Promise.all([norm(panelRoot), norm(activeSession.agentWorkspaceRoot)]);
       // 138 续（用户令 2026-11-03「下拉列表给一个默认空间的选项，方便切回
       // 去」）：bootRoot = 会话锚（CLI 的 cwd / 桌面端的数据目录）——切走后
       // 一键回默认的落点。加性字段，老前端零变化。
-      return { panelRoot, agentRoot: agentWorkspaceRoot, bootRoot, aligned: panelReal === agentReal };
+      return { panelRoot, agentRoot: activeSession.agentWorkspaceRoot, bootRoot, contextRoot: workspaceContextRoot, aligned: panelReal === agentReal };
     },
     // workspace-ux B2: the confirm-card action. Validation mirrors
     // panelRootSet's exists-and-directory gate (typed errors, nothing moves)
@@ -5328,7 +5578,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       if (st === undefined) throw new Error(`no such directory: ${path}`);
       if (!st.isDirectory()) throw new Error(`not a directory: ${path}`);
       if (busy) {
-        if (await sameAgentRoot(path, pendingAgentRoot?.path ?? agentWorkspaceRoot)) {
+        if (await sameAgentRoot(path, pendingAgentRoot?.path ?? activeSession.agentWorkspaceRoot)) {
           return pendingAgentRoot !== null ? { applied: false, queued: true } : { applied: true, queued: false };
         }
         // P1-7: an explicit switch SUPERSEDES a queued /worktree op — last
@@ -5347,8 +5597,25 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
         pendingAgentRoot = { path, extRescan: false };
         return { applied: false, queued: true };
       }
-      if (await sameAgentRoot(path, agentWorkspaceRoot)) return { applied: true, queued: false };
+      if (await sameAgentRoot(path, activeSession.agentWorkspaceRoot)) return { applied: true, queued: false };
       await applyAgentRoot(path);
+      return { applied: true, queued: false };
+    },
+    // P0-4 用户裁定 12-18（会话切根不牵动上下文）——boot-adopt 的**显式通道**
+    // （host-side only：adoptBootWorkspace 的桌面「上次工作区」与车道默认根落
+    // 地，不上 wire op 面——用户的改绑入口仍是 agentRootSwitch、chip 是
+    // contextRootSet）。活根+上下文根一起走（boot 时=活根的既有行为等价——
+    // 否则车道/桌面 boot 后 contextRoot 留在会话锚，轮换新对话会落错根），
+    // agent_root 照落（resume/fork 继承，138 的重放真相源）。校验同款类型化
+    // 双拒；boot 恒 idle（构造点调用）——busy 拒绝是防御面，adoptBootWorkspace
+    // 的 catch 静默回落 boot 根。
+    async bootRootAdopt(path: string): Promise<AgentRootSwitchResult> {
+      if (busy) throw new Error("boot-adopt requires an idle driver（boot/车道构造点专用通道）");
+      const st = await stat(path).catch(() => undefined);
+      if (st === undefined) throw new Error(`no such directory: ${path}`);
+      if (!st.isDirectory()) throw new Error(`not a directory: ${path}`);
+      if (await sameAgentRoot(path, activeSession.agentWorkspaceRoot)) return { applied: true, queued: false };
+      await applyAgentRoot(path, false, false, true);
       return { applied: true, queued: false };
     },
     // M76-ux2 §8: the ctx hover's breakdown — estimateTokensBreakdown over
@@ -5387,17 +5654,17 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
         // parked choice is part of that overlay（泊车显示律）: a switch
         // parked behind a busy run shows the parked selection here too;
         // the slot draining at settle — or a guard drop — falls back to
-        // modelLive (and then the static meta).
+        // activeSession.modelLive (and then the static meta).
         model: parked.label !== undefined
           ? modelLabel({ provider: parked.provider, model: parked.label })
-          : modelLive.model !== undefined && modelLive.model !== ""
-            ? modelLabel({ provider: modelLive.provider, model: modelLive.model })
+          : activeSession.modelLive.model !== undefined && activeSession.modelLive.model !== ""
+            ? modelLabel({ provider: activeSession.modelLive.provider, model: activeSession.modelLive.model })
             : meta.model,
         version: meta.version,
         ...(parked.provider !== undefined
           ? { provider: parked.provider }
-          : modelLive.provider !== undefined
-            ? { provider: modelLive.provider }
+          : activeSession.modelLive.provider !== undefined
+            ? { provider: activeSession.modelLive.provider }
             : meta.provider !== undefined
               ? { provider: meta.provider }
               : {}),
@@ -5413,12 +5680,17 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       clearConversation();
     },
     setSessionId(id: string): void {
+      // 用户裁定 12-19（会话级状态架构收敛）：id 轮换=会话边界——内部漏斗换
+      // 入 fresh 运行时（启动默认+上下文根）；采纳既有会话时随后的异步自读
+      // 重放会带会话自己的记录覆盖（零条目=全新会话，保持 fresh——P0-3）。
+      const rotated = id !== sessionId;
       setSessionId(id);
       // M61 §1: the scheduler's scope follows the rotation.
       o.cron?.setSessionId(id);
       // The adopted id's own name (a fresh id reads nameless → null).
       refreshSessionName();
       emit();
+      if (rotated) replaySessionRuntimeFromFile(id);
     },
     loadHistory(messages: readonly AgentMessage[], id: string): void {
       loadHistoryFn(messages, id);
@@ -5472,40 +5744,16 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       metaNotes.push({ text, source: "系统通道" });
     },
     setMode(next: Mode): void {
-      const prev = mode;
-      mode = next;
-      emit();
-      // ω99-233: 进/出 auto 的模型侧引导（见 modeSteeringNote 注记）——
-      // 追加语义（append-only、随下次首个模型调用单次冲刷），M24 零代价；
-      // 不进 appendHistory notice（UI 已有 modechip 示档）。
-      const note = modeSteeringNote(next, prev);
-      if (note !== null) metaNotes.push({ text: note, source: "权限档位" });
-      // M64-A fix: the peer tier follows the LIVE mode (the classification
-      // matrix and the registry entry both) — shift+tab flips it for every
-      // driver-based frontend.
-      void o.peer?.setTier(next === "auto" ? "bypass" : "normal").catch(() => {});
-      // 0.3.75 现场修复（自动模式反复询问）：档位切换此前只写内存——每个
-      // 新会话从全局 defaultMode 重读（无该键则回落 workspace），用户选的
-      // auto 一重启就丢，回来继续被问。切换即持久化到全局层
-      // permissions.defaultMode（用户在 UI 的显式操作，与设置页同一条
-      // saveGlobalSettings 通道，read-modify-write 保住全局层已有的其他键）；
-      // 失败不回滚——本会话档位已生效，仅下次启动回落（与 peer tier 同为
-      // best-effort）。
-      void (async () => {
-        try {
-          const record = await readGlobalSettings();
-          const perms =
-            record["permissions"] !== undefined &&
-            typeof record["permissions"] === "object" &&
-            record["permissions"] !== null &&
-            !Array.isArray(record["permissions"])
-              ? (record["permissions"] as Record<string, unknown>)
-              : {};
-          await saveGlobalSettings({ ...record, permissions: { ...perms, defaultMode: next } });
-        } catch {
-          /* best-effort persistence — the in-session mode already applies */
-        }
-      })();
+      // 用户裁定 12-19（护盾会话级）——setMode 只写内存档 + 本会话的
+      // mode_change 条目（landMode 的 record=true 臂）——总原则「消息发送框的
+      // 所有设置只影响当前会话」。0.3.75 现场修复引入的「切换即
+      // read-modify-write 全局 permissions.defaultMode」就此退役（A 会话翻护盾
+      // 不再污染他会话的启动默认——与工作区串道同族的进程级泄漏）；「重启保持」
+      // 需求由设置页承接：全局默认档的唯一写入口收归 settingsSet
+      // "permissions.defaultMode"（PermissionsTab 权限档面，显式动作+回执
+      // 「新会话以此档起步」）。条目让 resume 重放能回本会话自己的档（读侧：
+      // persistence.ts resumeFn 扫最后一条 mode_change）。
+      landMode(next, true);
     },
     ask(toolName: string, input: Record<string, unknown>, ctx?: { readonly sidecarReason?: string }): Promise<PermissionDecision> {
       return askPermission(toolName, input, ctx);

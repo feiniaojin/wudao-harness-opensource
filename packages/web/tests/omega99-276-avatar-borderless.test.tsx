@@ -51,7 +51,7 @@ describe("ω99-276 ① 头像无框化（框线/底色/圆角 退役）", () => 
     expect(body).not.toContain("radius");
     const c = mount(<AssistantReply>正文</AssistantReply>);
     expect(c.querySelector(".msg-a .sig-avatar")).not.toBeNull();
-    expect(decl(".sig-avatar", "width")).toBe("20px"); // 墨玉 §D6：16→20（裁切契约不变）
+    expect(decl(".sig-avatar", "width")).toBe("38px"); // 墨玉 §D6：16→20 → 用户令 12-18：30→38（e9860516；裁切契约不变）
     expect(decl(".sig-avatar", "background-size")).toBe("200% auto");
     expect(decl(".sig-avatar", "background-position")).toBe("0 center");
   });

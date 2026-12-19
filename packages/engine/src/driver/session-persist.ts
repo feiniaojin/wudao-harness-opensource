@@ -23,13 +23,22 @@ import { appendSessionEntry, buildDeferredLoadedEntry, buildCompactBoundaryEntry
 export interface SessionPersistState {
   earlyUserPersist: Promise<void>;
   freshBootPending: boolean;
+  /** P0 二修 12-18 —— /clear 轮换新段的**归属记账武装**：这个段 id 的
+   * workspace_root 延迟到它的首条 user 轮落（ω99-211 同纪律——零消息段
+   * 不落空行）。onSessionCleared 武装、onUserTurn 消费（一次性）、
+   * onHistoryReplaced（换会话采纳既有会话）卸下。 */
+  pendingRootSegment?: string;
 }
 
 /** The seams' closure context (verbatim free variables, now explicit). */
 export interface SessionPersistCtx {
   readonly store: SessionStore;
   readonly loadedRef: AgentMessage[];
-  readonly workspaceRoot: string;
+  /** P0 二修 12-18 —— 记账根的**活视图**：当前 agent 根（agentRootBox 的
+   * 缝内等价物——driver 的 applyAgentRoot/resume 重放都会写它）。freshBoot
+   * 与轮换新段的 workspace_root 记它，不再记启动根（桌面端=数据目录——
+   * owner=数据目录会让会话在真实工作区的列表里被藏）。 */
+  readonly getLiveRoot: () => string;
   /** 三文件存储 §1.2: the sessions root the store writes under — the ctx
    *  view `<id>.ctx.jsonl` lives beside the full log (same directory, so
    *  writeCtxFile's tmp+rename stays on one volume). */
@@ -59,7 +68,7 @@ export function createSessionPersistenceSeams(ctx: SessionPersistCtx): Pick<
   | "onHistoryReplaced"
   | "onSessionCleared"
 > {
-  const { store, loadedRef, workspaceRoot, sessionsDir, sessionId, liveConfig, allowlist, missionBox, memoryRuntime, driverBox, persistFailed, getModel, persistState } = ctx;
+  const { store, loadedRef, getLiveRoot, sessionsDir, sessionId, liveConfig, allowlist, missionBox, memoryRuntime, driverBox, persistFailed, getModel, persistState } = ctx;
   // 三文件存储 §1.2: the ctx view's own FIFO — one promise tail per engine, so
   // in-window appends and post-compaction whole-file rebuilds land strictly in
   // issue order (a rebuild racing an append would drop the appended line; the
@@ -119,7 +128,18 @@ export function createSessionPersistenceSeams(ctx: SessionPersistCtx): Pick<
         if (div.effortChange !== undefined) void store.appendEntry(sid, div.effortChange);
         // Fresh arm ⇒ the file has no entries: nothing recorded to re-point,
         // the entry is append-ready without the load-read.
-        void store.appendEntry(sid, buildWorkspaceRootEntry(workspaceRoot));
+        // P0 二修 12-18 —— 记账根=活视图 agent 根：桌面 boot-adopt 后首条
+        // user 轮落的是真实工作区，不是启动的数据目录（数据目录不再是任何
+        // 新会话的归属）。
+        void store.appendEntry(sid, buildWorkspaceRootEntry(getLiveRoot()));
+      }
+      // P0 二修 12-18 —— /clear 轮换的新段同款归属记账（仅 workspace_root，
+      // 不加 model_change——轮换段的 M80 记账现状保持）：武装由
+      // onSessionCleared 落，一次性；同 tick 先于 user 行入队，store 的单
+      // FIFO 保序（boot 臂同纪律）。
+      if (persistState.pendingRootSegment === sid) {
+        persistState.pendingRootSegment = undefined;
+        void store.appendEntry(sid, buildWorkspaceRootEntry(getLiveRoot()));
       }
       persistState.earlyUserPersist = appendWithCtx(sid, m).catch((e) => {
         const i = loadedRef.indexOf(m);
@@ -214,9 +234,15 @@ export function createSessionPersistenceSeams(ctx: SessionPersistCtx): Pick<
     // M53 §1: /switch swapped the conversation for a reloaded chain — the
     // identity-based persistence base must follow or the next run would
     // re-append the whole chain to the JSONL.
-    onHistoryReplaced: (messages) => {
+    onHistoryReplaced: (messages, swappedTo) => {
       loadedRef.length = 0;
       loadedRef.push(...messages);
+      // P0 二修 12-18 —— 换会话（loadHistory/resume//switch 采纳既有会话）
+      // 不是新段：轮换武装卸下（被采纳会话的归属走它自己的记录/resume 的
+      // re-point；后续 /clear 轮换会重新武装）。/clear 臂的调用序是
+      // onSessionCleared **先**武装、onHistoryReplaced 紧随（同一个轮换的
+      // 两半）——swappedTo 即刚武装的段 id，保持武装不卸。
+      if (persistState.pendingRootSegment !== swappedTo) persistState.pendingRootSegment = undefined;
     },
     // M80: the routed /clear rotated the session id — the clear_boundary
     // marker lands on the PRE-clear id's JSONL (append-only; this engine
@@ -233,6 +259,11 @@ export function createSessionPersistenceSeams(ctx: SessionPersistCtx): Pick<
       } else {
         appendSessionEntry(store, info.fromSessionId, buildClearBoundaryEntry(info.toSessionId)).catch(persistFailed);
       }
+      // P0 二修 12-18 —— 轮换开启一个新段：归属记账武装到新段 id（延迟到
+      // 它的首条 user 轮，ω99-211 纪律）。桌面「新对话」正是这条路——修复
+      // 前新段零归属条目 → owner=undefined → 归启动根（数据目录）→ 在真实
+      // 工作区的列表里被藏。boot 段被放弃的同形照常武装（两个分支都开新段）。
+      persistState.pendingRootSegment = info.toSessionId;
       // ω99-73: the routed /clear ends the session allowlist too — the
       // engine's mirror of the REPL wipe (repl.ts /clear). The driver itself
       // holds no allowlist; THIS engine seam is where the web/Slack lanes'
