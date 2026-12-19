@@ -136,7 +136,11 @@ describe("P0 二修 12-18 — driver 级：记账根随 agent 根（桌面 boot-
     expect(underA.some((r) => r.id === segId)).toBe(false);
   });
 
-  it("resume 续跑同形：无记录会话在 A 里采纳 → owner 归 A（A 列表必含）", async () => {
+  // P0-5 用户裁定 12-19（resume 污染止血）钉随迁：无记录会话采纳后活根回
+  // bootRoot（o.workspaceRoot=数据目录），JSONL 零新增（纯兜底只动内存活根，
+  // 不落盘——旧 P0-2 的隐式归属写退役）；「归 A」只剩显式改绑通道
+  // （agentRootSwitch——确认卡），改绑后才在 A 的 scope 可见。
+  it("resume 续跑同形：无记录会话采纳 → 活根回 bootRoot、零落盘；显式改绑后才归 A（A 列表必含）", async () => {
     const { session, dataDir, store } = await bootDesktop();
     const a = tmp();
 
@@ -148,7 +152,17 @@ describe("P0 二修 12-18 — driver 级：记账根随 agent 根（桌面 boot-
 
     const r = await session.driver.resume("legacy-1");
     expect(r.ok).toBe(true);
-    await until(async () => (await session.driver.sessions({ scope: "workspace" })).some((row) => row.id === "legacy-1"), "resumed legacy session visible under A");
-    expect(workspaceRootsOf(await store.loadSessionEntries("legacy-1"))).toEqual([a]);
+    await until(async () => (await session.driver.sessions()).some((row) => row.id === "legacy-1"), "resumed legacy session in full list");
+    // ① 活根=bootRoot（数据目录），不是 adopt 的 A——无记录不吃上下文/活根。
+    expect((await session.driver.agentRootStatus()).agentRoot).toBe(dataDir);
+    // ② JSONL 零新增（P0-5 加门：纯兜底采纳不落盘）。
+    expect(workspaceRootsOf(await store.loadSessionEntries("legacy-1"))).toEqual([]);
+    // ③ scope A 不含（owner=undefined 归启动根=数据目录）；全量列表必含。
+    await until(async () => !(await session.driver.sessions({ scope: "workspace" })).some((row) => row.id === "legacy-1"), "legacy not under A scope");
+    // ④ 显式改绑（确认卡通道）→ agent_root 落盘、活根迁 A、scope A 必含。
+    const rebind = await session.driver.agentRootSwitch(a);
+    expect(rebind.applied).toBe(true);
+    await until(async () => (await session.driver.sessions({ scope: "workspace" })).some((row) => row.id === "legacy-1"), "rebound legacy visible under A");
+    expect((await session.driver.agentRootStatus()).agentRoot).toBe(a);
   });
 });
