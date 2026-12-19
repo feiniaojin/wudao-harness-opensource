@@ -9,9 +9,10 @@
 //   ② 纯函数（use-lane-view.ts）：busySessionIdsOf（侧栏 ◐ 徽标集）、
 //      pickLaneRoute（点击三路决策）、useSessionViews（视图状态按会话分键
 //      ——A 车道的回执绝不落进 B 车道，recon §G1 的结构性钉）。
-//   ③ App（jsdom）：车道化 server 上主车道 busy 不再拦切换（侧栏点开新车
-//      道=resume {id,sid}，视图切到车道 history，主车道内容不渲染）；侧栏
-//      「运行中」徽标；老 server 的 busy 拒绝路径字节不变（回归钉）。
+//   ③ App（jsdom）：侧栏点击=主车道切换（用户裁定 12-19：resume 不带 sid，
+//      idle 时切换、busy 时拒绝——旧 open-lane 副车道捷径退役）；busy 新对
+//      话仍开车道（resume {id,sid} + 车道视图）；侧栏「运行中」徽标；老
+//      server 的 busy 拒绝路径字节不变（回归钉）。
 import { afterEach, describe, expect, it } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -345,40 +346,50 @@ afterEach(() => {
 });
 
 describe("多 driver 弧 C — App 车道化", () => {
-  it("主车道 busy 不再拦切换：侧栏点开新车道（resume 带 sid），车道 history 接管视图，主车道内容不渲染", async () => {
+  // 用户裁定 12-19（chip 修复弧的回归钉）：侧栏点击=「切到这个会话」的主入
+  // 口——必须走主车道切换（resume 不带 sid）。旧 open-lane 捷径（busy 时开
+  // 副车道、闲时 resume {id,sid}）导致主车道活跃会话不变 → chip/模型/工作
+  // 空间全停旧值，退役。副车道视图只剩 busy 新对话一个入口（下一例）。
+  it("侧栏点击=主车道切换：idle 时 resume 不带 sid，busy 时拒绝（无 op、中文回执）", async () => {
     const h = mountedApp();
     await act(async () => {
       authOk(h.server.socket, { sessionId: "wudao-main-0001" }, [{ kind: "user", text: "主车道消息" }]);
     });
-    // 能力在场（空 lanes）+ 主车道 busy —— 旧世界这里切换是被拒的。
-    await push(h, { t: "state", state: statusFrame({ busy: true }), lanes: {} });
+    // 能力在场（空 lanes）+ idle —— 切换是主车道动作。
+    await push(h, { t: "state", state: statusFrame({ busy: false }), lanes: {} });
     await replySettings(h, "buddy");
     await replySessions(h, [mainRow(), row()]);
     await act(async () => {
       (h.container.querySelectorAll(".sb-i")[1] as HTMLElement).click();
     });
-    // 无 busy 拒绝回执；resume op 已带 sid 发出（开新车道）。
-    expect(h.container.textContent).not.toContain("运行中无法 切换会话");
+    // resume op 已发出：目标会话正确，且**不带 sid**（主车道切换——chip 跟
+    // 随的引擎前提；带 sid 就回到了旧 bug）。
     const resumeOp = opFrames(h).find((o) => o.op.op === "resume");
     expect(resumeOp?.op).toMatchObject({ id: "sess-lane-b" });
-    const sid = (resumeOp?.op as { sid?: string }).sid;
-    expect(typeof sid).toBe("string");
-    // server 侧车道落地：ok 回执 + 车道状态 + 车道 reset 重放（带同一 sid）。
+    expect((resumeOp?.op as { sid?: string }).sid).toBeUndefined();
+    // server 主车道落地：ok 回执 + 主车道 reset 重放（不带 sid）。
     await act(async () => {
       h.server.socket.serverSend({ t: "result", id: resumeOp?.id, ok: { ok: true } });
-      h.server.socket.serverSend({ t: "state", state: statusFrame({ busy: true }), lanes: { [sid as string]: { busy: false, sessionId: "sess-lane-b" } } });
-      h.server.socket.serverSend({ t: "history", entries: [{ kind: "user", text: "车道B的消息" }], reset: true, sid });
+      h.server.socket.serverSend({ t: "history", entries: [{ kind: "user", text: "车道B的消息" }], reset: true });
     });
-    // 视图=车道 history（分键渲染：主车道消息不在车道视图里）。
     expect(h.container.textContent).toContain("车道B的消息");
     expect(h.container.textContent).not.toContain("主车道消息");
-    // 已开车道的会话再点一次：纯视图切换（不再发 resume）。
+    // busy 翻转后再点：拒绝（无新 resume op、中文回执）——与老 server 同款。
+    // （点 row[1]：status.sessionId 仍是旧值 wudao-main-0001，row[1] 才走
+    // 落穿路径撞 busy 门；row[0] 会走 view-main 零 op 捷径。）
+    const resumesBefore = opFrames(h).filter((o) => o.op.op === "resume").length;
+    await push(h, { t: "state", state: statusFrame({ busy: true }), lanes: {} });
     await act(async () => {
-      (h.container.querySelectorAll(".sb-i")[0] as HTMLElement).click(); // 回主车道
-      (h.container.querySelectorAll(".sb-i")[1] as HTMLElement).click(); // 再看车道
+      (h.container.querySelectorAll(".sb-i")[1] as HTMLElement).click();
     });
-    expect(h.container.textContent).toContain("车道B的消息");
-    expect(opFrames(h).filter((o) => o.op.op === "resume")).toHaveLength(1);
+    expect(opFrames(h).filter((o) => o.op.op === "resume")).toHaveLength(resumesBefore);
+    expect(h.container.textContent).toContain("运行中无法 切换会话（任务进行中）");
+    // 已是主车道活跃会话的行再点：纯视图回正（view-main 捷径，零 op）。
+    await push(h, { t: "state", state: statusFrame({ busy: false, sessionId: "sess-lane-b" }), lanes: {} });
+    await act(async () => {
+      (h.container.querySelectorAll(".sb-i")[1] as HTMLElement).click();
+    });
+    expect(opFrames(h).filter((o) => o.op.op === "resume")).toHaveLength(resumesBefore);
   });
 
   it("侧栏「运行中」徽标：busy 车道的会话行挂 .sb-run；老 server（无 lanes）零徽标", async () => {
@@ -416,7 +427,8 @@ describe("多 driver 弧 C — App 车道化", () => {
   // 0.5.11 报障修（Buddy 模式切模型不生效）：副车道视图里模型 chip 读车道
   // 自己的 model（wire 全量状态此前被客户端类型收窄丢弃），/provider 切换
   // 随视图车道 sid 提交——此前一律打主驱动，车道会话纹丝不动（用户报障：
-  // glm-code 配额用尽后切 deepseek，会话仍报 glm-code 配额用尽）。
+  // glm-code 配额用尽后切 deepseek，会话仍报 glm-code 配额用尽）。侧栏开
+  // 车道入口 12-19 退役后，副车道视图由 busy 新对话开（resume {新id,sid}）。
   it("副车道视图的模型 chip：显示车道自己的模型，跨 provider 选择随车道 sid 提交 /provider", async () => {
     const h = mountedApp();
     await act(async () => {
@@ -424,26 +436,25 @@ describe("多 driver 弧 C — App 车道化", () => {
     });
     await replySettings(h, "buddy");
     await replySessions(h, [mainRow(), row()]);
-    // capable 先行（空 lanes 帧）——否则侧栏点击走老单车道路径（裸 resume 无
-    // sid），后续车道帧就无处落。同款时序见本 describe 第一例。
-    await push(h, { t: "state", state: statusFrame({ busy: false }), lanes: {} });
-    // 开车道（侧栏点击 → resume 带 sid → ok 回执 + 车道状态带 model 块 + reset 重放）。
+    // capable + 主车道 busy —— 新对话按钮开车道（resume {新 id, sid}）。
+    await push(h, { t: "state", state: statusFrame({ busy: true }), lanes: {} });
     await act(async () => {
-      (h.container.querySelectorAll(".sb-i")[1] as HTMLElement).click();
+      (h.container.querySelector<HTMLButtonElement>(".sb-new") as HTMLElement).click();
     });
     const resumeOp = opFrames(h).filter((o) => o.op.op === "resume").at(-1);
     const sid = (resumeOp?.op as { sid?: string }).sid;
     expect(typeof sid).toBe("string");
     if (sid === undefined) return;
+    // ok 回执 + 车道状态带 model 块 + 车道 reset 重放（带同一 sid）。
     await act(async () => {
       h.server.socket.serverSend({ t: "result", id: resumeOp?.id, ok: { ok: true } });
       h.server.socket.serverSend({
         t: "state",
-        state: statusFrame({ busy: false }),
+        state: statusFrame({ busy: true }),
         lanes: {
           [sid]: {
             busy: false,
-            sessionId: "sess-lane-b",
+            sessionId: String(resumeOp?.op.id),
             model: {
               label: "glm-5.3",
               provider: "glm-code",
