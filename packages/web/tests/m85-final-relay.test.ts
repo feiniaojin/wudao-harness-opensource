@@ -77,7 +77,7 @@ const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 const mountWithToolbar = (client: FakeClient, emit = vi.fn(async (): Promise<boolean> => true)) => {
   let toolbar: ((p: unknown) => void) | undefined;
   const listen = vi.fn(async (e: string, h: (p: unknown) => void) => { if (e === WUDAO_PET_TOOLBAR_EVENT) toolbar = h; return () => {}; });
-  const un = mountPetRelay(client, { emit, listen, now: () => 0, submit: client.submit });
+  const un = mountPetRelay(client, { emit, listen, now: () => 0 });
   return { fire: (p: unknown) => toolbar!(p), un, emit };
 };
 
@@ -121,7 +121,7 @@ describe("M85-final I-3 工作区数据面（挂载取一次 recentWorkspaces �
    *  唯一一次 leading emit——帧内同时可见 recents 与 choices（组合点）。 */
   const mountThenSetPet = async (client: FakeClient, p: UiSnapshot["pet"]) => {
     const emit = vi.fn(async (_e: string, _p: unknown): Promise<boolean> => true);
-    mountPetRelay(client, { emit, listen: vi.fn(async () => null), now: () => 0, submit: client.submit });
+    mountPetRelay(client, { emit, listen: vi.fn(async () => null), now: () => 0 });
     await flush(); // recents fetch 落定（pushSnapshot：无 status 零发）
     client.__setPet(p);
     return emit;
@@ -193,7 +193,7 @@ describe("pet-file-command v1.2 ask 带 images（relay：路径直达 petSubmit.
   const mountWithAsk = (client: FakeClient, emit = vi.fn(async (): Promise<boolean> => true)) => {
     let ask: ((p: unknown) => void) | undefined;
     const listen = vi.fn(async (e: string, h: (p: unknown) => void) => { if (e === WUDAO_PET_ASK_EVENT) ask = h; return () => {}; });
-    const un = mountPetRelay(client, { emit, listen, now: () => 0, submit: client.submit });
+    const un = mountPetRelay(client, { emit, listen, now: () => 0 });
     return { fire: (p: unknown) => ask!(p), un, emit };
   };
 
@@ -228,14 +228,16 @@ describe("pet-file-command v1.2 ask 带 images（relay：路径直达 petSubmit.
     expect(client.petSubmit).toHaveBeenCalledWith("看图");
   });
 
-  it("(l) 车道缺席（旧服务端）+ images → 降级旧路 submit(text)（图无载体——已知限制）", async () => {
+  // 用户裁定 12-19（两种会话）钉随迁：车道缺席的降级不再改投主 submit（旧
+  // 「降级旧路 submit(text)」退役——那会把精灵提问注进主会话）；拒答 + toast。
+  it("(l) 车道缺席（旧服务端/锁被占）+ images → 主 submit 零调 + 车道不可用 toast", async () => {
     const client = fakeClient();
-    const { fire } = mountWithAsk(client); // 无 __setPet → petLaneLive false
+    const { fire, emit } = mountWithAsk(client); // 无 __setPet → petLaneLive false
     fire({ text: "看图", images: [{ path: ".wudao/attachments/inbox/1000-a.png", mediaType: "image/png" }] });
     await flush();
     expect(client.petSubmit).not.toHaveBeenCalled();
-    expect(client.submit).toHaveBeenCalledTimes(1);
-    expect(client.submit).toHaveBeenCalledWith("看图");
+    expect(client.submit).not.toHaveBeenCalled();
+    expect(emit).toHaveBeenCalledWith(WUDAO_PET_TOAST_EVENT, { text: "小精灵车道不可用——这条没有送出；重启应用可恢复小精灵会话" });
   });
 
   it("(m) 斜杠带图 → 斜杠早拦仍作用于 ask.text（零 RTT：路径根本不出窗），toast 斜杠文案", async () => {

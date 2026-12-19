@@ -12,7 +12,7 @@
 // crashing).
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { createFramePump, mountPetRelay } from "../src/pet/relay.js";
-import { IDLE_PET_FRAME, PET_EMIT_MS, WUDAO_PET_ASK_EVENT, WUDAO_PET_ANSWER_EVENT, WUDAO_PET_STATE_EVENT, derivePetFrame } from "../src/pet/pet-frame.js";
+import { IDLE_PET_FRAME, PET_EMIT_MS, WUDAO_PET_ASK_EVENT, WUDAO_PET_ANSWER_EVENT, WUDAO_PET_STATE_EVENT, WUDAO_PET_TOAST_EVENT, derivePetFrame } from "../src/pet/pet-frame.js";
 import type { PetFrame } from "../src/pet/pet-frame.js";
 import type { DriverStatus, SubmitOutcome, UiSnapshot } from "../src/protocol.js";
 
@@ -153,6 +153,9 @@ type FakeClient = {
    *  工作区进帧（recentWorkspaces）。行为面在 m85-final-relay.test.ts。 */
   recentWorkspaces: ReturnType<typeof vi.fn<(add?: string) => Promise<{ workspaces: readonly { path: string; lastUsed: string }[] }>>>;
   __set: (s: UiSnapshot["status"]) => void;
+  /** 用户裁定 12-19（两种会话）随迁：pet 源驱动的测试经它挂车道快照（车道
+   *  缺席=降级路径，行为面已迁：主 submit/answerPermission 零调）。 */
+  __setPet: (p: UiSnapshot["pet"]) => void;
   /** ω99-103：断线路径只改 connection（protocol.ts onclose 不碰 status）——单独驱动它。 */
   __setConnection: (c: UiSnapshot["connection"]) => void;
   __listeners: () => number;
@@ -180,6 +183,7 @@ function fakeClient(): FakeClient {
     petSetWorkspace: vi.fn(async () => ({ applied: true, queued: false })),
     recentWorkspaces: vi.fn(async () => ({ workspaces: [] as readonly { path: string; lastUsed: string }[] })),
     __set: (s) => { snap = { ...snap, status: s }; notify(); },
+    __setPet: (p) => { snap = { ...snap, pet: p }; notify(); },
     __setConnection: (c) => { snap = { ...snap, connection: c }; notify(); },
     __listeners: () => listeners.size,
   };
@@ -194,45 +198,38 @@ function busyStatus(): DriverStatus {
 }
 
 describe("ω99-99 mountPetRelay（注入 deps 的行为面）", () => {
-  it("状态变化 → emit 收到 derivePetFrame 的帧；status null 快照零发", () => {
+  // 用户裁定 12-19（两种会话）钉随迁：本文件快照从不含 pet 字段——车道缺席
+  // 的降级不再镜像主会话（旧「derivePetFrame(主 status) 直发」退役）。
+  it("状态变化 + 车道缺席 → 一次性 toast + IDLE 帧；status null 快照零发", () => {
     const client = fakeClient();
     const emit = vi.fn(async (_e: string, _p: unknown): Promise<boolean> => true);
     const listen = vi.fn(async () => null);
-    mountPetRelay(client, { emit, listen, now: () => 0, submit: client.submit });
+    mountPetRelay(client, { emit, listen, now: () => 0 });
     client.__set(null); // 快照变了但无 status → 静默
     expect(emit).not.toHaveBeenCalled();
     client.__set(busyStatus());
-    expect(emit).toHaveBeenCalledTimes(1);
-    expect(emit.mock.calls[0]).toEqual([WUDAO_PET_STATE_EVENT, derivePetFrame({ status: busyStatus() })]);
+    expect(emit).toHaveBeenCalledTimes(2);
+    expect(emit.mock.calls[0]).toEqual([WUDAO_PET_TOAST_EVENT, { text: "小精灵车道不可用（可能被其他进程占用）——已与主会话隔离，重启应用可恢复" }]);
+    expect(emit.mock.calls[1]).toEqual([WUDAO_PET_STATE_EVENT, IDLE_PET_FRAME]);
   });
 
-  it("wudao-pet-ask handler → submit(trim 后文本)；空串/whitespace/缺 text 不调", async () => {
+  it("wudao-pet-ask handler（车道缺席）→ 主 submit 零调 + 拒答 toast；空串/whitespace/缺 text 静默", async () => {
     const client = fakeClient();
     const emit = vi.fn(async (_e: string, _p: unknown): Promise<boolean> => true);
     let ask: ((p: unknown) => void) | undefined;
     const unlisten = vi.fn();
     const listen = vi.fn(async (e: string, h: (p: unknown) => void) => { if (e === WUDAO_PET_ASK_EVENT) ask = h; return unlisten; });
-    mountPetRelay(client, { emit, listen, now: () => 0, submit: client.submit });
+    mountPetRelay(client, { emit, listen, now: () => 0 });
     ask!({ text: "  你好 悟道  " });
     await Promise.resolve();
-    expect(client.submit).toHaveBeenCalledWith("你好 悟道");
+    expect(client.submit).not.toHaveBeenCalled();
+    expect(emit).toHaveBeenCalledWith(WUDAO_PET_TOAST_EVENT, { text: "小精灵车道不可用——这条没有送出；重启应用可恢复小精灵会话" });
     ask!("   ");
     ask!("");
     ask!({}); // text 缺失
     ask!(null);
     await Promise.resolve();
-    expect(client.submit).toHaveBeenCalledTimes(1);
-  });
-
-  it("submit reject 不炸（吞掉，气泡无重试语义）", async () => {
-    const client = fakeClient();
-    let ask: ((p: unknown) => void) | undefined;
-    const listen = vi.fn(async (_e: string, h: (p: unknown) => void) => { ask = h; return () => {}; });
-    mountPetRelay(client, { emit: vi.fn(async () => true), listen, now: () => 0,
-      submit: vi.fn(async () => { throw new Error("ws down"); }) });
-    ask!({ text: "x" });
-    await new Promise((r) => setTimeout(r, 0)); // rejection 已被吞
-    expect(true).toBe(true);
+    expect(client.submit).not.toHaveBeenCalled(); // 守卫面：空载荷连 toast 都不触发以外的零动作
   });
 
   it("unmount：退订 + unlisten + 泵 cancel，之后全静默", async () => {
@@ -240,7 +237,7 @@ describe("ω99-99 mountPetRelay（注入 deps 的行为面）", () => {
     const emit = vi.fn(async (_e: string, _p: unknown): Promise<boolean> => true);
     const unlisten = vi.fn();
     const listen = vi.fn(async () => unlisten);
-    const unmount = mountPetRelay(client, { emit, listen, now: () => 0, submit: client.submit });
+    const unmount = mountPetRelay(client, { emit, listen, now: () => 0 });
     expect(client.__listeners()).toBe(1);
     unmount();
     expect(client.__listeners()).toBe(0);
@@ -261,11 +258,12 @@ describe("ω99-99 mountPetRelay（注入 deps 的行为面）", () => {
     try {
       const client = fakeClient();
       const unmount = mountPetRelay(client); // 浏览器降级路径：无 transformCallback → listen null
-      client.__set(busyStatus());
+      const petBusy = { ...busyStatus(), sessionId: "pet" };
+      client.__setPet(petBusy); // pet 源（12-19 起：车道缺席不再镜像主 status）
       await Promise.resolve(); // tauriEmitEvent 的 await invoke 落定
       expect(invoke).toHaveBeenCalledWith("plugin:event|emit", {
         event: WUDAO_PET_STATE_EVENT,
-        payload: derivePetFrame({ status: busyStatus() }),
+        payload: derivePetFrame({ status: petBusy }),
       });
       unmount(); // listen 返回 null → unmount 不炸
       delete (window as typeof window & { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__;
@@ -286,10 +284,11 @@ describe("ω99-103 断线回 idle（relay 侧诚实补帧：server 不可达=没
     const client = fakeClient();
     const emit = vi.fn(async (_e: string, _p: unknown): Promise<boolean> => true);
     let t = 0;
-    mountPetRelay(client, { emit, listen: async () => null, now: () => t, submit: client.submit });
-    client.__set(busyStatus()); // t=0 → leading：busy 真帧
+    mountPetRelay(client, { emit, listen: async () => null, now: () => t });
+    const petBusy = { ...busyStatus(), sessionId: "pet" };
+    client.__setPet(petBusy); // t=0 → leading：busy 真帧（pet 源）
     expect(emit).toHaveBeenCalledTimes(1);
-    expect(emit.mock.calls[0]![1]).toEqual(derivePetFrame({ status: busyStatus() }));
+    expect(emit.mock.calls[0]![1]).toEqual(derivePetFrame({ status: petBusy }));
     t += PET_EMIT_MS;
     client.__setConnection("reconnecting"); // onclose 只改 connection，status 还是 busy
     expect(emit).toHaveBeenCalledTimes(2);
@@ -300,18 +299,19 @@ describe("ω99-103 断线回 idle（relay 侧诚实补帧：server 不可达=没
     const client = fakeClient();
     const emit = vi.fn(async (_e: string, _p: unknown): Promise<boolean> => true);
     let t = 0;
-    mountPetRelay(client, { emit, listen: async () => null, now: () => t, submit: client.submit });
-    client.__set(busyStatus());
+    mountPetRelay(client, { emit, listen: async () => null, now: () => t });
+    const petBusy = { ...busyStatus(), sessionId: "pet" };
+    client.__setPet(petBusy);
     t += PET_EMIT_MS;
     client.__setConnection("reconnecting"); // → idle 帧
     expect(emit.mock.calls[1]![1]).toEqual(IDLE_PET_FRAME);
     t += PET_EMIT_MS;
     client.__setConnection("connected"); // 残留 busy status 随真连接恢复 → 真帧回来
     expect(emit).toHaveBeenCalledTimes(3);
-    expect(emit.mock.calls[2]![1]).toEqual(derivePetFrame({ status: busyStatus() }));
+    expect(emit.mock.calls[2]![1]).toEqual(derivePetFrame({ status: petBusy }));
     t += PET_EMIT_MS;
-    const fresh: DriverStatus = { ...busyStatus(), busy: true, live: { reasoning: "", answer: "续答", busyTools: [] } };
-    client.__set(fresh); // 重连后服务端续流 → 新真帧照常流动
+    const fresh: DriverStatus = { ...busyStatus(), sessionId: "pet", busy: true, live: { reasoning: "", answer: "续答", busyTools: [] } };
+    client.__setPet(fresh); // 重连后服务端续流 → 新真帧照常流动
     expect(emit).toHaveBeenCalledTimes(4);
     expect(emit.mock.calls[3]![1]).toEqual(derivePetFrame({ status: fresh }));
   });
@@ -319,7 +319,7 @@ describe("ω99-103 断线回 idle（relay 侧诚实补帧：server 不可达=没
   it("冷启动：从未有过 status 时 connection 怎么变都静默（不发明 idle——空窗即 idle）", () => {
     const client = fakeClient();
     const emit = vi.fn(async (_e: string, _p: unknown): Promise<boolean> => true);
-    mountPetRelay(client, { emit, listen: async () => null, now: () => 0, submit: client.submit });
+    mountPetRelay(client, { emit, listen: async () => null, now: () => 0 });
     client.__setConnection("connecting");
     client.__setConnection("closed");
     client.__setConnection("reconnecting");
@@ -331,19 +331,20 @@ describe("ω99-103 断线回 idle（relay 侧诚实补帧：server 不可达=没
     const client = fakeClient();
     client.__setConnection("reconnecting"); // 挂载前就已断线
     const emit = vi.fn(async (_e: string, _p: unknown): Promise<boolean> => true);
-    mountPetRelay(client, { emit, listen: async () => null, now: () => 0, submit: client.submit });
-    client.__set(busyStatus()); // hasSeenStatus=false → 静默（没见过真帧就不补假帧）
+    mountPetRelay(client, { emit, listen: async () => null, now: () => 0 });
+    const petBusy = { ...busyStatus(), sessionId: "pet" };
+    client.__setPet(petBusy); // hasSeenStatus=false → 静默（没见过真帧就不补假帧）
     expect(emit).not.toHaveBeenCalled();
     client.__setConnection("connected"); // 真连接 → 真帧（此后才算见过）
     expect(emit).toHaveBeenCalledTimes(1);
-    expect(emit.mock.calls[0]![1]).toEqual(derivePetFrame({ status: busyStatus() }));
+    expect(emit.mock.calls[0]![1]).toEqual(derivePetFrame({ status: petBusy }));
   });
 
   it("等值 idle 防重复：断线后的多次快照变化只发一次 idle（泵等值短路）", () => {
     const client = fakeClient();
     const emit = vi.fn(async (_e: string, _p: unknown): Promise<boolean> => true);
     let t = 0;
-    mountPetRelay(client, { emit, listen: async () => null, now: () => t, submit: client.submit });
+    mountPetRelay(client, { emit, listen: async () => null, now: () => t });
     client.__set(busyStatus()); // busy 真帧
     t += PET_EMIT_MS;
     client.__setConnection("reconnecting"); // idle 帧发出
@@ -355,18 +356,20 @@ describe("ω99-103 断线回 idle（relay 侧诚实补帧：server 不可达=没
   });
 });
 
-// --- ω99-109 应答事件（宠物 → 主窗 wudao-pet-answer → answerPermission）------
+// --- ω99-109 应答事件（宠物 → 主窗 wudao-pet-answer → petAnswerPermission）---
 
-describe("ω99-109 应答事件：形状守卫 → client.answerPermission（与主窗同一条道）", () => {
-  /** 挂 relay 并捕获 wudao-pet-answer 的 handler（listen 按事件名分发）。 */
+describe("ω99-109 应答事件：形状守卫 → petAnswerPermission（12-19 起答精灵自己的卡）", () => {
+  /** 挂 relay 并捕获 wudao-pet-answer 的 handler（listen 按事件名分发）。pet
+   *  源挂活（用户裁定 12-19：降级态 stray 应答静默丢，不再答主窗的卡）。 */
   function mountAnswer(): { client: FakeClient; answer: (p: unknown) => void } {
     const client = fakeClient();
+    client.__setPet({ ...busyStatus(), sessionId: "pet" });
     let answer: ((p: unknown) => void) | undefined;
     const listen = vi.fn(async (e: string, h: (p: unknown) => void) => {
       if (e === WUDAO_PET_ANSWER_EVENT) answer = h;
       return () => {};
     });
-    mountPetRelay(client, { emit: vi.fn(async () => true), listen, now: () => 0, submit: client.submit });
+    mountPetRelay(client, { emit: vi.fn(async () => true), listen, now: () => 0 });
     if (answer === undefined) throw new Error("wudao-pet-answer 未注册 handler");
     return { client, answer };
   }
@@ -375,15 +378,15 @@ describe("ω99-109 应答事件：形状守卫 → client.answerPermission（与
     const { client, answer } = mountAnswer();
     answer({ allow: true, scope: "always" });
     await Promise.resolve();
-    expect(client.answerPermission).toHaveBeenCalledTimes(1);
-    expect(client.answerPermission).toHaveBeenCalledWith(true, undefined, "always");
+    expect(client.petAnswerPermission).toHaveBeenCalledTimes(1);
+    expect(client.petAnswerPermission).toHaveBeenCalledWith(true, undefined, "always");
   });
 
   it("无 scope 的允许 → answerPermission(true, undefined, undefined)（缺省=一次）", async () => {
     const { client, answer } = mountAnswer();
     answer({ allow: true });
     await Promise.resolve();
-    expect(client.answerPermission).toHaveBeenCalledWith(true, undefined, undefined);
+    expect(client.petAnswerPermission).toHaveBeenCalledWith(true, undefined, undefined);
   });
 
   it("形状守卫：缺 allow / allow 非布尔 / scope 非 \"always\" / 非对象 → 整体丢弃零调", async () => {
@@ -395,7 +398,7 @@ describe("ω99-109 应答事件：形状守卫 → client.answerPermission（与
     answer("x");
     answer(null);
     await Promise.resolve();
-    expect(client.answerPermission).not.toHaveBeenCalled();
+    expect(client.petAnswerPermission).not.toHaveBeenCalled();
   });
 
   it("allow=false 不带 scope 调用；带 scope 的 deny 也归一为无 scope（拒绝没有「总是」）", async () => {
@@ -403,62 +406,63 @@ describe("ω99-109 应答事件：形状守卫 → client.answerPermission（与
     answer({ allow: false });
     answer({ allow: false, scope: "always" });
     await Promise.resolve();
-    expect(client.answerPermission).toHaveBeenCalledTimes(2);
-    expect(client.answerPermission).toHaveBeenNthCalledWith(1, false, undefined, undefined);
-    expect(client.answerPermission).toHaveBeenNthCalledWith(2, false, undefined, undefined);
+    expect(client.petAnswerPermission).toHaveBeenCalledTimes(2);
+    expect(client.petAnswerPermission).toHaveBeenNthCalledWith(1, false, undefined, undefined);
+    expect(client.petAnswerPermission).toHaveBeenNthCalledWith(2, false, undefined, undefined);
   });
 
   it("answerPermission reject 静默（parked ask 可能已在别处解决——与 App.tsx 同语义）", async () => {
     const client = fakeClient();
-    client.answerPermission = vi.fn(async () => { throw new Error("parked gone"); });
+    client.petAnswerPermission = vi.fn(async () => { throw new Error("parked gone"); });
     let answer: ((p: unknown) => void) | undefined;
     const listen = vi.fn(async (e: string, h: (p: unknown) => void) => {
       if (e === WUDAO_PET_ANSWER_EVENT) answer = h;
       return () => {};
     });
-    mountPetRelay(client, { emit: vi.fn(async () => true), listen, now: () => 0, submit: client.submit });
+    mountPetRelay(client, { emit: vi.fn(async () => true), listen, now: () => 0 });
     answer!({ allow: true });
     await new Promise((r) => setTimeout(r, 0)); // rejection 已被吞，不炸
     expect(true).toBe(true);
   });
 });
 
-// --- ω99-110 划词 submit 车道（宠物 → 主窗 wudao-pet-selection-submit → submit）---
+// --- ω99-110 划词 submit 车道（宠物 → 主窗 wudao-pet-selection-submit）---
 
-describe("ω99-110 划词 submit 车道：成品 prompt 直上唯一 client.submit", () => {
-  // 宠物面在卡上就把 prompt 组装完（selection.ts 的 prompt 族），主窗收到的
-  // 载荷已是成品文本——车道保持与 ask 同语义的哑管道：trim 非空才 submit、
-  // reject 静默、坏载荷整丢。client Pick 不变（submit 已在）。
+describe("ω99-110 划词 submit 车道：成品 prompt 的守卫与降级（12-19 两种会话裁定后）", () => {
+  // 宠物面在卡上就把 prompt 组装完（selection.ts 的 prompt 族）。车道 live 时
+  // petSubmit 直达（行为面 omega99-235 (a2)）；车道缺席（本文件的快照从不带
+  // pet 字段）按用户裁定 12-19 拒答不改投主 submit。守卫（trim 非空/坏载荷
+  // 整丢）仍在本层——先于车道判定。
   const SUBMIT_EVENT = "wudao-pet-selection-submit";
 
   /** 挂 relay 并捕获 wudao-pet-selection-submit 的 handler。 */
-  function mountSubmit(overrides?: { submit?: (t: string) => Promise<SubmitOutcome> }): {
+  function mountSubmit(): {
     client: FakeClient;
+    emit: ReturnType<typeof vi.fn>;
     submit: (p: unknown) => void;
   } {
     const client = fakeClient();
+    const emit = vi.fn(async (_e: string, _p: unknown): Promise<boolean> => true);
     let handler: ((p: unknown) => void) | undefined;
     const listen = vi.fn(async (e: string, h: (p: unknown) => void) => {
       if (e === SUBMIT_EVENT) handler = h;
       return () => {};
     });
-    const submit = overrides?.submit ?? client.submit;
-    mountPetRelay(client, { emit: vi.fn(async () => true), listen, now: () => 0, submit });
+    mountPetRelay(client, { emit, listen, now: () => 0 });
     if (handler === undefined) throw new Error(`${SUBMIT_EVENT} 未注册 handler`);
-    return { client, submit: handler };
+    return { client, emit, submit: handler };
   }
 
-  it("好载荷 → submit(trim 后文本)：宠物已组装的成品 prompt 原样上道", async () => {
-    const { client, submit } = mountSubmit();
+  it("好载荷 + 车道缺席 → 主 submit 零调 + 拒答 toast（不再直上主 client.submit）", async () => {
+    const { client, emit, submit } = mountSubmit();
     submit({ text: "  翻译这段划选的文字（按原文方向中英互译）：\n\nthe quick brown fox  " });
     await Promise.resolve();
-    expect(client.submit).toHaveBeenCalledTimes(1);
-    expect(client.submit).toHaveBeenCalledWith(
-      "翻译这段划选的文字（按原文方向中英互译）：\n\nthe quick brown fox",
-    );
+    expect(client.submit).not.toHaveBeenCalled();
+    expect(client.petSubmit).not.toHaveBeenCalled();
+    expect(emit).toHaveBeenCalledWith(WUDAO_PET_TOAST_EVENT, { text: "小精灵车道不可用——这条没有送出；重启应用可恢复小精灵会话" });
   });
 
-  it("空/纯空白载荷 → 静默不调 submit", async () => {
+  it("空/纯空白载荷 → 静默不调（守卫先于车道判定）", async () => {
     const { client, submit } = mountSubmit();
     submit({ text: "   " });
     submit({ text: "" });
@@ -474,12 +478,5 @@ describe("ω99-110 划词 submit 车道：成品 prompt 直上唯一 client.subm
     submit({ text: 42 });
     await Promise.resolve();
     expect(client.submit).not.toHaveBeenCalled();
-  });
-
-  it("submit reject 静默（与 ask 车道同语义，气泡无重试）", async () => {
-    const { submit } = mountSubmit({ submit: vi.fn(async () => { throw new Error("ws down"); }) });
-    submit({ text: "帮我看看这段划选的文字：\n\nx" });
-    await new Promise((r) => setTimeout(r, 0)); // rejection 已被吞，不炸
-    expect(true).toBe(true);
   });
 });

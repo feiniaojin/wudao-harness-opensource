@@ -103,7 +103,6 @@ function mountRelay(client: FakeClient): { handlers: Map<string, (p: unknown) =>
     emit: vi.fn(async () => true),
     listen: vi.fn(async (e: string, h: (p: unknown) => void) => { handlers.set(e, h); return () => {}; }),
     now: () => 0,
-    submit: client.submit,
   });
   return { handlers, unmount };
 }
@@ -134,19 +133,20 @@ describe("ω99-235 relay 车道分流（ask/划词/应答）", () => {
     unmount();
   });
 
-  it("(b1) snap.pet 缺席 → 降级旧路：ask 走主 submit（旧服务端兼容钉）", async () => {
+  // 用户裁定 12-19（小精灵与主窗=两种会话）钉随迁：车道缺席的降级不再改投
+  // 主 submit——精灵提问绝不注进主会话；拒答 + toast（重启可恢复）。
+  it("(b1) snap.pet 缺席 → 降级拒答：主 submit 零调 + 车道不可用 toast", async () => {
     const client = fakeClient();
     const { handlers, unmount } = mountRelay(client);
     client.__set(busyStatus()); // 有主 status、无 pet 字段
     handlers.get(WUDAO_PET_ASK_EVENT)!({ text: "旧服务端下的提问" });
     await Promise.resolve();
-    expect(client.submit).toHaveBeenCalledTimes(1);
-    expect(client.submit).toHaveBeenCalledWith("旧服务端下的提问");
+    expect(client.submit).not.toHaveBeenCalled();
     expect(client.petSubmit).not.toHaveBeenCalled();
     unmount();
   });
 
-  it("(c1) answer 分流：pet 源 → petAnswerPermission；主源（降级）→ 旧 answerPermission", async () => {
+  it("(c1) answer 分流：pet 源 → petAnswerPermission；降级（用户裁定 12-19）→ 主卡零作答（stray 静默丢）", async () => {
     const client = fakeClient();
     const { handlers, unmount } = mountRelay(client);
     client.__setPet(idleStatus({ sessionId: "pet" }));
@@ -158,7 +158,7 @@ describe("ω99-235 relay 车道分流（ask/划词/应答）", () => {
     client.__setPet(undefined); // 服务端掉回旧形状（或 pet 车道消失）
     handlers.get(WUDAO_PET_ANSWER_EVENT)!({ allow: false });
     await Promise.resolve();
-    expect(client.answerPermission).toHaveBeenCalledWith(false, undefined, undefined);
+    expect(client.answerPermission).not.toHaveBeenCalled(); // 精灵不替主窗答卡——帧已全 idle，无卡可答
     expect(client.petAnswerPermission).toHaveBeenCalledTimes(1);
     unmount();
   });
@@ -174,14 +174,16 @@ describe("ω99-235 帧派生源切换与断线语义", () => {
       emit: vi.fn(async (_e: string, p: unknown) => { emits.push([_e, p]); return true; }),
       listen: vi.fn(async () => null),
       now: () => t,
-      submit: client.submit,
     });
     client.__setPet(petBusy); // 主 status 仍 null
     expect(emits).toEqual([[WUDAO_PET_STATE_EVENT, derivePetFrame({ status: petBusy })]]);
     unmount();
   });
 
-  it("(b2) 主源降级：pet 缺席时帧照旧由主 status 派生（ω99-99 行为钉）", () => {
+  // 用户裁定 12-19（两种会话）钉随迁：pet 缺席的降级**不再镜像主会话**——
+  // 主窗的忙/答案流绝不喂精灵窗（旧「帧照旧由主 status 派生」退役）。降级
+  // = 一次性 toast + IDLE 帧（对话信号全 idle，诚实隔离）。
+  it("(b2) 主源降级：pet 缺席 + 主 status 在场 → 一次性 toast + IDLE 帧（主会话零镜像）", () => {
     const client = fakeClient();
     const mainBusy = busyStatus();
     let t = 0;
@@ -190,30 +192,36 @@ describe("ω99-235 帧派生源切换与断线语义", () => {
       emit: vi.fn(async (_e: string, p: unknown) => { emits.push([_e, p]); return true; }),
       listen: vi.fn(async () => null),
       now: () => t,
-      submit: client.submit,
     });
     client.__set(mainBusy);
-    expect(emits).toEqual([[WUDAO_PET_STATE_EVENT, derivePetFrame({ status: mainBusy })]]);
+    expect(emits).toEqual([
+      [WUDAO_PET_TOAST_EVENT, { text: "小精灵车道不可用（可能被其他进程占用）——已与主会话隔离，重启应用可恢复" }],
+      [WUDAO_PET_STATE_EVENT, IDLE_PET_FRAME],
+    ]);
+    client.__set(busyStatus()); // 再推主状态：toast 不重发、IDLE 等值短路零新帧
+    expect(emits).toHaveLength(2);
     unmount();
   });
 
   it("(d) 隔离钉：pet 源下主车道的 ask/忙不进精灵帧（帧只读 pet 的状态）", () => {
     const client = fakeClient();
     const mainBusyAsk = busyStatus({ pendingPermission: askOf("Bash"), sessionId: "main" });
-    const petIdle = idleStatus({ sessionId: "pet" });
+    // pet 的帧给可区分标记（answerTail）——与降级 IDLE 帧不同值，泵不去重。
+    const petMarked = idleStatus({ sessionId: "pet", live: { reasoning: "", answer: "精灵自己的答案尾巴", busyTools: [] } });
     let t = 0;
     const emits: unknown[][] = [];
     const unmount = mountPetRelay(client, {
       emit: vi.fn(async (_e: string, p: unknown) => { emits.push([_e, p]); return true; }),
       listen: vi.fn(async () => null),
       now: () => t,
-      submit: client.submit,
     });
-    client.__set(mainBusyAsk); // 主车道挂着权限卡 + 忙
+    client.__set(mainBusyAsk); // 主车道挂着权限卡 + 忙——12-19 起：降级 toast + IDLE（不镜像主）
     t += PET_EMIT_MS;
-    client.__setPet(petIdle); // pet 源接管——帧必须来自 pet 的空闲态
-    expect(emits.length).toBe(2);
-    const frame = emits[1]![1] as { ask: unknown; pendingPermission: boolean; busy: boolean };
+    client.__setPet(petMarked); // pet 源接管——帧必须来自 pet 自己的状态
+    const frames = emits.filter(([e]) => e === WUDAO_PET_STATE_EVENT);
+    expect(frames.length).toBe(2); // IDLE（降级）+ pet 真帧
+    const frame = frames[1]![1] as { ask: unknown; pendingPermission: boolean; busy: boolean; answerTail: string };
+    expect(frame.answerTail).toBe("精灵自己的答案尾巴"); // pet 自己的答案流
     expect(frame.ask).toBeNull(); // 主窗的 Bash 卡不进精灵帧
     expect(frame.pendingPermission).toBe(false);
     expect(frame.busy).toBe(false); // 主窗忙不映进精灵帧（纯隔离）
@@ -229,7 +237,6 @@ describe("ω99-235 帧派生源切换与断线语义", () => {
       emit: vi.fn(async (_e: string, p: unknown) => { emits.push([_e, p]); return true; }),
       listen: vi.fn(async () => null),
       now: () => t,
-      submit: client.submit,
     });
     client.__setPet(petAsk);
     expect(emits).toEqual([[WUDAO_PET_STATE_EVENT, derivePetFrame({ status: petAsk })]]);
@@ -247,7 +254,6 @@ describe("ω99-235 帧派生源切换与断线语义", () => {
       emit: vi.fn(async (_e: string, p: unknown) => { emits.push([_e, p]); return true; }),
       listen: vi.fn(async () => null),
       now: () => t,
-      submit: client.submit,
     });
     client.__setPet(petBusy); // pet 源真帧（busy）
     expect(emits).toEqual([[WUDAO_PET_STATE_EVENT, derivePetFrame({ status: petBusy })]]);
@@ -276,7 +282,6 @@ describe("ω99-237 pet 源斜杠早拦（relay 层）", () => {
       emit,
       listen: vi.fn(async (e: string, h: (p: unknown) => void) => { handlers.set(e, h); return () => {}; }),
       now: () => 0,
-      submit: client.submit,
     });
     return { handlers, emit, unmount };
   };
@@ -308,18 +313,25 @@ describe("ω99-237 pet 源斜杠早拦（relay 层）", () => {
     unmount();
   });
 
-  it("(b4) 对照钉：主源（snap.pet 缺席）斜杠 → 旧 submit 照调，零 toast", async () => {
+  // 用户裁定 12-19（两种会话）钉随迁：主源降级的斜杠也不再走主 submit——
+  // 车道缺席时一切 ask/划词统一拒答（旧「斜杠照旧走主 submit」退役）。
+  it("(b4) 对照钉：主源（snap.pet 缺席）斜杠 → 主 submit 零调 + 拒答 toast", async () => {
     const client = fakeClient();
     const { handlers, emit, unmount } = mountWithEmit(client);
-    client.__set(busyStatus()); // 主源（旧服务端/车道缺席）——斜杠是主车道功能
+    client.__set(busyStatus()); // 主源（旧服务端/车道缺席）
     handlers.get(WUDAO_PET_ASK_EVENT)!({ text: "/clear" });
     handlers.get(WUDAO_PET_SELECTION_SUBMIT_EVENT)!({ text: "/x" });
     await Promise.resolve();
-    expect(client.submit).toHaveBeenCalledTimes(2);
-    expect(client.submit).toHaveBeenNthCalledWith(1, "/clear");
-    expect(client.submit).toHaveBeenNthCalledWith(2, "/x");
+    expect(client.submit).not.toHaveBeenCalled();
     expect(client.petSubmit).not.toHaveBeenCalled();
-    expect(toastEmits(emit)).toEqual([]); // 主源斜杠不是被拒面，无 toast
+    // 三连 toast：__set(busyStatus) 的帧降级告知 + ask 拒答 + 划词拒答（后两条逐字）。
+    const toasts = toastEmits(emit);
+    expect(toasts).toHaveLength(3);
+    expect(toasts[0]).toEqual([WUDAO_PET_TOAST_EVENT, { text: "小精灵车道不可用（可能被其他进程占用）——已与主会话隔离，重启应用可恢复" }]);
+    expect(toasts.slice(1)).toEqual([
+      [WUDAO_PET_TOAST_EVENT, { text: "小精灵车道不可用——这条没有送出；重启应用可恢复小精灵会话" }],
+      [WUDAO_PET_TOAST_EVENT, { text: "小精灵车道不可用——这条没有送出；重启应用可恢复小精灵会话" }],
+    ]);
     unmount();
   });
 });

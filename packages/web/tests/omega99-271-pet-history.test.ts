@@ -64,7 +64,7 @@ describe("ω99-271 relay 历史代取车道（第四个反向监听）", () => {
     let req: ((p: unknown) => void) | undefined;
     const emit = vi.fn(async (): Promise<boolean> => true);
     const listen = vi.fn(async (e: string, h: (p: unknown) => void) => { if (e === WUDAO_PET_HISTORY_REQ_EVENT) req = h; return () => {}; });
-    mountPetRelay(client, { emit, listen, now: () => 0, submit: client.submit });
+    mountPetRelay(client, { emit, listen, now: () => 0 });
     client.__setPet(idlePetStatus()); // 车道判定是事件时点的（不缓存）
     req!({});
     await flush(); await flush();
@@ -77,7 +77,7 @@ describe("ω99-271 relay 历史代取车道（第四个反向监听）", () => {
     let req: ((p: unknown) => void) | undefined;
     const emit = vi.fn(async (): Promise<boolean> => true);
     const listen = vi.fn(async (e: string, h: (p: unknown) => void) => { if (e === WUDAO_PET_HISTORY_REQ_EVENT) req = h; return () => {}; });
-    mountPetRelay(client, { emit, listen, now: () => 0, submit: client.submit });
+    mountPetRelay(client, { emit, listen, now: () => 0 });
     req!({}); // snap.pet 从未在场
     await flush();
     expect(client.petHistory).not.toHaveBeenCalled();
@@ -89,7 +89,7 @@ describe("ω99-271 relay 历史代取车道（第四个反向监听）", () => {
     let req: ((p: unknown) => void) | undefined;
     const emit = vi.fn(async (): Promise<boolean> => true);
     const listen = vi.fn(async (e: string, h: (p: unknown) => void) => { if (e === WUDAO_PET_HISTORY_REQ_EVENT) req = h; return () => {}; });
-    mountPetRelay(client, { emit, listen, now: () => 0, submit: client.submit });
+    mountPetRelay(client, { emit, listen, now: () => 0 });
     client.__setPet(idlePetStatus());
     req!({});
     await flush(); await flush();
@@ -101,7 +101,7 @@ describe("ω99-271 relay 历史代取车道（第四个反向监听）", () => {
     const client = fakeClient();
     let ask: ((p: unknown) => void) | undefined;
     const listen = vi.fn(async (e: string, h: (p: unknown) => void) => { if (e === WUDAO_PET_ASK_EVENT) ask = h; return () => {}; });
-    mountPetRelay(client, { emit: vi.fn(async () => true), listen, now: () => 0, submit: client.submit });
+    mountPetRelay(client, { emit: vi.fn(async () => true), listen, now: () => 0 });
     client.__setPet(idlePetStatus());
     ask!({ text: "精灵问一句" });
     await flush();
@@ -114,7 +114,7 @@ describe("M85-pet §2 relay 工具栏车道（第五个反向监听）", () => {
   const mountWithToolbar = (client: ReturnType<typeof fakeClient>, pickDirectory: () => Promise<string | null> = async () => null) => {
     let toolbar: ((p: unknown) => void) | undefined;
     const listen = vi.fn(async (e: string, h: (p: unknown) => void) => { if (e === WUDAO_PET_TOOLBAR_EVENT) toolbar = h; return () => {}; });
-    const un = mountPetRelay(client, { emit: vi.fn(async () => true), listen, now: () => 0, submit: client.submit, pickDirectory });
+    const un = mountPetRelay(client, { emit: vi.fn(async () => true), listen, now: () => 0, pickDirectory });
     return { fire: (p: unknown) => toolbar!(p), un };
   };
 
@@ -220,7 +220,7 @@ describe("M85-pet §2 relay 工具栏车道（第五个反向监听）", () => {
     const client = fakeClient();
     const offs: Array<ReturnType<typeof vi.fn>> = [];
     const listen = vi.fn(async () => { const off = vi.fn(); offs.push(off); return off; });
-    const un = mountPetRelay(client, { emit: vi.fn(async () => true), listen, now: () => 0, submit: client.submit });
+    const un = mountPetRelay(client, { emit: vi.fn(async () => true), listen, now: () => 0 });
     await flush(); // 五个 async listen 的 .then 落定（offs 才被持有）
     expect(listen).toHaveBeenCalledTimes(5);
     un();

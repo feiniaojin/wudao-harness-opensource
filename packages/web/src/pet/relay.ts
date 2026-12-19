@@ -10,7 +10,7 @@ import { tauriEmitEvent, tauriListenEvent, tauriPickDirectory } from "../tauri-i
 import { IDLE_PET_FRAME, PET_EMIT_MS, WUDAO_PET_ASK_EVENT, WUDAO_PET_ANSWER_EVENT, WUDAO_PET_STATE_EVENT, WUDAO_PET_SESSIONS_REFRESH_EVENT, WUDAO_PET_SPOKE_EVENT, WUDAO_PET_TOAST_EVENT, WUDAO_PET_TOOLBAR_EVENT, WUDAO_PET_HISTORY_EVENT, WUDAO_PET_HISTORY_REQ_EVENT, derivePetFrame, petFramesEqual, readPetAnswer, readPetAskPayload, readPetToolbarAction } from "./pet-frame.js";
 import { WUDAO_PET_SELECTION_SUBMIT_EVENT } from "./selection.js";
 import type { PetAskImagesInput, PetFrame } from "./pet-frame.js";
-import type { SubmitOutcome, UiClient } from "../protocol.js";
+import type { UiClient } from "../protocol.js";
 
 /** Every transport + clock is injectable — tests run the whole relay with
  *  fakes; production wires tauri-invoke + Date.now + client.submit. */
@@ -18,7 +18,6 @@ export interface RelayDeps {
   emit: (e: string, p: unknown) => Promise<boolean> | boolean;
   listen: (e: string, h: (p: unknown) => void) => Promise<(() => void) | null> | null;
   now: () => number;
-  submit: (t: string) => Promise<SubmitOutcome>;
   /** 试用反馈二（2026-11-09）：浏览动作的目录选择器——**主窗**桥开（宠物
    *  窗直接开 NSOpenPanel 会作为 sheet 挂在无边框小窗上：贴屏底、不可拖，
    *  实测）。注入式保测试；取消（null）= 静默无动作。 */
@@ -128,7 +127,6 @@ export function mountPetRelay(client: Pick<UiClient, "subscribe" | "getSnapshot"
     emit: deps?.emit ?? ((e, p) => tauriEmitEvent(e, p)),
     listen: deps?.listen ?? ((e, h) => tauriListenEvent(e, h)),
     now: deps?.now ?? (() => Date.now()),
-    submit: deps?.submit ?? ((t) => client.submit(t)),
     pickDirectory: deps?.pickDirectory ?? (() => tauriPickDirectory()),
   };
   /** ω99-235: pet 源判定只看 CURRENT 快照的 pet 字段（事件时点决，不缓存）。 */
@@ -165,12 +163,30 @@ export function mountPetRelay(client: Pick<UiClient, "subscribe" | "getSnapshot"
   // 窗不必等下一次快照变化才见到列表。v1 取一次不刷新：recents 变更频率
   // 低（主窗换工作区才动），宠物窗随主应用生命周期存续，陈旧窗可接受。
   let recentWorkspacesCache: readonly string[] | null = null;
+  // 用户裁定 12-19（小精灵与主窗=两种会话）：车道缺席（锁被占/旧服务端）的
+  // 降级**不再镜像主会话**——主窗的 busy/答案流/权限卡绝不喂精灵窗（旧降级
+  // 把主窗对话整面搬进小精灵，环境故障被伪装成串道）。降级=对话信号全 idle
+  // + 一次性 toast 告知；车道复活（同 boot 理论上不发生，测试可造）则重臂
+  // toast 并恢复真帧。
+  let degradeNotified = false;
   const pushSnapshot = (): void => {
     const snap = client.getSnapshot();
     // ω99-235: 帧派生源随车道——pet 源只读 pet 状态（主窗忙/权限卡不再代喂
-    // 精灵窗：纯隔离的有意变化）；缺席则主源（今日行为）。
-    const frame = derivePetFrame(snap.pet !== undefined ? { status: snap.pet } : snap, { recentWorkspaces: recentWorkspacesCache });
-    if (frame === null) return; // 所择源从无 status → 静默（冷启动的 idle 空窗本来就是诚实）
+    // 精灵窗：纯隔离的有意变化）。
+    if (snap.pet === undefined) {
+      if (snap.connection !== "connected") return; // 冷启动/断线：维持既有纪律（没见过 status 不补假帧）
+      if (snap.status === null) return;
+      if (!degradeNotified) {
+        degradeNotified = true;
+        petToast("小精灵车道不可用（可能被其他进程占用）——已与主会话隔离，重启应用可恢复");
+      }
+      hasSeenStatus = true;
+      pump.push(IDLE_PET_FRAME); // 降级=精灵对话面全 idle（等值短路防重复 emit）
+      return;
+    }
+    degradeNotified = false; // 车道在场——重臂 toast（下次再降级会再告知）
+    const frame = derivePetFrame({ status: snap.pet }, { recentWorkspaces: recentWorkspacesCache });
+    if (frame === null) return; // pet 源从无 status → 静默（冷启动的 idle 空窗本来就是诚实）
     if (snap.connection === "connected") {
       hasSeenStatus = true;
       pump.push(frame); // 真连接：真帧（ω99-99 行为不变）
@@ -202,13 +218,13 @@ export function mountPetRelay(client: Pick<UiClient, "subscribe" | "getSnapshot"
   void Promise.resolve(
     d.listen(WUDAO_PET_ASK_EVENT, (p) => {
       // pet-file-command v1：readPetAskPayload 整收或整丢（坏载荷半信=违
-      // 约）。ω99-235: pet 源 → petSubmit；降级 → 主 submit（纯文本，图
-      // 无载体——已知限制）。ω99-237: 经 routePetText（斜杠早拦见其注）。
+      // 约）。ω99-235: pet 源 → petSubmit。用户裁定 12-19（两种会话）：降级
+      // 不再改投主 submit——那会把精灵提问注进主会话（串道）；拒答 + toast。
       const ask = readPetAskPayload(p);
       if (ask === null) return;
       const text = ask.text.trim();
       if (petLaneLive()) routePetText(text, ask.images);
-      else void d.submit(text).catch(() => {});
+      else petToast("小精灵车道不可用——这条没有送出；重启应用可恢复小精灵会话");
     }),
   ).then((off) => {
     if (dead) off?.();
@@ -218,10 +234,11 @@ export function mountPetRelay(client: Pick<UiClient, "subscribe" | "getSnapshot"
     d.listen(WUDAO_PET_ANSWER_EVENT, (p) => {
       const a = readPetAnswer(p);
       if (a === null) return; // 坏载荷整体丢弃，绝不半信
-      // ω99-235: pet 源 → petAnswerPermission（答精灵自己的卡）；降级 → 旧 answerPermission。
-      void (petLaneLive()
-        ? client.petAnswerPermission(a.allow, undefined, a.scope)
-        : client.answerPermission(a.allow, undefined, a.scope)).catch(() => {}); /* parked ask 可能已在别处解决 */
+      // ω99-235: pet 源 → petAnswerPermission（答精灵自己的卡）。用户裁定
+      // 12-19（两种会话）：降级不再替主窗答卡（主窗权限卡归主窗模态——精灵
+      // 帧已全 idle，无卡可答，stray 应答静默丢弃）。
+      if (!petLaneLive()) return;
+      void client.petAnswerPermission(a.allow, undefined, a.scope).catch(() => {}); /* parked ask 可能已在别处解决 */
     }),
   ).then((off) => {
     if (dead) off?.();
@@ -238,8 +255,9 @@ export function mountPetRelay(client: Pick<UiClient, "subscribe" | "getSnapshot"
       // petSubmit 调用位都护住；划词 prompt 生成器今天不产前导斜杠，此处是
       // 纵深防御位）。
       if (text !== "") {
+        // 用户裁定 12-19（两种会话）：降级不改投主 submit——拒答同 ask。
         if (petLaneLive()) routePetText(text);
-        else void d.submit(text).catch(() => {});
+        else petToast("小精灵车道不可用——这条没有送出；重启应用可恢复小精灵会话");
       }
     }),
   ).then((off) => {

@@ -163,11 +163,17 @@ describe("ω99-110 index chunk 门（relay.ts 增量计入，pet 专属文件不
     // 16967→17545（+578B），sum 11955→12533 破 12288——与第四（史车道）/
     // 第五（工具栏）两条同胞同形，重钉 12288→13312（12k→13k，实测 12533，
     // 余 ~0.78kB）；下次任何加厚仍须声明。
+    // 2026-12-19 两种会话弧：期望变更（依据）：用户裁定「小精灵与主窗=两种
+    // 会话」——车道缺席的降级隔离守卫：帧不再镜像主会话（一次性 toast +
+    // IDLE 帧）+ ask/划词降级拒答 toast + stray 应答静默丢 + RelayDeps.submit
+    // 退役，relay.ts 17545→18821（+1276B，注释占大头），sum 12533→13809 破
+    // 13312——重钉 13312→14336（13k→14k，实测 13809，余 ~0.5kB）；下次任何
+    // 加厚仍须声明。
     const RELAY_BASELINE_BYTES = 7793; // 76cb0084 的 wc -c
     const sel = readFileSync(new URL("../src/pet/selection.ts", import.meta.url), "utf8");
     const relay = readFileSync(new URL("../src/pet/relay.ts", import.meta.url), "utf8");
     const relayDelta = Math.max(0, Buffer.byteLength(relay) - RELAY_BASELINE_BYTES);
-    expect(Buffer.byteLength(sel) + relayDelta).toBeLessThanOrEqual(13312);
+    expect(Buffer.byteLength(sel) + relayDelta).toBeLessThanOrEqual(14336);
   });
 });
 
