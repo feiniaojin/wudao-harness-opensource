@@ -346,50 +346,64 @@ afterEach(() => {
 });
 
 describe("多 driver 弧 C — App 车道化", () => {
-  // 用户裁定 12-19（chip 修复弧的回归钉）：侧栏点击=「切到这个会话」的主入
-  // 口——必须走主车道切换（resume 不带 sid）。旧 open-lane 捷径（busy 时开
-  // 副车道、闲时 resume {id,sid}）导致主车道活跃会话不变 → chip/模型/工作
-  // 空间全停旧值，退役。副车道视图只剩 busy 新对话一个入口（下一例）。
-  it("侧栏点击=主车道切换：idle 时 resume 不带 sid，busy 时拒绝（无 op、中文回执）", async () => {
+  // 用户裁定 2026-12-20（运行中切换会话）：侧栏点击四路——view-main /
+  // view-lane / open-lane（主车道 busy 时）/ main-switch（idle 时）。
+  // 「运行中无法 切换会话」拒绝只留老 server（最后一例）。12-19 的
+  // chip-follow 前提由 T4 的视图状态源保证（呈现在视图层根上车道化）。
+  it("侧栏点击四路：idle 主车道换（无 sid）；busy 开车道（带 sid）；view-lane 回切零 op", async () => {
     const h = mountedApp();
     await act(async () => {
       authOk(h.server.socket, { sessionId: "wudao-main-0001" }, [{ kind: "user", text: "主车道消息" }]);
     });
-    // 能力在场（空 lanes）+ idle —— 切换是主车道动作。
     await push(h, { t: "state", state: statusFrame({ busy: false }), lanes: {} });
     await replySettings(h, "buddy");
     await replySessions(h, [mainRow(), row()]);
+    // ① idle：无人持有 → main-switch（resume 不带 sid——12-19 主车道语义）。
     await act(async () => {
       (h.container.querySelectorAll(".sb-i")[1] as HTMLElement).click();
     });
-    // resume op 已发出：目标会话正确，且**不带 sid**（主车道切换——chip 跟
-    // 随的引擎前提；带 sid 就回到了旧 bug）。
     const resumeOp = opFrames(h).find((o) => o.op.op === "resume");
     expect(resumeOp?.op).toMatchObject({ id: "sess-lane-b" });
     expect((resumeOp?.op as { sid?: string }).sid).toBeUndefined();
-    // server 主车道落地：ok 回执 + 主车道 reset 重放（不带 sid）。
     await act(async () => {
       h.server.socket.serverSend({ t: "result", id: resumeOp?.id, ok: { ok: true } });
       h.server.socket.serverSend({ t: "history", entries: [{ kind: "user", text: "车道B的消息" }], reset: true });
     });
     expect(h.container.textContent).toContain("车道B的消息");
     expect(h.container.textContent).not.toContain("主车道消息");
-    // busy 翻转后再点：拒绝（无新 resume op、中文回执）——与老 server 同款。
-    // （点 row[1]：status.sessionId 仍是旧值 wudao-main-0001，row[1] 才走
-    // 落穿路径撞 busy 门；row[0] 会走 view-main 零 op 捷径。）
+    // ② busy + 会话已被车道 L1 持有 → view-lane 纯视图（零 op）。
     const resumesBefore = opFrames(h).filter((o) => o.op.op === "resume").length;
-    await push(h, { t: "state", state: statusFrame({ busy: true }), lanes: {} });
+    await push(h, { t: "state", state: statusFrame({ busy: true }), lanes: { L1: { busy: false, sessionId: "sess-lane-b" } } });
     await act(async () => {
       (h.container.querySelectorAll(".sb-i")[1] as HTMLElement).click();
     });
     expect(opFrames(h).filter((o) => o.op.op === "resume")).toHaveLength(resumesBefore);
-    expect(h.container.textContent).toContain("运行中无法 切换会话（任务进行中）");
-    // 已是主车道活跃会话的行再点：纯视图回正（view-main 捷径，零 op）。
-    await push(h, { t: "state", state: statusFrame({ busy: false, sessionId: "sess-lane-b" }), lanes: {} });
+    // ③ busy + 无人持有的会话（主车道首句行——status 已换到 sess-lane-b）
+    //    → open-lane：resume 带 sid（开新车道），busy 不再拒绝。
+    await push(h, { t: "state", state: statusFrame({ busy: true, sessionId: "sess-lane-b" }), lanes: { L1: { busy: false, sessionId: "sess-lane-b" } } });
+    await act(async () => {
+      (h.container.querySelectorAll(".sb-i")[0] as HTMLElement).click();
+    });
+    const openOp = opFrames(h).filter((o) => o.op.op === "resume").at(-1);
+    expect(openOp?.op).toMatchObject({ id: "wudao-main-0001" });
+    expect(typeof (openOp?.op as { sid?: string }).sid).toBe("string");
+    const sid = (openOp?.op as { sid?: string }).sid;
+    await act(async () => {
+      h.server.socket.serverSend({ t: "result", id: openOp?.id, ok: { ok: true } });
+      h.server.socket.serverSend({ t: "state", state: statusFrame({ busy: true, sessionId: "sess-lane-b" }), lanes: { L1: { busy: false, sessionId: "sess-lane-b" }, [sid as string]: { busy: false, sessionId: "wudao-main-0001" } } });
+      h.server.socket.serverSend({ t: "history", entries: [{ kind: "user", text: "主车道消息" }], reset: true, sid });
+    });
+    // 视图=新车道 history；分键渲染：车道B的消息不在本视图。
+    expect(h.container.textContent).toContain("主车道消息");
+    expect(h.container.textContent).not.toContain("车道B的消息");
+    // ④ 已是主车道活跃会话的行再点（idle 化后）：view-main 回正零 op。
+    const resumesAfter = opFrames(h).filter((o) => o.op.op === "resume").length;
+    await push(h, { t: "state", state: statusFrame({ busy: false, sessionId: "sess-lane-b" }), lanes: { [sid as string]: { busy: false, sessionId: "wudao-main-0001" } } });
     await act(async () => {
       (h.container.querySelectorAll(".sb-i")[1] as HTMLElement).click();
     });
-    expect(opFrames(h).filter((o) => o.op.op === "resume")).toHaveLength(resumesBefore);
+    expect(opFrames(h).filter((o) => o.op.op === "resume")).toHaveLength(resumesAfter);
+    expect(h.container.textContent).toContain("车道B的消息");
   });
 
   it("侧栏「运行中」徽标：busy 车道的会话行挂 .sb-run；老 server（无 lanes）零徽标", async () => {
@@ -488,6 +502,26 @@ describe("多 driver 弧 C — App 车道化", () => {
     expect(last).toMatchObject({ text: "/provider deepseek deepseek-v3.2", sid }); // 2026-12-03：跨端点点位携带所点模型
     // 主车道（sid 缺省）从未收到过这条命令。
     expect(submitOps.some((o) => o.op.text === "/provider deepseek deepseek-v3.2" && o.op.sid === undefined)).toBe(false);
+  });
+
+  // 2026-12-20 运行中切换会话弧 T4——车道视图的会话面钉：工作空间 chip 跟
+  // 车道自己的根（视图状态源），主车道的根不串入（12-19 chip bug 不重演）。
+  it("车道视图：工作空间 chip 显示车道 agentRoot；主车道根不覆盖", async () => {
+    const h = mountedApp();
+    await act(async () => {
+      authOk(h.server.socket, { sessionId: "wudao-main-0001" });
+    });
+    await replySettings(h, "buddy");
+    await replySessions(h, [mainRow(), row()]);
+    // 主车道 idle + busy 车道 L1 持有目标会话（agentRoot=B 工作区）。
+    await push(h, { t: "state", state: statusFrame({ busy: false, agentRoot: "/work/main-root" }), lanes: { L1: { busy: true, sessionId: "sess-lane-b", agentRoot: "/work/lane-b-root" } } });
+    await act(async () => {
+      (h.container.querySelectorAll(".sb-i")[1] as HTMLElement).click(); // view-lane
+    });
+    // chip.work 的 label=车道根 basename（React 视图源路径；轮询同源）。
+    const chip = h.container.querySelector(".chip.work .chip-label");
+    expect(chip?.textContent).toBe("lane-b-root");
+    expect(h.container.querySelector(".chip.work")?.getAttribute("title")).toBe("/work/lane-b-root");
   });
 
   it("老 server 回归钉：主车道 busy 时侧栏点击仍被拒（无 resume op、中文拒绝回执）", async () => {

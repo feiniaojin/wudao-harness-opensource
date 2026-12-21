@@ -239,7 +239,10 @@ export interface SseDiagnostics {
   readonly resetEntries: number;
   /** Bytes retained by the ring — the memory proxy（不随订阅次数线性涨）。 */
   readonly ringBytes: number;
-  /** The live subscriber's state (null when nobody is subscribed). */
+  /** A1 多订阅者——当前订阅者总数（平权共存的可观测锚）。 */
+  readonly subscriberCount: number;
+  /** The FIRST live subscriber's state (null when nobody is subscribed)——
+   *  单订阅时代的既有字段，向后兼容保留。 */
   readonly subscriber: {
     readonly alive: boolean;
     readonly bufferedBytes: number;
@@ -360,9 +363,12 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
    *  或陈旧的：重连时该车道须再投一帧全量（私有写，仍不进环）。 */
   const transcriptSeq = new Map<string, number>();
   let sseSeq = 0;
-  /** The single SSE subscriber slot (顶掉语义：新订阅者终结旧者——全应用恒单
-   *  连接，宠物窗无 WudaoClient、经主窗 relay）。 */
-  let sseRes: ServerResponse | null = null;
+  /** A1 多订阅者（2026-12-20 用户裁定：同服务器多客户端平权共存）——订阅
+   *  者集取代 A0 单槽顶掉：桌面多窗/浏览器多标签/E2E 同开不互踢。广播对
+   *  全员写；停滞清扫按订阅者各自判死（不连坐）。 */
+  const sseSubs = new Set<ServerResponse>();
+  /** 每订阅者停滞拍数（连续 N 拍注活仍排不空 = 该订阅者挂起——只杀它）。 */
+  const sseStall = new Map<ServerResponse, number>();
   /** EventSource 重连退避（ms）——SSE 流首行的 `retry:` 字段，防热重连循环。 */
   const SSE_RETRY_MS = 2000;
   /** 绝对积压上限（64MiB）——挂起端的兜底闸；软判据（注活 tick 的停滞拍数）
@@ -371,7 +377,6 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
   /** 停滞拍数：连续 N 拍注活时上一拍仍排不空 = 挂起端（浏览器不读 → 服务
    *  端缓冲只涨）→ 断开清扫（WS pong 清扫的 SSE 对应物）。 */
   const SSE_STALL_TICKS = 2;
-  let sseStallTicks = 0;
   const sseWrite = (res: ServerResponse, seq: number, frame: unknown): void => {
     if (res.writableEnded || res.destroyed) return;
     res.write(`id: ${seq}\ndata: ${JSON.stringify(frame)}\n\n`);
@@ -414,7 +419,7 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
       }
       // state/probe/其他类不入环（补发语义见 sseBootstrap / 只走直播）。
     }
-    if (sseRes !== null) sseWrite(sseRes, seq, frame);
+    for (const sub of sseSubs) sseWrite(sub, seq, frame);
   };
 
   // The one authenticated client slot (v1-A: single connection; a second
@@ -673,6 +678,18 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
         // 0.4.0 集成缝：车道工厂——首次 resume 到未挂 sid 时开车道而非拒。
         if (opts.laneFactory === undefined || typeof o.id !== "string" || o.id === "") {
           reply(undefined, `unknown lane sid: ${o.sid}`);
+          return;
+        }
+        // 2026-12-21 review 收口④（同会话双 driver 防御——「继续之前的任务」
+        // 双发的结构根因）：目标会话已是主车道当前会话时**不再开车道**——
+        // 同一 id 两 driver 各持一份运行时（模型/护盾/活根分歧）+ 双 recovery
+        // 续跑正是 wudao-video 事故形状。改走主车道 resume（幂等——主车道已
+        // 持有它；web 的 view-main 语义），sid 仅作投递地址不再产生第二持有者。
+        if (typeof o.id === "string" && o.id === mainSessionId()) {
+          void opts.driver.resume(o.id).then(
+            (outcome) => reply(outcome),
+            (err) => reply(undefined, errText(err)),
+          );
           return;
         }
         void opts.laneFactory(o.id, o.sid).then(
@@ -1866,7 +1883,9 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
         // gate, the busy queue, and the notice/note live in the driver
         // handler (agent-driver.ts).
         case "agentRootSwitch": {
-          if (opts.driver.agentRootSwitch === undefined) {
+          // 2026-12-20 运行中切换会话弧：lane 化——sid 寻址到对应副车道
+          //（缺省主车道）。确认卡「切换」答只改该车道会话的绑定根。
+          if (lane.agentRootSwitch === undefined) {
             reply(undefined, "agent root ops not supported by this driver");
             return;
           }
@@ -1874,7 +1893,7 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
             reply(undefined, "agentRootSwitch path must be a non-empty string");
             return;
           }
-          void opts.driver.agentRootSwitch(o.path).then(
+          void lane.agentRootSwitch(o.path).then(
             (result) => reply(result),
             (err) => reply(undefined, errText(err)),
           );
@@ -2457,15 +2476,10 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
     // EventSource 退避（首行 retry 字段）：断线后浏览器按此间隔重连——防
     // 热重连循环（写不动 → destroy → 立刻重连 → 再写再杀，真机症状之一）。
     res.write(`retry: ${SSE_RETRY_MS}\n\n`);
-    // 单订阅者顶掉：新订阅者到场即终结旧连接（不是拒新——EventSource 的
-    // 重连语义要求新订阅必成；全应用恒单连接，spec §2.1 前提事实）。
-    if (sseRes !== null && sseRes !== res) {
-      const old = sseRes;
-      sseRes = null;
-      old.destroy();
-    }
-    sseRes = res;
-    sseStallTicks = 0; // 新订阅者：停滞计数归零
+    // A1 多订阅者（2026-12-20）：顶掉语义退役——新订阅者只是加入集合，
+    // 旧连接照常收帧（桌面多窗/浏览器多标签/E2E 平权共存）。
+    sseSubs.add(res);
+    sseStall.delete(res); // 新订阅者：自身停滞计数从零起
     // 订阅者即活连接：orphan 清扫的零客户端臂与 WS 同构计数（ω99-225 语义
     // 面——SSE-only 客户端在场的宿主不得被判孤儿）。
     authedConnections += 1;
@@ -2474,10 +2488,8 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
     res.on("close", () => {
       // 断连清理：清掉该订阅者的状态（槽位 + 停滞计数）——订阅者私有的
       // 引导帧不留痕，补发环只装增量（与订阅者无关）。
-      if (sseRes === res) {
-        sseRes = null;
-        sseStallTicks = 0;
-      }
+      sseSubs.delete(res);
+      sseStall.delete(res);
       authedConnections -= 1;
       if (authedConnections === 0) orphanArmedAt = Date.now();
     });
@@ -2680,18 +2692,22 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
   // 最新 state 帧天然恢复——spec §2.1）。
   const ssePingMs = opts.sse?.pingMs ?? 15_000;
   const ssePinger = setInterval(() => {
-    const res = sseRes;
-    if (res === null || res.writableEnded || res.destroyed) return;
-    if (res.writableLength > 0) {
-      sseStallTicks += 1;
-      if (sseStallTicks >= SSE_STALL_TICKS || res.writableLength > SSE_MAX_BUFFERED_BYTES) {
-        res.destroy();
-        return;
+    for (const res of [...sseSubs]) {
+      if (res.writableEnded || res.destroyed) { sseSubs.delete(res); sseStall.delete(res); continue; }
+      if (res.writableLength > 0) {
+        const ticks = (sseStall.get(res) ?? 0) + 1;
+        if (ticks >= SSE_STALL_TICKS || res.writableLength > SSE_MAX_BUFFERED_BYTES) {
+          sseSubs.delete(res); // 只杀该订阅者——不连坐其他连接
+          sseStall.delete(res);
+          res.destroy();
+          continue;
+        }
+        sseStall.set(res, ticks);
+      } else {
+        sseStall.set(res, 0);
       }
-    } else {
-      sseStallTicks = 0;
+      res.write(": ping\n\n");
     }
-    res.write(": ping\n\n");
   }, ssePingMs);
   ssePinger.unref?.();
 
@@ -2713,9 +2729,10 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
       ringEntries: ring.length,
       resetEntries: ring.filter((e) => isResetFrame(e.frame)).length,
       ringBytes: ring.reduce((sum, e) => sum + e.bytes, 0),
-      subscriber: sseRes === null
+      subscriberCount: sseSubs.size,
+      subscriber: [...sseSubs][0] === undefined
         ? null
-        : { alive: !sseRes.writableEnded && !sseRes.destroyed, bufferedBytes: sseRes.writableLength },
+        : (() => { const r = [...sseSubs][0]!; return { alive: !r.writableEnded && !r.destroyed, bufferedBytes: r.writableLength }; })(),
     }),
     // 2026-12-03 §3 — 说话帧推送面：宠物车道收口判定「说出口」时由
     // cli 侧调用（文本随帧走，弹泡不等重拉史）。截 500 代理对安全
@@ -2732,11 +2749,9 @@ export async function createUiServer(opts: UiServerOptions): Promise<UiServer> {
       clearInterval(ssePinger);
       // SSE 订阅者与 WS 客户端同待遇：终结而非优雅告别（重连/补发归客户
       // 端 EventSource 与 Last-Event-ID 机制）。
-      if (sseRes !== null) {
-        const res = sseRes;
-        sseRes = null;
-        res.destroy();
-      }
+      for (const res of sseSubs) res.destroy();
+      sseSubs.clear();
+      sseStall.clear();
       probeRelay.close();
       // Shutdown must not WAIT on peers: a graceful ws.close() handshake
       // leaves the process alive until the client ACKs — a dead tab never

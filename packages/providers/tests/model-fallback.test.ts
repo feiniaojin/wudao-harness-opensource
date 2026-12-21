@@ -110,6 +110,28 @@ describe("withModelFallback decorator (scripted legs)", () => {
     expect(calls).toEqual(["primary"]);
   });
 
+  // 2026-12-21 用户裁定（孤儿 tool 事故）：400 invalid_request 是请求级确定性
+  // 缺陷——同一份请求字节在任何兄弟模型/厂商上都回同一个 400。不走链（同
+  // key-class 同款：主腿错误原样上抛，零额外请求零噪音）。
+  it("generate: 400 invalid_request（请求级确定性缺陷）never falls back — 主腿错误原样上抛", async () => {
+    const calls: string[] = [];
+    const client = withModelFallback((cfg) => ({
+      modelId: cfg.model,
+      async generate(): Promise<AssistantMessage> {
+        calls.push(cfg.model);
+        if (cfg.model === "primary") throw new ProviderHttpError("request", 400, JSON.stringify({ error: { message: "Messages with role 'tool' must be a response to a preceding message with 'tool_calls'" } }));
+        return { role: "assistant", content: "ok" };
+      },
+      async *stream(): AsyncGenerator<ModelStreamEvent> {
+        throw new Error("unused in this test");
+      },
+    }), { apiKey: "k", baseURL: "http://x", model: "primary", fallbackModels: ["fb1"] } as ProviderConfig);
+    const err = await client.generate(INPUT()).then(() => undefined, (e: unknown) => e);
+    expect(err).toBeInstanceOf(ProviderHttpError);
+    expect((err as ProviderHttpError).status).toBe(400);
+    expect(calls).toEqual(["primary"]); // 链零触发——用户看到的就是主腿真因
+  });
+
   it("generate: aborts and context-overflow failures are rethrown untouched", async () => {
     const abort = new Error("The operation was aborted");
     abort.name = "AbortError";

@@ -16,6 +16,7 @@ import type { AgentMessage } from "../types.js";
 import { isValidAgentMessage } from "./validate.js";
 import { messageEntryId } from "../compaction/compaction.js";
 import { SUMMARY_MARKER } from "../compaction/compaction-markers.js";
+import { dropOrphanToolResults } from "../compaction/compaction-tier2-static.js";
 
 /** ctx 文件首行的 header 载荷（spec §2.1）。systemPrompt 是压缩发生那一刻
  *  state.systemPrompt 的字节快照——resume 逐字节复现（前缀缓存纪律 M24：
@@ -53,7 +54,9 @@ export function latestSummaryWindow(messages: readonly AgentMessage[]): AgentMes
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const m = messages[i];
     if (m !== undefined && m.role === "user" && m.content.startsWith(SUMMARY_MARKER)) {
-      return messages.slice(i);
+      // 2026-12-21 孤儿 tool_result 丢弃（与 applyLatestSummaryWindow 同纪律
+      // ——ctx 物化与内存投影两侧同一洗法，形状逐字对齐的另一半）。
+      return dropOrphanToolResults(messages.slice(i));
     }
   }
   return [...messages];

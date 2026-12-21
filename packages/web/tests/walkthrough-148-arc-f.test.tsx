@@ -204,6 +204,7 @@ function chatColumn(over: Partial<Parameters<typeof ChatColumn>[0]> = {}): Param
     view: {
       capable: false, viewingMain: true, sid: null, key: "", sessionId: null,
       busy: false, history: [], historyEpoch: 0,
+      model: undefined, mode: undefined, pendingPermission: null, live: undefined, agentRoot: undefined,
     },
     gateStatus: { efforts: ["low", "medium", "high", "max"], current: { effort: "medium" } } as unknown as Parameters<typeof ChatColumn>[0]["gateStatus"],
     viewModel: null,

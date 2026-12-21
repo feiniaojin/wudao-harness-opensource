@@ -510,8 +510,10 @@ export class HttpSseClient {
 
   /** Answer the parked pendingPermission (false when nothing is parked).
    *  0.3.14 #1: scope "session"/"always" records a rule (once when absent). */
-  answerPermission(allow: boolean, reason?: string, scope?: "session" | "always"): Promise<boolean> {
-    return this.sendOp<boolean>({ op: "answerPermission", allow, ...(reason !== undefined ? { reason } : {}), ...(scope !== undefined ? { scope } : {}) });
+  answerPermission(allow: boolean, reason?: string, scope?: "session" | "always", sid?: string): Promise<boolean> {
+    // 2026-12-20 运行中切换会话弧：sid=应答对应副车道的权限卡（缺省主车道
+    // ——server 侧路由早已通用，此前 client 从不携带）。
+    return this.sendOp<boolean>({ op: "answerPermission", allow, ...(reason !== undefined ? { reason } : {}), ...(scope !== undefined ? { scope } : {}), ...(sid !== undefined ? { sid } : {}) });
   }
 
   /** 借鉴弧 α2（CC 2.1.269 思想）— recall ONE still-queued steering message
@@ -954,8 +956,10 @@ export class HttpSseClient {
    *  ({applied:true}); busy parks until the run's settle seam ({queued:true}).
    *  The landing notice rides the driver's history channel — the caller never
    *  re-appends it. */
-  agentRootSwitch(path: string): Promise<AgentRootSwitchResult> {
-    return this.sendOp<AgentRootSwitchResult>({ op: "agentRootSwitch", path });
+  agentRootSwitch(path: string, sid?: string): Promise<AgentRootSwitchResult> {
+    // 2026-12-20 运行中切换会话弧：sid=车道视图的确认卡「切换」答只改该车
+    // 道会话的绑定根（P0-3/P0-4 语义——上下文根仍进程级不带 sid）。
+    return this.sendOp<AgentRootSwitchResult>({ op: "agentRootSwitch", path, ...(sid !== undefined ? { sid } : {}) });
   }
   /** P0-3 用户裁定 12-18（工作区=会话配置）：chip 的纯上下文切换——只改上
    *  下文根（列表过滤根+新会话默认根）；有会话打开时不 append agent_root、

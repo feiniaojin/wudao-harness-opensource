@@ -105,6 +105,7 @@ export function SimpleShell(props: {
         onHistoryOpenFile(path);
       }}
       onSideAsk={askSideQuestion}
+      view={view}
       sideQas={sideQas}
       onPromoteSideQa={promoteSideQa}
       onInterrupt={onInterrupt}

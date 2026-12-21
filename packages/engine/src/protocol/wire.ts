@@ -291,6 +291,15 @@ export interface LaneSnapshot {
   /** 0.5.11 — the lane's own model block (value-stable across frames; see
    *  mergeLaneStatuses). */
   readonly model?: DriverStatus["model"];
+  /** 2026-12-20 运行中切换会话弧——车道视图=完整会话面的读取源（spec
+   *  §4.3.1）：server 的 lane status 本就直通全量 DriverStatus（字节一直
+   *  在 wire 上），此前客户端合并丢弃。四字段全 optional：老 server/字段
+   *  缺席=undefined（消费端回落主车道显示）。值签名纪律同 model——同值
+   *  帧不换身份（mergeLaneStatuses）。 */
+  readonly agentRoot?: string;
+  readonly mode?: string;
+  readonly pendingPermission?: DriverStatus["pendingPermission"];
+  readonly live?: DriverStatus["live"];
   readonly history: readonly HistoryEntry[];
   readonly historyEpoch: number;
 }
@@ -327,10 +336,20 @@ export function mergeLaneStatuses(
     // would churn the snapshot per frame; the signature (label|provider + the
     // choices matrix's provider:model pairs) moves only on a real switch.
     const model = w.model === undefined || w.model === null ? undefined : w.model;
+    // 2026-12-20 — the session-face quartet rides the same discipline (wire
+    // 直通全量 DriverStatus；agentRoot/mode 串、permission/live 值签名——
+    // 同值帧零 churn，流式更新/切根/翻档才换身份)。
+    const agentRoot = typeof w.agentRoot === "string" && w.agentRoot !== "" ? w.agentRoot : undefined;
+    const mode = typeof w.mode === "string" && w.mode !== "" ? w.mode : undefined;
+    const pendingPermission = w.pendingPermission ?? undefined;
+    const live = w.live ?? undefined;
     const ex = prev?.[sid];
     if (
       ex === undefined || ex.busy !== busy || ex.sessionId !== sessionId ||
-      laneModelSig(ex.model) !== laneModelSig(model)
+      laneModelSig(ex.model) !== laneModelSig(model) ||
+      ex.agentRoot !== agentRoot || ex.mode !== mode ||
+      lanePermSig(ex.pendingPermission) !== lanePermSig(pendingPermission) ||
+      laneLiveSig(ex.live) !== laneLiveSig(live)
     ) {
       out[sid] = {
         busy,
@@ -338,6 +357,10 @@ export function mergeLaneStatuses(
         history: ex?.history ?? [],
         historyEpoch: ex?.historyEpoch ?? 0,
         ...(model !== undefined ? { model } : {}),
+        ...(agentRoot !== undefined ? { agentRoot } : {}),
+        ...(mode !== undefined ? { mode } : {}),
+        ...(pendingPermission !== undefined ? { pendingPermission } : {}),
+        ...(live !== undefined ? { live } : {}),
       };
       changed = true;
     } else out[sid] = ex;
@@ -350,6 +373,20 @@ export function mergeLaneStatuses(
 function laneModelSig(m: DriverStatus["model"] | undefined): string {
   if (m === undefined || m === null || typeof m.label !== "string") return "";
   return `${m.label}|${m.provider ?? ""}|${(m.choices ?? []).map((c) => `${c.provider}:${c.model}`).join(",")}`;
+}
+
+/** 2026-12-20 — the permission card's value signature (toolName|summary;
+ * payload/input 不进签名——卡片身份只随决策面移动). "" when absent. */
+function lanePermSig(p: DriverStatus["pendingPermission"] | null | undefined): string {
+  if (p === undefined || p === null) return "";
+  return `${p.toolName}|${p.summary ?? ""}`;
+}
+
+/** 2026-12-20 — the live stream's value signature (reasoning|answer|busyTools
+ *  的 name 摘要序列). 流式更新必换身份（视图要跟字）；等值帧零 churn. */
+function laneLiveSig(l: DriverStatus["live"] | null | undefined): string {
+  if (l === undefined || l === null) return "";
+  return `${l.reasoning ?? ""}|${l.answer ?? ""}|${(l.busyTools ?? []).map((t) => t.name).join(",")}`;
 }
 
 /** History-frame apply (a frame WITH sid): append/replace into THAT lane
@@ -374,6 +411,11 @@ export function applyLaneHistory(
       //（此前重建时静默丢弃——状态帧带来的模型面被每条 sid history 帧
       // 抹掉，副车道 chip 因此永远空）。
       ...(ex?.model !== undefined ? { model: ex.model } : {}),
+      // 2026-12-20 — 会话面四字段同款过桥（history 帧不抹车道视图源）。
+      ...(ex?.agentRoot !== undefined ? { agentRoot: ex.agentRoot } : {}),
+      ...(ex?.mode !== undefined ? { mode: ex.mode } : {}),
+      ...(ex?.pendingPermission !== undefined ? { pendingPermission: ex.pendingPermission } : {}),
+      ...(ex?.live !== undefined ? { live: ex.live } : {}),
     },
   };
 }

@@ -309,11 +309,11 @@ export function useSessionPanels(opts: {
     };
   }, [client, status?.sessionId, sessionsEpoch]);
 
-  // 多 driver 弧 C — 切会话不再阻塞：车道化 server 上切换是「视图动作」（主
-  // 车道 busy 不再拦）。三路（pickLaneRoute）：主车道已持有→看主车道；某副
-  // 车道已持有→看该车道（均零 op）；无人持有→resume {id, sid} 开新车道（车道
-  // 的 reset 重放帧带同一 sid 收据化采纳）。拒答回退主视图。老 server（无
-  // lanes）：保留原 busy 门 + 裸 resume 单车道路径，字节不变。
+  // 多 driver 弧 C → 用户裁定 2026-12-20（运行中切换会话）——侧栏点击四路
+  // （pickLaneRoute）：主车道已持有→看主车道；某副车道已持有→看该车道（均
+  // 零 op）；无人持有+主车道 busy→resume {id, sid} 开新车道（多任务并行）；
+  // 无人持有+idle→resume {id} 进主车道。老 server（无 lanes）：保留原
+  // busy 门 + 裸 resume 单车道路径，字节不变。
   const onPickSession = useCallback(
     (id: string) => {
       // 两路共用的判决分叉（ω99-225: #5 — occupied is actionable: name the
@@ -334,21 +334,35 @@ export function useSessionPanels(opts: {
       const resumeFailed = (e: unknown): void => notify(`恢复会话失败：${e instanceof Error ? e.message : String(e)}`, "warn"); // ω99-202: #7（144 P1 词面更新：会话列表是点选面，无命令可回显）
       if (view.capable) {
         setResumeRows(null);
+        // 用户裁定 2026-12-20（运行中切换会话）：侧栏点击四路——
+        //   view-main：主车道已持有 → 纯视图回正（零 op）；
+        //   view-lane：某挂载车道已持有 → 视图切到该车道（零 op）；
+        //   open-lane：无人持有 + 主车道 busy → resume(id, sid) 开新车道，
+        //     主任务后台照跑（◐ 徽标）——「运行中无法 切换会话」就此退役；
+        //   main-switch：无人持有 + idle → resume(id)（12-19 主车道语义，
+        //     SessionRuntime 重放 → chip 跟随）。
+        // 12-19 chip bug 的真根因（呈现在视图层读主车道）由 T4 的视图状态
+        // 源关死——本缝只管路由。
         const route = pickLaneRoute(status, lanes, id);
         if (route.kind === "view-main") {
           setViewLane(null);
           return;
         }
-        // 用户裁定 12-19（侧栏点击 = 切主车道）：旧 lane-routing（open-lane
-        // → resume(id, sid) 开副车道）导致主车道活跃会话不变 → chip/模型/
-        // 工作空间全停在旧值。侧栏是「切到这个会话」的主入口，resume 不带
-        // sid → 主车道切换 → SessionRuntime 重放 → chip 跟随。副车道 TAB
-        // 有自己的切换入口，不走这里。车道 busy 拒绝同主车道路径。
-        setViewLane(null);
-        if (busy) {
-          notify("运行中无法 切换会话（任务进行中）", "warn", { transient: true });
+        if (route.kind === "view-lane") {
+          setViewLane(route.laneId);
           return;
         }
+        // 弧 C 纪律：open-lane/main-switch 的分岔读**主车道** busy（不随视角
+        // 漂移——车道视图里 view.busy 是该车道的忙位，不能当主车道占用判据）。
+        if (status?.busy === true) {
+          // open-lane：主车道忙 → 开新车道承接（不拒绝——多任务并行核心）。
+          setViewLane(route.laneId);
+          void client.resume(id, route.laneId).then((outcome: { readonly ok: boolean }) => {
+            resumeNotify(outcome as Parameters<typeof resumeNotify>[0]);
+          }, resumeFailed);
+          return;
+        }
+        setViewLane(null);
         void client.resume(id).then((outcome: { readonly ok: boolean }) => {
           resumeNotify(outcome as Parameters<typeof resumeNotify>[0]);
         }, resumeFailed);

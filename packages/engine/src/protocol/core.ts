@@ -287,6 +287,15 @@ export interface LaneStatusWire {
    *  丢弃——chips 只能读主车道，副车道视图里切模型落错驱动器。Optional：
    *  老 server 缺席 = 消费端回落主车道显示（旧行为）。 */
   readonly model?: DriverStatus["model"];
+  /** 2026-12-20 运行中切换会话弧——同款类型补录（server statuses() 直通车道
+   *  全量 DriverStatus，字节已在 wire 上）：车道视图=完整会话面的读取源。
+   *  agentRoot（会话活根——工作空间 chip 跟随车道）、mode（护盾档）、
+   *  pendingPermission（车道自己的权限卡）、live（busy 车道的实时流）。
+   *  全 optional：老 server 缺席=undefined，消费端回落既有行为。 */
+  readonly agentRoot?: string;
+  readonly mode?: string;
+  readonly pendingPermission?: DriverStatus["pendingPermission"];
+  readonly live?: DriverStatus["live"];
 }
 /** Downstream frames (server → client). */
 /** 多 driver 弧 C：加性车道寻址——state 帧的 lanes / history 帧的 sid / 写 op 的可选 sid（缺省=主车道；老 server 忽略未知字段零破坏）。 */

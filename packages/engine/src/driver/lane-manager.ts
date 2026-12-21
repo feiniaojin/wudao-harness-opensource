@@ -136,12 +136,18 @@ function sideLanePreset(base: DriverSessionOptions): Partial<DriverSessionOption
  *  → orphan repair).
  *  Zero messages / no file → undefined (the lane opens FRESH — the ω99-211
  *  deferred materialization then keeps an never-used lane off disk). */
-async function loadLaneHistory(sessionsDir: string, sessionId: string): Promise<AgentMessage[] | undefined> {
+/** 2026-12-21 Bug2 修：带史采纳的**同源双产物**——消息（既有的装载形状）+
+ * 全量条目（构造期运行时重放的原料，随 resumeRuntimeEntries 透传）。一次
+ * 读盘两用，零额外 IO。 */
+async function loadLaneHistoryWithEntries(
+  sessionsDir: string,
+  sessionId: string,
+): Promise<{ messages: AgentMessage[]; entries: readonly import("@wudao-org/core").SessionEntry[] } | undefined> {
   const store = createJsonlSessionStore(sessionsDir);
   const entries = await store.loadSessionEntries(sessionId);
   const messages = entries.filter((e): e is AgentMessage => "role" in e);
   if (messages.length === 0) return undefined;
-  return repairOrphanedToolCalls(applyLatestSummaryWindow(resumeChain(messages, activeBranchLeafKey(entries))));
+  return { messages: repairOrphanedToolCalls(applyLatestSummaryWindow(resumeChain(messages, activeBranchLeafKey(entries)))), entries };
 }
 
 /** 138 续（2026-11-03 用户拍板「桌面端新会话从上次工作区起步」）：把
@@ -186,7 +192,7 @@ export function createLaneManager(props: LaneManagerOptions): LaneManager {
       const existing = lanes.get(sessionId);
       if (existing !== undefined) return existing.session.driver;
 
-      const history = await loadLaneHistory(sessionsDir, sessionId);
+      const loaded = await loadLaneHistoryWithEntries(sessionsDir, sessionId);
       const session = await spawnSession({
         ...base,
         ...(opts ?? {}),
@@ -194,8 +200,10 @@ export function createLaneManager(props: LaneManagerOptions): LaneManager {
         // call-site options, and the lane's own identity keys pin after it.
         ...preset,
         sessionId,
-        resumeHistory: history,
-        sessionFresh: history === undefined,
+        resumeHistory: loaded?.messages,
+        // Bug2 修：条目随行——构造尾同步重放会话级运行时（/provider 等）。
+        ...(loaded !== undefined ? { resumeRuntimeEntries: loaded.entries } : {}),
+        sessionFresh: loaded === undefined,
         // One view per lane: the engine close()'s no-arg release() then
         // frees ONLY this lane's slot (the multi-slot box contract).
         sessionLeases: multiBox.laneView(),
@@ -207,7 +215,7 @@ export function createLaneManager(props: LaneManagerOptions): LaneManager {
       // 读失败/缺席回落 WUDAO_BOOT_WORKSPACE——桌面「上次工作区」恰是 boot
       // 时的上下文根）。有史会话不走（resume 的 agent_root 重放自会带会话
       // 自己的根，后到覆盖）。
-      if (history === undefined) {
+      if (loaded === undefined) {
         const mainCtx = await main.driver.agentRootStatus().then((r) => r.contextRoot).catch(() => undefined);
         await adoptBootWorkspace(session.driver, mainCtx ?? process.env.WUDAO_BOOT_WORKSPACE, base.workspaceRoot);
       }

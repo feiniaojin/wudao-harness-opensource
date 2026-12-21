@@ -434,7 +434,33 @@ export function applyLatestSummaryWindow(messages: readonly AgentMessage[]): Age
       break;
     }
   }
-  return lastIndex === -1 ? [...messages] : messages.slice(lastIndex);
+  if (lastIndex === -1) return [...messages];
+  return dropOrphanToolResults(messages.slice(lastIndex));
+}
+
+/** 2026-12-21 质量事故修（全 provider 400「tool must be a response to
+ *  tool_calls」）：压缩窗口切分线落在 tool_calls 助手与其 tool 结果之间时，
+ *  窗内出现孤儿 tool_result——任何 provider 都拒（wudao-video 会话实测，ctx
+ *  窗口 #3 首条即孤儿）。丢弃窗内无前驱配对的 tool 消息（append-only 主文件
+ *  不动——投影纪律）；完整配对原样保留；无孤儿时逐元素等价。
+ *  applyLatestSummaryWindow 与 ctx-store 的 latestSummaryWindow 共用（形状
+ *  逐字对齐的两侧同一纪律）。纯函数。 */
+export function dropOrphanToolResults(window: readonly AgentMessage[]): AgentMessage[] {
+  const seenCallIds = new Set<string>();
+  const out: AgentMessage[] = [];
+  for (const m of window) {
+    if (m.role === "assistant" && m.toolCalls !== undefined) {
+      for (const c of m.toolCalls) seenCallIds.add(c.id);
+      out.push(m);
+      continue;
+    }
+    if (m.role === "tool") {
+      if (m.toolCallId !== undefined && seenCallIds.has(m.toolCallId)) out.push(m);
+      continue; // 孤儿（配对 calls 在窗前被切掉）——丢弃
+    }
+    out.push(m);
+  }
+  return out;
 }
 
 /** 125 项 1: the boundary count of a message list — how many frozen summary

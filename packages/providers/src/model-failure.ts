@@ -477,6 +477,9 @@ export class ReasoningEffortRejectedError extends Error {
  *  JSON 语法错（请求体本身坏了）。 */
 export function isCrossProviderFallbackEligible(err: unknown): boolean {
   if (err instanceof ContextLengthError) return false;
+  // 2026-12-21 用户裁定：400 invalid_request 是请求级确定性缺陷——换厂商也
+  // 是同一份坏请求字节（孤儿 tool 事故：四家全部同样 400）。
+  if (err instanceof ProviderHttpError && err.status === 400) return false;
   if (err instanceof Error && err.name === "AbortError") return false;
   if (err instanceof UnsupportedContentError && err.reason !== "model-no-image-modality") return false;
   return !(err instanceof SyntaxError);
@@ -491,7 +494,16 @@ export function isCrossProviderFallbackEligible(err: unknown): boolean {
  *  image modality is the recovery; the structural forms (role violation,
  *  missing attachment store) can never succeed on another model. */
 export function isModelFallbackEligible(err: unknown): boolean {
-  if (err instanceof ProviderHttpError) return !isKeyClassFailure(err);
+  if (err instanceof ProviderHttpError) {
+    // 2026-12-21 用户裁定（孤儿 tool 事故）：400 invalid_request 是**请求级
+    // 确定性缺陷**——同一份请求字节在任何兄弟模型上都回同一个 400（事故实
+    // 测：全链每条腿同样死法，徒增噪音掩盖真因）。模型能力类的 400 有各自
+    // 的类型化错误（UnsupportedContent/ReasoningMandatory/EffortRejected——
+    // 上面已各自排除）；剩余的裸 400 全是结构性请求缺陷——不走链，主腿错误
+    // 如实上抛。
+    if (err.status === 400) return false;
+    return !isKeyClassFailure(err);
+  }
   if (err instanceof ContextLengthError) return false;
   // 2026-12-01 §4.4: a key deleted mid-session is key-class — a sibling model
   // on the SAME provider rides the identical empty pool and hits the identical

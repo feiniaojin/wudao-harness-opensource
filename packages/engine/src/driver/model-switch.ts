@@ -216,15 +216,21 @@ export function buildModelSwitch(core: ModelSwitchCore): ModelSwitch {
       reasoningEffort !== undefined ? { reasoningEffort } : {},
       loadEffectiveProfiles(),
     );
-    const out: ProviderConfig = {
+    // 2026-12-21 用户裁定（provider 主权）：显式 /provider 切换构建的配置
+    // **不带回退链**——用户选的端点就是唯一端点，失败如实报错，绝不私下换
+    // 厂商/模型（一切未经用户授权的操作都是非法的）。settings 链只对 boot
+    // 默认配置生效（那是用户配置的授权面）。
+    const sovereign: ProviderConfig = {
       ...rest,
+      fallbackModels: undefined,
+      fallbackProviders: undefined,
       model: landed.model,
       ...(landed.companions.reasoningEffort !== undefined ? { reasoningEffort: landed.companions.reasoningEffort } : {}),
     };
     let note = "";
     if (landed.replaced) note += `\n  （退役模型名 ${config.model} → ${landed.model}——按映射表落替代模型，旧参数不携带）`;
     if (landed.stripped.includes("reasoningEffort")) note += `\n  （effort ${reasoningEffort} 已剥——${config.provider ?? "?"}/${landed.model} 的能力目录不接受该档；/effort 可再选）`;
-    return { config: out, note };
+    return { config: sovereign, note };
   };
 
   // M55 §B7 — the shared /model //effort switch path: record the M28 entries

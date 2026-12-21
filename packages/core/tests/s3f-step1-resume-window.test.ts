@@ -58,3 +58,40 @@ describe("applyLatestSummaryWindow（三文件 spec §4.1 / 步骤 1）", () => 
     expect(applyLatestSummaryWindow(messages)).toHaveLength(3);
   });
 });
+
+// 2026-12-21 质量事故修（用户报障：全 provider 400「Messages with role 'tool'
+// must be a response to a preceding message with 'tool_calls'」）——压缩窗口
+// 切分线落在 tool_calls 助手与其 tool 结果之间时，窗内首条成为孤儿
+// tool_result，任何 provider 都拒。窗口切分后必须丢弃孤儿 tool 消息。
+describe("2026-12-21 窗口孤儿 tool_result 丢弃", () => {
+  const marker = (t: string): AgentMessage => ({ role: "user", content: `${SUMMARY_MARKER}${t}` });
+  const tool = (id: string): AgentMessage => ({ role: "tool", toolCallId: id, name: "wait", content: "r" });
+  const calls = (id: string): AgentMessage => ({ role: "assistant", content: "", toolCalls: [{ id, name: "wait", arguments: {} }], stopReason: "tool_calls" });
+
+  it("标记线切在 calls 与其 tool 结果之间 → 窗内孤儿 tool 丢弃", () => {
+    const msgs = [
+      marker("#1"),
+      { role: "user", content: "q1" },
+      calls("c1"),
+      marker("#2"),
+      tool("c1"), // 孤儿：配对的 calls 在窗前被切掉
+      { role: "user", content: "q2" },
+      calls("c2"),
+      tool("c2"),
+      { role: "assistant", content: "答" },
+    ];
+    const win = applyLatestSummaryWindow(msgs);
+    expect(win.some((m) => m.role === "tool" && m.toolCallId === "c1")).toBe(false); // 孤儿被丢
+    expect(win.some((m) => m.role === "tool" && m.toolCallId === "c2")).toBe(true); // 完整配对保留
+    expect(win[0]?.content.startsWith(SUMMARY_MARKER)).toBe(true); // 窗口锚不动
+  });
+
+  it("无标记（未压缩会话）零变化——字节等价", () => {
+    const msgs = [
+      { role: "user", content: "q" },
+      calls("c1"),
+      tool("c1"),
+    ];
+    expect(applyLatestSummaryWindow(msgs)).toEqual(msgs);
+  });
+});

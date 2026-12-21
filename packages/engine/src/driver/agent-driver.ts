@@ -5926,6 +5926,28 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       }
     },
   };
+  // 2026-12-21 Bug2 修（用户报障「/provider 切换后运行链没吃新模型」）——
+  // 构造期同步重放：带史采纳（车道 open 的 spawnSession）此前不触发任何采纳
+  // 缝（sessionId 直接构造、无轮换），会话级运行时恒为 boot 默认——条目里的
+  // provider_change/model_change 对车道永久丢失。resumeRuntimeEntries 由
+  // session-engine 与 resumeHistory 同源一次读盘透传；在此同步换入（零竞态
+  // ——早于任何 run/emit）。跨 provider 的**client 重建**走 /provider 落地的
+  // 同一缝（onProviderSwitch.resolve+build + o.model 换入）；无 seam（脚本
+  // 测试桩）或解析失败=保持 boot 端点（best-effort，与 /provider 拒答同款
+  // 诚实性——绝不带错端点发请求）。
+  if (o.resumeRuntimeEntries !== undefined && o.resumeRuntimeEntries.length > 0 && o.resumeHistory !== undefined) {
+    const replayed = adoptedSessionRuntime(o.resumeRuntimeEntries, o.resumeHistory);
+    swapSessionRuntime(replayed);
+    const baseProvider = o.statusline?.provider;
+    const live = replayed.modelLive;
+    if (o.onProviderSwitch !== undefined && live.provider !== undefined && baseProvider !== undefined && live.provider !== baseProvider) {
+      const res = o.onProviderSwitch.resolve(live.provider);
+      if (res.ok) {
+        const client = o.onProviderSwitch.build({ ...res.config, ...(live.model !== undefined && live.model !== "" ? { model: live.model } : {}) });
+        if (client !== undefined) o = { ...o, model: client };
+      }
+    }
+  }
   driverBox0.current = driverObj;
   // 113-B3: the late-bound slot the wake seams read (continueSession lives on
   // the finished object above; the seams were created long before it).

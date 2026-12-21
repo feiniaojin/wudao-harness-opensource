@@ -205,8 +205,9 @@ export function useAppActions(input: AppActionsInput) {
   // answerable (review LOW — the flag may no longer be set before the op
   // settles).
   const onAnswerPermission = useCallback((allow: boolean): Promise<boolean> => {
-    return client.answerPermission(allow);
-  }, [client]);
+    // 2026-12-20 运行中切换会话弧：车道视图应答车道自己的权限卡（T2 的 sid 面）。
+    return client.answerPermission(allow, undefined, undefined, view.sid === null ? undefined : view.sid);
+  }, [client, view.sid]);
 
   // 借鉴弧 α2 — the queued steer's recall (the ⏳ line's ↩ button; a false
   // reply means the entry was already consumed — the frame refreshes and the
@@ -242,10 +243,10 @@ export function useAppActions(input: AppActionsInput) {
   // sensitive classes that still confirm (命令/网络/MCP).
   const onShield = useCallback((mode: ShieldMode): void => {
     client
-      .setMode(mode)
+      .setMode(mode, view.sid === null ? undefined : view.sid) // 2026-12-20：车道视图切该车道的护盾
       .then(() => notify(`权限档 → ${modeReceipt(mode)}`))
       .catch((e: unknown) => notify(`权限档切换失败：${e instanceof Error ? e.message : String(e)}`, "warn"));
-  }, [client, notify]);
+  }, [client, notify, view.sid]);
 
   // M63 §D: the /edit draft seam. ω99-167: the hero chips are gone (user
   // order) — the FileViewer「改这段」chip is the remaining producer.

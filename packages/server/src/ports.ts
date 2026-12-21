@@ -134,6 +134,11 @@ export interface LaneDriverPort {
   steerNow?(index: number, text: string): boolean;
   answerAskUser?(answer?: string): boolean;
   detachToolCall?(callId?: string): unknown;
+  /** 2026-12-20 运行中切换会话弧——车道视图确认卡「切换」答的落点：只改
+   *  该车道会话的绑定根（append agent_root + 移活根；上下文根进程级不
+   *  牵动——P0-3/P0-4）。OPTIONAL 同族（缺席=「not supported」干净拒）；
+   *  返回 unknown 同 UiDriverPort 镜像位（server 纯中继）。 */
+  agentRootSwitch?(path: string): Promise<unknown>;
 }
 
 /** ω99-242: #3 — the crash-recovery coordinator's server-facing slice (the

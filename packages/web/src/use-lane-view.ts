@@ -34,6 +34,16 @@ export interface LaneView {
   readonly busy: boolean;
   readonly history: readonly HistoryEntry[];
   readonly historyEpoch: number;
+  /** 2026-12-20 运行中切换会话弧——视图状态源（spec §4.3.1）：会话面字段
+   *  全部「看谁读谁」（主车道视图=status；车道视图=lanes[sid] 的直通字段）。
+   *  下游（chips/实时流/权限卡/composer）一律从这里出，不再各自读主
+   *  status——12-19 chip bug（读错车道）的结构性关死。undefined/null=字段
+   *  缺席（老 server 车道/首帧前），消费端回落既有占位。 */
+  readonly model: DriverStatus["model"] | undefined;
+  readonly mode: string | undefined;
+  readonly pendingPermission: DriverStatus["pendingPermission"] | null;
+  readonly live: DriverStatus["live"] | undefined;
+  readonly agentRoot: string | undefined;
 }
 
 export function useLaneView(snap: UiSnapshot): {
@@ -55,6 +65,12 @@ export function useLaneView(snap: UiSnapshot): {
     busy: viewingMain ? (status?.busy ?? false) : lane.busy,
     history: viewingMain ? snap.history : lane.history,
     historyEpoch: viewingMain ? snap.historyEpoch : lane.historyEpoch,
+    // 2026-12-20 视图状态源：会话面字段同型派生（看谁读谁）。
+    model: viewingMain ? status?.model : lane.model,
+    mode: viewingMain ? status?.mode : lane.mode,
+    pendingPermission: viewingMain ? (status?.pendingPermission ?? null) : (lane.pendingPermission ?? null),
+    live: viewingMain ? status?.live : lane.live,
+    agentRoot: viewingMain ? status?.agentRoot : lane.agentRoot,
   };
   return { view, viewLane, setViewLane };
 }

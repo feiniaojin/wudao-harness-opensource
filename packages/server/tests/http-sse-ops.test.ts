@@ -1,7 +1,7 @@
 // @wudao-org/server tests — A0 传输改形 H1（spec 2026-12-06-transport-http-sse.md
 // §2.1）：POST /op 一问一答 + GET /events SSE 下行，node fetch 驱动。钉：
 // query token 鉴权（403）、信封/回执形状（200/400）、幂等 vault 对 HTTP 生效
-// （重试缓存 / conflict / 在飞 JOIN）、SSE 首订全量、单订阅者顶掉、15s `: ping`
+// （重试缓存 / conflict / 在飞 JOIN）、SSE 首订全量、多订阅者共存（A1：顶掉退役）、15s `: ping`
 // 注活、Last-Event-ID 分类补发（state 只补最新 / history 缺口补发与溢出降级
 // reset / event 补发与溢出注 gap）、result 永不上 SSE、WS 逃生阀零扰动旁证。
 import { describe, it, expect, afterEach } from "vitest";
@@ -309,7 +309,10 @@ describe("GET /events — 鉴权、首订全量与注活", () => {
     expect(sse.frames("result")).toEqual([]);
   });
 
-  it("单订阅者顶掉：新 GET /events 即终结旧流，新流继续收帧", async () => {
+  // A1 多订阅者（2026-12-20 用户裁定）钉随迁：A0 单槽顶掉语义退役——新
+  // GET /events 只是加入订阅者集，旧流照常收帧（multi-subscriber.test.ts
+  // 的 (a) 是完整双订阅钉；此处保留对照钉防顶掉回潮）。
+  it("多订阅者共存：新 GET /events 不终结旧流，两流都继续收帧", async () => {
     const driver = manualDriver();
     const server = await createUiServer({ driver, token: "t" });
     servers.push(server);
@@ -318,8 +321,10 @@ describe("GET /events — 鉴权、首订全量与注活", () => {
     const second = new SseStream(server.port, "t");
     closers.push(() => second.close());
     await until(() => second.events.some((e) => e.frame.t === "history"), "second bootstrap");
-    await until(() => first.ended, "first stream terminated");
+    await wait(150);
+    if (first.ended) throw new Error("A1 regression: the first stream was terminated by the second subscribe");
     driver.emitHistory([{ kind: "user", text: "after-replace" }]);
+    await until(() => first.frames("history").some((f) => f.reset !== true), "first keeps receiving");
     await until(() => second.frames("history").some((f) => f.reset !== true), "second keeps receiving");
   });
 

@@ -8,7 +8,7 @@
 // BuddyShell/AdvancedShell），动作族/连接期接线/notify 缝/三投影/换面滚动
 // 保序五族外提 use-app-*；共享 state 全留本层经 props 线程化（行为零变，
 // DOM 逐字节同形——纯搬家纪律）。
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import type { SessionRow, SettingsStatus, UiClient } from "../protocol.js";
 import { useUi } from "../use-ui.js";
 // 多 driver 并发弧 C — 车道视图层（视图派生/按会话分键的视图状态/侧栏徽标
@@ -97,9 +97,11 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
   // 部跟视图车道读写；副车道快照无 model 块（老 server）时显示回落主车道
   //（旧显示），但提交寻址仍跟视图车道。
   const { view, setViewLane } = useLaneView(snap);
-  const laneView = view.sid !== null ? snap.lanes?.[view.sid] : undefined;
-  const viewModel = view.sid !== null ? (laneView?.model ?? status?.model) : status?.model;
-  const viewedSessionId = view.sid !== null ? (laneView?.sessionId ?? null) : (status?.sessionId ?? null);
+  // 2026-12-20 运行中切换会话弧：会话面字段一律走 view 源（use-lane-view
+  // 的「看谁读谁」派生——车道视图读 lanes[sid] 直通字段，12-19 chip bug 的
+  // 结构性关死；主车道视图与旧值逐字节等价）。
+  const viewModel = view.model;
+  const viewedSessionId = view.sessionId;
   const views = useSessionViews();
   const viewSlot = views.slot(view.key);
   const busy = view.busy;
@@ -123,7 +125,22 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
   const [clearPending, setClearPending] = useState(false);
   // M53 §1: an armed /edit — the driver's branch point is set; the original
   // text sits in the input for editing (nonce keys the buffer replacement).
-  const [editDraft, setEditDraft] = useState<{ readonly text: string; readonly nonce: number } | null>(null);
+  // 2026-12-20 隔离裁定（只有设置是全局的）：editDraft 是按会话组装态——armed
+  // 时盖当前会话 key 印，只喂给同 key 的视图（A 的「改这段」草稿不串 B）。
+  const viewKeyRef = useRef("");
+  viewKeyRef.current = view.key;
+  const [editDraftRaw, setEditDraftRaw] = useState<{ readonly text: string; readonly nonce: number; readonly key: string } | null>(null);
+  const setEditDraft = useCallback((v: SetStateAction<{ readonly text: string; readonly nonce: number } | null>): void => {
+    const k = viewKeyRef.current;
+    setEditDraftRaw((prev) => {
+      const cur = prev !== null && prev.key === k ? { text: prev.text, nonce: prev.nonce } : null;
+      const val = typeof v === "function" ? (v as (p: { readonly text: string; readonly nonce: number } | null) => { readonly text: string; readonly nonce: number } | null)(cur) : v;
+      return val === null ? null : { ...val, key: k };
+    });
+  }, []);
+  const editDraft = editDraftRaw !== null && editDraftRaw.key === view.key && view.key !== ""
+    ? { text: editDraftRaw.text, nonce: editDraftRaw.nonce }
+    : null;
   // M63 §B: the settings page — a full-area view swap (chat + input hide;
   // header/banner/status bar stay).
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -222,6 +239,8 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
   // submit that raced the fetch wins; a mid-recall pointer is never yanked).
   //（seed 效应随连接期接线族外提 use-app-boot.ts；状态本尊留此、声明在
   //   boot 钩子之前——setter 缝线程化进族。）
+  // inputHistory 全局是 doc-138 的**产品特性**（项目级 prompt 历史：连接时
+  // 从 promptHistory op 注入、跨会话共享——审计备注：合法全局面，非病灶）。
   const [inputHistory, setInputHistory] = useState<InputHistory>(createInputHistory);
 
   // 145 下弧③：连接期接线族外提 use-app-boot.ts（纯搬家，行为零变）——
@@ -305,7 +324,7 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
   // SAME draft seam /edit uses, so the text the user was typing survives
   // the interruption. TUI parity: a confirmed /clear does NOT drop the
   // parked draft — only a real submit ever consumes the buffer.
-  const inputHidden = settingsOpen || (status?.pendingPermission ?? null) !== null || resumeRows !== null || clearPending;
+  const inputHidden = settingsOpen || view.pendingPermission !== null || resumeRows !== null || clearPending;
   // P5 T5.3 外提：草稿泊车族（buffer/图片轨/文件轨镜像 + 三对 seed 缝 +
   // 截图 mint + 本重武装效应）在 use-composer-drafts.ts——解构名与渲染面
   // 原名一致，行为零变。
@@ -363,6 +382,8 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
     connection: snap.connection,
     status,
     mainBusy,
+    viewAgentRoot: view.agentRoot,
+    viewSid: view.sid,
     onRootSwitched: useCallback((): void => {
       resetTabs(); // viewer tabs + the Ctrl+P index name OLD-root-relative paths
       onClearAgentModified(); // M76-ux2 §1: the marks name old-root paths
@@ -419,7 +440,7 @@ export function App({ client }: { client: UiClient }): React.JSX.Element {
     return <ConnectScreen state={snap.connection} lastClose={snap.lastClose} onReconnect={() => client.reconnect()} />;
   }
 
-  const ask = status?.pendingPermission ?? null;
+  const ask = view.pendingPermission;
   const connected = snap.connection === "connected";
 
   // M78-buddy §3: the conversation column — the advanced shell's chat cell,

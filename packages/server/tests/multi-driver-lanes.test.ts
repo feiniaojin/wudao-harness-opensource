@@ -104,6 +104,10 @@ function laneMock(sid: string): LaneMock {
     recallSteer: (index: number) => (calls.push(`recallSteer:${index}`), true),
     answerAskUser: (answer?: string) => (calls.push(`answerAskUser:${answer ?? ""}`), true),
     detachToolCall: (callId?: string) => (calls.push(`detachToolCall:${callId ?? ""}`), { kind: "ok" }),
+    // 2026-12-20 运行中切换会话弧：车道视图确认卡「切换」答的车道寻址面。
+    agentRootSwitch: async (path: string) => (calls.push(`agentRootSwitch:${path}`), { applied: true, queued: false }),
+    // 2026-12-21 收口④：车道工厂测试面（LaneDriverPort.resume——b3 对照步）。
+    resume: async () => ({ ok: true }),
     subCount: () => subs,
     emitStatus: (b: boolean) => {
       busy = b;
@@ -349,6 +353,53 @@ describe("多 driver 弧 B：op sid 寻址", () => {
     op(c.ws, 3, { op: "detachToolCall", callId: "c1", sid: "sid-a1" });
     await until(() => [1, 2, 3].every((id) => result(c.frames, id) !== undefined), "three results");
     expect(lane.calls).toEqual(["recallSteer:0", "answerAskUser:方案 B", "detachToolCall:c1"]);
+    c.ws.close();
+  });
+
+  // 2026-12-20 运行中切换会话弧——agentRootSwitch 车道化：确认卡「切换」答
+  // 只改该车道会话的绑定根（上下文根仍进程级——P0-3/P0-4）。
+  it("(b2) agentRootSwitch 带 sid → 路由到副车道，主 driver 零调用；未知 sid 干净拒", async () => {
+    const lane = laneMock("sid-a1");
+    const { c } = await boot({ laneDrivers: new Map([["sid-a1", lane]]) });
+    op(c.ws, 1, { op: "agentRootSwitch", path: "/work/proj-b", sid: "sid-a1" });
+    op(c.ws, 2, { op: "agentRootSwitch", path: "/work/x", sid: "nosuch" });
+    await until(() => [1, 2].every((id) => result(c.frames, id) !== undefined), "two results");
+    expect(result(c.frames, 1)?.ok).toEqual({ applied: true, queued: false });
+    expect(lane.calls).toEqual(["agentRootSwitch:/work/proj-b"]);
+    expect(result(c.frames, 2)?.err).toContain("unknown lane sid");
+    c.ws.close();
+  });
+
+  // 2026-12-21 review 收口④——同会话双 driver 防御（「继续之前的任务」双发的
+  // 结构根因）：resume {id, sid} 的目标已是主车道当前会话 → 不开车道，主
+  // resume 幂等承接；未知 sid 且非主持有 → 工厂照常开车道（对照）。
+  it("(b3) 主车道已持有的会话 resume 带 sid → 主 resume 承接，工厂零调用；非主持有照常开", async () => {
+    let factoryCalls = 0;
+    const resumed: string[] = [];
+    const mainWithSession: UiDriverPort = {
+      ...mainMock(),
+      getStatus: () => ({ live: { reasoning: "", answer: "", busyTools: [] }, busy: false, mode: "workspace", sessionId: "held-by-main" }),
+      resume: async (id: string) => { resumed.push(id); return { ok: true }; },
+    };
+    const server = await createUiServer({
+      driver: mainWithSession,
+      laneFactory: async () => { factoryCalls += 1; return laneMock("factory-lane"); },
+    });
+    servers.push(server);
+    const c = connect(server);
+    await c.open;
+    c.ws.send(JSON.stringify({ t: "auth", token: server.token }));
+    await until(() => c.frames.some((f) => f.t === "state"), "first state");
+    // 防御命中：目标=主持有 → 主 resume 承接，零工厂。
+    op(c.ws, 1, { op: "resume", id: "held-by-main", sid: "brand-new" });
+    await until(() => result(c.frames, 1) !== undefined, "main resume result");
+    expect(result(c.frames, 1)?.ok).toMatchObject({ ok: true });
+    expect(factoryCalls).toBe(0);
+    expect(resumed).toEqual(["held-by-main"]);
+    // 对照：非主持有 + 未知 sid → 工厂开车道（既有语义不变）。
+    op(c.ws, 2, { op: "resume", id: "some-other", sid: "another-new" });
+    await until(() => result(c.frames, 2) !== undefined, "factory resume result");
+    expect(factoryCalls).toBe(1);
     c.ws.close();
   });
 

@@ -110,6 +110,7 @@ function chatColumn(over: Partial<Parameters<typeof ChatColumn>[0]> = {}): Param
     view: {
       capable: false, viewingMain: true, sid: null, key: "", sessionId: null,
       busy: false, history: [], historyEpoch: 0,
+      model: undefined, mode: undefined, pendingPermission: null, live: undefined, agentRoot: undefined,
     },
     gateStatus: null,
     viewModel: null,
@@ -440,7 +441,7 @@ describe("147 弧 E ⑤：侧栏排版三件", () => {
       uiMode,
       busy: false,
       notify: () => {},
-      view: { capable: false, viewingMain: true, sid: null, key: "", sessionId: null, busy: false, history: [], historyEpoch: 0 },
+      view: { capable: false, viewingMain: true, sid: null, key: "", sessionId: null, busy: false, history: [], historyEpoch: 0, model: undefined, mode: undefined, pendingPermission: null, live: undefined, agentRoot: undefined },
       setNewChatPending: () => {},
       changesAgg: { fileCount: 0 } as Parameters<typeof TopBar>[0]["changesAgg"],
       setChangesOpen: () => {},

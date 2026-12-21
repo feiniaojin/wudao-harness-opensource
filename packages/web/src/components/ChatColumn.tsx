@@ -119,7 +119,9 @@ export function ChatColumn(props: {
   const onSwitchWorkspace = switchPanelRoot;
   const { sideQas, askSideQuestion, promoteSideQa } = sideLane;
   const { pickModel, persistModelDefault, persistEffortProviderDefault, recentModels } = modelDefaults;
-  const ask = status?.pendingPermission ?? null;
+  // A1 后续（12-20 老问题复发修）：ask/mode/live 一律走 view 源（车道视图
+  // 显示该车道的卡/护盾/流——此前直读主车道 status，车道视图全显主值）。
+  const ask = view.pendingPermission ?? null;
   const pendingAsk = status?.pendingAskUser ?? null;
   // 147 走查弧 E（问题 1）+ 148 走查弧 F（九件之 3/4/5）：高级面与 buddy
   // 面欢迎态的摘要条门——与 146 弧 A 简洁面同款语义（会话为空 + 普通 boot
@@ -237,8 +239,8 @@ export function ChatColumn(props: {
             弧 G ③ 后 interrupt chip 已退役）。工具卡弧 Task 5：history
             与 HistoryList 同源线程进来——LiveArea 的 busy 行 dedup
             （busyToolHasCard）要对着史判断「这次写是否已落卡」。 */}
-        {status !== null && viewingMain && busy && ask === null ? (
-          <LiveArea live={status.live} history={history} onDetachTool={onDetachTool} />
+        {busy && ask === null && view.live !== undefined ? (
+          <LiveArea live={view.live} history={history} onDetachTool={onDetachTool} />
         ) : null}
       </div>
       <JumpBottomButton show={showJumpBottom} onJump={jumpToBottom} />
@@ -320,7 +322,7 @@ export function ChatColumn(props: {
           <SideQaLane qas={sideQas} onPromote={promoteSideQa} />
           <InputBox
           busy={busy}
-          mode={status?.mode ?? "workspace"}
+          mode={(["workspace", "ask", "auto", "plan"] as const).includes(view.mode as never) ? (view.mode as ShieldMode) : "workspace"}
           commands={commands}
           connected={connected}
           onSubmit={onSubmit}

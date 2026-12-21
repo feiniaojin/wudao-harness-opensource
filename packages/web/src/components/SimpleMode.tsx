@@ -12,6 +12,7 @@ import type { RecentModel } from "../recent-models-store.js";
 import type { SlashCommandInfo } from "../slash.js";
 import type { ComposerImageDraft, ComposerFileDraft, SubmitWithImages } from "../attachments.js";
 import type { InputHistory } from "../input-state.js";
+import type { LaneView } from "../use-lane-view.js";
 // ui-review-r5 I3: the shared jump seam (the advanced column's ↓ button,
 // extracted so the simple shell rides the same rule).
 import { JumpBottomButton, useJumpBottom, type ChatScrollSeed } from "../use-jump-bottom.js";
@@ -45,6 +46,9 @@ import type { NoticeVariant } from "../notice-variant.js";
 
 export interface SimpleModeProps {
   readonly status: DriverStatus | null;
+  /** 2026-12-20 隔离裁定：会话面走 view 源（车道视图读该车道自己的域）；
+   *  可选（夹具/旧调用面缺席=主车道回落）。 */
+  readonly view?: LaneView;
   /** The merged server history + view-local notes (the same list the
    *  advanced column renders). */
   readonly history: readonly HistoryEntry[];
@@ -168,9 +172,11 @@ export function isConversationEmpty(history: readonly HistoryEntry[]): boolean {
 }
 
 export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
-  const { status, history, connected, commands, onSubmit, onInterrupt, onCycleMode, onAnswerPermission, onRecallSteer, onSteerNow, onDetachTool, pendingAsk, onAnswerAskUser, onShield, notify, onDraftApplied, draft, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault, workspaceRoot, bootRoot, onSwitchWorkspace, onOpenOtherWorkspace, rootCard, onAgentRootSwitch, onAgentRootKeep, fileOpsClient, onSideAsk, sideQas, onPromoteSideQa, onOpenFile, onTrustAction, inputHistory, onInputHistory, onScrollReport, scrollSeed } = props;
+  const { status, view, history, connected, commands, onSubmit, onInterrupt, onCycleMode, onAnswerPermission, onRecallSteer, onSteerNow, onDetachTool, pendingAsk, onAnswerAskUser, onShield, notify, onDraftApplied, draft, onBufferChange, onImagesChange, imageSeed, onImageSeedApplied, onFilesChange, fileSeed, onFileSeedApplied, modelLabel, modelProvider, modelChoices, modelRecent, onPickModel, onPersistModelDefault, effort, efforts, onPickEffort, effortProviderLabel, onPersistEffortDefault, workspaceRoot, bootRoot, onSwitchWorkspace, onOpenOtherWorkspace, rootCard, onAgentRootSwitch, onAgentRootKeep, fileOpsClient, onSideAsk, sideQas, onPromoteSideQa, onOpenFile, onTrustAction, inputHistory, onInputHistory, onScrollReport, scrollSeed } = props;
   const busy = status?.busy ?? false;
-  const ask = status?.pendingPermission ?? null;
+  // 2026-12-20 隔离裁定（只有设置全局）：ask/mode/live 走 view 源。
+  const ask = view?.pendingPermission ?? status?.pendingPermission ?? null;
+  const live = view?.live ?? status?.live;
   const chatRef = useRef<HTMLDivElement>(null);
 
   // 会话流四修 Task6（spec §3.4 统一拍板）: the busy-send 排队/注入 lanes and
@@ -260,7 +266,7 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
       onOpenOtherWorkspace={onOpenOtherWorkspace}
       labelName={rootCard !== null && rootCard.agentRoot !== "" ? pathName(rootCard.agentRoot) : undefined}
       labelPath={rootCard !== null && rootCard.agentRoot !== "" ? rootCard.agentRoot : undefined}
-      mode={status?.mode ?? "workspace"}
+      mode={(view?.mode ?? status?.mode ?? "workspace") as "ask" | "workspace" | "auto" | "plan"}
       onShield={onShield}
       modelLabel={modelLabel}
       modelProvider={modelProvider}
@@ -308,7 +314,7 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
               : {})}
           />
         ) : null}
-        <SimpleHistoryList history={history} onSubmit={onSubmit} notify={notify} busyTools={status?.live.busyTools ?? []} queued={status?.queued} onSteerNow={onSteerNow} onRecallSteer={onRecallSteer} onOpenFile={onOpenFile} hidePlainNotices={empty} />
+        <SimpleHistoryList history={history} onSubmit={onSubmit} notify={notify} busyTools={live?.busyTools ?? []} queued={status?.queued} onSteerNow={onSteerNow} onRecallSteer={onRecallSteer} onOpenFile={onOpenFile} hidePlainNotices={empty} />
         {status?.planBoard != null ? (
           <PlanReview plan={status.planBoard} busy={busy} onSubmit={onSubmit} />
         ) : null}
@@ -316,10 +322,10 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
           <div className="turnlive">
             {/* 会话流四修 Task6: 排队不再上任何状态行——史尾的 ⏳ 气泡是它
                 唯一的家（带立即发送/撤销），同一消息屏上只显一次。 */}
-            <SimpleTurnStatus busy={busy} live={status.live} />
+            {live !== undefined ? <SimpleTurnStatus busy={busy} live={live} /> : null}
             {/* 挂载点 trim 门（spec §1，评审 C1）：blank 不挂载——见 LiveArea 同款注记。 */}
-            {status.live.reasoning.trim() !== "" ? <ReasoningBlock text={status.live.reasoning} streaming={status.live.thinking ?? false} defaultOpen={true} /> : null}
-            {status.live.answer !== "" ? <LiveAnswer text={status.live.answer} /> : null}
+            {live !== undefined && live.reasoning.trim() !== "" ? <ReasoningBlock text={live.reasoning} streaming={live.thinking ?? false} defaultOpen={true} /> : null}
+            {live !== undefined && live.answer !== "" ? <LiveAnswer text={live.answer} /> : null}
             {/* UI-3 C1: the in-flight tools render HERE too (mockup P1's
                 running ◐ card). 工具卡弧 Task 6: the run row is now the SAME
                 RunToolCallCard the unified family owns (.toolcard[data-status=
@@ -331,7 +337,7 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
                 UI-5 C7-A: write-class busy rows whose CARD already sits in
                 history are deduped (busyToolHasCard) — the running ◐ rides
                 the edit card itself, never one card + two rows. */}
-            {status.live.busyTools.map((t, i) =>
+            {(live?.busyTools ?? []).map((t, i) =>
               busyToolHasCard(t, history) ? null : (
                 <RunToolCallCard key={`${t.name}:${t.summary}:${i}`} tool={t} onDetach={onDetachTool} />
               ),
@@ -383,7 +389,7 @@ export function SimpleMode(props: SimpleModeProps): React.JSX.Element {
       {ask === null ? (
         <SimpleComposer
           busy={busy}
-          mode={status?.mode ?? "workspace"}
+          mode={(view?.mode ?? status?.mode ?? "workspace") as "ask" | "workspace" | "auto" | "plan"}
           commands={commands}
           connected={connected}
           ctx={status?.ctxTokens ?? null}

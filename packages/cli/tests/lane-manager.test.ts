@@ -10,7 +10,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildTool } from "@wudao-org/core";
+import { buildTool, createJsonlSessionStore } from "@wudao-org/core";
 import type { ModelClient, ModelInput } from "@wudao-org/core";
 import type { ProviderConfig } from "@wudao-org/providers";
 import { createDriverSession } from "../src/driver/session-engine.js";
@@ -76,6 +76,27 @@ afterEach(async () => {
     for (const id of m.activeLanes().slice(1)) await m.close(id).catch(() => {});
   }
   for (const s of sessions.splice(0)) await s.close().catch(() => {});
+});
+
+// 2026-12-21 Bug2 修（用户报障「/provider 切换后运行链没吃新模型」）——车道
+// 构造期运行时重放钉：open 一条带 provider_change/model_change 条目的会话，
+// driver 的模型面立即可见重放值（非 base 默认）——此前车道构造不触发任何
+// 采纳缝，运行时恒为 boot 默认，条目里的切换对车道永久丢失。
+describe("2026-12-21 — 车道构造期运行时重放", () => {
+  it("open 带 model_change 条目的会话 → 状态帧模型位=重放值（非 base）", async () => {
+    const root = mkdtempSync(join(tmpdir(), "lane-mgr-rt-"));
+    const store = createJsonlSessionStore(join(root, ".wudao", "sessions"));
+    await store.append("lane-rt", { role: "user", content: "老会话" });
+    await store.appendEntry("lane-rt", { type: "model_change", model: "glm-5.3", provider: "glm-code", at: new Date().toISOString() } as never);
+    const main = await createDriverSession({ ...laneBase(root, fastModel("MAIN-OK")), sessionId: "main-lane" });
+    sessions.push(main);
+    const lm = createLaneManager({ main, base: laneBase(root, fastModel("SIDE-OK")) });
+    managers.push(lm);
+    const side = await lm.open("lane-rt");
+    const st = side.getStatus() as { model?: { label?: string; provider?: string } };
+    expect(st.model?.label).toBe("glm-5.3");
+    expect(st.model?.provider).toBe("glm-code");
+  });
 });
 
 describe("多 driver 并发弧 A — lane manager 生命周期", () => {

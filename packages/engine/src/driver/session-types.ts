@@ -34,6 +34,11 @@ export interface DriverSessionOptions {
   readonly compactionEnabled?: boolean;
   /** Resumed history (already applySummaryMarkers/repair-processed); seeds state.messages. */
   readonly resumeHistory?: AgentMessage[];
+  /** 2026-12-21 Bug2 修（车道构造期运行时重放）：带史采纳时随行**全量条目**
+   *  ——构造尾同步重放会话级运行时（模型/强度/护盾/活根），否则车道 driver
+   *  恒为 boot 默认（/provider 落在条目里的切换对车道丢失——wudao-video
+   *  事故形状）。与 resumeHistory 同源一次读盘，不重复 IO。 */
+  readonly resumeRuntimeEntries?: readonly import("@wudao-org/core").SessionEntry[];
   readonly sessionId?: string;
   /** ω99-211: true when sessionId was freshly minted this boot (no file on
    *  disk). The boot bookkeeping (model_change + workspace_root) is DEFERRED

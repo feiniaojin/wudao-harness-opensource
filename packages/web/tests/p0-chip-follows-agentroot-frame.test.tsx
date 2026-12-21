@@ -100,7 +100,7 @@ function Probe(props: ProbeProps): React.JSX.Element {
     notify: () => {},
     connection: props.connection,
     status: props.status,
-    mainBusy: false,
+    mainBusy: false, viewAgentRoot: undefined, viewSid: null,
     onRootSwitched: () => {},
   });
   renderRoots.push(hookFace.agentRoot);

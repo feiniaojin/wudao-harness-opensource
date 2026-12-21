@@ -955,9 +955,24 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
     persistState,
   });
 
+  // 2026-12-21 Bug2 修·收口（review 裁定：带史构造**必**重放）——调用面没给
+  // entries（ui/tui/repl 的 boot-resume 等历史面）时在此补读一次盘：所有换
+  // sessionId/采纳会话的路径经同一重放缝，车道与 boot 不再有差别待遇（「某
+  // 路径不走缝」正是本次事故的结构根因）。laneManager 已显式传（同源零额外
+  // IO）；此处兜底的是其余一切带史构造面。
+  let resumeRuntimeEntries = props.resumeRuntimeEntries;
+  if (resumeRuntimeEntries === undefined && resumeHistory !== undefined && resumeHistory.length > 0) {
+    try {
+      resumeRuntimeEntries = await store.loadSessionEntries(sessionId);
+    } catch {
+      /* best-effort——读失败保持 boot 基线（与异步自读重放同语义） */
+    }
+  }
   const driver = createAgentDriver({
     model,
     tools,
+    ...(resumeHistory !== undefined ? { resumeHistory } : {}),
+    ...(resumeRuntimeEntries !== undefined && resumeRuntimeEntries.length > 0 ? { resumeRuntimeEntries } : {}),
     // 前缀账本（Prefix Ledger）：driver 侧缝（压缩事件声明、steering 注入
     // 声明、/ctx-diff 查询面）经此引用同一实例。
     prefixLedger,
