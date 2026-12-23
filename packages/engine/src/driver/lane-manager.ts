@@ -121,8 +121,9 @@ function sideLanePreset(base: DriverSessionOptions): Partial<DriverSessionOption
     startupNotice: (line: string) => {
       process.stderr.write(`${line}\n`);
     },
-    // —— sidecar 进程级共享（pet 同款）：check 无会话态（纯函数分类器），
-    // breaker 进程级共享是诚实语义（高危连击熔断对所有车道一起生效）。
+    // —— sidecar（2026-12-24 sidecar 弧 additive 语义）：实例直注面照传
+    // （旧调用形状——共享语义自担）；生产面经 base.sidecarFactory 由
+    // session.ts 为每条车道自建（「只有设置是全局的」——熔断/计数车道隔离）。
     sidecar: base.sidecar,
     // —— mode 恒 auto：车道=托付（pet ω99-270 同判——副车道没有自己的权限卡
     // UI，workspace/ask 档的 pendingPermission 会无人应答挂死 run）。安全边界

@@ -575,6 +575,10 @@ export interface AgentDriverOptions {
   model: ModelClient;
   tools: Tool[];
   systemPrompt: string;
+  /** 2026-12-24 sidecar 弧：审核器工厂（session-engine 转发）——模型身份落地
+   *  缝（provider idle/parked、/model、采纳重放）经 rebuildSidecar 用它重建
+   *  o.sidecar（「换端点必换审核」）。缺席=测试直注形状，零重建。 */
+  sidecarFactory?: (config: import("../ports/provider-port.js").ProviderConfig) => import("../services/sidecar.js").Sidecar | undefined;
   /** 2026-12-21 Bug2 修：session-engine 转发的带史采纳面（resumeHistory 的
    *  消息 + resumeRuntimeEntries 的全量条目）——构造尾同步重放会话级运行时。 */
   resumeHistory?: import("@wudao-org/core").AgentMessage[];

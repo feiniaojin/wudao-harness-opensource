@@ -769,7 +769,7 @@ async function main(): Promise<void> {
         // ω99-211 — fresh boot → the engine defers disk materialization to
         // the first user submit (zero-empty-session entry).
         ...(fresh ? { sessionFresh: true } : {}),
-        sidecar: buildSidecar(boot.config),
+        sidecarFactory: buildSidecar,
         // 夜移 018: MCP tools ride deferredTools (background load — the
         // desktop's time-to-UI skips the handshake sum); extensions stay
         // eager (local, fast). P2-9: the settings-gated lsp tool appends at
@@ -863,7 +863,7 @@ async function main(): Promise<void> {
         resolveWindowTokens: sessionWindowTokensFor,
         // M62 §7: the auto-compaction master switch.
         compactionEnabled: autoCompact.enabled,
-        sidecar: buildSidecar(slackPlan.config),
+        sidecarFactory: buildSidecar,
         // P2-9: the settings-gated lsp tool rides the same tail.
         // P2-12: the settings-gated terminal tool rides the same tail (the
         // slack frontend holds no session store in this scope — its terminal

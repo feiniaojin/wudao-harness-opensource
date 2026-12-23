@@ -520,6 +520,12 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
     ? modeFromArgv(process.argv)
     : (props.defaultPermissionMode ?? "workspace");
   const driverBox: { current: AgentDriver | null } = { current: null };
+  // 2026-12-24 sidecar 弧：工厂优先解析——生产面传工厂（每 driver 一份，模型
+  // 身份落地时 agent-driver 侧 rebuildSidecar 同缝重建）；仅实例在场=测试形状
+  // 原样用（零扰动）。peer 的 reviewMessage 与 driver 的 o.sidecar 同源同实例。
+  const resolvedSidecar = props.sidecarFactory !== undefined
+    ? (() => { try { return props.sidecarFactory!(config); } catch { return props.sidecar; } })()
+    : props.sidecar;
   // M51 §3: the sidecar's tool-annotation resolver reads the tool set through
   // this late-bound box (the gate is built before the tools below).
   const toolsBox: { current?: readonly Tool[] } = {};
@@ -546,7 +552,7 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
     notify: (line) => (props.startupNotice ?? ((l) => stdoutGuard.writeRawStdout(`${l}\n`)))(line),
     // The spec's auto-tier pre-delivery review (fail-closed with the
     // sidecar's own posture: only a low verdict passes).
-    ...(props.sidecar !== undefined ? { reviewMessage: sidecarMessageReview(props.sidecar) } : {}),
+    ...(resolvedSidecar !== undefined ? { reviewMessage: sidecarMessageReview(resolvedSidecar) } : {}),
   });
   // ω99 拆分运动 弧 B: the gate stack (allowlist → subagentGate) moved to
   // session-engine-gate.ts (verbatim extract; watcher/richDecide/sidecar layer
@@ -972,6 +978,7 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
     model,
     tools,
     ...(resumeHistory !== undefined ? { resumeHistory } : {}),
+    ...(props.sidecarFactory !== undefined ? { sidecarFactory: props.sidecarFactory } : {}),
     ...(resumeRuntimeEntries !== undefined && resumeRuntimeEntries.length > 0 ? { resumeRuntimeEntries } : {}),
     // 前缀账本（Prefix Ledger）：driver 侧缝（压缩事件声明、steering 注入
     // 声明、/ctx-diff 查询面）经此引用同一实例。
@@ -1097,7 +1104,7 @@ export async function createDriverSession(props: DriverSessionOptions): Promise<
     agentsRegistry: registry,
     mode: initialMode,
     skills,
-    ...(props.sidecar ? { sidecar: props.sidecar } : {}),
+    ...(resolvedSidecar !== undefined ? { sidecar: resolvedSidecar } : {}),
     pluginCommands: props.pluginCommands ?? [],
     extensionCommands: props.extensions?.commands ?? [],
     // M61 §1: fire-on-idle scheduling rides the steering lane + idle poll.

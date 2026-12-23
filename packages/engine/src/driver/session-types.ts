@@ -143,6 +143,11 @@ export interface DriverSessionOptions {
    *  pre-M45 gate; present → high verdicts/breaker escalations reach the ask
    *  seam carrying the sidecar reason. */
   readonly sidecar?: Sidecar;
+  /** 2026-12-24 sidecar 弧（spec b89ffcdf）：**工厂优先**的审核器构建面——
+   *  生产调用点传工厂（每 driver 构造自建实例；模型身份落地时同缝重建，
+   *  「换端点必换审核」）。与 sidecar 同给时工厂胜出；仅实例在场=测试/
+   *  旧调用面形状，原样使用零扰动（66 处测试直注不迁移）。 */
+  readonly sidecarFactory?: (config: import("../ports/provider-port.js").ProviderConfig) => Sidecar | undefined;
   /** M61 §4: the durable scheduling daemon (the `wudao ui` host passes its
    *  daemon so /schedule and /doctor reach it). */
   readonly schedule?: import("../services/schedules.js").ScheduleDaemon;

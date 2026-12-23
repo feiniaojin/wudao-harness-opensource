@@ -96,6 +96,8 @@ export interface ModelSwitchCore {
   /** 原地换 model client（原 `o = { ...o, model: client }` 的函数化——o 的
    *  完整形状不跨文件，写经工厂闭包收口，语义逐字等价）。 */
   readonly swapModelClient: (client: ModelClient) => void;
+  /** 2026-12-24 sidecar 弧：以落地 config 重建审核器（工厂优先）。 */
+  readonly rebuildSidecar: (config: ProviderConfig) => void;
   get modelLive(): { provider?: string; model?: string; effort?: string };
   set modelLive(v: { provider?: string; model?: string; effort?: string });
   get pendingModelApply(): ModelSelection | null;
@@ -256,6 +258,17 @@ export function buildModelSwitch(core: ModelSwitchCore): ModelSwitch {
     }
     const finish = (): void => {
       if (selection.model !== undefined) core.modelLive = { ...core.modelLive, model: selection.model, ...(selection.provider !== undefined ? { provider: selection.provider } : {}) };
+      // 2026-12-24 sidecar 弧：/model 落地同缝重建审核器——unpinned 分类器
+      // 模型串跟随新模型（pinned 由 sidecarClassifierConfig 的 settings.model
+      // 钉死项保持）。config 来源零新缝：经 onProviderSwitch.resolve 取该家
+      // landed config + modelLive.model 合成；seam 缺席（测试桩）→ no-op。
+      {
+        const prov = core.modelLive.provider;
+        if (prov !== undefined && core.o.onProviderSwitch !== undefined) {
+          const res = core.o.onProviderSwitch.resolve(prov);
+          if (res.ok) core.rebuildSidecar({ ...res.config, model: core.modelLive.model ?? res.config.model });
+        }
+      }
       if (selection.effort !== undefined) core.modelLive = { ...core.modelLive, effort: selection.effort };
       else if (landing.clearedEffort) core.modelLive = { ...core.modelLive, effort: undefined }; // 调研 137 D1: 剥参清显示档
       try {
@@ -351,6 +364,7 @@ export function buildModelSwitch(core: ModelSwitchCore): ModelSwitch {
     }
     if (client === undefined) return "notice";
     core.swapModelClient(client);
+    core.rebuildSidecar(landedConfig); // 2026-12-24：换端点必换审核（与 client 同缝同拍）
     writeEntry();
     // 0.3.31: the shrink note rides the landing notice (same fold as /model).
     // 推理档三级配置 S2 (spec 2026-08-28 §1) — the switch RESETS the session
@@ -448,6 +462,7 @@ export function buildModelSwitch(core: ModelSwitchCore): ModelSwitch {
         }
         if (next !== undefined) {
           core.swapModelClient(next);
+          core.rebuildSidecar(landed.config); // 2026-12-24：停泊落地同缝重建（再核后的边界 config）
           p.writeEntry();
           // 推理档三级配置 S2 — the same effort reset as the idle switch
           // (the parked config's reasoningEffort already carries the

@@ -169,6 +169,8 @@ export interface RunUiProps {
    *  pre-M45 gate; present → high verdicts/breaker escalations park as
    *  pendingPermission carrying the sidecar reason. */
   readonly sidecar?: Sidecar;
+  /** 2026-12-24 sidecar 弧：审核器工厂（生产面）——工厂优先，见 session-types。 */
+  readonly sidecarFactory?: (config: import("@wudao-org/providers").ProviderConfig) => Sidecar | undefined;
   /** --ui-port (0/absent = ephemeral). */
   readonly port?: number;
   /** Open the browser (default: darwin). */
@@ -715,7 +717,7 @@ export async function startUiSession(props: RunUiProps): Promise<UiSession> {
         // 走主车道同一 in-process 实例——check 无会话态（纯函数分类器），breaker
         // 进程级共享是诚实语义（高危连击熔断对两车道一起生效）。托付但有审计：
         // 226「auto 档真化」的契约在精灵车道同构成立，不因车道分叉而裸奔。
-        sidecar: props.sidecar,
+        sidecarFactory: props.sidecarFactory,
         // 不带 pluginCommands/pluginAgents/extensions：插件面随主车道。
         pluginCommands: undefined,
         pluginAgents: undefined,

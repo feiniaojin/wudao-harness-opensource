@@ -3915,6 +3915,18 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
   const modelSwitchCore: ModelSwitchCore = {
     get o() { return o; },
     swapModelClient: (client) => { o = { ...o, model: client }; },
+    // 2026-12-24 sidecar 弧（T2）：「换端点必换审核」——模型身份落地的统一
+    // 重建缝。工厂缺席（测试直注形状）→ no-op；抛错保留旧实例+警告（审核
+    // 不裸奔）。新实例=熔断/缓存清零（换模型=重新建立信任基线）。
+    rebuildSidecar: (config) => {
+      if (o.sidecarFactory === undefined) return;
+      try {
+        const next = o.sidecarFactory(config);
+        if (next !== undefined) o = { ...o, sidecar: next };
+      } catch (err) {
+        appendHistory({ kind: "notice", text: `⚠️ 审核分类器切换失败：${err instanceof Error ? err.message : String(err)}——保留旧实例` });
+      }
+    },
     providerCmd: {
       validateProviderName, providerRows, formatProviderList, recordProviderChange,
       envOnlyProviderResolver, borrowedKeyPoolNote, PROVIDER_SWITCH_CACHE_NOTE,
@@ -5943,8 +5955,18 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     if (o.onProviderSwitch !== undefined && live.provider !== undefined && baseProvider !== undefined && live.provider !== baseProvider) {
       const res = o.onProviderSwitch.resolve(live.provider);
       if (res.ok) {
-        const client = o.onProviderSwitch.build({ ...res.config, ...(live.model !== undefined && live.model !== "" ? { model: live.model } : {}) });
-        if (client !== undefined) o = { ...o, model: client };
+        const landedForAdopt = { ...res.config, ...(live.model !== undefined && live.model !== "" ? { model: live.model } : {}) };
+        const client = o.onProviderSwitch.build(landedForAdopt);
+        if (client !== undefined) {
+          o = { ...o, model: client };
+          // 2026-12-24 sidecar 弧 T4：采纳重放换端点必换审核（与 client 同缝）。
+          if (o.sidecarFactory !== undefined) {
+            try {
+              const nextSidecar = o.sidecarFactory(landedForAdopt);
+              if (nextSidecar !== undefined) o = { ...o, sidecar: nextSidecar };
+            } catch { /* 静默保留旧实例（构造期零噪音——与异步自读重放同语义） */ }
+          }
+        }
       }
     }
   }
