@@ -5220,9 +5220,10 @@ const m52CompactionLintCtxEval: EvalDefinition<
     if (markers.length !== 2) errors.push(`expected 2 chained summary markers after the second compact, got ${markers.length}`);
     if (!chain.messagesAfter[0]?.startsWith(SUMMARY_MARKER)) errors.push("the FIRST summary must survive at the head (frozen chain head)");
     if (!chain.secondSummary.includes("SECOND-SUMMARY")) errors.push("the second summary must be present");
-    // ω-5b (I22): the second summary's derived task line anchors on the
-    // POST-boundary span (its first user message), not the frozen chain head.
-    if (!chain.secondSummary.startsWith(`${SUMMARY_MARKER} Task: post-boundary 0 `)) errors.push("the second summary must re-anchor on the post-boundary task");
+    // ω-5b (I22) → 2026-12-25 goal-drift 弧随源演进：锚点滚动——task line 锚
+    // 于 span 内**最后一条实质性 user 指令**（keepRecent=2 下 span 尾是
+    // i=4 那条 user；i=6 在尾部保留窗不进 span），不再锚第一条。
+    if (!chain.secondSummary.startsWith(`${SUMMARY_MARKER} Task: post-boundary 4 `)) errors.push("the second summary must re-anchor on the post-boundary task (rolling anchor)");
     // the second summary covered ONLY the post-boundary span: the original
     // task A content never returns as a replayed message. ω-5b (I22): the
     // FIRST summary (the frozen chain head) legitimately carries the task
