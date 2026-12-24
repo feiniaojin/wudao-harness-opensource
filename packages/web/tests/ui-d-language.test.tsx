@@ -51,8 +51,8 @@ describe("Task3 批1 —— D 语言·思考带（微底色圆角带，无线条
     expect(decl("details.reasoning .body", "max-height")).toBe("2.6em");
     expect(() => decl("details.reasoning .body", "border-left")).toThrow();
   });
-  it("弧 T5：思考块左缘 accent 一笔——2px 细线（通道 .35 弱形，planboard 同配比）", () => {
-    expect(decl("details.reasoning", "box-shadow")).toBe("inset 2px 0 0 rgb(var(--accent-rgb) / .35)");
+  it("弧 T5 随源演进（2026-12-25 用户令：思考块左竖条退役——surface 底+text-3 已足标识）", () => {
+    expect(() => decl("details.reasoning", "box-shadow")).toThrow(); // 无 box-shadow 声明=竖条退役
   });
 });
 

@@ -274,7 +274,7 @@ describe("146 弧 B ③：侧栏右缘秩序", () => {
     });
     await act(async () => {});
     expect(c.querySelector(".sb-i.on")).not.toBeNull();
-    expect(STYLES).toMatch(/\.sb-i\.on\s*\{[^}]*box-shadow:\s*inset 2px 0 0 var\(--accent\);/); // 左竖条（cssstyle 丢 var() shorthand——raw 钉，243 同注）
+    // 2026-12-25 用户令：选中左竖条退役——钉随源演进移除
     expect([...c.querySelectorAll(".sb-g")].map((g) => g.textContent)).toEqual(["今天", "昨天"]);
   });
 });

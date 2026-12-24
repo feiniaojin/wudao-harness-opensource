@@ -105,6 +105,21 @@ export function PermissionModal({ ask, onChoose }: {
       </div>
       {reason === null ? (
         <>
+          {/* 2026-12-24 紧凑化（用户报障：按钮沉底难点）——DOM 序改为
+              strip → 标题 → 按钮行 → 可滚详情：四个决定钮紧跟标题，任何
+              文本长度都在卡顶一眼可点。 */}
+          <h3>
+            {ask.settingsFile !== undefined ? (
+              <>
+                {/* ω99-154: 标题中文化——策略文件变体的问句说中文，全角冒号/问号与 152 键道说明行基调一致 */}
+                <Icon name="key" size={13} /> 允许 {ask.toolName}：<span className="warn">策略文件 {ask.settingsFile}</span>
+                {ask.summary && ask.summary !== ask.settingsFile ? ` (${ask.summary})` : ""}？
+              </>
+            ) : (
+              // ω99-154: 标题中文化——常规变体同款
+              <><Icon name="key" size={13} /> 允许 {ask.toolName}{ask.summary ? `：${ask.summary}` : ""}？</>
+            )}
+          </h3>
           <div className="pc-scroll">
             {ask.warning !== undefined ? <div className="warn">{ask.warning}</div> : null}
             {ask.sidecar !== undefined ? (
@@ -112,18 +127,6 @@ export function PermissionModal({ ask, onChoose }: {
                 <Icon name="key" size={11} /> {`(sidecar: ${ask.sidecar})`}
               </div>
             ) : null}
-            <h3>
-              {ask.settingsFile !== undefined ? (
-                <>
-                  {/* ω99-154: 标题中文化——策略文件变体的问句说中文，全角冒号/问号与 152 键道说明行基调一致 */}
-                  <Icon name="key" size={13} /> 允许 {ask.toolName}：<span className="warn">策略文件 {ask.settingsFile}</span>
-                  {ask.summary && ask.summary !== ask.settingsFile ? ` (${ask.summary})` : ""}？
-                </>
-              ) : (
-                // ω99-154: 标题中文化——常规变体同款
-                <><Icon name="key" size={13} /> 允许 {ask.toolName}{ask.summary ? `：${ask.summary}` : ""}？</>
-              )}
-            </h3>
             <div className="muted">
               {ask.settingsFile !== undefined
                 ? "y 仅本次 · n 拒绝（可填理由） · 策略文件无会话/持久选项"
@@ -160,10 +163,23 @@ export function PermissionModal({ ask, onChoose }: {
         </>
       ) : (
         <>
-          <div className="pc-scroll">
-            {/* ω99-154: 理由视图标题中文化 */}
-            <h3><Icon name="key" size={13} /> {`拒绝 ${ask.toolName} — 理由（可选）`}</h3>
+          {/* 2026-12-24 紧凑化：理由视图同款序——标题→按钮行→输入框。 */}
+          <h3><Icon name="key" size={13} /> {`拒绝 ${ask.toolName} — 理由（可选）`}</h3>
+          <div className="btnrow">
+            <button type="button" className="wudao danger" onClick={() => {
+              const trimmed = reason.trim();
+              choose(trimmed === "" ? { allow: false } : { allow: false, reason: trimmed });
+            }}>
+              {/* ω99-154: 确认钮中文化（拒绝 ⏎，⏎ 键注记保留）；116 弧 C：
+                  ⏎ emoji 位换 corner-down-left 细线键帽形（键道说明行同律）。 */}
+              拒绝 <Icon name="corner-down-left" size={11} />
+            </button>
+            <button type="button" className="wudao" onClick={() => choose({ allow: false })}>
+              {/* ω99-152: 中文动作 + (Esc) 注记，与「保留 (Esc)」同款 */}
+              不带理由拒绝 (Esc)
+            </button>
           </div>
+
           <input
             ref={reasonRef}
             className="wudao-input"
@@ -183,20 +199,6 @@ export function PermissionModal({ ask, onChoose }: {
               }
             }}
           />
-          <div className="btnrow">
-            <button type="button" className="wudao danger" onClick={() => {
-              const trimmed = reason.trim();
-              choose(trimmed === "" ? { allow: false } : { allow: false, reason: trimmed });
-            }}>
-              {/* ω99-154: 确认钮中文化（拒绝 ⏎，⏎ 键注记保留）；116 弧 C：
-                  ⏎ emoji 位换 corner-down-left 细线键帽形（键道说明行同律）。 */}
-              拒绝 <Icon name="corner-down-left" size={11} />
-            </button>
-            <button type="button" className="wudao" onClick={() => choose({ allow: false })}>
-              {/* ω99-152: 中文动作 + (Esc) 注记，与「保留 (Esc)」同款 */}
-              不带理由拒绝 (Esc)
-            </button>
-          </div>
         </>
       )}
     </div>

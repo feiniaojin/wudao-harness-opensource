@@ -96,20 +96,22 @@ describe("inkline Task 7 — the composer card shell (spec §2)", () => {
   });
 
   // 2026-12-10 会话流四修 Task8 — 发送钮忙碌态（弧 G ③ 两态化随迁）：
-  // busy 且空输入 = 主钮即「停止」（IconSquare 方钮，可点走 onInterrupt——
-  // 旧「正在处理」disabled 死钮退役：停止是主动作不是指示）；busy 且有
-  // 输入 =「排队发送」可点（sparkle 呼吸星保形，点击走既有 submit，
-  // Task4/5 的排队语义）。忙不是闲空：两态都不 `.off` 死灰（四态不破）。
-  it("Task8 busy (弧 G ③ 两态) — empty=停止 on the send seat (clickable IconSquare); armed=排队发送 sparkle clickable", async () => {
+  // busy 两态（2026-12-24 用户裁定随源演进：停止方块「四方的圈」退役——
+  // 忙碌恒显呼吸星）：空输入=「停止」（可点走 onInterrupt），有输入=
+  //「排队发送」可点（点击走既有 submit，Task4/5 的排队语义）。忙不是
+  // 闲空：两态都不 `.off` 死灰（四态不破）。
+  it("Task8 busy — empty=停止（呼吸星，点击 onInterrupt）；armed=排队发送（呼吸星 clickable）", async () => {
     const c = mount(<InputBox {...INPUT_PROPS} busy={true} />);
     const send = c.querySelector("button.send") as HTMLButtonElement;
-    // 无输入：停止位——方钮 + 停止；可点（停止必须能按），`.off` 死灰退位。
+    // 无输入：停止位——可点（停止必须能按），`.off` 死灰退位。
     expect(send.className).toBe("send");
     expect(send.disabled).toBe(false);
     expect(send.getAttribute("aria-label")).toBe("停止");
-    // IconSquare 是裸 svg（无 BreathingStar 的 span rAF 壳）——rect 描边在场。
-    expect(send.querySelector("span > svg.ic")).toBeNull();
-    expect(send.querySelector("svg rect")).not.toBeNull();
+    // 2026-12-24：恒显呼吸星——空输入位也是 span rAF 壳的实心星（filled），
+    // 停止方块 rect 退役。
+    expect(send.querySelector("span > svg.ic")).not.toBeNull();
+    expect(send.querySelector("span > svg.ic")?.getAttribute("fill")).toBe("currentColor");
+    expect(send.querySelector("svg rect")).toBeNull();
     // 有输入：排队发送——可点，点击即排队（onSubmit 收到草稿）。
     const input = c.querySelector("textarea.wudao-input") as HTMLTextAreaElement;
     await act(async () => {

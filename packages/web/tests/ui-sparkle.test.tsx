@@ -46,11 +46,12 @@ const TOKENS = readFileSync(join(process.cwd(), "src/tokens.css"), "utf8");
 const LIGHT_AT = TOKENS.indexOf('[data-theme="light"]');
 
 describe("Task7 ① — sparkle 进 Icon 名表", () => {
-  it("vendored sparkle.svg 在集内且走 vendor 归一律（@license / 1.5 描边 / currentColor）", () => {
+  it("vendored sparkle.svg 在集内且走 vendor 归一律（@license；2026-12-24 实心例外：fill=currentColor）", () => {
     const svg = readFileSync(join(process.cwd(), "src/assets/icons/sparkle.svg"), "utf8");
     expect(svg).toContain("@license lucide-static");
-    expect(svg).toContain('stroke-width="1.5"');
-    expect(svg).toContain('stroke="currentColor"');
+    // 2026-12-24 实心星弧（用户裁定）：sparkle 是描边归一律的唯一实心例外
+    //（13px 描边读作「四方的圈」）；渲染壳的 filled 旗承担 fill 注入。
+    expect(svg).toContain('fill="currentColor"');
     const open = svg.slice(svg.indexOf("<svg"), svg.indexOf(">", svg.indexOf("<svg")));
     expect(open).not.toMatch(/\swidth=/);
     expect(open).not.toMatch(/\sheight=/);
@@ -84,10 +85,10 @@ describe("Task7 ② — .breathe 呼吸动画（transform+opacity 脉动）", ()
     );
   });
 
-  it("@keyframes breathe 同时用 transform:scale 与 opacity（脉动不是旋转）", () => {
+  it("@keyframes breathe 纯 scale 脉动（2026-12-24 实心星弧：opacity 近消失分量退役——实心星不需要描边时代的可见性补偿）", () => {
     const kf = ACTIVITY.match(/@keyframes breathe\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
     expect(kf).toMatch(/transform:\s*scale\(/);
-    expect(kf).toMatch(/opacity:\s*[\d.]+/);
+    expect(kf).not.toMatch(/opacity:\s*[\d.]+/); // 纯缩放（opacity 退役）
     // 旋转是旧符号的语言——呼吸 keyframes 里零 rotate。
     expect(kf).not.toMatch(/rotate/);
   });

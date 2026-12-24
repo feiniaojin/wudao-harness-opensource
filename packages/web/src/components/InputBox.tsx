@@ -39,31 +39,28 @@ import {
   releaseDraft,
 } from "../attachments.js";
 import type { ComposerImageDraft, ComposerImageInput, ComposerFileDraft, ComposerFileInput, SubmitWithImages } from "../attachments.js";
-import { IconArrowUp, IconClose, IconPaperclip, IconSquare } from "./icons.js";
 import { Icon } from "./Icon.js";
+import { IconArrowUp, IconClose, IconPaperclip } from "./icons.js"; // IconSquare 退役（停止方块→恒显呼吸星）
 
-/** 2026-12-12 真机修复×4：JS rAF 呼吸星，大幅振幅版。macOS Reduce Motion
- *  灭灯 CSS 动画后，前几轮修的振幅在小图标上不够明显。这版把 scale 从
- *  0.6→1.4（约 2.3× 视觉差）+ opacity 0.3→1.0（近消失→全亮），确保在
- *  绿底小钮上一眼可辨「正在干活」。unmount 时 rAF 自动停。 */
+/** 2026-12-24 用户裁定：实心四角星 + 固定频率纯缩放。前版（12-12 修复×4）
+ *  的描边星在 13px 下读作"四方的圈"，±12° 旋转添怪相——退役。现版：
+ *  1.2s 固定周期、scale 0.75→1.15 纯缩放（无旋转/无透明度闪），星形由
+ *  sparkle.svg 的实心化承载。unmount 时 rAF 自动停；Reduce Motion 档
+ *  同频不灭灯（关键状态指示器不能完全静默——既有语义）。 */
 function BreathingStar(): React.JSX.Element {
   const ref = React.useRef<HTMLSpanElement>(null);
   React.useEffect(() => {
     const el = ref.current;
     if (el === null) return;
-    const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const dur = reduce ? 2400 : 1400;
+    const dur = 1200;
     let raf = 0;
     const t0 = performance.now();
     const tick = (t: number): void => {
       const phase = ((t - t0) % dur) / dur;
       const s = Math.sin(phase * Math.PI * 2);
       const norm = 0.5 + 0.5 * s; // 0..1 smooth cycle
-      const o = 0.3 + 0.7 * norm; // 0.3 → 1.0
-      const sc = 0.6 + 0.8 * norm; // 0.6 → 1.4
-      const rot = -12 + 24 * norm; // -12° → 12°
-      el.style.opacity = String(o);
-      el.style.transform = `scale(${sc}) rotate(${rot}deg)`;
+      const sc = 0.75 + 0.4 * norm; // 0.75 → 1.15
+      el.style.transform = `scale(${sc})`;
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -71,7 +68,10 @@ function BreathingStar(): React.JSX.Element {
   }, []);
   return (
     <span ref={ref} style={{ display: "inline-flex", color: "var(--accent-ink)", transformOrigin: "center" }}>
-      <Icon name="sparkle" size={13} />
+      {/* 2026-12-24 修正：Icon.tsx 剥外层标签统一注入描边壳——实心必须走
+          组件的 filled 旗（fill=currentColor），改 svg 外层属性会被 parse
+          丢弃（首次修的盲区）。描边保留（星形填充后线宽视觉收敛）。 */}
+      <Icon name="sparkle" size={13} filled />
     </span>
   );
 }
@@ -1013,7 +1013,10 @@ export function InputBox(props: InputBoxProps): React.JSX.Element {
                   disabled={!connected || sending || (!busy && inputEmpty)}
                   aria-label={stopMode ? "停止" : busy ? "排队发送" : "发送"}
                 >
-                  {stopMode ? <IconSquare size={13} /> : busy ? <BreathingStar /> : <IconArrowUp size={13} />}
+                  {/* 2026-12-24 用户裁定：忙碌态恒显呼吸星（停止方块「四方的圈」退役——
+                  任务跑着时输入框恒空，方块永远压过呼吸星）。点击语义不变：
+                  空输入=停止（aria-label 仍是「停止」）、有字=排队发送。 */}
+                  {busy ? <BreathingStar /> : <IconArrowUp size={13} />}
                 </button>
               );
             })()}

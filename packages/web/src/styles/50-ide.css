@@ -251,7 +251,7 @@
    语义重审」的裁决：侧栏会话选中条 = 选中态语义（且 0.3.28 品牌弧补丁时用户
    明示保留侧栏竖条），accent 配额内保留——设置页 tabs 的同款竖条维持既有的
    box-shadow:none 豁免（见 40-settings.css）。 */
-.sb-i.on { background: var(--accent-weak); color: var(--text-1); box-shadow: inset 2px 0 0 var(--accent); }
+.sb-i.on { background: var(--accent-weak); color: var(--text-1); } /* 2026-12-25 用户令：选中左竖条退役——accent-weak 底已足标识 */
 .sb-i .sb-t {
   flex: 1;
   min-width: 0;

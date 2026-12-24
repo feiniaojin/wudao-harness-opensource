@@ -421,9 +421,8 @@ describe("148 弧 F ⑦：selection token 消费钉（四套选中语法 → 一
     const c = mount(<LanguageSelector value={{ reply: "on", reasoning: "zh" }} onPick={vi.fn()} onPersistDefault={vi.fn()} />);
     const chip = c.querySelector("button.chip.lang") as HTMLElement;
     expect(chip.classList.contains("sel")).toBe(false);
-    // 会话侧栏的「当前位置」高亮不在本族（accent-weak+竖条是列表语义，保持项）。
-    // decl 子串会先撞 .settings-tabs .sb-i.on（40-settings 先序）——精确选择器读。
-    expect(declExactRule(".sb-i.on", "box-shadow")).toContain("inset 2px 0 0 var(--accent)");
+    // 2026-12-25 用户令：选中左竖条退役——accent-weak 底是唯一选中标识。
+    expect(() => declExactRule(".sb-i.on", "box-shadow")).toThrow();
   });
 
   it("toggle 豁免钉：wudao-switch:checked 仍是 accent（平台惯例状态色，不进 token）", () => {

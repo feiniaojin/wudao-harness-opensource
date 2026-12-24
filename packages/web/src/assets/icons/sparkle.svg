@@ -1,12 +1,10 @@
 <!-- @license lucide-static v1.48.0 - ISC -->
+<!-- 实心四角星（2026-12-24 用户裁定：描边形 13px 下读作"四方的圈"→实心 ✦；
+     lucide sparkle 路径改 fill，全局「正在工作」符统一） -->
 <svg
   xmlns="http://www.w3.org/2000/svg"
   viewBox="0 0 24 24"
-  fill="none"
-  stroke="currentColor"
-  stroke-width="1.5"
-  stroke-linecap="round"
-  stroke-linejoin="round"
+  fill="currentColor"
 >
   <path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" />
 </svg>

@@ -591,6 +591,34 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
       || fields.modelLive.provider !== prevModel.provider
       || fields.modelLive.effort !== prevModel.effort;
     if (rootMoved || modelMoved) emit();
+    // 2026-12-24 主车道 resume 洞修（用户报障「显示 glm-5.3 报 kimi-code 400」）：
+    // 采纳重放只换字段不换 client——重启后 client 回 boot 默认，resume 重放
+    // modelLive=会话的 provider，但请求仍走 boot 端点（显示与实际分裂）。此处
+    // 是全部换 sessionId 路径的统一缝：重放的 provider ≠ client 实际端点时经
+    // onProviderSwitch resolve+build 重建（含 sidecar——「换端点必换审核」）。
+    // 解析/构建失败=保持现 client 零噪音（绝不带错端点发请求，也不挡 resume）。
+    const replayedProvider = fields.modelLive.provider;
+    if (replayedProvider !== undefined && replayedProvider !== "" && replayedProvider !== clientProviderLive) {
+      if (o.onProviderSwitch !== undefined) {
+        try {
+          const res = o.onProviderSwitch.resolve(replayedProvider);
+          if (res.ok) {
+            const landedAdopt = { ...res.config, ...(fields.modelLive.model !== undefined && fields.modelLive.model !== "" ? { model: fields.modelLive.model } : {}) };
+            const clientAdopt = o.onProviderSwitch.build(landedAdopt);
+            if (clientAdopt !== undefined) {
+              o = { ...o, model: clientAdopt };
+              clientProviderLive = replayedProvider;
+              if (o.sidecarFactory !== undefined) {
+                try {
+                  const nextSidecar = o.sidecarFactory(landedAdopt);
+                  if (nextSidecar !== undefined) o = { ...o, sidecar: nextSidecar };
+                } catch { /* 静默保留 */ }
+              }
+            }
+          }
+        } catch { /* best-effort——保持现 client */ }
+      }
+    }
     return { rootMoved };
   };
   /** 同 id 链轮换（/switch 分支）的 keep 运行时：当前字段原样再换入——会话
@@ -827,6 +855,9 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
   opts.onStateReady?.(state);
 
   let o = opts;
+  // 2026-12-24：client 实际端点追踪（swapModelClient 不自知 provider——由
+  // swapSessionRuntime 重建/applyProviderSwitch 落地/settle 排空显式记账）。
+  let clientProviderLive = opts.statusline?.provider;
   // The memory store's content-signature face — the 253/255 cached-read
   // discipline, extracted to memory-signature.ts (the 借鉴弧 α2 rider: the
   // file-size ratchet pushes toward extraction). The tracker owns the seq +
@@ -3915,6 +3946,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
   const modelSwitchCore: ModelSwitchCore = {
     get o() { return o; },
     swapModelClient: (client) => { o = { ...o, model: client }; },
+    noteClientProvider: (provider) => { if (provider !== undefined) clientProviderLive = provider; },
     // 2026-12-24 sidecar 弧（T2）：「换端点必换审核」——模型身份落地的统一
     // 重建缝。工厂缺席（测试直注形状）→ no-op；抛错保留旧实例+警告（审核
     // 不裸奔）。新实例=熔断/缓存清零（换模型=重新建立信任基线）。
@@ -5959,6 +5991,7 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
         const client = o.onProviderSwitch.build(landedForAdopt);
         if (client !== undefined) {
           o = { ...o, model: client };
+          clientProviderLive = live.provider; // 2026-12-24：client 端点记账（swapSessionRuntime 判据）
           // 2026-12-24 sidecar 弧 T4：采纳重放换端点必换审核（与 client 同缝）。
           if (o.sidecarFactory !== undefined) {
             try {

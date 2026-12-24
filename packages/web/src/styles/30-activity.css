@@ -78,8 +78,10 @@
    唯一灭灯块（80-provider.css 尾，.shimmer 同款位置，不另开第二块）。 */
 .breathe { animation: breathe var(--dur-breathe) ease-in-out infinite; transform-origin: center; }
 @keyframes breathe {
-  0%, 100% { opacity: .35; transform: scale(.85); }
-  50%      { opacity: 1;   transform: scale(1.08); }
+  /* 2026-12-24 用户裁定（实心星弧）：透明度近消失分量退役（描边星时代的
+     可见性补偿——实心 ✦ 不需要），纯缩放 + breathe-tone 颜色呼吸。 */
+  0%, 100% { transform: scale(.85); }
+  50%      { transform: scale(1.08); }
 }
 
 /* 2026-12-11 真机反馈（「忙碌时四角星是静态的，看不出是否在跑」）：
@@ -189,7 +191,7 @@
    （通道 .35 弱形，同计划卡 planboard 的收口配比、.sb-i.on 选中态左竖条
    的同族语言）。每处一笔不刷墙：思考块只此一线，其余形不动（线是品牌
    记号不是内容边界）。 */
-details.reasoning { background: var(--surface); border-radius: var(--radius-md); padding: var(--sp-2) var(--sp-3); color: var(--text-3); box-shadow: inset 2px 0 0 rgb(var(--accent-rgb) / .35); }
+details.reasoning { background: var(--surface); border-radius: var(--radius-md); padding: var(--sp-2) var(--sp-3); color: var(--text-3); } /* 2026-12-25 用户令：思考块左竖条退役——surface 底+text-3 已足标识 */
 details.reasoning > summary { cursor: pointer; user-select: none; list-style: none; display: flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-caption); }
 /* 0.3.10（用户反馈：思考过程左侧两个三角）：WebKit（Tauri 的
    WKWebView、Safari）里 summary 的原生披露三角只认 ::-webkit-details-marker，
@@ -351,7 +353,10 @@ details.reasoning[open] .body { max-height: 220px; overflow-y: auto; }
   /* ui-parity A/C: the viewport cap — the card never grows past the window;
      the .pc-scroll region below carries the overflow (the pill .btnrow and
      the reason input sit outside it, always reachable). */
-  max-height: calc(100dvh - var(--sp-8));
+  /* 2026-12-24 紧凑化（用户报障：长文本占满屏、按钮沉底）——高度帽收紧：
+     卡片永不占屏 55% 以上，长内容走 .pc-scroll 内滚；按钮行已上移紧跟标题
+     （PermissionModal DOM 序），任何长度一眼可点。 */
+  max-height: min(calc(100dvh - var(--sp-8)), 55dvh);
 }
 /* 119 用户指令（09-26）：极简模式贴边——权限卡跟流同宽（仅宽度/边距覆写）。 */
 .simple .permission-card {

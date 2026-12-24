@@ -204,8 +204,14 @@ describe("116 弧 C ② — vendored 集（lucide-static v1.48.0, ISC）归一�
   it("每个字形：stroke-width=1.5 + currentColor、零 width/height/class、零 script/style/外链", () => {
     for (const f of files) {
       const svg = readFileSync(join(ICONS_DIR, f), "utf8");
-      expect(svg, f).toContain('stroke-width="1.5"');
-      expect(svg, f).toContain('stroke="currentColor"');
+      // 2026-12-24 实心星弧：sparkle 是归一律的**实心例外**（用户裁定——13px
+      // 下描边四角星读作"四方的圈"）；fill=currentColor 同为 currentColor 纪律。
+      if (f === "sparkle.svg") {
+        expect(svg, f).toContain('fill="currentColor"');
+      } else {
+        expect(svg, f).toContain('stroke-width="1.5"');
+        expect(svg, f).toContain('stroke="currentColor"');
+      }
       // 只查外层 <svg …> 开标签（clipboard-list 等内层 <rect width="8"> 是图形数据）。
       const open = svg.slice(svg.indexOf("<svg"), svg.indexOf(">", svg.indexOf("<svg")));
       expect(open, f).not.toMatch(/\swidth=/); // 尺寸是 Icon.tsx 的领地

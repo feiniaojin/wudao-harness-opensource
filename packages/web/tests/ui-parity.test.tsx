@@ -76,7 +76,9 @@ describe("ui-parity A — popup family viewport caps", () => {
 
   it(".modal-card / .menu.ctx / .permission-card cap inside 100dvh (ω99-301: the family is ONE)", () => {
     expect(decl(".modal-card", "max-height")).toBe(Dvh_CAP);
-    expect(decl(".permission-card", "max-height")).toBe(Dvh_CAP);
+    // 2026-12-24 紧凑化：permission-card 帽收紧 55dvh（长文本内滚，卡不占满屏
+    // ——用户报障「弹框过于巨大」）；modal-card 家族帽不动。
+    expect(decl(".permission-card", "max-height")).toBe(`min(${Dvh_CAP}, 55dvh)`);
   });
 
   it("ω99-301: the legacy .overlay/.modal rules are gone — the sheet speaks ONE modal vocabulary", () => {
@@ -139,8 +141,12 @@ describe("ui-parity A — popup family viewport caps", () => {
     expect(scroll).not.toBeNull();
     expect(btns).not.toBeNull();
     expect(scroll.contains(btns)).toBe(false);
-    // The headline (the long summary wall) rides INSIDE the scroll region.
-    expect(scroll.textContent).toContain("跑测试");
+    // 2026-12-24 紧凑化钉随源演进：长 summary 走标题（scroll 外、按钮行上方），
+    // 键道说明（y 仅本次…）留 scroll 内——按钮紧跟标题，任何长度一眼可点。
+    const headline = c.querySelector(".permission-card > h3") as HTMLElement;
+    expect(headline).not.toBeNull();
+    expect(headline.textContent).toContain("跑测试");
+    expect(scroll.textContent).toContain("y 仅本次");
   });
 });
 

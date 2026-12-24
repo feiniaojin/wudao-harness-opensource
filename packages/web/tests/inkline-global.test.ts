@@ -48,13 +48,11 @@ describe("inkline global states", () => {
   it("sidebar date-group headers are caption-tier proportional (墨玉 §C1)", () => {
     expect(css).toMatch(/\.sb-g\s*{[^}]*var\(--fs-caption\)[^}]*var\(--font\)/s);
   });
-  it("the selected session row = accent-weak bg + the inset 2px accent left bar", () => {
-    // 品牌弧补丁10+多driver弧C 随迁：.settings-tabs .sb-i.on 是 scoped override
-    // （box-shadow:none，排在前面的 40-settings.css），正则锚定完整基规则。
+  it("the selected session row = accent-weak bg（2026-12-25 用户令：左竖条退役）", () => {
     const m = css.match(/\.sb-i\.on\s*\{[^}]*background:\s*var\(--accent-weak\)[^}]*\}/);
     expect(m).toBeDefined();
     expect(m![0]).toMatch(/background:\s*var\(--accent-weak\)/);
-    expect(m![0]).toMatch(/box-shadow:\s*inset 2px 0 0 var\(--accent\)/);
+    expect(m![0]).not.toMatch(/box-shadow:\s*inset/); // 竖条退役
   });
   // T8 fix-r1 I-1: `.sb-new` takes its width from flex stretch (like every
   // other sidebar row) — `width: 100%` + margins resolved against the

@@ -98,6 +98,8 @@ export interface ModelSwitchCore {
   readonly swapModelClient: (client: ModelClient) => void;
   /** 2026-12-24 sidecar 弧：以落地 config 重建审核器（工厂优先）。 */
   readonly rebuildSidecar: (config: ProviderConfig) => void;
+  /** 2026-12-24 主车道 resume 洞修：client 实际端点记账（swapSessionRuntime 判据）。 */
+  readonly noteClientProvider: (provider: string | undefined) => void;
   get modelLive(): { provider?: string; model?: string; effort?: string };
   set modelLive(v: { provider?: string; model?: string; effort?: string });
   get pendingModelApply(): ModelSelection | null;
@@ -365,6 +367,7 @@ export function buildModelSwitch(core: ModelSwitchCore): ModelSwitch {
     if (client === undefined) return "notice";
     core.swapModelClient(client);
     core.rebuildSidecar(landedConfig); // 2026-12-24：换端点必换审核（与 client 同缝同拍）
+    core.noteClientProvider(provider); // 2026-12-24：client 端点记账（resume 重放判据）
     writeEntry();
     // 0.3.31: the shrink note rides the landing notice (same fold as /model).
     // 推理档三级配置 S2 (spec 2026-08-28 §1) — the switch RESETS the session
@@ -463,6 +466,7 @@ export function buildModelSwitch(core: ModelSwitchCore): ModelSwitch {
         if (next !== undefined) {
           core.swapModelClient(next);
           core.rebuildSidecar(landed.config); // 2026-12-24：停泊落地同缝重建（再核后的边界 config）
+          core.noteClientProvider(p.provider); // 2026-12-24：client 端点记账
           p.writeEntry();
           // 推理档三级配置 S2 — the same effort reset as the idle switch
           // (the parked config's reasoningEffort already carries the

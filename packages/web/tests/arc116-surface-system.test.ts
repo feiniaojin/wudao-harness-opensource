@@ -210,7 +210,7 @@ describe("116 弧 A — accent role spot pins", () => {
     // 选中竖条 = 选中态语义（0.3.28 用户明示保留侧栏竖条）。decl() 的子串
     // 首匹配会先撞上设置页的豁免覆写（.settings-tabs .sb-i.on{box-shadow:
     // none}），故侧栏本规则钉原文（shell-visual 的 raw-sheet 先例）。
-    expect(stylesCss).toMatch(/^\.sb-i\.on \{ background: var\(--accent-weak\); color: var\(--text-1\); box-shadow: inset 2px 0 0 var\(--accent\); \}/m);
+    expect(stylesCss).toMatch(/^\.sb-i\.on \{ background: var\(--accent-weak\); color: var\(--text-1\); \}/m); // 2026-12-25 用户令：选中左竖条退役
   });
 
   it("chips are NEUTRAL when selected (芯片底→中性): global + composer scoped", () => {

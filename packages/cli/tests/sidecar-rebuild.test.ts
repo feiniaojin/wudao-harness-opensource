@@ -105,6 +105,33 @@ describe("sidecar 重建缝", () => {
     driver.dispose();
   }, 20000);
 
+  it("⑥ 主车道 resume 采纳（用户报障洞：显示 glm 实际 kimi）→ client 真换到重放 provider", async () => {
+    const root = mkdtempSync(join(tmpdir(), "sc-res-")); roots.push(root);
+    const store = createJsonlSessionStore(join(root, ".wudao", "sessions"));
+    await store.append("sess-glm", { role: "user", content: "glm 会话" });
+    await store.appendEntry("sess-glm", { type: "provider_change", provider: "glm-code", model: "glm-5.3", from: "kimi-code", at: new Date().toISOString() } as never);
+    const builds: string[] = [];
+    const resolves: string[] = [];
+    const driver = createAgentDriver({
+      systemPrompt: "s",
+      model: cap,
+      tools: [],
+      workspaceRoot: root,
+      sessionMeta: { provider: "kimi-code", model: "k3-256k" },
+      statusline: { model: "k3-256k", provider: "kimi-code", version: "t", keys: [] } as never,
+      onProviderSwitch: {
+        resolve: (target: string) => { resolves.push(target); return { ok: true, config: { apiKey: "g", baseURL: "https://glm.example", model: "glm-5.3", provider: "glm-code" } }; },
+        build: (c: { provider?: string; model?: string }) => { builds.push(`${c.provider}/${c.model}`); return cap; },
+      },
+      sidecarFactory: undefined,
+    });
+    const r = await driver.resume("sess-glm");
+    expect(r.ok).toBe(true);
+    expect(resolves).toContain("glm-code"); // resume 重放触发端点解析
+    expect(builds.some((b) => b === "glm-code/glm-5.3")).toBe(true); // client 真重建
+    driver.dispose();
+  }, 20000);
+
   it("④ 采纳重放（带史构造 + 异家 provider_change）→ 分类器落新端点（构造尾缝）", async () => {
     const buildLog: string[] = [];
     const sidecarBuilds: string[] = [];
