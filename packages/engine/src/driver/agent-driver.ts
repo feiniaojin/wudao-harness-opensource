@@ -598,7 +598,10 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
     // onProviderSwitch resolve+build 重建（含 sidecar——「换端点必换审核」）。
     // 解析/构建失败=保持现 client 零噪音（绝不带错端点发请求，也不挡 resume）。
     const replayedProvider = fields.modelLive.provider;
-    if (replayedProvider !== undefined && replayedProvider !== "" && replayedProvider !== clientProviderLive) {
+    // 判据三重：重放有 provider、**当前 client 端点已知**（boot config 带
+    // provider——测试的裸 config/modelOverride 形没有，盲换会扔掉脚本化
+    // 模型挂真端点=超时，v0.6.2 两红的根因）、且确实不同。
+    if (replayedProvider !== undefined && replayedProvider !== "" && clientProviderLive !== undefined && replayedProvider !== clientProviderLive) {
       if (o.onProviderSwitch !== undefined) {
         try {
           const res = o.onProviderSwitch.resolve(replayedProvider);

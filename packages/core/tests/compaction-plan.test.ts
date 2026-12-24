@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planCompaction, worthCompacting } from "../src/compaction/compaction-plan.js";
+import { compactableSpan } from "../src/compaction/compaction-tier2-static.js";
 import type { AgentMessage } from "../src/types.js";
 
 // 2026-11-06 KV 缓存弧的压缩保留策略。
@@ -21,12 +22,10 @@ function bulk(n: number): AgentMessage[] {
 }
 
 describe("planCompaction — 保前段 + 按未来占用定深度", () => {
-  it("前段按预算冻结，且不会吃掉整段（始终留得下可压消息）", () => {
+  it("前段按预算冻结 → 2026-12-25 goal-drift 弧随源演进：headKeep 恒 0（保前段退役）", () => {
     const msgs = bulk(40);
     const plan = planCompaction(msgs, { targetTokens: 20_000, keepRecent: 6 });
-    expect(plan.headKeep).toBeGreaterThan(0);
-    // 前段 + 尾部必须给中段留位置
-    expect(plan.headKeep).toBeLessThanOrEqual(msgs.length - plan.tailKeep);
+    expect(plan.headKeep).toBe(0); // 退役（用户裁定：开头消息可压）
   });
 
   it("近几轮占用大时会把尾部压短（近段也要压缩）", () => {
@@ -134,5 +133,26 @@ describe("microcompact headKeep — 头部冻结", () => {
     expect(zero).toEqual(legacy);
     // 历史行为：最旧的大结果（index 2）被桩化
     expect(String(legacy[2]?.content).startsWith("[compacted")).toBe(true);
+  });
+});
+
+// 2026-12-25 goal-drift 弧（spec docs/superpowers/specs/2026-12-25-compaction-anchor-rolling-design.md）
+// —— 红测先行：headKeep 退役后开头消息进可压区间（用户裁定：开头几条 user
+//    消息也要被压缩——「目标已变而开头永生」不对）。
+describe("2026-12-25 — headKeep 退役（开头消息可压）", () => {
+  it("① planCompaction 恒 headKeep=0（保前段策略退役）", () => {
+    const msgs = bulk(40);
+    const plan = planCompaction(msgs, { targetTokens: 20_000, keepRecent: 6 });
+    expect(plan.headKeep).toBe(0); // 退役后恒零（旧断言 >0 的钉随源演进）
+  });
+
+  it("② compactableSpan 带 plan 也从头压——开头 user 进第一个 span", () => {
+    const msgs = bulk(40);
+    const plan = planCompaction(msgs, { targetTokens: 20_000, keepRecent: 6 });
+    const split = compactableSpan(msgs, 6, plan);
+    expect(split).not.toBeNull();
+    expect(split!.span[0]?.role).toBe("user");
+    expect(split!.span[0]?.content).toContain("q0"); // 第一条消息在 span（不再 prior）
+    expect(split!.prior).toEqual([]); // 无链头时 prior 恒空
   });
 });

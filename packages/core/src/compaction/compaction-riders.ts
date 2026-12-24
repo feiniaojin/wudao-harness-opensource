@@ -37,6 +37,21 @@ export function autoTaskFocus(span: readonly AgentMessage[]): string | undefined
     if (pending !== undefined) return pending.slice(TODO_LINE_MARKS.pending.length);
     break; // an all-done board has nothing to anchor on — first-user fallback
   }
+  // 2026-12-25 goal-drift 弧（用户裁定：目标会变，锚点滚动）：锚 = span 内
+  // **最后一条实质性 user 指令**（不再是第一条——旧锚把过时目标带到每个新
+  // 窗口）。实质性过滤（启发式，纯函数）：非系统注入/非回执、≥8 字符、非
+  // 短问句（<24 字符且问号结尾=探索性提问，不改目标）。无实质指令 → 回落
+  // 第一条 user（探索型会话不误杀）。
+  for (let i = span.length - 1; i >= 0; i -= 1) {
+    const m = span[i];
+    if (m === undefined || m.role !== "user") continue;
+    const c = m.content;
+    if (c.startsWith("[") || c.startsWith(SUMMARY_MARKER)) continue; // 系统注入/摘要条目
+    if (c.length < 8) continue; // 太短：回执/确认类
+    if (c.length < 24 && c.endsWith("？")) continue; // 探索性提问
+    const text = capToLineBoundary(c, AUTO_FOCUS_CAP_CHARS);
+    if (text !== "") return text;
+  }
   const firstUser = span.find((m) => m.role === "user");
   if (firstUser === undefined) return undefined;
   const text = capToLineBoundary(firstUser.content, AUTO_FOCUS_CAP_CHARS);

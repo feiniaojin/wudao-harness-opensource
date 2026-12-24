@@ -273,9 +273,9 @@ describe("P1 真实规模数值钉 — 10,373 条 pet 形态历史", () => {
     expect(estimateTokens("", [], msgs)).toBe(1_801_682);
   });
 
-  it("压缩计划（headKeep/tailKeep/shedTokens）钉字面量", () => {
+  it("压缩计划钉字面量（2026-12-25 goal-drift 弧随源演进：headKeep 恒 0）", () => {
     const plan = planCompaction(msgs, { targetTokens: 160_000 });
-    expect(plan).toEqual({ headKeep: 306, tailKeep: 2, projectedTokens: 799, shedTokens: 1_642_481 });
+    expect(plan).toEqual({ headKeep: 0, tailKeep: 2, projectedTokens: 799, shedTokens: 1_642_481 });
     expect(planCompaction(msgs, { targetTokens: 160_000 })).toEqual(plan); // 重复调用
   });
 

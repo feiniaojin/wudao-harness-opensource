@@ -250,7 +250,9 @@ describe("loop auto-compaction derives the focus (ω-5b I22)", () => {
     if (compacted === undefined || compacted.tier !== 2) throw new Error("test premise failed: no tier-2 compaction");
     const summaryCall = inputs[1];
     const last = summaryCall?.messages[summaryCall.messages.length - 1];
-    expect(last?.role === "user" ? last.content : "").toContain("Focus on: task 0");
-    expect(compacted.summaryMessage?.content.startsWith(`${SUMMARY_MARKER} ${SUMMARY_TASK_LEAD} task 0`)).toBe(true);
+    // 2026-12-25 goal-drift 弧随源演进：锚点滚动——锚 = span 内最后一条实质
+    // 指令（task 5；"go" 太短被滤，task 0 不再永生为锚）。
+    expect(last?.role === "user" ? last.content : "").toContain("Focus on: task 5");
+    expect(compacted.summaryMessage?.content.startsWith(`${SUMMARY_MARKER} ${SUMMARY_TASK_LEAD} task 5`)).toBe(true);
   });
 });

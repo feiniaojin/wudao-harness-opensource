@@ -377,11 +377,12 @@ describe("terminal tiers stay un-floored (ω-3b D2/D3)", () => {
       tools: [],
     });
     expect(drop).not.toBeNull(); // a floored emergencyDrop would null here (m6)
-    expect(drop!.dropped).toBe(9); // the assistant + every unseen result: deliberate, disclosed loss
-    expect(drop!.messages).toHaveLength(2);
-    expect(drop!.messages[0]).toBe(m[0]);
-    expect(drop!.messages[1]?.role).toBe("user");
-    expect(drop!.messages[1]?.content.startsWith(EMERGENCY_DROP_PREFIX)).toBe(true);
+    // 2026-12-25 头钉退役随源演进：m[0]（"go"）也进丢弃区 → dropped +1、
+    // marker 打头（无 pinned 头时）。
+    expect(drop!.dropped).toBe(10); // "go" + assistant + every unseen result
+    expect(drop!.messages).toHaveLength(1);
+    expect(drop!.messages[0]?.role).toBe("user");
+    expect(drop!.messages[0]?.content.startsWith(EMERGENCY_DROP_PREFIX)).toBe(true);
     expect(drop!.messages.some((x) => x.role === "tool")).toBe(false); // no orphaned result anywhere
   });
 

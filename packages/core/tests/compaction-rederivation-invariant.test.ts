@@ -210,7 +210,7 @@ describe("ω-2b emergencyDrop — 确定性再推导", () => {
     expect(res).not.toBeNull();
     expect(res!.dropped).toBeGreaterThanOrEqual(3);
     expect(res!.messages.filter((m) => m.content.startsWith(EMERGENCY_DROP_PREFIX))).toHaveLength(1);
-    expect(res!.messages[0]).toBe(h[0]);
+    expect(res!.messages[0]?.content.startsWith(EMERGENCY_DROP_PREFIX)).toBe(true); // 2026-12-25 头钉退役——marker 打头
   });
 
   it("运行内幂等：投影里已有标记 ⇒ 再投为 null——这正是标记绝不能落盘的原因（落盘即永久解除本档武装）", () => {

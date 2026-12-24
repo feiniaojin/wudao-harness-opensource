@@ -98,31 +98,15 @@ export function planCompaction(
     if (messages.length - tailKeep <= 1) tailKeep = Math.min(keepRecent, messages.length);
   }
 
-  // ---- 保前段的预算（纯相对，不设绝对 token 上限）----
-  // 两条约束同时生效：
-  //   · 目标余额里分给前段的份额（wantAfter × HEAD_SHARE）——保前段不能挤掉
-  //     本该留给未来几轮的空间，否则会逼出更频繁的压缩；
-  //   · 可压区间的一半（compactableTokens × HEAD_MAX_FRACTION）——小上下文里
-  //     前段会把整个中段吞掉，压缩就退化成空操作。
-  // 两者都随窗口缩放，所以 200K 和 1M 的模型自动得到不同的前段预算。
-  const compactableTokens = tokensOf(messages.slice(0, Math.max(0, messages.length - tailKeep)));
-  const headBudget = Math.min(
-    Math.max(0, Math.floor(wantAfter * HEAD_SHARE)),
-    Math.floor(compactableTokens * HEAD_MAX_FRACTION),
-  );
-  let headKeep = 0;
-  let headTokens = 0;
-  const compactableCount = Math.max(0, messages.length - tailKeep);
-  while (compactableCount >= MIN_COMPACTABLE_FOR_HEAD && headKeep < messages.length) {
-    const t = tokensOf([messages[headKeep] as AgentMessage]);
-    if (headTokens + t > headBudget) break;
-    headTokens += t;
-    headKeep += 1;
-  }
-
-  const maxHead = Math.max(0, messages.length - tailKeep);
+  // 2026-12-25 goal-drift 弧（用户裁定）：**保前段（headKeep）策略整体退役**——
+  // 开头消息第一次压缩即折进摘要，不再永生。旧策略的理由（前缀缓存头锚定 +
+  // 任务原话最值钱）输给了它的副作用：目标漂移后最初目标逐字在场且主导摘要
+  // 聚焦（autoTaskFocus 恒取第一条 user）。缓存代价=开头折叠的那一次全冷轮
+  // （此后新摘要成为冻结 prior，缓存重新锚定——链纪律不变）。常量与计算块
+  // 一并退役；headKeep 字段保留恒 0（接口加性，消费面 compactableSpan 的
+  // plan 分支自然空转）。
   return {
-    headKeep: Math.min(headKeep, maxHead),
+    headKeep: 0,
     tailKeep,
     projectedTokens,
     shedTokens,

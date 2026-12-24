@@ -68,17 +68,19 @@ describe("emergencyDrop — the pure tier", () => {
     const res = emergencyDrop(messages, { fitsTokens: Number.POSITIVE_INFINITY, systemPrompt: "s", tools: [] });
     expect(res).not.toBeNull();
     const out = res!.messages;
-    // The marker: exactly one, right after the pinned head.
+    // 2026-12-25 goal-drift 弧随源演进：头钉退役——marker 打头（droppable
+    // 含 index 0，首条也进丢弃区；summary marker 仍 pinned）。
     const markers = out.filter((m) => m.content.startsWith(EMERGENCY_DROP_PREFIX));
     expect(markers).toHaveLength(1);
-    expect(out[0]).toBe(messages[0]);
-    expect(out[1]).toBe(markers[0]);
-    // The oldest messages are gone; the tail survives verbatim.
-    for (const gone of messages.slice(1, res!.dropped + 1)) {
+    expect(out[0]).toBe(markers[0]);
+    // 被丢弃的原文（含首条）不在场；尾部逐字存活。
+    for (const gone of messages.slice(0, res!.dropped)) {
       expect(out).not.toContain(gone);
     }
     expect(out.slice(-1)[0]?.content).toBe("go");
-    expect(res!.dropped).toBe(Math.ceil(0.2 * messages.length));
+    // 2026-12-25 头钉退役：droppable 含 index 0 → 丢弃数 = ceil(0.2×N)（+1，
+    // 原本被钉住的首条现在也计入）。
+    expect(res!.dropped).toBe(Math.ceil(0.2 * messages.length) + 1);
   });
 
   it("never drops a SUMMARY_MARKER message (chain head frozen) or message 0", () => {

@@ -297,7 +297,8 @@ export function emergencyDrop(
   const keepRecent = options.keepRecent ?? 6;
   const dropRatio = options.dropRatio ?? 0.2;
   const cutoff = alignedCutoff(messages, keepRecent);
-  // Index 0 is pinned (the task head) — the droppable region is [1, cutoff).
+  // 2026-12-25 goal-drift 弧（用户裁定：开头消息可压）：index 0 的头钉退役——
+  // droppable region 从 [0, cutoff) 起（summary marker 仍 pinned，链纪律不变）。
   if (cutoff <= 1) return null;
   const desired = Math.max(1, Math.ceil(dropRatio * messages.length));
   // 调研 141 #3: the salvage block — computed ONCE from the ORIGINAL messages
@@ -312,13 +313,13 @@ export function emergencyDrop(
   const build = (end: number): { out: AgentMessage[]; dropped: number } => {
     const pinned: AgentMessage[] = [];
     let dropped = 0;
-    for (let i = 1; i < end; i += 1) {
+    for (let i = 0; i < end; i += 1) {
       const m = messages[i];
       if (m === undefined) continue;
       if (emergencyPinned(m)) pinned.push(m);
       else dropped += 1;
     }
-    return { out: [messages[0]!, ...pinned, emergencyDropMarker(dropped, salvage), ...messages.slice(end)], dropped };
+    return { out: [...pinned, emergencyDropMarker(dropped, salvage), ...messages.slice(end)], dropped };
   };
   // Pairing safety, dualSummaryPartition's technique applied to a head drop:
   // (B) a dropped region may not END on an assistant tool_call whose results
