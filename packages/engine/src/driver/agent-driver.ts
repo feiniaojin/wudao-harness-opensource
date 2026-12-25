@@ -13,7 +13,7 @@ import { truncateSafe, truncateTailSafe, formatCtxDiffReport } from "@wudao-org/
 import { open, readFile, readdir, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, sep } from "node:path";
 import { randomUUID } from "node:crypto";
-import { runAgentLoop, observeRun, createOtlpExporterFromEnv, resolveWorkspacePath, repairOrphanedToolCalls, parseTodoBoard, estimateTokens, estimateTokensBreakdown, toModelToolDefinition, createJsonlSessionStore, applySummaryMarkers, applyLatestSummaryWindow, manualCompact, compactionRetentionFor, compactionOpportunity, resolveCompactionThresholdTokens, planCompaction, classifyCacheClock, usagePrefixFingerprint, shouldTrustUsage, chainForTurn, commonPrefixLength, listBranchLeaves, nodeKey, renderBranchTree, activeBranchLeafKey, resumeChain, SUMMARY_MARKER, replaceSystemPrompt, sessionLeaseBoxFor, SESSION_ID_RE, readStateEntry, isValidImageBlock, isValidFileBlock, clearTier, isQuotaParkError, createStreamPreemptChannel, microcompact, cumulativeModifiedFiles, activeToolsOf, goalTokensTotal, StopCoordinator, persistentShellRuntime, DEFAULT_TODO_STALE_INTERVAL_TURNS, DEFAULT_TODO_STALE_COOLDOWN_TURNS } from "@wudao-org/core"
+import { runAgentLoop, observeRun, createOtlpExporterFromEnv, resolveWorkspacePath, repairOrphanedToolCalls, parseTodoBoard, estimateTokens, estimateTokensBreakdown, toModelToolDefinition, createJsonlSessionStore, applySummaryMarkers, applyLatestSummaryWindow, manualCompact, compactionRetentionFor, compactionOpportunity, resolveCompactionThresholdTokens, planCompaction, classifyCacheClock, usagePrefixFingerprint, shouldTrustUsage, chainForTurn, commonPrefixLength, listBranchLeaves, nodeKey, renderBranchTree, activeBranchLeafKey, resumeChain, shouldTaskContinue, taskContinueMessage, TASK_CONTINUE_CAP, SUMMARY_MARKER, replaceSystemPrompt, sessionLeaseBoxFor, SESSION_ID_RE, readStateEntry, isValidImageBlock, isValidFileBlock, clearTier, isQuotaParkError, createStreamPreemptChannel, microcompact, cumulativeModifiedFiles, activeToolsOf, goalTokensTotal, StopCoordinator, persistentShellRuntime, DEFAULT_TODO_STALE_INTERVAL_TURNS, DEFAULT_TODO_STALE_COOLDOWN_TURNS } from "@wudao-org/core"
 import type { AgentHooks, AgentMessage, AgentState, FileHistory, IdentifiedOutputDelta, LoopEvent, LoopOptions, ModelClient, NotificationKind, PermissionDecision, ReadStateTable, SessionEntry, SessionLeaseBox, SessionStartSource, Terminal, Tool, ImageBlock, FileBlock, SpoofInspection, RosterPluginAgent, StreamPreemptChannel, WorldState } from "@wudao-org/core";
 import { renderTurnDiff } from "../services/turn-diff-render.js";
 import { truncate, formatCompactedLine, modelLabel, RESULT_PREVIEW_CHARS } from "../services/log.js";
@@ -1511,7 +1511,15 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
   // ω99-286（续，标记见上）— `mode.continueRun` is the 断点续跑 form: the SAME
   // wrapper minus the user turn (no append, no onUserTurn 落盘 — the historical
   // tail user/tool_result IS the model input tail; 不注引导语，前缀字节稳定).
+  // 2026-12-25 task-autocomplete（裁定 C）：任务续跑计数 + 本轮是否续跑注入
+  // 标（用户自己的新指令/排队 steer 起的 run 重置计数——续跑链只数连续
+  // 自动注入段）。CAP 在纯函数侧（core task-continue）。
+  let taskContinueCount = 0;
+  let taskContinueArmed = false;
   const startRun = (text: string, plan: boolean, images?: readonly ImageBlock[], files?: readonly FileBlock[], mode?: { readonly continueRun?: boolean }): void => {
+    // 2026-12-25：用户/排队/调度起的 run 重置续跑链；续跑注入本身不重置。
+    if (!taskContinueArmed) taskContinueCount = 0;
+    taskContinueArmed = false;
     // #48 (hermes#4 turn-lease slice): the run gate. The RUN is where this
     // process becomes a run-writer for `sessionId` — the cross-process lease
     // must be held before the first model call. Sync fast-path: a session
@@ -3596,6 +3604,21 @@ export function createAgentDriver(opts: AgentDriverOptions): AgentDriver {
               pendingBudgetSalvage = false;
               appendHistory({ kind: "notice", text: "🪫 目标预算已耗尽——触发最后一次收尾回答（总结已完成/未完成/成果落盘）" });
               startRun(GOAL_BUDGET_SALVAGE_PROMPT, false);
+            } else if (
+              runOk && runEndCause === null
+              && shouldTaskContinue({ messages: state.messages, mode: activeSession.mode, pendingPermission: pendingPermission !== null, continueCount: taskContinueCount }).cont
+            ) {
+              // 2026-12-25 task-autocomplete（裁定 C）：run 自然收口（非 abort/
+              // 非 shutdown）且无排队 steer 且判决=续。auto 档全自动（提问当
+              // 报告收下）；workspace/ask/plan 只灭假停（实质提问停——纯函数
+              // 侧启发式）。权限卡在场恒停。不续时落到原 else（cron/peer 调度
+              // 照常）——续跑只在真续时占用本缝。
+              const verdict = shouldTaskContinue({ messages: state.messages, mode: activeSession.mode, pendingPermission: pendingPermission !== null, continueCount: taskContinueCount });
+              taskContinueArmed = true;
+              startRun(taskContinueMessage(verdict.anchor), false);
+            } else if (runOk && runEndCause === null && taskContinueCount >= TASK_CONTINUE_CAP) {
+              // CAP 耗尽：自然停 + 中文提示（不炸不重试；board 未完是诚实状态）。
+              appendHistory({ kind: "notice", text: `任务续跑已达上限（${TASK_CONTINUE_CAP} 次）——todo board 尚有未完项，请检查是否需要新指令` });
             } else {
               const scheduled = drainCronInjection();
               if (scheduled !== undefined) {

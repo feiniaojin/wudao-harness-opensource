@@ -1,7 +1,7 @@
 # wudao core barrel surface snapshot (omega99-96 pin fixture)
 # caliber: comment-stripped export-name parse — see omega99-94 report §4.1;
 # audit-596/coarse-599 historical deltas are comment-position parse artifacts.
-# names: 754 (sorted; one identifier per line)
+# names: 758 (sorted; one identifier per line)
 # regenerate from the repo root:
 #   node scripts/count-barrel-exports.mjs --snapshot packages/core/src/index.ts > packages/core/tests/fixtures/barrel-surface.txt
 ABORTED_NOT_STARTED_TOOL_RESULT
@@ -333,6 +333,7 @@ SubsetSchema
 SummaryLadderTier
 SummaryLadderTrace
 TASK_CHAIN_ID_RE
+TASK_CONTINUE_CAP
 TODO_BOARD_PREFIX
 TODO_GENERATOR_DEFAULT_POLICY
 TODO_LINE_MARKS
@@ -591,6 +592,7 @@ isOneShotTask
 isQuotaParkError
 isRealUserMessage
 isReasoningConsumedOutputLimit
+isSubstantiveQuestion
 isValidAgentMessage
 isValidFileBlock
 isValidImageBlock
@@ -713,6 +715,7 @@ shellExitCode
 shellRecordIdentity
 shortenJsonResult
 shouldFinalizeOnLimit
+shouldTaskContinue
 shouldTrustUsage
 slimToolLog
 spokeNaturally
@@ -727,6 +730,7 @@ taskChainBatonDir
 taskChainBatonPath
 taskChainHeaderLine
 taskChainHistoryLine
+taskContinueMessage
 terminalEvent
 thresholdDecision
 tier2Compact

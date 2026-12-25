@@ -2,6 +2,7 @@
 // Public API surface for M1. Subsystems (hooks, events bus, context compiler,
 // session, providers) are added in later milestones and re-exported here.
 
+export { shouldTaskContinue, taskContinueMessage, isSubstantiveQuestion, TASK_CONTINUE_CAP } from "./loop/task-continue.js";
 export { runAgentLoop, STOP_BLOCK_CAP, PERSIST_FAILED_TOOL_RESULT, isZeroOutputOverflow, TURN_RECOVERY_NOTE, MAX_TURN_RECOVERY_ATTEMPTS, classifyTurnRetryError, isReasoningConsumedOutputLimit, REASONING_CONSUMED_SHARE } from "./loop/loop.js";
 // 停止协调器（openwork opencode-interruption 的 wudao 移植，纯逻辑零 IO）。
 export { StopCoordinator, MAX_STOP_TREE_DEPTH } from "./stop-tree.js";

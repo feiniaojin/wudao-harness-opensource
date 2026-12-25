@@ -5076,7 +5076,7 @@ dependencies = [
 
 [[package]]
 name = "wudao-harness-desktop"
-version = "0.6.6"
+version = "0.6.7"
 dependencies = [
  "libc",
  "serde_json",
