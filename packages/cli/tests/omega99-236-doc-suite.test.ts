@@ -142,7 +142,7 @@ describe("ω99-236 R1(c) — permission 双 Set 展开后内容等值", () => {
   it("READ_TOOLS = 基础名 ∪ 读册三名（重构前名单逐字）", () => {
     expect([...READ_TOOLS].sort()).toEqual(
       [
-        "read_file", "glob", "grep", "todo_write", "ask_user", "load_tools",
+        "read_file", "glob", "grep", "outline", "todo_write", "ask_user", "load_tools",
         "monitor_list", "monitor_read", "discover_skills", "lsp",
         // ω99-313: schedule_list 加入只读名册（定时任务读面）。0.3.91 gate
         // 首逮钉债——0.3.89/0.3.90 聚焦发版未跑 gate，在此补齐。

@@ -110,8 +110,10 @@ export const ORCHESTRATION_TOOL_NAMES: readonly string[] = ["task", "agent_await
  *  search memory, never write it — memory_write is top-level only). A role
  *  listing it in a workspace without a memory store just misses the name.
  *  2026-12-28 上下文收集弧 5：+list_dir 进默认只读子集（M24：子代理工具
- *  数组字节变化 = 一次性跨版本冷轮，cold turn expected；会话内冻结）。 */
-export const DEFAULT_ROLE_TOOLS: readonly string[] = ["read_file", "glob", "grep", "list_dir", "memory_search"];
+ *  数组字节变化 = 一次性跨版本冷轮，cold turn expected；会话内冻结）。
+ *  2026-12-31 读文件 token 效率弧：+outline 进默认只读子集（M24：子代理
+ *  工具数组字节再变化 = 一次性跨版本冷轮，cold turn expected；会话内冻结）。 */
+export const DEFAULT_ROLE_TOOLS: readonly string[] = ["read_file", "glob", "grep", "list_dir", "outline", "memory_search"];
 
 /** Registry concurrency: default 3, hard ceiling 16 (spec §B). M41: the
  *  values live in kernel-policy.ts (the single policy source) — these

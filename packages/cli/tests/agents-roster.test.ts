@@ -33,7 +33,7 @@ describe("BUILTIN_ROLES", () => {
     expect(manager?.description.toLowerCase()).toContain("dispatch");
     const consultant = BUILTIN_ROLES.get("consultant");
     expect(consultant?.reasoningEffort).toBe("high");
-    expect(consultant?.toolNames).toEqual(["read_file", "glob", "grep", "list_dir"]);
+    expect(consultant?.toolNames).toEqual(["read_file", "glob", "grep", "list_dir", "outline"]);
   });
 });
 
@@ -95,6 +95,6 @@ describe("roleToolNames (child isolation)", () => {
   });
 
   it("profiles without toolNames get the read-only default set (M49: + memory_search)", () => {
-    expect(roleToolNames({ id: "r", description: "d" }, ORCHESTRATION_TOOL_NAMES)).toEqual(["read_file", "glob", "grep", "list_dir", "memory_search"]);
+    expect(roleToolNames({ id: "r", description: "d" }, ORCHESTRATION_TOOL_NAMES)).toEqual(["read_file", "glob", "grep", "list_dir", "outline", "memory_search"]);
   });
 });

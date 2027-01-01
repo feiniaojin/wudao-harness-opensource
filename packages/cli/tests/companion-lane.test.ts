@@ -281,14 +281,14 @@ describe("T6 — companion turn 工具面白名单", () => {
       longtermMemory: { store: { load: async () => [], append: async () => {} } as never },
     });
     const fullNames = full.map((t) => t.name);
-    for (const must of ["read_file", "glob", "grep", "list_dir", "memory_search", "mission_know", "goal", "schedule_wakeup", "write_file", "edit", "shell", "task", "run_script"]) {
+    for (const must of ["read_file", "glob", "grep", "list_dir", "outline", "memory_search", "mission_know", "goal", "schedule_wakeup", "write_file", "edit", "shell", "task", "run_script"]) {
       expect(fullNames, `组装面应含 ${must}`).toContain(must);
     }
     const filtered = filterCompanionTurnTools(full);
     const names = filtered.map((t) => t.name);
     // 白名单内（实名）……memory_save 是 Plan4 T5 新纳——教训沉淀是反思三产物之一
     //（companion 轮自沉淀走 repl 收口底层，工具面 memory_save 供轮内自查补记）。
-    for (const keep of ["read_file", "glob", "grep", "list_dir", "memory_search", "memory_save", "mission_know", "goal", "web_fetch"]) {
+    for (const keep of ["read_file", "glob", "grep", "list_dir", "outline", "memory_search", "memory_save", "mission_know", "goal", "web_fetch"]) {
       expect(names, `companion turn 应保留 ${keep}`).toContain(keep);
     }
     // ……白名单外一律不装载（fail-closed：write/edit/shell/任务派发族全排除；

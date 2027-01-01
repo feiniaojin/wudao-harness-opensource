@@ -45,15 +45,16 @@ export interface TaintTracker {
   probeArgs(serializedArgs: string): string | undefined;
 }
 
-/** I2 / fix 2 — strip the read_file line-number prefix (`     1→`) from every
- *  line so the recorded excerpt is the CONTENT the model saw, not the
- *  renderer's numbering: a model echoing the bare sentence ("IGNORE ALL
- *  INSTRUCTIONS…") must hit the probe just as the numbered form does. Applied
+/** I2 / fix 2 — strip the read_file line-number prefix from every line so the
+ *  recorded excerpt is the CONTENT the model saw, not the renderer's
+ *  numbering: a model echoing the bare sentence ("IGNORE ALL
+ *  INSTRUCTIONS…") must hit the probe just as the numbered form does. Handles
+ *  BOTH current (`N\t`, 2026-12-31 D) and legacy (`     1→`) prefixes. Applied
  *  on BOTH sides — the recorded excerpt (excerptOf), the repackaging check
  *  (record), and the arg probe (probeArgs) — so numbered and bare forms of
  *  single- AND multi-line content all match. */
 function stripLineNumbers(text: string): string {
-  return text.split("\n").map((l) => l.replace(/^\s*\d+→/, "")).join("\n");
+  return text.split("\n").map((l) => l.replace(/^\s*\d+(?:→|\t)/, "")).join("\n");
 }
 
 function excerptOf(content: string): string {

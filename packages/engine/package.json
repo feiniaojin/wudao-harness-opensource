@@ -1,6 +1,6 @@
 {
   "name": "@wudao-org/engine",
-  "version": "0.6.11",
+  "version": "0.6.12",
   "type": "module",
   "description": "The engine layer of the wudao harness kernel — driver/lanes/runtime/services orchestration over @wudao-org/core (kernel-architecture spec §2/§4.5).",
   "files": [
@@ -35,7 +35,9 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@wudao-org/core": "workspace:*"
+    "@vscode/tree-sitter-wasm": "0.3.1",
+    "@wudao-org/core": "workspace:*",
+    "web-tree-sitter": "0.27.3"
   },
   "devDependencies": {
     "@types/node": "22.20.1",

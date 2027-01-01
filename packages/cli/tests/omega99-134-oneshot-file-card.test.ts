@@ -177,7 +177,7 @@ describe("ω99-134 — one-shot deliverable file card (info) / zero drift (every
     // Byte-exact old line (dim escape pair included) — the zero-drift pin.
     // read_file's model-visible output is line-numbered now (CC Read format);
     // truncate() collapses the prefix's leading spaces to one.
-    expect(seen).toContain("\x1b[2m  ↳ 1→drift probe payload\x1b[0m");
+    expect(seen).toContain("\x1b[2m  ↳ 1 drift probe payload\x1b[0m");
     expect(seen).not.toContain("▣");
     expect(seen).not.toContain("位置：");
   }, 30_000);

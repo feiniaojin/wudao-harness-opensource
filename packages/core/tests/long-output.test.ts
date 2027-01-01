@@ -109,8 +109,8 @@ describe("long-output: shell integration", () => {
     const rel = spillPath.slice(root.length + 1);
     const back = await readTool.execute({ path: rel });
     expect(back.isError).toBeFalsy();
-    expect(back.content.startsWith("     1→1\n")).toBe(true); // the spill pages through read_file (numbered)
-    expect(back.content).toContain("\n   300→300");
+    expect(back.content.startsWith("1\t1\n")).toBe(true); // the spill pages through read_file (numbered)
+    expect(back.content).toContain("\n300\t300");
   });
   it("leaves short outputs untouched", async () => {
     const tool = createShellTool({ workspaceRoot: root, spillDir, longOutput: LONG });

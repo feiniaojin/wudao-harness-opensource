@@ -193,6 +193,6 @@ describe("run_script failure surfacing", () => {
       'const r = await call("read_file", { path: "note.txt" });\nconsole.log(r.ok + ":" + r.content.trim());',
       fastOpts([readFile]),
     );
-    expect(result.content).toContain("true:1→PTC-ROUNDTRIP");
+    expect(result.content).toContain("true:1\tPTC-ROUNDTRIP");
   }, 20_000);
 });

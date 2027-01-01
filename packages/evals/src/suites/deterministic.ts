@@ -493,7 +493,7 @@ const escapeRejectEval: EvalDefinition<EscapeCtx, LoopEvidence> = {
 // The CLI's default mode asks a human for non-read tools; headless (no TTY)
 // that question can only be answered "no". This gate mirrors that policy so
 // the eval pins the LOOP's permission pipeline (the harness surface).
-const READ_ONLY_TOOLS = new Set(["read_file", "glob", "grep", "list_dir"]);
+const READ_ONLY_TOOLS = new Set(["read_file", "glob", "grep", "list_dir", "outline"]);
 const headlessDefaultGate: NonNullable<LoopOptions["canUseTool"]> = async (toolName) =>
   READ_ONLY_TOOLS.has(toolName)
     ? { behavior: "allow" }
@@ -2974,7 +2974,7 @@ const deferredToolsEval: EvalDefinition<{ workspaceRoot: string }, DeferToolsEvi
     // 139 E17（第十一期同族欠账）：wait 工具（后台作业泊等，opencode 同形）
     // 挂持久 shell 三件之后的 append-only 尾位——top-level ZERO-CONFIG，非
     // defer 候选。本弧未跑本电池，随本弧一并更新钉（与前十期同型）。
-    const wantFirst = ["read_file", "glob", "grep", "list_dir", "write_file", "edit", "shell", "todo_write", "sleep", "notebook", "message_parent", "message_child", "run_script", "python_kernel", "web_fetch", "constitution_suggest", "screen_capture", "computer_type", "computer_key", "computer_click", "app_activate", "app_list", "computer_scroll", "computer_drag", "screen_observe", "computer_wait", "task", "agent_await", "agent_status", "agent_cancel", "shell_start", "shell_read", "shell_stop", "wait", "load_tools"];
+    const wantFirst = ["read_file", "glob", "grep", "list_dir", "outline", "write_file", "edit", "shell", "todo_write", "sleep", "notebook", "message_parent", "message_child", "run_script", "python_kernel", "web_fetch", "constitution_suggest", "screen_capture", "computer_type", "computer_key", "computer_click", "app_activate", "app_list", "computer_scroll", "computer_drag", "screen_observe", "computer_wait", "task", "agent_await", "agent_status", "agent_cancel", "shell_start", "shell_read", "shell_stop", "wait", "load_tools"];
     if (JSON.stringify(evidence.firstNames) !== JSON.stringify(wantFirst)) {
       errors.push(`defer-on first request tools wrong: ${evidence.firstNames.join(", ")}`);
     }
@@ -4256,7 +4256,7 @@ const m46VerifyShapeEval: EvalDefinition<{ workspaceRoot: string }, M46Evidence>
     if (!d.result.endsWith("[exit 0]")) errors.push("exit label lost from the shaped result");
     if (d.isError) errors.push("a shaped successful run must not be isError");
     if (!d.nextTurnToolResult.includes("省略 200 行")) errors.push("the shaped result did not reach the next ModelInput");
-    if (!d.readBack.startsWith("     1→1\n") || !d.readBack.includes("\n   300→300")) {
+    if (!d.readBack.startsWith("1\t1\n") || !d.readBack.includes("\n300\t300")) {
       errors.push(`the spill must page the FULL output through read_file: ${d.readBack.slice(0, 60)}…`);
     }
     // (E) the long-output kill switch: byte-equivalent legacy behavior.

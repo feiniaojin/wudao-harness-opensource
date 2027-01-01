@@ -7,7 +7,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { createReadFileTool, type Tool } from "@wudao-org/core";
+import { createReadFileTool, type AssistantMessage, type Tool } from "@wudao-org/core";
 import {
   runSnapshotScenario,
   writeSnapshotFixture,
@@ -15,6 +15,7 @@ import {
   replaySnapshotScenario,
   scanFixtureForMarker,
   rewriteResponseText,
+  rewriteAssistantMessage,
   sanitizeConfig,
   type CapturedRun,
   type SnapshotFixture,
@@ -256,5 +257,30 @@ describe("snapshot engine (synthetic, keyless)", () => {
     };
     const { errors } = await replaySnapshotScenario(synthScenario(), stale);
     expect(errors, errors.join("\n---\n")).toEqual([]);
+  });
+});
+
+describe("rewriteAssistantMessage (recorded-root rewrite at the assembled-message boundary)", () => {
+  const msg = (): AssistantMessage => ({
+    role: "assistant",
+    content: "reading /old/root/big.txt now",
+    toolCalls: [{ id: "c1", name: "read_file", arguments: { path: "/old/root/big.txt", offset: 1 } }],
+  });
+
+  it("rewrites the recorded root inside content and tool-call arguments", () => {
+    const out = rewriteAssistantMessage(msg(), "/old/root", "/new/root");
+    expect(out.content).toBe("reading /new/root/big.txt now");
+    expect(out.toolCalls?.[0]?.arguments).toEqual({ path: "/new/root/big.txt", offset: 1 });
+  });
+
+  it("is a no-op for identical or empty roots", () => {
+    expect(rewriteAssistantMessage(msg(), "", "/new/root")).toEqual(msg());
+    expect(rewriteAssistantMessage(msg(), "/same", "/same")).toEqual(msg());
+  });
+
+  it("keeps a message without tool calls intact apart from the content", () => {
+    const out = rewriteAssistantMessage({ role: "assistant", content: "x /old/root/y" }, "/old/root", "/new/root");
+    expect(out.content).toBe("x /new/root/y");
+    expect(out.toolCalls).toBeUndefined();
   });
 });

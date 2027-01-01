@@ -191,7 +191,7 @@ export const det82Eval: EvalDefinition<{ workspaceRoot: string }, ContextGatheri
     if (!r(6).includes("truncated at 200 matches")) errors.push(`7 glob truncation note missing: ${JSON.stringify(r(6).slice(0, 200))}`);
     if (!r(7).includes("src/") || !r(7).includes("docs/")) errors.push(`8 list_dir entries: ${JSON.stringify(r(7).slice(0, 200))}`);
     if (!r(8).includes("truncated at limit=3")) errors.push(`9 list_dir truncation: ${JSON.stringify(r(8).slice(0, 200))}`);
-    if (!r(9).startsWith("  2300→") || !r(9).includes("  2304→") || !r(9).includes("more lines")) errors.push(`10 read numbering: ${JSON.stringify(r(9).slice(0, 200))}`);
+    if (!r(9).startsWith("2300\t") || !r(9).includes("\n2304\t") || !r(9).includes("more lines")) errors.push(`10 read numbering: ${JSON.stringify(r(9).slice(0, 200))}`);
     if (!evidence.final.includes("HDR::v2")) errors.push("10 final answer does not carry the fact HDR::v2");
     // I3: the fact must come from a TOOL RESULT the model actually saw (the
     // scripted final line is a constant, so the final assertion alone is

@@ -53,6 +53,8 @@ import {
   type CronTask,
   type MonitorRegistry,
 } from "@wudao-org/core";
+// 2026-12-31 读文件 token 效率弧 M4：outline 符号表工具（createListDirTool 同族 import 面）。
+import { createOutlineTool } from "../outline/tool.js";
 // ω99-112: the browser sextet (static import is deliberate — this module is
 // tiny; the heavy playwright-core driver sits behind the runtime's dynamic
 // import and never enters this graph).
@@ -341,6 +343,7 @@ export const COMPANION_TURN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "glob",
   "grep",
   "list_dir",
+  "outline",
   "memory_search",
   "memory_save",
   "person_save",
@@ -766,10 +769,13 @@ export function buildToolSet(opts: {
   // production rg backend (preferRipgrep: true; tool definition bytes are
   // unchanged) = ONE cross-version cold turn (cold turn expected); frozen
   // within a session (the array is built once at session start).
+  // 2026-12-31 读文件 token 效率弧 C2：grep 接入会话 spillDir（结果内容变化，不动 tool 定义字节）。
+  // 2026-12-31 读文件 token 效率弧 M4：outline 入 readOnlyTools 尾（list_dir 之后；主工具序 read_file, glob, grep, list_dir, outline, write_file, …）= ONE cross-version cold turn (cold turn expected)；会话内冻结。
   const readOnlyTools = [
     createGlobTool({ get workspaceRoot() { return agentRootBox.current; } }),
-    createGrepTool({ get workspaceRoot() { return agentRootBox.current; }, preferRipgrep: true }),
+    createGrepTool({ get workspaceRoot() { return agentRootBox.current; }, preferRipgrep: true, ...(opts.spillDir !== undefined ? { spillDir: opts.spillDir } : {}) }),
     createListDirTool({ get workspaceRoot() { return agentRootBox.current; } }),
+    createOutlineTool({ get workspaceRoot() { return agentRootBox.current; } }),
   ];
   const readFile = createReadFileTool({
     get workspaceRoot() { return agentRootBox.current; },
@@ -923,8 +929,9 @@ export function buildToolSet(opts: {
   const childToolsFor = (root: string): readonly Tool[] => [
     createReadFileTool({ workspaceRoot: root }),
     createGlobTool({ workspaceRoot: root }),
-    createGrepTool({ workspaceRoot: root, preferRipgrep: true }),
+    createGrepTool({ workspaceRoot: root, preferRipgrep: true, ...(opts.spillDir !== undefined ? { spillDir: opts.spillDir } : {}) }),
     createListDirTool({ workspaceRoot: root }),
+    createOutlineTool({ workspaceRoot: root }),
     createWriteFileTool({ workspaceRoot: root, ...(opts.writeVerify ? { writeVerify: opts.writeVerify } : {}), ...(diagnostics ? { diagnostics } : {}) }),
     createEditTool({ workspaceRoot: root, ...(opts.writeVerify ? { writeVerify: opts.writeVerify } : {}), ...(diagnostics ? { diagnostics } : {}) }),
     createShellTool({ workspaceRoot: root, ...(opts.sandbox ? { sandbox: opts.sandbox } : {}), ...(opts.loginShellEnv !== undefined ? { loginShellEnv: opts.loginShellEnv } : {}), ...(opts.sessionSecrets !== undefined ? { sessionSecrets: opts.sessionSecrets } : {}) }),

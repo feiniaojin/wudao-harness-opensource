@@ -12,7 +12,7 @@ import { readFile } from "node:fs/promises";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runAllEvals, type EvalResult } from "./runner.js";
-import { formatTable, evalExitCode, toReportJson, formatStatsSection, parseRunsArg } from "./report.js";
+import { formatTable, evalExitCode, toReportJson, formatStatsSection, formatMetricsSection, parseRunsArg } from "./report.js";
 import { aggregateRuns } from "./stats.js";
 import { compareReports, formatCompare } from "./compare.js";
 import type { ReportJson } from "./report.js";
@@ -154,6 +154,8 @@ async function main(): Promise<number> {
   } else {
     process.stdout.write(`\n${formatTable(results)}\n`);
   }
+  const metricsSection = formatMetricsSection(results);
+  if (metricsSection !== "") process.stdout.write(`\n${metricsSection}\n`);
   process.stdout.write(`\nreport: ${join(outDir, "last.json")}\n`);
   return evalExitCode(results);
 }

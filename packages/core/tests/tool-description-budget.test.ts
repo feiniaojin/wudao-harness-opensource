@@ -27,9 +27,11 @@ import { createTaskTool } from "../src/tools/task.js";
  *  （实测 glob 描述 482→570，六工具总和 5171→5259，预算 5259+50=5309）。
  * 2026-12-28 上下文收集弧 4：+89 for read_file 的行号与并行读描述
  *  （实测 read_file 描述 939→1028，六工具总和 5259→5348，预算 5348+50=5398）。
+ * 2026-12-31 读文件 token 效率弧：+130 for read_file 的 N\t 行号、2000 字符单行截断与可执行续读 trailer 描述
+ *  （实测 read_file 描述 1028→1158，六工具总和 5348→5478，预算 5478+50=5528）。
  *  M24 declaration — tool description bytes change = ONE cross-version cold
  *  turn (cold turn expected); frozen within a session. */
-const TOTAL_DESCRIPTION_BUDGET_CHARS = 5_398;
+const TOTAL_DESCRIPTION_BUDGET_CHARS = 5_528;
 
 describe("tool description audit budget (M53 §5)", () => {
   const tools = [

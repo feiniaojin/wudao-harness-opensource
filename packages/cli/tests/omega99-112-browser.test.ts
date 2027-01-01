@@ -65,7 +65,7 @@ const BASE = { workspaceRoot: "/tmp/ws", model: stubModel, canUseTool: gate, con
 // run_script 之后、web_fetch 之前（run_script 邻近缝，append-only——新
 // 槽位=跨版本一次性冷点）——baseline 再度 re-capture，比较语义不变。
 const BASELINE_NAMES = [
-  "read_file", "glob", "grep", "list_dir", "write_file", "edit", "shell", "todo_write", "sleep",
+  "read_file", "glob", "grep", "list_dir", "outline", "write_file", "edit", "shell", "todo_write", "sleep",
   "notebook", "message_parent", "message_child", "run_script", "python_kernel", "web_fetch", "constitution_suggest",
   "make_xlsx", "make_pptx", "make_docx",
   "screen_capture", "computer_type", "computer_key", "computer_click", "app_activate", "app_list",

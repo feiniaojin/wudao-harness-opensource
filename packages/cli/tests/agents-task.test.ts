@@ -84,6 +84,7 @@ function stubTool(name: string): Tool {
 
 const ALL_TOOLS: readonly Tool[] = [
   stubTool("read_file"), stubTool("glob"), stubTool("grep"), stubTool("list_dir"),
+  stubTool("outline"),
   stubTool("write_file"), stubTool("edit"), stubTool("shell"), stubTool("todo_write"),
 ];
 
@@ -171,7 +172,7 @@ describe("task tool — roles and roster", () => {
     // Request shape: consultant identity + read-only tools.
     const child = model.inputs[0]!;
     expect(child.systemPrompt).toContain("consultant");
-    expect(child.tools.map((t) => t.name).sort()).toEqual(["glob", "grep", "list_dir", "read_file"]);
+    expect(child.tools.map((t) => t.name).sort()).toEqual(["glob", "grep", "list_dir", "outline", "read_file"]);
     expect(child.messages).toEqual([{ role: "user", content: "weigh options" }]);
   });
 
@@ -516,6 +517,49 @@ describe("buildToolSet integration (tools.ts wiring)", () => {
     expect(childNames).not.toContain("task");
     expect(childNames).not.toContain("agent_await");
     expect(childNames).toContain("write_file");
+  });
+
+  it("worktree children inherit the session spillDir (grep over-threshold output spills)", async () => {
+    const { buildToolSet } = await import("../src/tools.js");
+    const gitRoot = await mkdtemp(join(tmpdir(), "wt-spill-"));
+    try {
+      const git = (...args: string[]): ReturnType<typeof execFile> => execFile("git", ["-C", gitRoot, ...args]);
+      await git("init", "-q");
+      await git("config", "user.email", "t@example.com");
+      await git("config", "user.name", "t");
+      // ~90KB of matching lines → grep content output far over the 20KB spill threshold.
+      const lines = Array.from({ length: 1500 }, (_, i) => `match-line-${i + 1} ${"x".repeat(40)}`);
+      await writeFile(join(gitRoot, "big.txt"), `${lines.join("\n")}\n`);
+      await git("add", "big.txt");
+      await git("commit", "-q", "-m", "init");
+      await mkdir(join(gitRoot, ".wudao", "agents"), { recursive: true });
+      await writeFile(join(gitRoot, ".wudao", "agents", "iso.json"), JSON.stringify({
+        description: "worktree role",
+        worktree: true,
+        toolNames: ["grep"],
+      }));
+      const spillDir = join(gitRoot, ".wudao", "spill", "sess-x");
+      const model = recordingModel([
+        { role: "assistant", content: "", toolCalls: [{ id: "g1", name: "grep", arguments: { pattern: "match-line", output_mode: "content", head_limit: 0 } }] },
+        { role: "assistant", content: "child done" },
+        { role: "assistant", content: "parent done" },
+      ]);
+      const tools = buildToolSet({
+        workspaceRoot: gitRoot,
+        model,
+        canUseTool: async () => ({ behavior: "allow" }),
+        contextWindowTokens: 64000,
+        spillDir,
+        agents: { runId: "wt-spill-run", defaultEffort: "off" },
+      });
+      const r = await tools.find((t) => t.name === "task")!.execute({ description: "d", prompt: "p", role: "iso" });
+      expect(r.isError).toBeFalsy();
+      const toolMsg = model.inputs[1]!.messages.find((m) => m.role === "tool");
+      expect(toolMsg?.content).toContain("full output saved to");
+      expect(toolMsg?.content).toContain(spillDir);
+    } finally {
+      await rm(gitRoot, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
+    }
   });
 });
 

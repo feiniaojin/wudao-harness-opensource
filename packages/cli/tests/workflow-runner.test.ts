@@ -90,13 +90,13 @@ describe("runWorkflow", () => {
     expect(names).not.toContain("task");
   });
 
-  it("defaults to the read-only tool set (read_file/glob/grep/list_dir, no task, no writes)", async () => {
+  it("defaults to the read-only tool set (read_file/glob/grep/list_dir/outline, no task, no writes)", async () => {
     const { client, inputs } = capturingModel([say("ok")]);
     const workflow: Workflow = { steps: [{ id: "s", prompt: "p" }] };
     await runWorkflow(workflow, {
       workspaceRoot: root, model: client, journal: openJournal(journalFilePath(root, newRunId())), workflowName: "t",
     });
-    expect(inputs[0]?.tools.map((t) => t.name).sort()).toEqual(["glob", "grep", "list_dir", "read_file"]);
+    expect(inputs[0]?.tools.map((t) => t.name).sort()).toEqual(["glob", "grep", "list_dir", "outline", "read_file"]);
   });
 
   it("even an explicit allowTools entry of 'task' is stripped (deterministic scope)", async () => {

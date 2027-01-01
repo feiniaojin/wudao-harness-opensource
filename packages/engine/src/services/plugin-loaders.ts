@@ -200,8 +200,10 @@ const CC_TOOL_ALIASES: Readonly<Record<string, string>> = {
   TodoWrite: "todo_write",
 };
 
+// 2026-12-31 读文件 token 效率弧：+outline（M24：插件 agent 工具名白名单
+// 字节变化 = 一次性跨版本冷轮，cold turn expected；会话内冻结）。
 const NATIVE_AGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
-  "read_file", "write_file", "edit", "shell", "glob", "grep", "list_dir", "todo_write",
+  "read_file", "write_file", "edit", "shell", "glob", "grep", "list_dir", "outline", "todo_write",
   "task", "agent_await", "agent_status", "agent_cancel", "load_tools", "ask_user",
 ]);
 

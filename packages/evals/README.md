@@ -46,13 +46,20 @@ count so it can never drift silently). The founding suites, for orientation:
 14. `det-14-retry-path` — 429 twice then success: identical bytes resent, output delivered once.
 15. `det-15-skills` — skills manifest is byte-exact and purely additive; `/skill:name` expansion is actionable.
 
-Live (5, real model):
+Live (8, real model):
 
 1. `live-01-read-summary` — read README, one-sentence summary containing the fixture codename.
 2. `live-02-write-and-run` — write calc.js, run it; answer contains the number an independent run prints.
 3. `live-03-tool-chain` — glob → grep → read_file chain, in that order, codeword reported.
 4. `det-12-cache-hit-gate` — a real 3+ turn chain rides the prefix cache: ≥80% hit rate from call 3 on.
 5. `live-04-project-context` — AGENTS.md/CLAUDE.md rules actually reach the model and shape the answer.
+6. `live-05-long-run-slicing` — a task that must hit the turn fuse finishes because continuation takes over.
+7. `live-06-long-run-control` — the same task without continuation injects zero continuations (the control).
+8. `live-07-context-gathering-accuracy` — a fixture repo + one 6-fact question; the answer is scored
+   per fact (loose regexes, reference-aware window for `EXPECTED_FIELDS = 7`) into
+   `factsFound / factsTotal` + `accuracyPct` + per-fact 0/1 metrics. **A number, not a gate** —
+   accuracy never enters assertions; the suite only sanity-checks completion, a non-empty answer
+   and ≥1 tool call. Run it with `pnpm eval --only live-07-context-gathering [--runs 3]`.
 
 Live assertions are deliberately loose (keyword presence, final file state,
 "this tool call happened"), because model output is not deterministic.
@@ -102,6 +109,33 @@ the warm defer-band call, the stub rides everything after).
 `pnpm eval` prints a table (✅ / ❌ / ⏭ + name + first failure line) and
 writes `.wudao/evals/last.json`. Exit code is `1` when ANY suite (deterministic
 or live) fails; skips never fail the run.
+
+### `-- metrics --` stdout section
+
+After the table (single run) or the `-- statistics (N runs) --` section
+(`--runs N`), suites that carry `metrics` get one line each under a
+`-- metrics --` header (suites with no metrics are omitted; no metrics at all
+→ the section is not printed). The same numbers ride `results[].metrics` in
+`last.json`.
+
+```
+-- metrics --
+live-07-context-gathering-accuracy: 5/6 facts (83.3%) · toolCalls 12 · modelCalls 7 · fact_magic_constant 1 · fact_adr_error_code 1 · fact_ci_runner_fact 1 · fact_deep_anchor 1 · fact_expected_fields 0 · fact_ui_parser_return 1
+```
+
+- **single trial** (`--runs 1`): the raw values — the facts trio first
+  (`factsFound/factsTotal facts (accuracyPct%)`), then every other metric key
+  (`toolCalls`, `modelCalls`, the per-fact 0/1 keys, any extra key).
+- **`--runs N`**: `mean <acc>% (min a/T, max b/T, n=计分/总) · <key> mean <v> …`
+  — the mean/min/max are computed over the **scored** trials only (a trial
+  that threw or timed out has no metrics and is never folded in as 0%), and
+  `n=scored/total` shows both counts. A group with a single scored trial but
+  unscored siblings still takes this branch (`n=1/3`), never the single-trial
+  raw line. Suites without the facts trio average every key over the scored
+  trials and append `n=scored/total`.
+- Per-fact 0/1 metrics (live-07): one key per fact, `fact_<id>` with `-`
+  replaced by `_` — `last.json` shows which fact was missed, not just the
+  total.
 
 ## Adding an eval
 

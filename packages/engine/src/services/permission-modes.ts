@@ -102,7 +102,9 @@ export const META_TOOLS = new Set(["ask_user", "todo_write"]);
 // 2026-12-28 上下文收集弧 5：list_dir joins the read class — one directory's
 // entries under the workspace root (resolveWorkspacePathProbing, the read_file
 // domain); it never joins DEFAULT_ASK_TOOLS and plan mode must allow it.
-export const READ_TOOLS = new Set(["read_file", "glob", "grep", "list_dir", "todo_write", "ask_user", "load_tools", "monitor_list", "monitor_read", "discover_skills", "lsp", "schedule_list", "search_history", "note_read", "context_remaining", "shell_read", ...DOC_SUITE_READ_TOOLS]);
+// 2026-12-31 读文件 token 效率弧 M4：outline 同属 read class（只读符号表，
+// 读的仍是工作区文件）；
+export const READ_TOOLS = new Set(["read_file", "glob", "grep", "list_dir", "outline", "todo_write", "ask_user", "load_tools", "monitor_list", "monitor_read", "discover_skills", "lsp", "schedule_list", "search_history", "note_read", "context_remaining", "shell_read", ...DOC_SUITE_READ_TOOLS]);
 
 // M58 §C#1: the file-edit class — the builtin tools that modify user files by
 // path. workspace auto-allows this set (joined by READ_TOOLS); patch/

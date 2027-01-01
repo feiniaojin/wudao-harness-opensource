@@ -158,7 +158,7 @@ export interface WorkloopInput {
 // ---------------------------------------------------------------------------
 
 const WRITE_TOOLS = new Set(["write_file", "edit"]);
-const READ_TOOLS = new Set(["read_file", "glob", "grep", "list_dir"]);
+const READ_TOOLS = new Set(["read_file", "glob", "grep", "list_dir", "outline"]);
 
 interface Shape {
   readonly calls: ReadonlyArray<{ call: ToolCall; isError: boolean; result: string }>;

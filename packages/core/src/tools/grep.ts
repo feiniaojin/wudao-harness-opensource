@@ -1,8 +1,10 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import { buildTool } from "./tool.js";
-import { truncateSafe } from "../text-truncate.js";
+import { truncateSafe, truncateTailSafe } from "../text-truncate.js";
 import { listWorkspaceFiles, resolveWorkspacePathProbing, walkWorkspaceFiles } from "./workspace.js";
 import { globToRegex, literalDotSegments } from "./glob.js";
 import { capOutputLines } from "./output-caps.js";
@@ -410,13 +412,49 @@ async function grepJs(n: NormalizedGrep, scope: SearchScope, workspaceRoot: stri
   return capOutputLines(outLines.join("\n")) + (truncated ? `\n${truncationNote(n.headLimit)}` : "");
 }
 
-export function createGrepTool(options: { workspaceRoot: string; preferRipgrep?: boolean }) {
+/** C2（2026-12-31 读文件 token 效率弧）：格式化结果超过此字符数 → 全文落盘到
+ *  会话 spill 目录，结果只带首尾各 2KB 预览 + 路径 + 取回提示。未超限时输出
+ *  逐字节不变（下方阈值以下直接 return raw）。 */
+export const GREP_SPILL_THRESHOLD_CHARS = 20_000;
+export const GREP_SPILL_PREVIEW_CHARS = 2_000;
+
+/** spill 到 `<spillDir>/<sha256-16>.txt`（shell/generic-result 同款缝：mkdir -p，
+ *  内容哈希命名，失败 → undefined = fail-open 不 shaping）。 */
+function spillGrepOutput(raw: string, spillDir: string): string | undefined {
+  try {
+    mkdirSync(spillDir, { recursive: true });
+    const name = `${createHash("sha256").update(raw).digest("hex").slice(0, 16)}.txt`;
+    const path = join(spillDir, name);
+    writeFileSync(path, raw, "utf8");
+    return path;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 超量 shaping：首 2KB + 一行落盘回执 + 尾 2KB + 一行取回提示。 */
+export function shapeGrepOutput(raw: string, spillDir?: string): string {
+  if (spillDir === undefined || raw.length <= GREP_SPILL_THRESHOLD_CHARS) return raw;
+  const path = spillGrepOutput(raw, spillDir);
+  if (path === undefined) return raw;
+  const head = truncateSafe(raw, GREP_SPILL_PREVIEW_CHARS);
+  const tail = truncateTailSafe(raw, GREP_SPILL_PREVIEW_CHARS);
+  return `${head}\n… [grep output is ${raw.length} chars — full output saved to ${path}]\n${tail}\n[retrieval: page the full output with read_file {"path": ${JSON.stringify(path)}, "offset": 1, "limit": 200} or sed -n '<start>,<end>p' ${JSON.stringify(path)}]`;
+}
+
+export function createGrepTool(options: { workspaceRoot: string; preferRipgrep?: boolean; spillDir?: string }) {
   return buildTool({
     name: "grep",
     promptSnippet: "search file contents by regex",
+    // 2026-12-31 读文件 token 效率弧：promptGuidelines 尾项（"After a content
+    // hit…"）为 M24 declaration — 模型可见指南字节变化 = 一次性跨版本冷轮
+    // （cold turn expected）；会话内冻结。
+    // 2027-01-01 A/B 度量后压缩：该指南瘦身（每轮前缀字节）= 另一次跨版本冷轮
+    // （cold turn expected）；描述字节不变。
     promptGuidelines: [
       "First pass: output_mode 'files_with_matches' shows where something lives; then 'content' with context shows it in place.",
       "Scope with path/glob when you know the area; raise head_limit when a search hits the cap.",
+      "After a content hit, read the hit's range with read_file {path, offset, limit} instead of the whole file.",
     ],
     // 2026-12-28 上下文收集弧：M24 declaration — tool description bytes
     // change = ONE cross-version cold turn (cold turn expected); frozen
@@ -486,11 +524,10 @@ export function createGrepTool(options: { workspaceRoot: string; preferRipgrep?:
           if (bytes !== undefined && bytes.includes("\0")) return { content: "(no matches)" };
         }
         const scope: SearchScope = { root, anchorAbs, anchorIsDir, anchorRel, allowed };
-        if (options.preferRipgrep === true) {
-          const rgOut = await grepRipgrep(n, scope);
-          if (rgOut !== undefined) return { content: rgOut };
-        }
-        return { content: await grepJs(n, scope, options.workspaceRoot) };
+        let out: string | undefined;
+        if (options.preferRipgrep === true) out = await grepRipgrep(n, scope);
+        const content = out ?? (await grepJs(n, scope, options.workspaceRoot));
+        return { content: shapeGrepOutput(content, options.spillDir) };
       } catch (err) {
         return { content: `grep failed: ${err instanceof Error ? err.message : String(err)}`, isError: true };
       }

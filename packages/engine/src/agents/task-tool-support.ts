@@ -20,6 +20,7 @@ import {
   DEFAULT_MAX_IMAGES,
 } from "@wudao-org/core";
 import type { AgentMessage, LoopEvent, LoopOptions, ModelClient, ModelUsage, Tool, ForkContext, ChildSessionOptions, ImageBlock } from "@wudao-org/core";
+import { createOutlineTool } from "../outline/tool.js";
 import type { AgentRoleProfile } from "./core-bind.js";
 import { BUILTIN_ROLES } from "./core-bind.js";
 import type { ModelOverrides } from "./contract.js";
@@ -57,13 +58,15 @@ export const DEFAULT_CHILD_TURNS = KERNEL_POLICY.registry.childTurns;
  *  2026-12-28 上下文收集弧 5：M24 declaration — the child tool set gains
  *  list_dir and grep switches to the production rg backend (definition bytes
  *  unchanged) = ALSO ONE cross-version cold turn (cold turn expected);
- *  frozen within a session. */
+ *  frozen within a session.
+ *  2026-12-31 读文件 token 效率弧：child 工具集 +outline = ALSO ONE cross-version cold turn (cold turn expected)。 */
 export function defaultChildToolsFor(root: string): readonly Tool[] {
   return [
     createReadFileTool({ workspaceRoot: root }),
     createGlobTool({ workspaceRoot: root }),
     createGrepTool({ workspaceRoot: root, preferRipgrep: true }),
     createListDirTool({ workspaceRoot: root }),
+    createOutlineTool({ workspaceRoot: root }),
     createWriteFileTool({ workspaceRoot: root }),
     createEditTool({ workspaceRoot: root }),
     createShellTool({ workspaceRoot: root }),

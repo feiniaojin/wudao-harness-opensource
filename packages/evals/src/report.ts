@@ -25,6 +25,76 @@ export function formatTable(results: readonly EvalResult[]): string {
   return [...rows, "", summary].join("\n");
 }
 
+/** `-- metrics --` stdout section: per-suite metrics the report JSON already
+ *  carries (results[].metrics). Suites with no metrics are omitted; no metrics
+ *  at all → "" (callers skip printing).
+ *
+ *  I2: 按 name 分组**全部** result——有 metrics 的 = 计分，无 metrics 的 =
+ *  未计分（trial 抛错/超时 → runner 的 catch 分支不调 def.metrics → 该
+ *  trial 没有 metrics）。行里的 `n=计分/总` 把两者都写出来，均值/极差只算
+ *  计分 trial（绝不把未计分当 0% 折进均值）。单次原始行只在「组里就 1 个
+ *  trial」时用：1 个计分 + 别的未计分仍走多 trial 分支（n=1/3）。 */
+export function formatMetricsSection(results: readonly EvalResult[]): string {
+  const groups = new Map<string, EvalResult[]>();
+  for (const r of results) {
+    const g = groups.get(r.name);
+    if (g !== undefined) g.push(r);
+    else groups.set(r.name, [r]);
+  }
+  const lines: string[] = ["-- metrics --"];
+  const one = (x: number): number => Math.round(x * 10) / 10;
+  const scoredOnly = (rows: readonly EvalResult[]): EvalResult[] =>
+    rows.filter((r) => r.metrics !== undefined && Object.keys(r.metrics).length > 0);
+  const isTrio = (k: string): boolean => k === "factsFound" || k === "factsTotal" || k === "accuracyPct";
+  /** 多 trial 的「其余键均值」：只对计分 trial 求均值；无值的键跳过。 */
+  const restMeans = (scored: readonly EvalResult[], m0: Record<string, number>): string[] => {
+    const parts: string[] = [];
+    for (const k of Object.keys(m0)) {
+      if (isTrio(k)) continue;
+      const vs = scored.map((r) => r.metrics?.[k]).filter((v): v is number => v !== undefined);
+      if (vs.length === 0) continue;
+      parts.push(`${k} mean ${one(vs.reduce((a, b) => a + b, 0) / vs.length)}`);
+    }
+    return parts;
+  };
+  for (const [name, rows] of groups) {
+    const scored = scoredOnly(rows);
+    if (scored.length === 0) continue;
+    const m0 = scored[0]!.metrics!;
+    if (rows.length === 1) {
+      const parts: string[] = [];
+      const hasTrio = m0.factsFound !== undefined && m0.factsTotal !== undefined && m0.accuracyPct !== undefined;
+      if (hasTrio) parts.push(`${m0.factsFound}/${m0.factsTotal} facts (${m0.accuracyPct}%)`);
+      // M1/M2: 其余键（toolCalls / modelCalls / 每事实 0/1 / 任意额外 metrics）
+      // 一律照原样打印——不挂在 factsFound 是否存在上。
+      for (const [k, v] of Object.entries(m0)) {
+        if (hasTrio && isTrio(k)) continue;
+        parts.push(`${k} ${v}`);
+      }
+      lines.push(`${name}: ${parts.join(" · ")}`);
+      continue;
+    }
+    const n = `${scored.length}/${rows.length}`;
+    if (m0.factsFound !== undefined && m0.factsTotal !== undefined && m0.accuracyPct !== undefined) {
+      const acc = scored.map((r) => r.metrics!.accuracyPct!);
+      const found = scored.map((r) => r.metrics!.factsFound!);
+      const mean = one(acc.reduce((a, b) => a + b, 0) / acc.length);
+      const parts = [`mean ${mean}% (min ${Math.min(...found)}/${m0.factsTotal}, max ${Math.max(...found)}/${m0.factsTotal}, n=${n})`];
+      parts.push(...restMeans(scored, m0));
+      lines.push(`${name}: ${parts.join(" · ")}`);
+      continue;
+    }
+    const parts = Object.keys(m0).map((k) => {
+      const vs = scored.map((r) => r.metrics?.[k]).filter((v): v is number => v !== undefined);
+      return `${k} mean ${one(vs.reduce((a, b) => a + b, 0) / vs.length)}`;
+    });
+    parts.push(`n=${n}`); // I2: 未计分 trial 也要在计数里露出来
+    lines.push(`${name}: ${parts.join(" · ")}`);
+  }
+  // 只有表头 = 没有任何计分 trial → ""（callers 不打印这一节）。
+  return lines.length > 1 ? lines.join("\n") : "";
+}
+
 /** Any failure (deterministic OR live) fails the run; skips do not. */
 export function evalExitCode(results: readonly EvalResult[]): number {
   return results.some((r) => r.status === "fail") ? 1 : 0;

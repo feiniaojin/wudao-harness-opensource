@@ -127,7 +127,7 @@ export default tseslint.config(
               "re-export 所需），目录三级以上深径仍禁。",
           },
           {
-            regex: "^@wudao-org/engine/(?!(protocol|viewmodel|ports|driver|services|commands|agents|peer|teams|workflow|memory|improve|extensions|mcp|computer|telemetry|doc|wiring)(/|$))",
+            regex: "^@wudao-org/engine/(?!(protocol|viewmodel|ports|outline|driver|services|commands|agents|peer|teams|workflow|memory|improve|extensions|mcp|computer|telemetry|doc|wiring)(/|$))",
             message:
               "cli 过渡档（P4 迁包）：engine 深径只放行已知顶层目录" +
               "（迁包 shim 的 re-export 目标面）。",

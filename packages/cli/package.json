@@ -1,6 +1,6 @@
 {
   "name": "wudao-harness",
-  "version": "0.6.11",
+  "version": "0.6.12",
   "type": "module",
   "bin": {
     "wudao": "./dist/index.js"
@@ -201,6 +201,10 @@
     "./tools": {
       "types": "./dist/tools.d.ts",
       "import": "./dist/tools.js"
+    },
+    "./outline-tool": {
+      "types": "./dist/outline-tool.d.ts",
+      "import": "./dist/outline-tool.js"
     },
     "./output-config": {
       "types": "./dist/output-config.d.ts",

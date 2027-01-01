@@ -17,6 +17,7 @@ export const PLAN_MODE_TOOLS: ReadonlySet<string> = new Set([
   "glob",
   "grep",
   "list_dir",
+  "outline",
   "agent_status",
   "todo_write",
   "ask_user",
@@ -34,13 +35,15 @@ export function planModeDenied(toolName: string): PermissionDecision | undefined
  *  plan shape (goal/steps/risks/verification) as a todo_write board.
  *  2026-12-28 上下文收集弧 5：M24 declaration — the read-only tool list in
  *  the prompt gains list_dir = ONE cross-version cold turn (cold turn
- *  expected); frozen within a session (plan prompts are per-run user text). */
+ *  expected); frozen within a session (plan prompts are per-run user text).
+ *  2026-12-31 读文件 token 效率弧 M4：M24 declaration — plan 只读面与 prompt
+ *  文案 +outline = ONE cross-version cold turn (cold turn expected)。 */
 export function buildPlanPrompt(goal: string): string {
   return [
     "<plan-request>",
     `Plan mode — read-only until approved. Goal: ${goal}`,
     "",
-    "Explore the workspace with the read-only tools (read_file/glob/grep/list_dir), then present a structured plan as a todo board via todo_write:",
+    "Explore the workspace with the read-only tools (read_file/glob/grep/list_dir/outline), then present a structured plan as a todo board via todo_write:",
     "- cover goal, steps, risks, and verification",
     "- every step is one board item, all items pending (no item in_progress — execution happens only after the user approves)",
     "Then answer with a short plan summary. Do not write or modify files, run commands, or spawn subagents — those are denied in this run.",

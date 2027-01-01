@@ -159,6 +159,24 @@ describe("context-gathering discipline (2026-12-28 arc)", () => {
   });
 });
 
+describe("token-efficient reading discipline (2026-12-31 arc)", () => {
+  it("task discipline teaches narrow reads, terse output, expectation-before-risk, debug hypothesis, single-point delegation", () => {
+    expect(TASK_DISCIPLINE_SECTION).toContain("Read narrowly: locate the hits with grep");
+    expect(TASK_DISCIPLINE_SECTION).toContain("Be terse in your replies");
+    expect(TASK_DISCIPLINE_SECTION).toContain("state what you expect to see");
+    expect(TASK_DISCIPLINE_SECTION).toContain("form a hypothesis first");
+    expect(TASK_DISCIPLINE_SECTION).toContain("Send one area's search to one subagent");
+  });
+  it("tool guidelines carry the narrow-read hints (read_file + grep)", () => {
+    const byName = new Map(PROD_TOOLS.map((t) => [t.name, t]));
+    expect((byName.get("read_file")?.promptGuidelines ?? []).join("\n")).toContain("Read narrowly");
+    expect((byName.get("grep")?.promptGuidelines ?? []).join("\n")).toContain("read_file {path, offset, limit}");
+    // 既有钉子不回归：
+    expect((byName.get("read_file")?.promptGuidelines ?? []).join("\n")).toContain("parallel calls");
+    expect((byName.get("grep")?.promptGuidelines ?? []).join("\n")).toContain("First pass: output_mode 'files_with_matches'");
+  });
+});
+
 describe("buildSystemPrompt — MCP trailing section", () => {
   it("has no MCP section when no MCP tools exist", () => {
     const p = buildSystemPrompt("/tmp/ws");

@@ -29,6 +29,7 @@ import {
   createJsonlSessionStore,
   isFormatMarker,
   type AgentMessage,
+  type AssistantMessage,
   type AgentState,
   type LoopEvent,
   type LoopOptions,
@@ -209,6 +210,60 @@ export function rewriteResponseText(text: string, fromRoot: string, toRoot: stri
   return out;
 }
 
+/** Rewrite the recording run's workspace root inside an ASSEMBLED assistant
+ *  message (content + tool-call arguments). The fetch-level rewrite only
+ *  catches non-streamed bodies: a STREAMED tool call carries the path split
+ *  across SSE deltas, so the plain substring swap misses it and the replayed
+ *  tool call would point at the recording run's (now gone) workspace and be
+ *  rejected as escaping. */
+export function rewriteAssistantMessage(message: AssistantMessage, fromRoot: string, toRoot: string): AssistantMessage {
+  if (fromRoot === "" || fromRoot === toRoot) return message;
+  const rewriteText = (t: string): string => t.split(fromRoot).join(toRoot);
+  const rewriteValue = (v: unknown): unknown => {
+    if (typeof v === "string") return rewriteText(v);
+    if (Array.isArray(v)) return v.map(rewriteValue);
+    if (v !== null && typeof v === "object") {
+      const out: Record<string, unknown> = {};
+      for (const [k, val] of Object.entries(v as Record<string, unknown>)) out[k] = rewriteValue(val);
+      return out;
+    }
+    return v;
+  };
+  return {
+    ...message,
+    content: rewriteText(message.content),
+    ...(message.toolCalls !== undefined
+      ? {
+          toolCalls: message.toolCalls.map((tc) => ({
+            ...tc,
+            arguments: rewriteValue(tc.arguments) as Record<string, unknown>,
+          })),
+        }
+      : {}),
+  };
+}
+
+/** Post-assembly root rewrite on the ModelClient boundary (both generate and
+ *  the stream's authoritative "done" message). */
+function rewriteRootsClient(client: ModelClient, fromRoot: string, toRoot: string): ModelClient {
+  const generate = client.generate.bind(client);
+  const stream = client.stream?.bind(client);
+  return {
+    async generate(input: ModelInput) {
+      return rewriteAssistantMessage(await generate(input), fromRoot, toRoot);
+    },
+    ...(stream !== undefined
+      ? {
+          async *stream(input: ModelInput) {
+            for await (const ev of stream(input)) {
+              yield ev.type === "done" ? { ...ev, message: rewriteAssistantMessage(ev.message, fromRoot, toRoot) } : ev;
+            }
+          },
+        }
+      : {}),
+  };
+}
+
 /** The config fields that carry credential material: the single key AND the
  *  M56 pool (`resolveProviderConfigResult` returns both — stripping only
  *  `apiKey` is exactly how the real dev key landed in the first fixtures).
@@ -310,7 +365,9 @@ export async function runSnapshotScenario(
     };
 
     const provider = createOpenAICompatibleProvider(options.config as unknown as ProviderConfig, { fetch: doFetch });
-    const model = capturePrompts(provider, (bytes) => prompts.push(normalizeText(bytes, nctx)));
+    const rooted =
+      options.rewriteFromRoot !== undefined ? rewriteRootsClient(provider, options.rewriteFromRoot, workspaceRoot) : provider;
+    const model = capturePrompts(rooted, (bytes) => prompts.push(normalizeText(bytes, nctx)));
 
     const loopOptions: LoopOptions = {
       maxTurns: options.maxTurns ?? 12,

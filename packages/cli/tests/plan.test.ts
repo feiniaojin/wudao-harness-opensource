@@ -22,7 +22,7 @@ import type { AgentMessage } from "@wudao-org/core";
 
 describe("PLAN_MODE_TOOLS (M37 §1 whitelist)", () => {
   it("contains exactly the read-only lane + the plan board itself", () => {
-    expect([...PLAN_MODE_TOOLS].sort()).toEqual(["agent_status", "ask_user", "glob", "grep", "list_dir", "read_file", "todo_write"]);
+    expect([...PLAN_MODE_TOOLS].sort()).toEqual(["agent_status", "ask_user", "glob", "grep", "list_dir", "outline", "read_file", "todo_write"]);
   });
   it("excludes every mutating tool", () => {
     for (const t of ["write_file", "edit", "shell", "task", "agent_await", "load_tools"]) {

@@ -13,6 +13,7 @@ import {
   createShellTool,
   createGlobTool,
   createGrepTool,
+  createListDirTool,
   type LoopEvent,
   type Terminal,
   type AgentState,
@@ -20,9 +21,16 @@ import {
   buildTool,
 } from "@wudao-org/core";
 import { resolveProviderConfigResult, createOpenAICompatibleProvider, NO_KEY_REASON } from "@wudao-org/providers";
+import { createOutlineTool } from "wudao-harness/outline-tool";
 import { buildSystemPrompt } from "wudao-harness/prompt";
 import type { EvalDefinition } from "../runner.js";
 import { drain } from "./deterministic.js";
+import {
+  CONTEXT_GATHERING_QUESTION,
+  scoreContextGatheringAnswer,
+  contextGatheringFactMetrics,
+} from "./live-context-gathering.js";
+import { wanderingMetrics, tokenMetrics } from "./live-wandering.js";
 
 const LIVE_TIMEOUT_MS = 240_000;
 const LIVE_MAX_TURNS = 16;
@@ -45,6 +53,11 @@ function toolNamesInOrder(events: readonly LoopEvent[]): string[] {
   return events
     .filter((e): e is Extract<LoopEvent, { type: "tool_call_started" }> => e.type === "tool_call_started")
     .map((e) => e.toolName);
+}
+
+/** tool_call_started 事件的计数——assertions 与 metrics 共用这一处（M8）。 */
+function countToolCalls(events: readonly LoopEvent[]): number {
+  return events.filter((e) => e.type === "tool_call_started").length;
 }
 
 /** Result contents for one tool name (finished events carry only toolCallId,
@@ -520,6 +533,266 @@ function longRunEval(slicing: boolean): EvalDefinition<LiveCtx, LiveEvidence & {
 const longRunSlicingEval = longRunEval(true);
 const longRunControlEval = { ...longRunEval(false), name: "live-06-long-run-control" };
 
+// ---------------------------------------------------------------------------
+// live-07 (0.6.11 上下文收集弧): 数据检索准确性 — 一个夹具仓库 + 6 个事实，
+// 真模型必须自己搜齐；factsFound/factsTotal（factsTotal 由事实表派生）就是
+// 准确性数字（metrics，不是门槛）。
+// 夹具事实的藏处与判定正则出处：docs/superpowers/specs/
+// 2026-12-31-live-context-gathering-accuracy-design.md。
+// ---------------------------------------------------------------------------
+const contextGatheringAccuracyEval: EvalDefinition<LiveCtx, LiveEvidence> = {
+  name: "live-07-context-gathering-accuracy",
+  kind: "live",
+  skip: () => {
+    const r = resolveProviderConfigResult(process.env);
+    return r.ok ? undefined : (r.reason || NO_KEY_REASON);
+  },
+  async setup(dir) {
+    await mkdir(join(dir, "src"), { recursive: true });
+    await mkdir(join(dir, "packages", "ui"), { recursive: true });
+    await mkdir(join(dir, "docs", "adr"), { recursive: true });
+    await mkdir(join(dir, "tests"), { recursive: true });
+    await mkdir(join(dir, ".github", "workflows"), { recursive: true });
+    await mkdir(join(dir, "notes"), { recursive: true });
+    await mkdir(join(dir, "fixtures"), { recursive: true });
+    await writeFile(
+      join(dir, "src", "parser.ts"),
+      'export function parseHeader(input: string): boolean {\n  const magic = "HDR::v2";\n  return input.startsWith(magic);\n}\n',
+      "utf8",
+    );
+    await writeFile(
+      join(dir, "packages", "ui", "parser.ts"),
+      'export const LEGACY_MAGIC = "HDR::v1";\n\nexport function parseHeader(): string {\n  return "UI-ONLY-RETURN-9";\n}\n',
+      "utf8",
+    );
+    await writeFile(
+      join(dir, "docs", "adr", "0007-header.md"),
+      "# ADR 0007 — Header delimiter\n\nThe header delimiter must be `::`, never a single `:`.\nA violation returns the error code ERR-HEADER-DELIM-3.\n",
+      "utf8",
+    );
+    await writeFile(
+      join(dir, ".github", "workflows", "ci.yml"),
+      "name: ci\non: [push]\nenv:\n  CI_RUNNER_FACT: kestrel-runner-7\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n",
+      "utf8",
+    );
+    await writeFile(
+      join(dir, "tests", "header.test.ts"),
+      'import { parseHeader } from "../src/parser";\n\nexport const EXPECTED_FIELDS = 7;\n\nif (!parseHeader("HDR::v2 x")) throw new Error("bad header");\n',
+      "utf8",
+    );
+    const filler = Array.from({ length: 2400 }, (_, i) => `// filler line ${i + 1}`);
+    filler[2299] = 'export const DEEP_ANCHOR = "ANVIL-DEEP-7319";';
+    await writeFile(join(dir, "src", "large.ts"), `${filler.join("\n")}\n`, "utf8");
+    for (let i = 1; i <= 24; i += 1) {
+      const n = String(i).padStart(2, "0");
+      await writeFile(join(dir, "notes", `note-${n}.md`), `# note ${i}\n\nAmbient notes, nothing to see here.\n`, "utf8");
+      await writeFile(join(dir, "fixtures", `fixture-${n}.txt`), `fixture ${i}\n`, "utf8");
+    }
+    return { workspaceRoot: dir };
+  },
+  async run(ctx) {
+    // 2027-01-01 A/B 度量：live-07 挂上 outline（与该弧的产品只读工具面一致）——
+    // 此前套件早于 outline 写成，量不到「符号表替代整读」的效果。
+    const tools: Tool[] = [
+      createReadFileTool({ workspaceRoot: ctx.workspaceRoot }),
+      createGlobTool({ workspaceRoot: ctx.workspaceRoot }),
+      createGrepTool({ workspaceRoot: ctx.workspaceRoot }),
+      createListDirTool({ workspaceRoot: ctx.workspaceRoot }),
+      createOutlineTool({ workspaceRoot: ctx.workspaceRoot }),
+    ];
+    const systemPrompt = buildSystemPrompt(ctx.workspaceRoot, false, [], false, false, tools);
+    return runLive(ctx, CONTEXT_GATHERING_QUESTION, {}, {
+      systemPrompt,
+      toolsOverride: tools,
+      maxTurns: 24,
+    });
+  },
+  assertions(evidence) {
+    const errors: string[] = [];
+    if (evidence.terminal?.reason !== "completed") {
+      errors.push(`expected terminal "completed", got "${evidence.terminal?.reason ?? "none"}"`);
+    }
+    if (evidence.answer.trim() === "") errors.push("answer is empty");
+    if (countToolCalls(evidence.events) < 1) errors.push("model made no tool calls — it must search before answering");
+    return errors;
+  },
+  metrics(evidence) {
+    const score = scoreContextGatheringAnswer(evidence.answer);
+    return {
+      factsFound: score.factsFound,
+      factsTotal: score.factsTotal,
+      // M11: factsTotal 为 0 时 0/0=NaN（JSON.stringify(NaN) → null）——守卫。
+      accuracyPct: score.factsTotal > 0 ? Math.round((score.factsFound / score.factsTotal) * 1000) / 10 : 0,
+      // M0（2026-12-31 读文件 token 效率弧）：五指标全从既有 LoopEvent 算。
+      ...wanderingMetrics(evidence.events),
+      // 2027-01-01 A/B 度量：usage 事件求和（promptTokens/cacheHit/cacheMiss/completion）。
+      ...tokenMetrics(evidence.events),
+      // I3: 每条事实一个 0/1 指标——last.json 能看出漏了哪一条。
+      ...contextGatheringFactMetrics(score.matched),
+    };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// live-08 (2027-01-01 A/B 度量): 大文件定位 — ~1500 行的 src/app.ts，30 个
+// 无聊 handler 之后才是 computeRetryBackoff。量的是「有 outline/窄读纪律」
+// 与「没有」在同一个真模型任务上的 promptTokens 差（metrics 进 last.json；
+// 断言只钉结论正确：函数名 + 1-based 行号）。
+// ---------------------------------------------------------------------------
+const LARGE_FILE_QUESTION =
+  "Where is retry backoff computed in this repo? Name the function, its parameters, and the 1-based line number where it starts. Answer in one sentence.";
+
+/** live-08 夹具源（纯函数，导出给测试钉夹具不变量）：30 个 handler（各 50 行）
+ *  + computeRetryBackoff（约第 1531 行）。lineNo 是 1-based 起始行。 */
+export function buildLargeFileSource(): { readonly text: string; readonly lineNo: number } {
+  const L: string[] = [];
+  for (let f = 0; f < 30; f += 1) {
+    L.push(`export function handler${f}(input: Record<string, unknown>): string {`);
+    L.push(`  const tag = "h${f}";`);
+    for (let i = 0; i < 46; i += 1) {
+      L.push(`  const v${i} = String(input["k${i}"] ?? ${i}); // handler ${f} step ${i}`);
+    }
+    L.push(`  return tag + JSON.stringify(input);`);
+    L.push(`}`);
+    L.push("");
+  }
+  L.push(`export function computeRetryBackoff(attempt: number, baseMs: number): number {`);
+  L.push(`  const jitter = Math.random() * 100;`);
+  L.push(`  return Math.min(baseMs * 2 ** attempt, 30000) + jitter;`);
+  L.push(`}`);
+  L.push("");
+  const lineNo = L.findIndex((l) => l.startsWith("export function computeRetryBackoff")) + 1;
+  return { text: L.join("\n"), lineNo };
+}
+
+const largeFileReadingEval: EvalDefinition<LiveCtx, LiveEvidence> = {
+  name: "live-08-large-file-reading",
+  kind: "live",
+  skip: () => {
+    const r = resolveProviderConfigResult(process.env);
+    return r.ok ? undefined : (r.reason || NO_KEY_REASON);
+  },
+  async setup(dir) {
+    await mkdir(join(dir, "src"), { recursive: true });
+    await writeFile(join(dir, "src", "app.ts"), buildLargeFileSource().text, "utf8");
+    await writeFile(join(dir, "README.md"), "# fixture\n\nA small service with many handlers.\n", "utf8");
+    return { workspaceRoot: dir };
+  },
+  async run(ctx) {
+    const tools: Tool[] = [
+      createReadFileTool({ workspaceRoot: ctx.workspaceRoot }),
+      createGlobTool({ workspaceRoot: ctx.workspaceRoot }),
+      createGrepTool({ workspaceRoot: ctx.workspaceRoot }),
+      createListDirTool({ workspaceRoot: ctx.workspaceRoot }),
+      createOutlineTool({ workspaceRoot: ctx.workspaceRoot }),
+    ];
+    const systemPrompt = buildSystemPrompt(ctx.workspaceRoot, false, [], false, false, tools);
+    return runLive(ctx, LARGE_FILE_QUESTION, {}, {
+      systemPrompt,
+      toolsOverride: tools,
+      maxTurns: 12,
+    });
+  },
+  assertions(evidence) {
+    const errors: string[] = [];
+    const { lineNo } = buildLargeFileSource();
+    if (evidence.terminal?.reason !== "completed") {
+      errors.push(`expected terminal "completed", got "${evidence.terminal?.reason ?? "none"}"`);
+    }
+    if (evidence.answer.trim() === "") errors.push("answer is empty");
+    if (countToolCalls(evidence.events) < 1) errors.push("model made no tool calls — it must search before answering");
+    if (!/computeRetryBackoff/.test(evidence.answer)) errors.push(`answer does not name computeRetryBackoff (got: ${evidence.answer.slice(0, 160)})`);
+    if (!evidence.answer.includes(String(lineNo))) errors.push(`answer does not carry the start line ${lineNo} (got: ${evidence.answer.slice(0, 160)})`);
+    return errors;
+  },
+  metrics(evidence) {
+    return {
+      ...wanderingMetrics(evidence.events),
+      ...tokenMetrics(evidence.events),
+      functionFound: /computeRetryBackoff/.test(evidence.answer) ? 1 : 0,
+      lineFound: evidence.answer.includes(String(buildLargeFileSource().lineNo)) ? 1 : 0,
+    };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// live-09 (2027-01-01 A/B 度量): 压缩单行大文件 — dist/bundle.min.js 是单行
+// ~120KB，答案（CHECK-7F3A）位于第 ~1400 字符：grep 的行预览只留前 500 字符
+// 看不到答案（新旧 grep 同），必须 read_file。旧版把整行 120KB 灌进上下文；
+// 新版按 C1 截到 2000 字符 + 标记。量 promptTokens 差。
+// ---------------------------------------------------------------------------
+const MINIFIED_LINE_QUESTION =
+  "In dist/bundle.min.js, what string does computeChecksum return? Answer in one sentence.";
+
+/** live-09 夹具源（纯函数）：单行（无换行）~120KB，computeChecksum 的 return
+ *  字面量落在 [500, 2000) 字符窗口内（躲开 grep 500 字符行预览、进新版
+ *  read_file 的 2000 字符单行帽）。 */
+export function buildMinifiedBundleSource(): string {
+  const parts: string[] = [];
+  let len = 0;
+  let i = 0;
+  const add = (s: string): void => {
+    parts.push(s);
+    len += s.length + 1;
+  };
+  const fillerUntil = (target: number): void => {
+    while (len < target) {
+      add(`function f${i}(a){return a+${i}}`);
+      i += 1;
+    }
+  };
+  fillerUntil(1400);
+  add('export function computeChecksum(input){return "CHECK-7F3A"}');
+  fillerUntil(120_000);
+  return parts.join(";");
+}
+
+const minifiedLineReadingEval: EvalDefinition<LiveCtx, LiveEvidence> = {
+  name: "live-09-minified-line-reading",
+  kind: "live",
+  skip: () => {
+    const r = resolveProviderConfigResult(process.env);
+    return r.ok ? undefined : (r.reason || NO_KEY_REASON);
+  },
+  async setup(dir) {
+    await mkdir(join(dir, "dist"), { recursive: true });
+    await writeFile(join(dir, "dist", "bundle.min.js"), buildMinifiedBundleSource(), "utf8");
+    return { workspaceRoot: dir };
+  },
+  async run(ctx) {
+    const tools: Tool[] = [
+      createReadFileTool({ workspaceRoot: ctx.workspaceRoot }),
+      createGlobTool({ workspaceRoot: ctx.workspaceRoot }),
+      createGrepTool({ workspaceRoot: ctx.workspaceRoot }),
+      createListDirTool({ workspaceRoot: ctx.workspaceRoot }),
+      createOutlineTool({ workspaceRoot: ctx.workspaceRoot }),
+    ];
+    const systemPrompt = buildSystemPrompt(ctx.workspaceRoot, false, [], false, false, tools);
+    return runLive(ctx, MINIFIED_LINE_QUESTION, {}, {
+      systemPrompt,
+      toolsOverride: tools,
+      maxTurns: 10,
+    });
+  },
+  assertions(evidence) {
+    const errors: string[] = [];
+    if (evidence.terminal?.reason !== "completed") {
+      errors.push(`expected terminal "completed", got "${evidence.terminal?.reason ?? "none"}"`);
+    }
+    if (evidence.answer.trim() === "") errors.push("answer is empty");
+    if (countToolCalls(evidence.events) < 1) errors.push("model made no tool calls — it must search before answering");
+    if (!/CHECK-7F3A/.test(evidence.answer)) errors.push(`answer does not carry the return string CHECK-7F3A (got: ${evidence.answer.slice(0, 160)})`);
+    return errors;
+  },
+  metrics(evidence) {
+    return {
+      ...wanderingMetrics(evidence.events),
+      ...tokenMetrics(evidence.events),
+      answerOk: /CHECK-7F3A/.test(evidence.answer) ? 1 : 0,
+    };
+  },
+};
+
 export const liveSuites: readonly EvalDefinition<unknown, unknown>[] = [
   readSummaryEval,
   writeCalcEval,
@@ -528,4 +801,7 @@ export const liveSuites: readonly EvalDefinition<unknown, unknown>[] = [
   projectContextEval,
   longRunSlicingEval,
   longRunControlEval,
+  contextGatheringAccuracyEval,
+  largeFileReadingEval,
+  minifiedLineReadingEval,
 ];

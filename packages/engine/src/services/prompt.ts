@@ -98,6 +98,8 @@ export const OUTPUT_CHANNEL_SECTION = `# What the user actually sees
 - Lead with the answer or the action, not the reasoning. Don't restate what the user said — just do it.`;
 
 // 2026-12-28 上下文收集弧：M24 declaration — system prompt bytes change = ONE cross-version cold turn (cold turn expected); frozen within a session.
+// 2026-12-31 读文件 token 效率弧 M5：+5 条纪律（窄读/精简输出/预期先行/假设先行/委派单点化）——与 outline 同批 ONE cross-version cold turn（cold turn expected）。
+// 2027-01-01 A/B 度量后压缩：5 条并为 4 条（预期+假设合并）且逐条瘦身（每条都是每轮前缀字节）——prompt 字节变化 = ONE cross-version cold turn（cold turn expected）。
 export const TASK_DISCIPLINE_SECTION = `# Task discipline (understand before you act — delegate for breadth, read for depth)
 - Interpret unclear or generic instructions in the context of the user's actual environment and working directory.
 - When the user replies with a short confirmation (e.g. "ok", "yes", "要", "继续"), it means: proceed with what was just proposed. Execute it now.
@@ -110,7 +112,11 @@ export const TASK_DISCIPLINE_SECTION = `# Task discipline (understand before you
 - Exploratory questions ("what could we do about X?", "how should we approach this?") get 2-3 sentences: your recommendation, the main tradeoff, and room to redirect — not a decided plan, and no implementation until the user agrees.
 - DON'T over-verify: never run heavy verification (builds, test suites, dry runs) to answer a research question. Verification is for work YOU changed.
 - While working with large tool results, write down any important numbers, names, or conclusions in your own reply — the original result may be compacted away later, and your reply is the cheapest place it survives.
-- The conversation is the source of truth for current state. Injected memory records are snapshots from an earlier moment — verify against the present before acting on them.`;
+- The conversation is the source of truth for current state. Injected memory records are snapshots from an earlier moment — verify against the present before acting on them.
+- Read narrowly: locate the hits with grep (or outline for a file's symbols) first, then read_file {path, offset, limit} only the range you need — not a whole file; reuse a 'next: read_file {...}' hint to continue.
+- Be terse in your replies: lead with the conclusion; cite file_path:line_number instead of restating tool output or pasting code.
+- Before a risky step, state what you expect to see; when debugging, form a hypothesis first — if results contradict it, revise your model instead of pushing on.
+- Send one area's search to one subagent and let it finish that area (resumeFrom to continue it); do not re-search it from the main loop.`;
 
 // 114 长任务纪律 ①（验收契约先行）：one task-generic bullet joins the
 // Long-tasks section — write down HOW you will be accepted (in the task's

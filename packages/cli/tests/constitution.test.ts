@@ -408,8 +408,10 @@ describe("buildToolSet constitution_suggest registration", () => {
     // write_file, …）——本段与 defer 尾整体顺移一位，同 ω99-123/… re-pin 先例；
     // append-only 语义让位于 readOnlyTools 的固定插入位，既有工具的索引仅整体
     // 顺移一位。
-    expect(without.slice(0, 15)).toEqual([
-      "read_file", "glob", "grep", "list_dir", "write_file", "edit", "shell",
+    // 2026-12-31 读文件 token 效率弧 M4：outline 插在 list_dir 之后（readOnlyTools
+    // 尾）——本段与 defer 尾整体顺移一位（slice 15→16）。
+    expect(without.slice(0, 16)).toEqual([
+      "read_file", "glob", "grep", "list_dir", "outline", "write_file", "edit", "shell",
       "todo_write", "sleep", "notebook", "message_parent", "message_child",
       "run_script", "python_kernel", "web_fetch",
     ]);
@@ -486,7 +488,9 @@ describe("buildToolSet constitution_suggest registration", () => {
     // ——新槽位=跨版本一次性冷点，M24 声明见 core/tools/python-kernel.ts）
     // ——本段与 defer 尾整体顺移一位，同 ω99-123/…/263 re-pin 先例；
     // append-only，既有工具索引零变。
-    expect(without.slice(15, 46)).toEqual([
+    // 2026-12-31 读文件 token 效率弧 M4：outline 插在 list_dir 之后（readOnlyTools
+    // 尾）——本段整体顺移一位（slice 15..46 → 16..47），名单内容不变。
+    expect(without.slice(16, 47)).toEqual([
       "make_xlsx", "make_pptx", "make_docx",
       "screen_capture", "computer_type", "computer_key", "computer_click", "app_activate", "app_list",
       "computer_scroll", "computer_drag",
